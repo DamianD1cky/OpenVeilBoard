@@ -3290,21 +3290,20 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tray-room-menu-list {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--tray-line);
 }
 .tray-room-menu-list button {
   width: 100%;
   text-align: left;
-  padding: 10px 2px;
+  padding: 13px 2px;
   border-radius: 0;
   border-bottom: 1px solid var(--tray-line);
   background: transparent;
   color: var(--tray-ink);
   text-shadow: var(--tray-halo);
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   transition: padding-left 0.16s ease, color 0.16s ease;
 }
 .tray-room-menu-list button:hover {

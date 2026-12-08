@@ -114,6 +114,7 @@ export class SurfaceMenu3D {
     const next = Boolean(hidden);
     if (this.routeHidden === next) return;
     this.routeHidden = next;
+    this.ctx.app.invalidate?.();
     const mats = [this.left.material, this.right.material];
     gsap.killTweensOf(mats);
     if (next) {
@@ -138,7 +139,7 @@ export class SurfaceMenu3D {
   }
 
   drawLeft(baseInk, hoverInk) {
-    const label = this.config.roomName ? `${this.config.roomName} ⌄` : "";
+    const label = this.config.roomName ? this.config.roomName : "";
     const active = this.config.roomActive;
     const hovered = this.hoveredId === "room";
     const key = `${label}|${active}|${hovered}|${baseInk}|${hoverInk}`;
@@ -156,7 +157,7 @@ export class SurfaceMenu3D {
 
     const padL = 10;
     const maxW = width - padL * 2;
-    let size = Math.round(height * 0.62);
+    let size = Math.round(height * 0.68);
     ctx.font = `500 ${size}px "PingFang SC", sans-serif`;
     while (ctx.measureText(label).width > maxW && size > 18) {
       size -= 2;
@@ -200,7 +201,7 @@ export class SurfaceMenu3D {
 
     const padR = 10;
     const availW = width - padR * 2;
-    let size = Math.round(height * 0.62);
+    let size = Math.round(height * 0.68);
     let gap = Math.round(height * 0.78);
     const measureTotal = () => {
       ctx.font = `500 ${size}px "PingFang SC", sans-serif`;

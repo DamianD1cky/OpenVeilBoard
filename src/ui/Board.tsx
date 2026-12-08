@@ -873,6 +873,7 @@ export function Board({
         overlay === "surface" ||
         overlay === "dice" ||
         edge ||
+        roomMenu ||
         accountOpen ||
         readerOpen,
     );
@@ -1030,7 +1031,6 @@ export function Board({
               }}
             >
               {room.name}
-              <span>⌄</span>
             </button>
           </div>
           <div className="corner-actions">
@@ -1089,8 +1089,7 @@ export function Board({
       {roomMenuPresence.mounted && (
         <TrayOverlay
           menu="roomMenu"
-          title="房间菜单"
-          hideHeader
+          title={room.name}
           exiting={roomMenuPresence.state === "exiting"}
           onClose={() => setRoomMenu(false)}
           indentRect={indentRect}

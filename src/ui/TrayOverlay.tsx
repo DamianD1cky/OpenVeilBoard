@@ -13,11 +13,11 @@ export type TrayMenuKey =
 
 export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
   roomMenu: {
-    left: -0.46,
-    right: -0.17,
-    top: -0.4,
-    bottom: -0.1,
-    preferDir: "right",
+    left: -0.25,
+    right: 0.25,
+    top: -0.38,
+    bottom: 0.38,
+    preferDir: "left",
   },
   dice: {
     left: -0.25,
