@@ -32,6 +32,7 @@ import { Counter } from "./Counter.js";
 import { NoteField } from "./NoteField.js";
 import { RopeLinkLayer } from "./RopeLinkLayer.js";
 import { SurfaceClock3D } from "./SurfaceClock3D.js";
+import { SurfaceMenu3D } from "./SurfaceMenu3D.js";
 import { SurfaceEventClock3D } from "./SurfaceEventClock3D.js";
 import { TableDiceLayer } from "./TableDiceLayer.js";
 import { NoteProjection } from "./NoteProjection.js";
@@ -155,6 +156,8 @@ export class CounterScene {
     app.scene.add(this.rope.object);
     this.clock = ctx.clock = new SurfaceClock3D(ctx);
     app.scene.add(this.clock.object);
+    this.surfaceMenu = ctx.surfaceMenu = new SurfaceMenu3D(ctx);
+    app.scene.add(this.surfaceMenu.object);
     this.eventClock = ctx.eventClock = new SurfaceEventClock3D(ctx);
     app.scene.add(this.eventClock.object);
     this.projection = ctx.projection = new NoteProjection(ctx);
@@ -523,8 +526,26 @@ export class CounterScene {
   }
   setAvoidanceZone(zone) {
     this.field?.setAvoidanceZone(zone);
-    const centered = Boolean(zone && zone.left < 0.1 && zone.right > -0.1);
-    this.eventClock?.setOverlayDimmed?.(centered);
+  }
+  setSurfaceMenu(config) {
+    this.surfaceMenu?.setConfig(config);
+  }
+  pickTopBarAtClient(clientX, clientY) {
+    if (this.routeActive) return null;
+    const point = this.field?.point({ clientX, clientY });
+    if (!point) return null;
+    const menuHit = this.surfaceMenu?.itemAt(point);
+    if (menuHit) return { kind: "menu", id: menuHit.id, label: menuHit.label };
+    if (this.clock?.contains(point)) {
+      return { kind: "clock", id: "clock", label: "时钟" };
+    }
+    return null;
+  }
+  hoverTopBarAtClient(clientX, clientY) {
+    const hit = this.pickTopBarAtClient(clientX, clientY);
+    this.surfaceMenu?.setHover(hit?.kind === "menu" ? hit.id : null);
+    this.clock?.setHover(hit?.kind === "clock");
+    return hit;
   }
   setLinkStart(id) {
     this.field?.setLinkStart(id);
@@ -899,6 +920,7 @@ export class CounterScene {
     this.dice?.setSwept(this.routeActive);
     this.rope.setVisible(!this.routeActive);
     this.clock?.setRouteHidden?.(this.routeActive);
+    this.surfaceMenu?.setRouteHidden?.(this.routeActive);
     this.eventClock?.setRouteHidden(this.routeActive);
   }
   setArchiveView(active, visibleIds = null) {
@@ -961,6 +983,11 @@ export class CounterScene {
       ropes: { count: this.rope.links.size, ...this.rope.stats },
       dice: { ...this.dice.stats, exiting: this.dice.exiting.size },
       archive: project(new Vector3(zone.x, floorY, zone.z)),
+      surfaceMenu: (this.surfaceMenu?.getWorldHitCenters?.() ?? []).map((item) => ({
+        id: item.id,
+        label: item.label,
+        ...project(new Vector3(item.x, item.y, item.z)),
+      })),
       cards: [...this.field.cards.values()].map((c) => {
         const p = c.object
           .getWorldPosition(new Vector3())
@@ -998,6 +1025,7 @@ export class CounterScene {
     this.rope?.dispose();
     this.field?.dispose();
     this.clock?.dispose();
+    this.surfaceMenu?.dispose();
     this.eventClock?.dispose();
     this.opening?.dispose();
     this.dust?.dispose();

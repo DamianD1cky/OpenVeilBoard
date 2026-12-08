@@ -107,7 +107,7 @@ export class NoteField {
         id: "clock",
         x: 0,
         y: -layout.indentHeight / 2 + 0.19,
-        width: Math.min(1.85, layout.indentWidth * 0.72),
+        width: layout.indentWidth * 0.94,
         height: 0.36,
         rotation: 0,
       },
@@ -571,22 +571,31 @@ export class NoteField {
     }
   }
   hover(card, point = null) {
+    const menuHit =
+      !card && !this.archiveMode && point
+        ? this.ctx.surfaceMenu?.itemAt(point)
+        : null;
     const hoverTarget = card
       ? null
       : point && this.ctx.counterObject.well?.contains(point)
         ? { kind: "well", point }
         : this.archiveMode
           ? null
-          : point && this.ctx.clock?.contains(point)
-            ? { kind: "clock" }
-            : point && this.ctx.dice?.containsDocked?.(point)
-              ? { kind: "dice" }
-              : point
-                ? (() => {
-                    const edge = this.ctx.rope?.at(point);
-                    return edge ? { kind: "edge", edge } : null;
-                  })()
-                : null;
+          : menuHit
+            ? { kind: "menu", hit: menuHit }
+            : point && this.ctx.clock?.contains(point)
+              ? { kind: "clock" }
+              : point && this.ctx.dice?.containsDocked?.(point)
+                ? { kind: "dice" }
+                : point
+                  ? (() => {
+                      const edge = this.ctx.rope?.at(point);
+                      return edge ? { kind: "edge", edge } : null;
+                    })()
+                  : null;
+    this.ctx.surfaceMenu?.setHover?.(
+      hoverTarget?.kind === "menu" ? hoverTarget.hit.id : null,
+    );
     this.ctx.clock?.setHover?.(hoverTarget?.kind === "clock");
     const nextDiceHover =
       hoverTarget?.kind === "dice" && (this.callbacks.canRoll?.() ?? true);
@@ -647,7 +656,14 @@ export class NoteField {
     if (!scene?.resetView || (scene.viewCam?.targetZoom ?? 1) <= 1.02) return;
     const point = this.point(e);
     if (!point) return;
-    if (this.at(point) || this.pinAt(point) || this.clockAt(point) || this.diceAt(point)) {
+    if (
+      this.at(point) ||
+      this.pinAt(point) ||
+      this.clockAt(point) ||
+      this.diceAt(point) ||
+      this.ctx.surfaceMenu?.itemAt(point) ||
+      this.ctx.clock?.contains(point)
+    ) {
       return;
     }
     scene.resetView();
@@ -695,8 +711,11 @@ export class NoteField {
     clearTimeout(this.hoverTimer);
     this.hovered?.setHover(false);
     this.hovered = null;
+    this.ctx.surfaceMenu?.setHover?.(null);
     this.ctx.clock?.setHover?.(false);
     this.ctx.counterObject.well?.highlight(false);
+    const menuHit =
+      !card && !this.archiveMode ? this.ctx.surfaceMenu?.itemAt(point) : null;
     if (this.diceHovered) {
       this.diceHovered = false;
       this.ctx.dice?.setDockedHover?.(false);
@@ -717,7 +736,12 @@ export class NoteField {
       offsetX: card ? card.object.position.x - point.x : 0,
       offsetZ: card ? card.object.position.z - point.z : 0,
       moved: false,
-      canPan: !card && !this.archiveMode && !this.linkStartId && zoom > 1.02,
+      canPan:
+        !card &&
+        !menuHit &&
+        !this.archiveMode &&
+        !this.linkStartId &&
+        zoom > 1.02,
       panning: false,
       wasDocked,
     };
@@ -941,6 +965,8 @@ export class NoteField {
         this.callbacks.onSelect?.(card.note.id);
       } else if (point && this.ctx.counterObject.well?.contains(point))
         this.callbacks.onOpenArchive?.();
+      else if (point && this.ctx.surfaceMenu?.itemAt(point))
+        this.callbacks.onSurfaceMenu?.(this.ctx.surfaceMenu.itemAt(point).id);
       else if (point && this.ctx.clock.contains(point))
         this.callbacks.onClock?.();
       else if (

@@ -46,6 +46,7 @@ export interface BoardCallbacks {
   onDiceReroll?: () => void;
   onDiceMenu?: () => void;
   onZoomChange?: (zoom: number) => void;
+  onSurfaceMenu?: (id: string) => void;
 }
 export function FallbackBoard2D({
   notes,

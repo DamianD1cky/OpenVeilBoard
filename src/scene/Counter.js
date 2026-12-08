@@ -47,6 +47,7 @@ export class Counter {
       if (this.disposed || initToken !== this.themeVersion) return;
       this.rebuild(true);
       this.ctx.clock?.refreshInk?.();
+      this.ctx.surfaceMenu?.refreshInk?.();
       this.ctx.eventClock?.refreshInk?.();
     });
   }
@@ -102,6 +103,7 @@ export class Counter {
     this.disposeSurfaces();
     this.rebuild(true);
     this.ctx.clock?.refreshInk?.();
+    this.ctx.surfaceMenu?.refreshInk?.();
     this.ctx.eventClock?.refreshInk?.();
   }
 

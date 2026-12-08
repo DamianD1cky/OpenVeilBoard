@@ -647,6 +647,9 @@ export function Board({
     onZoomChange: (zoom) => {
       setZoomLevel(zoom);
     },
+    onSurfaceMenu: (id) => {
+      handleSurfaceMenuRef.current(id);
+    },
   };
   useEffect(() => {
     void store.refresh();
@@ -870,11 +873,115 @@ export function Board({
         overlay === "surface" ||
         overlay === "dice" ||
         edge ||
-        accountOpen,
+        accountOpen ||
+        readerOpen,
     );
   useEffect(() => {
     scene?.setEventClock?.(floorClockHidden ? null : activeFloorClock);
   }, [scene, floorClockHidden, activeFloorClock]);
+  const handleSurfaceMenu = (id: string) => {
+    if (id === "room") {
+      const next = !roomMenu;
+      setRoomMenu(next);
+      if (next) {
+        setOverlay(null);
+        setEdge(null);
+        setReaderNoteId(null);
+        onCloseAccount?.();
+      }
+      return;
+    }
+    if (id === "new") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setOverlay(null);
+      setEdge(null);
+      setReaderNoteId(null);
+      navigateBoard("/note/new");
+      return;
+    }
+    if (id === "dice") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setEdge(null);
+      setReaderNoteId(null);
+      setOverlay(overlay === "dice" ? null : "dice");
+      return;
+    }
+    if (id === "surface") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setEdge(null);
+      setReaderNoteId(null);
+      setOverlay(overlay === "surface" ? null : "surface");
+      return;
+    }
+    if (id === "account") {
+      setRoomMenu(false);
+      setOverlay(null);
+      setEdge(null);
+      setReaderNoteId(null);
+      onAccount();
+    }
+  };
+  const handleSurfaceMenuRef = useRef(handleSurfaceMenu);
+  handleSurfaceMenuRef.current = handleSurfaceMenu;
+  const surfaceMenuItems = useMemo(() => {
+    const list: Array<{ id: string; label: string; active: boolean }> = [];
+    if (room.role !== "observer") {
+      list.push(
+        { id: "new", label: "＋ 便签", active: false },
+        { id: "dice", label: "投骰", active: overlay === "dice" },
+        { id: "surface", label: "台面", active: overlay === "surface" },
+      );
+    }
+    list.push({ id: "account", label: "账号", active: accountOpen });
+    return list;
+  }, [room.role, overlay, accountOpen]);
+  useEffect(() => {
+    scene?.setSurfaceMenu?.({
+      roomName: room.name,
+      roomActive: roomMenu,
+      items: surfaceMenuItems,
+    });
+  }, [scene, room.name, roomMenu, surfaceMenuItems]);
+  useEffect(() => {
+    if (!scene || !showCornerBar || !activeModal) return;
+    const onMove = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.classList.contains("tray-overlay-stage")) {
+        const hit = scene.hoverTopBarAtClient?.(e.clientX, e.clientY);
+        target.style.cursor = hit ? "pointer" : "";
+      } else {
+        scene.hoverTopBarAtClient?.(-9999, -9999);
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.classList.contains("tray-overlay-stage")) return;
+      const hit = scene.pickTopBarAtClient?.(e.clientX, e.clientY);
+      if (!hit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (hit.kind === "clock") {
+        onCloseAccount?.();
+        setRoomMenu(false);
+        setEdge(null);
+        setReaderNoteId(null);
+        setOverlay(overlay === "clock" ? null : "clock");
+      } else {
+        handleSurfaceMenuRef.current(hit.id);
+      }
+    };
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerdown", onDown, true);
+    return () => {
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerdown", onDown, true);
+      scene.hoverTopBarAtClient?.(-9999, -9999);
+    };
+  }, [scene, showCornerBar, activeModal, overlay, onCloseAccount]);
   const cornerBarStyle = indentRect
     ? {
         left: `${indentRect.left + 28}px`,
@@ -903,7 +1010,7 @@ export function Board({
           avoidZone={activeAvoidZone}
         />
       )}
-      {showCornerBar && (
+      {showCornerBar && !scene && (
         <div
           className={`corner-bar ${indentRect ? "in-tray" : ""} ${isDarkTray ? "on-dark" : "on-light"}`}
           style={cornerBarStyle}
@@ -1037,12 +1144,18 @@ export function Board({
       )}
       {scene && (
         <div className="scene-accessibility">
+          <button onClick={() => handleSurfaceMenu("room")}>{room.name}</button>
+          {surfaceMenuItems.map((item) => (
+            <button key={item.id} onClick={() => handleSurfaceMenu(item.id)}>
+              {item.label}
+            </button>
+          ))}
           <button onClick={() => setOverlay("clock")}>战役时钟</button>
           <button onClick={() => navigateBoard("/archive")}>归档便签盒</button>
           {state.notes
             .filter((n) => !n.archivedAt)
             .map((n) => (
-              <button key={n.id} onClick={() => inspect(n.id)}>
+              <button key={n.id} onClick={() => openReader(n.id)}>
                 {n.title}
               </button>
             ))}
