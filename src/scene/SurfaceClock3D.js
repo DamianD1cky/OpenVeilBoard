@@ -13,6 +13,7 @@ import {
 } from "../features/campaign/domain/campaignClock.ts";
 import { clockText } from "../domain/clockText.ts";
 import { gsap, whenMotion } from "../shared/motion.js";
+import { FONT_WENKAI } from "../shared/fonts.js";
 export class SurfaceStamp {
   constructor(ctx, width, height, paper = false) {
     this.paper = paper;
@@ -45,8 +46,8 @@ export class SurfaceStamp {
     this.object.renderOrder = 3;
     this.object.castShadow = paper;
   }
-  draw(text, color = "#514b3e") {
-    if (text === this.text && color === this.color) return;
+  draw(text, color = "#514b3e", force = false) {
+    if (!force && text === this.text && color === this.color) return;
     this.text = text;
     this.color = color;
     const ctx = this.context,
@@ -60,10 +61,10 @@ export class SurfaceStamp {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     let size = height * 0.72;
-    ctx.font = `500 ${size}px "PingFang SC", sans-serif`;
+    ctx.font = `500 ${size}px ${FONT_WENKAI}`;
     while (ctx.measureText(text).width > width * 0.93 && size > 12) {
       size -= 2;
-      ctx.font = `500 ${size}px "PingFang SC", sans-serif`;
+      ctx.font = `500 ${size}px ${FONT_WENKAI}`;
     }
     ctx.fillText(text, width / 2, height / 2);
     this.texture.needsUpdate = true;
@@ -124,6 +125,7 @@ export class SurfaceClock3D {
     this.frame();
   }
   refreshInk() {
+    this.stamp.text = null;
     this.dirty = true;
     this.frame();
   }

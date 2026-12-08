@@ -9,6 +9,7 @@ import {
 } from "../engine/index.js";
 import { PAINT_WEAR_WGSL, paintWearHooks } from "./plaster.js";
 import { gsap, whenMotion } from "../shared/motion.js";
+import { FONT_WENKAI } from "../shared/fonts.js";
 
 const STAMP_HEIGHT = 0.085;
 const LEFT_WIDTH = 1.25;
@@ -158,10 +159,10 @@ export class SurfaceMenu3D {
     const padL = 10;
     const maxW = width - padL * 2;
     let size = Math.round(height * 0.68);
-    ctx.font = `500 ${size}px "PingFang SC", sans-serif`;
+    ctx.font = `500 ${size}px ${FONT_WENKAI}`;
     while (ctx.measureText(label).width > maxW && size > 18) {
       size -= 2;
-      ctx.font = `500 ${size}px "PingFang SC", sans-serif`;
+      ctx.font = `500 ${size}px ${FONT_WENKAI}`;
     }
     const textW = Math.min(maxW, ctx.measureText(label).width);
     const color = active || hovered ? hoverInk : baseInk;
@@ -204,7 +205,7 @@ export class SurfaceMenu3D {
     let size = Math.round(height * 0.68);
     let gap = Math.round(height * 0.78);
     const measureTotal = () => {
-      ctx.font = `500 ${size}px "PingFang SC", sans-serif`;
+      ctx.font = `500 ${size}px ${FONT_WENKAI}`;
       const widths = items.map((item) => ctx.measureText(item.label).width);
       const total =
         widths.reduce((sum, w) => sum + w, 0) +

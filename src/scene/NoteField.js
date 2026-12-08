@@ -183,6 +183,16 @@ export class NoteField {
     }
     if (this.archiveMode) this.syncArchiveCards(false);
   }
+  refreshFonts() {
+    for (const card of this.cards.values()) {
+      card.textureKey = "";
+      card.update(card.note, card.width);
+    }
+    for (const card of this.archiveCards.values()) {
+      card.textureKey = "";
+      card.update(card.note, card.width);
+    }
+  }
   setArchiveView(active, visibleIds = null) {
     const next = Boolean(active);
     const wasActive = this.archiveMode;

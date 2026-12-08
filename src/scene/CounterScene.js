@@ -39,6 +39,7 @@ import { TableDiceLayer } from "./TableDiceLayer.js";
 import { NoteProjection } from "./NoteProjection.js";
 import { Opening } from "./Opening.js";
 import { DustField } from "./DustField.js";
+import { ensureWenKaiLoaded } from "../shared/fonts.js";
 export class CounterScene {
   static async create(root, callbacks) {
     const app = await SceneApp.create(root, { dpr: [1, 2] });
@@ -264,7 +265,33 @@ export class CounterScene {
       if (!this.disposed && !app.renderer.lost) ctx.post.warm(app.scene, app.camera);
     }, 600);
     this.cleanups.push(() => clearTimeout(warmPipelines));
+    if (typeof document !== "undefined" && document.fonts) {
+      let fontTimer = null;
+      const scheduleFontRefresh = () => {
+        if (this.disposed) return;
+        clearTimeout(fontTimer);
+        fontTimer = setTimeout(() => {
+          if (!this.disposed) this.refreshFonts();
+        }, 70);
+      };
+      document.fonts.addEventListener?.("loadingdone", scheduleFontRefresh);
+      document.fonts.ready?.then(scheduleFontRefresh);
+      ensureWenKaiLoaded("便签盒返回台面机密封条紧急线索进度钟投掷满格后果已触发事件钟年月日0123456789AD");
+      this.cleanups.push(() => {
+        clearTimeout(fontTimer);
+        document.fonts.removeEventListener?.("loadingdone", scheduleFontRefresh);
+      });
+    }
     this.ctx.app.container.dataset.scene = "ready";
+  }
+  refreshFonts() {
+    this.clock?.refreshInk?.();
+    this.surfaceMenu?.refreshInk?.();
+    this.eventClock?.refreshInk?.();
+    this.counter?.well?.refreshFonts?.();
+    this.field?.refreshFonts?.();
+    this.rope?.refreshFonts?.();
+    this.app.invalidate?.();
   }
 
   async loadEnvironment() {
@@ -302,6 +329,16 @@ export class CounterScene {
     this.counter.archivedNotes = snapshot.notes.filter((n) => n.archivedAt);
     this.counter.archivedCount = this.counter.archivedNotes.length;
     this.counter.well?.setArchived(this.counter.archivedNotes);
+    const sample = [
+      ...(snapshot.notes ?? []).map(
+        (n) =>
+          `${n.title ?? ""}${n.body ?? ""}${(n.capabilities ?? [])
+            .map((c) => `${c.data?.name ?? ""}${c.data?.label ?? ""}${c.data?.consequence ?? ""}`)
+            .join("")}`,
+      ),
+      ...(snapshot.edges ?? []).map((e) => e.label ?? ""),
+    ].join("");
+    ensureWenKaiLoaded(sample);
   }
   getIndentRect() {
     const { layout, zone, floorY } = this.ctx.counter.get();
@@ -578,6 +615,9 @@ export class CounterScene {
   }
   setSurfaceMenu(config) {
     this.surfaceMenu?.setConfig(config);
+    ensureWenKaiLoaded(
+      `${config?.roomName ?? ""}${(config?.items ?? []).map((i) => i.label ?? "").join("")}`,
+    );
     this.app.invalidate();
   }
   pickTopBarAtClient(clientX, clientY) {
@@ -811,6 +851,9 @@ export class CounterScene {
   setEventClock(clock) {
     this.eventClock?.setEventClock(clock);
     this.field?.setActiveFloorClock?.(clock);
+    if (clock) {
+      ensureWenKaiLoaded(`${clock.name ?? ""}${clock.noteTitle ?? ""}${clock.consequence ?? ""}`);
+    }
     this.app.invalidate();
   }
   clampViewPan(panX, panZ, zoom, extraMargin = 0) {

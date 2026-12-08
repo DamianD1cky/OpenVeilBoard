@@ -8,6 +8,7 @@ import {
 } from "../engine/index.js";
 import { PAINT_WEAR_WGSL, paintWearHooks } from "./plaster.js";
 import { gsap, whenMotion } from "../shared/motion.js";
+import { FONT_WENKAI, FONT_WENKAI_MONO } from "../shared/fonts.js";
 
 /**
  * Full-tray monumental event clock stenciled directly onto the 3D recessed
@@ -193,7 +194,7 @@ export class SurfaceEventClock3D {
     // 2. Top metadata eyebrow (left: index tag, right: tension state)
     ctx.globalAlpha = isDark ? 0.42 : 0.34;
     ctx.fillStyle = mutedInk;
-    ctx.font = '600 32px ui-monospace, "SF Mono", "PingFang SC", sans-serif';
+    ctx.font = `600 32px ${FONT_WENKAI_MONO}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "bottom";
     const valStr = String(value).padStart(2, "0");
@@ -229,8 +230,7 @@ export class SurfaceEventClock3D {
           : 0.24;
 
     let titleSize = 268;
-    const fontFamily =
-      '"Unbounded", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif';
+    const fontFamily = FONT_WENKAI;
     ctx.font = `700 ${titleSize}px ${fontFamily}`;
     while (ctx.measureText(title).width > innerW * 0.96 && titleSize > 78) {
       titleSize -= 8;
@@ -273,7 +273,7 @@ export class SurfaceEventClock3D {
       }
       // Subtle segment numeral inside each bar when segments <= 12
       if (segments <= 12) {
-        ctx.font = '600 24px ui-monospace, "SF Mono", monospace';
+        ctx.font = `600 24px ${FONT_WENKAI_MONO}`;
         ctx.textAlign = "right";
         ctx.textBaseline = "bottom";
         ctx.fillStyle = filled ? (isDark ? "#12100d" : "#f4efe4") : mutedInk;
@@ -292,12 +292,12 @@ export class SurfaceEventClock3D {
       ctx.fillStyle = mutedInk;
       ctx.globalAlpha = isDark ? 0.48 : 0.4;
       let subSize = 42;
-      ctx.font = `500 ${subSize}px "PingFang SC", "Noto Sans CJK SC", sans-serif`;
+      ctx.font = `500 ${subSize}px ${FONT_WENKAI}`;
       const maxSubW = innerW * 0.68;
       const subText = `满格后果 · ${clock.consequence}`;
       while (ctx.measureText(subText).width > maxSubW && subSize > 24) {
         subSize -= 2;
-        ctx.font = `500 ${subSize}px "PingFang SC", "Noto Sans CJK SC", sans-serif`;
+        ctx.font = `500 ${subSize}px ${FONT_WENKAI}`;
       }
       ctx.fillText(subText, marginX, footerY);
     }
@@ -319,7 +319,7 @@ export class SurfaceEventClock3D {
       ctx.globalAlpha = isDark ? 0.62 : 0.52;
       ctx.lineWidth = 8;
       ctx.strokeRect(-165, -52, 330, 104);
-      ctx.font = `700 54px "PingFang SC", sans-serif`;
+      ctx.font = `700 54px ${FONT_WENKAI}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("已 触 发", 0, 2);

@@ -83,6 +83,10 @@ export class ArchiveWell {
   setSurfaceMaterial(material) {
     for (const mesh of this.surfaceMeshes) mesh.material = material;
   }
+  refreshFonts() {
+    this.stamp.text = null;
+    this.setArchived(this.lastArchivedNotes);
+  }
   setArchived(archivedNotes = []) {
     this.lastArchivedNotes = archivedNotes;
     const count = archivedNotes.length;

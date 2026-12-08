@@ -11,6 +11,7 @@ import {
 } from "./polaroidAging.js";
 import { paperColor, darkPaper } from "../../domain/paperColors.js";
 import { paperAspect as cardAspect } from "../../domain/geometry.js";
+import { FONT_WENKAI, FONT_WENKAI_MONO } from "../../shared/fonts.js";
 export { paperAspect as cardAspect } from "../../domain/geometry.js";
 
 export function wrapText(ctx, text, width, lines = 4) {
@@ -88,15 +89,12 @@ function parseInlineRuns(text, baseStyle = {}) {
 function runFont(run, baseSize) {
   if (run.code) {
     const size = Math.round(baseSize * 0.86);
-    return `${run.bold ? "700 " : "500 "}${size}px ui-monospace, "SF Mono", Menlo, monospace`;
+    return `${run.bold ? "700 " : "500 "}${size}px ${FONT_WENKAI_MONO}`;
   }
   const weight = run.heading || run.bold ? "700" : "400";
   const italic = run.italic ? "italic " : "";
   const size = run.heading ? Math.round(baseSize * 1.12) : baseSize;
-  const family = run.heading
-    ? '"Songti SC", "Noto Serif SC", Georgia, "PingFang SC", serif'
-    : '"PingFang SC", "Noto Sans CJK SC", sans-serif';
-  return `${italic}${weight} ${size}px ${family}`;
+  return `${italic}${weight} ${size}px ${FONT_WENKAI}`;
 }
 
 function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
@@ -262,7 +260,7 @@ function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
     } else if (line.prefix) {
       ctx.save();
       ctx.fillStyle = inkMuted;
-      ctx.font = `600 ${Math.round(baseSize * 0.9)}px "PingFang SC", sans-serif`;
+      ctx.font = `600 ${Math.round(baseSize * 0.9)}px ${FONT_WENKAI}`;
       ctx.fillText(line.prefix, x + 2, baselineY);
       ctx.restore();
     }
@@ -594,7 +592,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
       ctx.stroke();
     }
     ctx.fillStyle = dark ? "#e59a86" : "#963f31";
-    ctx.font = '600 22px ui-monospace, "SF Mono", monospace';
+    ctx.font = `600 22px ${FONT_WENKAI_MONO}`;
     ctx.fillText(`DOSSIER // ${String(note.id ?? "NEW").slice(-6).toUpperCase()}`, 48, 64);
     top = 142;
   }
@@ -607,7 +605,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
     ctx.lineWidth = 2;
     ctx.strokeRect(34, 34, width - 68, height - 68);
     ctx.fillStyle = "#9b3c2b";
-    ctx.font = '700 22px "PingFang SC", ui-monospace, sans-serif';
+    ctx.font = `700 22px ${FONT_WENKAI}`;
     ctx.fillText("URGENT · 紧急线索", 48, 66);
     top = 136;
   }
@@ -661,7 +659,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
       ctx.fillStyle = grad;
       ctx.fillRect(padX, padTop, availW, photoH);
       ctx.fillStyle = "rgba(232, 220, 200, 0.36)";
-      ctx.font = '500 24px "PingFang SC", "Noto Sans CJK SC", sans-serif';
+      ctx.font = `500 24px ${FONT_WENKAI}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("点击投射线索影像", width / 2, padTop + photoH / 2);
@@ -690,11 +688,11 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
     ctx.lineWidth = 8;
     ctx.strokeRect(-220, -64, 440, 128);
     ctx.fillStyle = "rgba(154, 48, 36, 0.82)";
-    ctx.font = '700 54px "PingFang SC", "Noto Sans CJK SC", sans-serif';
+    ctx.font = `700 54px ${FONT_WENKAI}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("机密封条", 0, -4);
-    ctx.font = "600 20px ui-monospace, monospace";
+    ctx.font = `600 20px ${FONT_WENKAI_MONO}`;
     ctx.fillText("SEALED · RESTRICTED", 0, 38);
     ctx.restore();
   }
@@ -725,7 +723,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
       ctx.strokeStyle = accentStroke;
       ctx.stroke();
       ctx.fillStyle = accentFill;
-      ctx.font = `700 ${rect.h <= 44 ? 29 : 32}px ui-monospace, "SF Mono", "PingFang SC", sans-serif`;
+      ctx.font = `700 ${rect.h <= 44 ? 29 : 32}px ${FONT_WENKAI_MONO}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(glyph, rect.x + rect.w * 0.5, rect.y + rect.h * 0.52);
@@ -744,7 +742,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
 
       ctx.save();
       const clockLabel = String(cap.data?.name || "事件钟").trim();
-      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px "PingFang SC", "Noto Sans CJK SC", sans-serif`;
+      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px ${FONT_WENKAI}`;
       ctx.fillStyle = isProjected
         ? accentFill
         : dark
@@ -761,7 +759,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
       ctx.fillText(shownName, clockLayout.barX, by - 5);
       ctx.textAlign = "right";
       ctx.fillStyle = accentFill;
-      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px ui-monospace, "SF Mono", monospace`;
+      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px ${FONT_WENKAI_MONO}`;
       ctx.fillText(`${val}/${segs}`, clockLayout.barX + clockLayout.barW, by - 5);
 
       for (let i = 0; i < segs; i++) {
@@ -785,7 +783,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
     if (clockList.overflowCount > 0) {
       ctx.save();
       const badgeText = `+${clockList.overflowCount} 进度钟`;
-      ctx.font = '700 18px "PingFang SC", ui-monospace, sans-serif';
+      ctx.font = `700 18px ${FONT_WENKAI}`;
       const tw = ctx.measureText(badgeText).width;
       const bw = tw + 22;
       const bh = 30;
@@ -811,7 +809,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
   ctx.fillStyle = dark ? "#f3e8d0" : "#2c251c";
   if (isPolaroid) {
     // Classic Polaroid handwritten/editorial bottom caption
-    ctx.font = '600 46px "Songti SC", "Noto Serif SC", Georgia, "PingFang SC", serif';
+    ctx.font = `600 46px ${FONT_WENKAI}`;
     const titleLines = wrapText(ctx, note.title, width - 104, 1);
     titleLines.forEach((line, i) => ctx.fillText(line, 52, top + i * 54));
     if (note.body && !image) {
@@ -825,7 +823,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
       });
     }
   } else {
-    ctx.font = '700 52px "Songti SC", "Noto Serif SC", Georgia, "PingFang SC", serif';
+    ctx.font = `700 52px ${FONT_WENKAI}`;
     const title = wrapText(ctx, note.title, width - 92, 2);
     title.forEach((line, i) => ctx.fillText(line, 46, top + i * 62));
     top += title.length * 62 + 22;
@@ -860,7 +858,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
       last != null ? `${primaryText} (${last})` : primaryText;
 
     ctx.save();
-    ctx.font = `700 ${isPolaroid ? 22 : 25}px "PingFang SC", "Noto Sans CJK SC", sans-serif`;
+    ctx.font = `700 ${isPolaroid ? 22 : 25}px ${FONT_WENKAI}`;
     const iconW = 30;
     const textW = ctx.measureText(pillText).width;
     const drawnW = Math.min(diceBtn.w, Math.max(180, textW + iconW + 46));
@@ -889,10 +887,10 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
 
     ctx.fillStyle = dark ? "#f5e3be" : "#88251a";
     ctx.textBaseline = "middle";
-    ctx.font = `700 ${isPolaroid ? 24 : 27}px "PingFang SC", sans-serif`;
+    ctx.font = `700 ${isPolaroid ? 24 : 27}px ${FONT_WENKAI}`;
     ctx.fillText("⚄", bx + 16, by + bh * 0.52);
 
-    ctx.font = `700 ${isPolaroid ? 21 : 24}px "PingFang SC", "Noto Sans CJK SC", sans-serif`;
+    ctx.font = `700 ${isPolaroid ? 21 : 24}px ${FONT_WENKAI}`;
     let shownText = pillText;
     const maxTextW = drawnW - iconW - 30;
     while (shownText.length > 3 && ctx.measureText(shownText).width > maxTextW) {

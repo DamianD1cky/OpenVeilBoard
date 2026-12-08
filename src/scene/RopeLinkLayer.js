@@ -17,6 +17,7 @@ import {
 } from "../domain/edgeRelations.ts";
 import { playSound } from "../features/audio/audioEngine.js";
 import { gsap, whenMotion } from "../shared/motion.js";
+import { FONT_WENKAI } from "../shared/fonts.js";
 
 const STRING_SEGMENTS = 10;
 const RADIAL_SEGMENTS = 6;
@@ -228,9 +229,7 @@ class ClueLineTag {
     ctx.fillStyle = vis.ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const family = vis.serif
-      ? `"Songti SC", "Noto Serif CJK SC", Georgia, serif`
-      : `"PingFang SC", "Noto Sans CJK SC", ui-monospace, sans-serif`;
+    const family = FONT_WENKAI;
     let size = Math.round(height * 0.54);
     ctx.font = `700 ${size}px ${family}`;
     const maxW = width * (vis.sealDot ? 0.68 : 0.76);
@@ -242,6 +241,11 @@ class ClueLineTag {
     this.texture.needsUpdate = true;
   }
 
+  refreshFonts() {
+    for (const link of this.links.values()) {
+      link.label?.draw?.();
+    }
+  }
   dispose() {
     this.texture.dispose();
     this.material.dispose();
@@ -864,6 +868,11 @@ export class RopeLinkLayer {
     link.label?.dispose();
   }
 
+  refreshFonts() {
+    for (const link of this.links.values()) {
+      link.label?.draw?.();
+    }
+  }
   dispose() {
     this.off();
     gsap.killTweensOf(this.routeAlpha);
