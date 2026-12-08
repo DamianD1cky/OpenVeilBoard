@@ -54,11 +54,31 @@ export class SurfaceEventClock3D {
 
     this.clock = null;
     this.routeHidden = false;
+    this.overlayDimmed = false;
     this.drawKey = "";
     this.pulsePhase = 0;
     this.baseOpacity = 0;
 
     this.off = ctx.app.onFrame((_, dt) => this.frame(dt), -0.4);
+  }
+
+  targetVisibleOpacity() {
+    const base = this.baseOpacity || 0.9;
+    return this.overlayDimmed ? Math.min(0.11, base * 0.12) : base;
+  }
+
+  setOverlayDimmed(dimmed) {
+    const next = Boolean(dimmed);
+    if (this.overlayDimmed === next) return;
+    this.overlayDimmed = next;
+    if (this.routeHidden || !this.clock) return;
+    gsap.killTweensOf(this.material);
+    this.object.visible = true;
+    gsap.to(this.material, {
+      opacity: this.targetVisibleOpacity(),
+      duration: whenMotion(next ? 0.22 : 0.32),
+      ease: next ? "power2.out" : "power2.out",
+    });
   }
 
   setRouteHidden(hidden) {
@@ -78,7 +98,7 @@ export class SurfaceEventClock3D {
     } else if (this.clock) {
       this.object.visible = true;
       gsap.to(this.material, {
-        opacity: this.baseOpacity || 0.9,
+        opacity: this.targetVisibleOpacity(),
         duration: whenMotion(0.38),
         delay: whenMotion(0.15),
         ease: "power2.out",
@@ -124,7 +144,7 @@ export class SurfaceEventClock3D {
     this.object.visible = true;
     gsap.killTweensOf(this.material);
     gsap.to(this.material, {
-      opacity: targetOpacity,
+      opacity: this.targetVisibleOpacity(),
       duration: whenMotion(0.38),
       ease: "power2.out",
     });
@@ -343,6 +363,7 @@ export class SurfaceEventClock3D {
     if (
       this.clock &&
       !this.routeHidden &&
+      !this.overlayDimmed &&
       this.clock.segments - this.clock.value === 1 &&
       this.clock.value < this.clock.segments
     ) {

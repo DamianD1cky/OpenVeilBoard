@@ -8,7 +8,8 @@ export type TrayMenuKey =
   | "surface"
   | "clock"
   | "edge"
-  | "account";
+  | "account"
+  | "reader";
 
 export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
   roomMenu: {
@@ -47,6 +48,13 @@ export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
     preferDir: "left",
   },
   account: {
+    left: -0.25,
+    right: 0.25,
+    top: -0.38,
+    bottom: 0.38,
+    preferDir: "left",
+  },
+  reader: {
     left: -0.25,
     right: 0.25,
     top: -0.38,
@@ -119,6 +127,7 @@ export function TrayOverlay({
         role="dialog"
         aria-label={title}
         onPointerDown={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
       >
         {!hideHeader && (
           <header className="tray-overlay-head">

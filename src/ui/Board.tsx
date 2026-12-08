@@ -205,9 +205,6 @@ export function Board({
     }
   }, [overlay, edge, roomMenu]);
   useEffect(() => {
-    scene?.focusNote?.(readerNoteId);
-  }, [scene, readerNoteId]);
-  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "0" || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
@@ -682,23 +679,33 @@ export function Board({
     scene?.sync(state);
   }, [scene, state.notes, state.edges, state.clock]);
   const isArchiveView = route.kind === "archive";
-  const activeModal = Boolean(
+  const readerNote = readerNoteId
+    ? (state.notes.find((n) => n.id === readerNoteId) ?? null)
+    : null;
+  const otherModalOpen = Boolean(
     (route.kind !== "home" && !isArchiveView) ||
       overlay ||
       edge ||
       roomMenu ||
       accountOpen,
   );
+  const readerOpen = Boolean(
+    readerNote &&
+      (route.kind === "home" || route.kind === "archive") &&
+      !otherModalOpen,
+  );
+  const activeModal = Boolean(otherModalOpen || readerOpen);
   const activeAvoidZone = useMemo(() => {
     if (route.kind !== "home") return null;
     if (accountOpen) return TRAY_MENU_ZONES.account;
+    if (readerOpen) return TRAY_MENU_ZONES.reader;
     if (overlay === "dice") return TRAY_MENU_ZONES.dice;
     if (overlay === "surface") return TRAY_MENU_ZONES.surface;
     if (overlay === "clock") return TRAY_MENU_ZONES.clock;
     if (edge) return TRAY_MENU_ZONES.edge;
     if (roomMenu) return TRAY_MENU_ZONES.roomMenu;
     return null;
-  }, [route.kind, accountOpen, overlay, edge, roomMenu]);
+  }, [route.kind, accountOpen, readerOpen, overlay, edge, roomMenu]);
   useEffect(() => {
     scene?.setAvoidanceZone?.(activeAvoidZone);
   }, [scene, activeAvoidZone]);
@@ -835,7 +842,10 @@ export function Board({
   const dicePresence = usePresence(overlay === "dice", 185);
   const edgePresence = usePresence(Boolean(edge), 185);
   const edgeShown = usePreservedValue(edge, Boolean(edge));
-  const archivePresence = usePresence(route.kind === "archive", 185);
+  const archivePresence = usePresence(
+    route.kind === "archive" && !readerOpen,
+    185,
+  );
   const quickEdgeOpen = Boolean(quickEdge && !activeModal && room.role !== "observer");
   const quickEdgePresence = usePresence(quickEdgeOpen, 155);
   const quickEdgeShown = usePreservedValue(quickEdge, quickEdgeOpen);
@@ -847,16 +857,10 @@ export function Board({
   const resultOpen = Boolean(result?.result && !activeModal && !isArchiveView);
   const resultPresence = usePresence(resultOpen, 155);
   const resultShown = usePreservedValue(result, resultOpen);
-  const readerNote = readerNoteId
-    ? (state.notes.find((n) => n.id === readerNoteId) ?? null)
-    : null;
-  const readerOpen = Boolean(
-    readerNote && (route.kind === "home" || route.kind === "archive") && !activeModal,
-  );
   const readerPresence = usePresence(readerOpen, 185);
   const readerShown = usePreservedValue(readerNote, readerOpen);
   const zoomPillOpen = Boolean(
-    route.kind === "home" && !activeModal && !readerOpen && zoomLevel > 1.03,
+    route.kind === "home" && !activeModal && zoomLevel > 1.03,
   );
   const zoomPillPresence = usePresence(zoomPillOpen, 150);
   const floorClockHidden =

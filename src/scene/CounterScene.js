@@ -211,6 +211,9 @@ export class CounterScene {
       app.onFrame((_, dt) => {
         this.blur.value +=
           (this.blurTarget - this.blur.value) * (1 - Math.exp(-9 * dt));
+        if (Math.abs(this.blur.value - this.blurTarget) < 0.001) {
+          this.blur.value = this.blurTarget;
+        }
         ctx.post.setSize(
           app.canvas.width,
           app.canvas.height,
@@ -233,8 +236,13 @@ export class CounterScene {
       ctx.gobo.load(c.gobo.blur),
       this.counter.ready,
       loadGainMap(app.renderer, ENVIRONMENT_GAINMAP).then((map) => {
-        app.scene.environment = createPMREM(app.renderer, map.texture);
-        app.scene.environmentIntensity = c.environment.intensity;
+        try {
+          app.scene.environment = createPMREM(app.renderer, map.texture);
+          app.scene.environmentIntensity = c.environment.intensity;
+        } finally {
+          const release = () => map.dispose();
+          app.renderer.device.queue.onSubmittedWorkDone().then(release, release);
+        }
       }),
     ]);
     // Re-apply after async gobo texture load so pattern & softness take effect on Flora 11
@@ -515,6 +523,8 @@ export class CounterScene {
   }
   setAvoidanceZone(zone) {
     this.field?.setAvoidanceZone(zone);
+    const centered = Boolean(zone && zone.left < 0.1 && zone.right > -0.1);
+    this.eventClock?.setOverlayDimmed?.(centered);
   }
   setLinkStart(id) {
     this.field?.setLinkStart(id);
@@ -993,6 +1003,7 @@ export class CounterScene {
     this.dust?.dispose();
     this.counter?.dispose();
     this.ctx.post?.dispose?.();
+    this.app.scene.environment?.target?.dispose();
     this.ctx.gobo?.dispose?.();
     this.app.dispose();
   }

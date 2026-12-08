@@ -2,13 +2,13 @@ import {
   useEffect,
   useMemo,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import { canReadNote } from "../domain/capabilityRegistry";
 import { parseEdgeLabel } from "../domain/edgeRelations";
 import type { CardStyle, Note, NoteEdge, NoteMediaItem } from "../domain/types";
 import type { IndentRect } from "./PaperDialog";
+import { TrayOverlay } from "./TrayOverlay";
 
 const STYLE_LABELS: Record<CardStyle, string> = {
   note: "纸笺",
@@ -274,7 +274,7 @@ export function NoteReaderOverlay({
     setLightboxIdx(null);
   }, [note.id]);
 
-  // Keyboard shortcuts: Esc closes lightbox -> reader; E opens Edit Mode for editors
+  // Keyboard shortcut: E opens Edit Mode for editors (Esc is handled via TrayOverlay / handleOverlayClose)
   useEffect(() => {
     if (exiting) return;
     const onKey = (e: KeyboardEvent) => {
@@ -286,15 +286,6 @@ export function NoteReaderOverlay({
             target.tagName === "SELECT" ||
             target.isContentEditable),
       );
-      if (e.key === "Escape") {
-        e.preventDefault();
-        if (lightboxIdx !== null) {
-          setLightboxIdx(null);
-        } else {
-          onClose();
-        }
-        return;
-      }
       if (
         !inEditable &&
         lightboxIdx === null &&
@@ -311,7 +302,7 @@ export function NoteReaderOverlay({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [exiting, lightboxIdx, canEdit, sealed, onClose, onEdit]);
+  }, [exiting, lightboxIdx, canEdit, sealed, onEdit]);
 
   const handleToggleTaskLine = (lineIndex: number) => {
     if (!canEdit || !onToggleTask) return;
@@ -327,63 +318,56 @@ export function NoteReaderOverlay({
     onToggleTask(note.id, lines.join("\n"));
   };
 
-  const stageStyle: CSSProperties | undefined = indentRect
-    ? {
-        left: `${indentRect.left}px`,
-        top: `${indentRect.top}px`,
-        width: `${indentRect.width}px`,
-        height: `${indentRect.height}px`,
-        borderRadius: `${indentRect.radius}px`,
-      }
-    : undefined;
+  const handleOverlayClose = () => {
+    if (lightboxIdx !== null) {
+      setLightboxIdx(null);
+      return;
+    }
+    onClose();
+  };
 
   const activeLightbox =
     lightboxIdx !== null ? (media[lightboxIdx] ?? null) : null;
 
   return (
     <>
-      <div
-        className={`note-reader-stage ${exiting ? "exiting" : ""}`}
-        data-state={exiting ? "exiting" : "open"}
-        style={stageStyle}
+      <TrayOverlay
+        menu="reader"
+        title={sealed ? "机密封条" : `${note.title || "未命名便签"} · 阅读详情`}
+        onClose={handleOverlayClose}
+        indentRect={indentRect}
+        exiting={exiting}
+        hideHeader
       >
-        <aside
-          className={`note-reader-panel ${exiting ? "exiting" : ""}`}
-          data-state={exiting ? "exiting" : "open"}
-          role="dialog"
-          aria-label={sealed ? "机密封条" : `${note.title} · 阅读详情`}
-          onPointerDown={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-        >
-          <header className="note-reader-head">
-            <div className="note-reader-kicker">
-              <span>{STYLE_LABELS[note.cardStyle] ?? "纸笺"}</span>
-              {note.authorName && <span>· {note.authorName}</span>}
-              {note.archivedAt && <span>· 便签盒</span>}
-            </div>
-            <div className="note-reader-head-actions">
-              {canEdit && !sealed && (
-                <button
-                  type="button"
-                  className="note-reader-edit-btn"
-                  title="进入完整编辑页 (E)"
-                  onClick={() => onEdit(false)}
-                >
-                  编辑
-                </button>
-              )}
+        <header className="tray-overlay-head note-reader-head">
+          <div className="note-reader-kicker">
+            <span>{STYLE_LABELS[note.cardStyle] ?? "纸笺"}</span>
+            {note.authorName && <span>· {note.authorName}</span>}
+            {note.archivedAt && <span>· 便签盒</span>}
+          </div>
+          <div className="note-reader-head-actions">
+            {canEdit && !sealed && (
               <button
                 type="button"
-                className="tray-overlay-close"
-                aria-label="关闭阅读界面"
-                onClick={onClose}
+                className="note-reader-edit-btn"
+                title="进入完整编辑页 (E)"
+                onClick={() => onEdit(false)}
               >
-                ×
+                编辑
               </button>
-            </div>
-          </header>
+            )}
+            <button
+              type="button"
+              className="tray-overlay-close"
+              aria-label="关闭阅读界面"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </div>
+        </header>
 
-          <div className="note-reader-scroll">
+        <div className="note-reader-scroll">
             {sealed ? (
               <div className="note-reader-sealed">
                 <h2>机密封条</h2>
@@ -659,8 +643,7 @@ export function NoteReaderOverlay({
               </>
             )}
           </div>
-        </aside>
-      </div>
+      </TrayOverlay>
 
       {/* Lightbox for reader photos */}
       {activeLightbox && (
