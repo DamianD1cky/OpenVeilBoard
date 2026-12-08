@@ -60,6 +60,17 @@ export class CounterScene {
     this.baseExposure = app.renderer.exposure ?? 1;
     this.surfaceExposure = { scale: 1 };
     this.surfaceSwitchToken = 0;
+    this.viewCam = {
+      zoom: 1,
+      panX: 0,
+      panZ: 0,
+      targetZoom: 1,
+      targetPanX: 0,
+      targetPanZ: 0,
+      savedBeforeFocus: null,
+      focusedNoteId: null,
+      lastNotifiedZoom: 1,
+    };
     this.ctx = {
       app,
       controls: structuredClone(FACTORY_DEFAULTS),
@@ -137,6 +148,7 @@ export class CounterScene {
       ctx.counter.subscribe(() => this.emitIndentRect()),
       app.stores.size.subscribe(() => this.emitIndentRect()),
     );
+    ctx.scene = this;
     this.field = new NoteField(ctx, this.callbacks);
     app.scene.add(this.field.object);
     this.rope = ctx.rope = new RopeLinkLayer(ctx, this.field);
@@ -191,6 +203,9 @@ export class CounterScene {
     document.addEventListener("visibilitychange", visibility);
     this.cleanups.push(() =>
       document.removeEventListener("visibilitychange", visibility),
+    );
+    this.cleanups.push(
+      app.onFrame((_, dt) => this.updateViewCamera(dt), -0.9),
     );
     this.cleanups.push(
       app.onFrame((_, dt) => {
@@ -713,8 +728,163 @@ export class CounterScene {
     this.eventClock?.setEventClock(clock);
     this.field?.setActiveFloorClock?.(clock);
   }
+  clampViewPan(panX, panZ, zoom, extraMargin = 0) {
+    const { layout } = this.ctx.counter.get();
+    if (!layout || zoom <= 1.001) return { x: 0, z: 0 };
+    const spanFactor = Math.max(0, 1 - 1 / zoom);
+    const maxX = Math.max(
+      0,
+      layout.view.width * 0.52 * spanFactor + extraMargin,
+    );
+    const maxZ = Math.max(
+      0,
+      layout.view.height * 0.52 * spanFactor + extraMargin,
+    );
+    return {
+      x: Math.max(-maxX, Math.min(maxX, panX)),
+      z: Math.max(-maxZ, Math.min(maxZ, panZ)),
+    };
+  }
+  setViewZoom(nextZoom, anchorWorld = null) {
+    const vc = this.viewCam;
+    const clampedZoom = Math.max(1, Math.min(2.4, Number(nextZoom) || 1));
+    if (clampedZoom <= 1.01) {
+      vc.targetZoom = 1;
+      vc.targetPanX = 0;
+      vc.targetPanZ = 0;
+      return;
+    }
+    const prevZoom = vc.targetZoom;
+    let nextX = vc.targetPanX;
+    let nextZ = vc.targetPanZ;
+    if (anchorWorld && Math.abs(clampedZoom - prevZoom) > 1e-4) {
+      const ratio = 1 - prevZoom / clampedZoom;
+      nextX = vc.targetPanX + (anchorWorld.x - vc.targetPanX) * ratio;
+      nextZ = vc.targetPanZ + (anchorWorld.z - vc.targetPanZ) * ratio;
+    }
+    const clamped = this.clampViewPan(nextX, nextZ, clampedZoom);
+    vc.targetZoom = clampedZoom;
+    vc.targetPanX = clamped.x;
+    vc.targetPanZ = clamped.z;
+  }
+  panViewBy(dxWorld, dzWorld) {
+    const vc = this.viewCam;
+    if (vc.targetZoom <= 1.01) return;
+    const clamped = this.clampViewPan(
+      vc.targetPanX + dxWorld,
+      vc.targetPanZ + dzWorld,
+      vc.targetZoom,
+      vc.focusedNoteId ? 0.25 : 0,
+    );
+    vc.targetPanX = clamped.x;
+    vc.targetPanZ = clamped.z;
+  }
+  resetView() {
+    const vc = this.viewCam;
+    vc.focusedNoteId = null;
+    vc.savedBeforeFocus = null;
+    vc.targetZoom = 1;
+    vc.targetPanX = 0;
+    vc.targetPanZ = 0;
+  }
+  focusNote(noteId) {
+    const vc = this.viewCam;
+    if (!noteId) {
+      if (!vc.focusedNoteId) return;
+      vc.focusedNoteId = null;
+      this.rope?.highlight?.(null);
+      if (vc.savedBeforeFocus) {
+        vc.targetZoom = vc.savedBeforeFocus.zoom;
+        vc.targetPanX = vc.savedBeforeFocus.panX;
+        vc.targetPanZ = vc.savedBeforeFocus.panZ;
+        vc.savedBeforeFocus = null;
+      } else {
+        vc.targetZoom = 1;
+        vc.targetPanX = 0;
+        vc.targetPanZ = 0;
+      }
+      return;
+    }
+    const card =
+      this.field?.cards?.get(noteId) ?? this.field?.archiveCards?.get(noteId);
+    const { layout } = this.ctx.counter.get();
+    if (!card || !layout) return;
+    if (!vc.focusedNoteId) {
+      vc.savedBeforeFocus = {
+        zoom: vc.targetZoom,
+        panX: vc.targetPanX,
+        panZ: vc.targetPanZ,
+      };
+    }
+    vc.focusedNoteId = noteId;
+    const focusZoom = Math.max(1.48, Math.min(1.75, vc.targetZoom));
+    const visibleW = layout.view.width / focusZoom;
+    // Offset camera right so the focused card sits centered in the open left 56% beside the right reader panel
+    const desiredX = card.aim.x + visibleW * 0.21;
+    const desiredZ = card.aim.z;
+    const clamped = this.clampViewPan(desiredX, desiredZ, focusZoom, 0.28);
+    vc.targetZoom = focusZoom;
+    vc.targetPanX = clamped.x;
+    vc.targetPanZ = clamped.z;
+    if (!this.field?.archiveMode) {
+      this.rope?.highlight?.(noteId);
+    }
+  }
+  updateViewCamera(dt) {
+    if (this.opening?.active) return;
+    const { layout, floorY } = this.ctx.counter.get();
+    if (!layout) return;
+    const vc = this.viewCam;
+    const active =
+      Math.abs(vc.zoom - 1) > 1e-4 ||
+      Math.abs(vc.targetZoom - 1) > 1e-4 ||
+      Math.abs(vc.panX) > 1e-4 ||
+      Math.abs(vc.panZ) > 1e-4 ||
+      Math.abs(vc.targetPanX) > 1e-4 ||
+      Math.abs(vc.targetPanZ) > 1e-4;
+    this.ctx.viewCameraActive = active;
+    if (!active) return;
+
+    const k = whenMotion(1) > 0 ? 1 - Math.exp(-11 * Math.min(dt || 0.016, 0.05)) : 1;
+    vc.zoom += (vc.targetZoom - vc.zoom) * k;
+    vc.panX += (vc.targetPanX - vc.panX) * k;
+    vc.panZ += (vc.targetPanZ - vc.panZ) * k;
+    if (
+      Math.abs(vc.targetZoom - vc.zoom) < 0.0005 &&
+      Math.abs(vc.targetPanX - vc.panX) < 0.0005 &&
+      Math.abs(vc.targetPanZ - vc.panZ) < 0.0005
+    ) {
+      vc.zoom = vc.targetZoom;
+      vc.panX = vc.targetPanX;
+      vc.panZ = vc.targetPanZ;
+    }
+
+    const rest = restPose(this.ctx.controls.camera);
+    const fy = floorY ?? -0.02;
+    const pose = {
+      ...rest,
+      position: {
+        x: vc.panX + (rest.position.x - rest.lookAt.x) / vc.zoom,
+        y: fy + (rest.position.y - fy) / vc.zoom,
+        z: vc.panZ + (rest.position.z - rest.lookAt.z) / vc.zoom,
+      },
+      lookAt: {
+        x: vc.panX,
+        y: rest.lookAt.y,
+        z: vc.panZ,
+      },
+    };
+    applyCamera(this.app.camera, pose);
+    if (Math.abs(vc.zoom - vc.lastNotifiedZoom) > 0.015 || (vc.zoom === 1 && vc.lastNotifiedZoom !== 1)) {
+      vc.lastNotifiedZoom = vc.zoom;
+      this.callbacks.onZoomChange?.(vc.zoom);
+    }
+  }
   setRouteView(activePage) {
     this.routeActive = Boolean(activePage);
+    if (this.routeActive) {
+      this.resetView();
+    }
     this.field.setSwept(this.routeActive);
     this.dice?.setSwept(this.routeActive);
     this.rope.setVisible(!this.routeActive);
@@ -743,6 +913,13 @@ export class CounterScene {
     return {
       frame: this.app.frame,
       dpr: this.app.viewport.dpr,
+      camera: {
+        zoom: this.viewCam.zoom,
+        targetZoom: this.viewCam.targetZoom,
+        panX: this.viewCam.panX,
+        panZ: this.viewCam.panZ,
+        focusedNoteId: this.viewCam.focusedNoteId,
+      },
       surface: {
         presetId: this.counter?.theme?.presetId ?? null,
         frameId: this.counter?.theme?.frameId ?? null,

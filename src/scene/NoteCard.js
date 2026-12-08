@@ -23,7 +23,7 @@ import {
   noteRoughnessMap,
   notePaperNormalMap,
   getDiceButtonUvRect,
-  getClockStepUvRects,
+  getClockStepUvRectsList,
 } from "../features/polaroids/noteTexture.js";
 import { createNoteBurnHooks } from "../features/polaroids/noteBurnHooks.js";
 import { fitScaleInWell, wellSeatOffsetZ } from "./ArchiveWell.js";
@@ -79,7 +79,7 @@ export class NoteCard {
     this.object.add(this.pin);
     this.pinHovered = false;
     this.pinSelected = false;
-    this.clockProjected = false;
+    this.activeClockCapId = null;
     this._pinWorld = new Vector3();
     this.aim = { x: 0, z: 0, lift: 0, tilt: 0, scale: 1, yaw: 0 };
     this.avoid = { x: 0, z: 0, yaw: 0 };
@@ -110,7 +110,12 @@ export class NoteCard {
       this.object.updateMatrixWorld(true);
       this.mesh.bind(this.rig.skeleton);
       this.wiggle = new WiggleRig(this.rig.skeleton);
-      configurePolaroidWiggle(this.wiggle, 0.24, 0.24);
+      const isIdCardGeom = note.cardStyle === "id_card";
+      configurePolaroidWiggle(
+        this.wiggle,
+        isIdCardGeom ? 0.08 : 0.24,
+        isIdCardGeom ? 0.08 : 0.24,
+      );
       this.simulation = {
         matrix: new Float64Array(16),
         quietTime: 0,
@@ -119,6 +124,8 @@ export class NoteCard {
       };
       this.pin.position.set(0, 0.02, -this.height * 0.45);
     }
+    const isIdCard = note.cardStyle === "id_card";
+    this.pin.visible = !isIdCard;
     const key = JSON.stringify([
       note.title,
       note.body,
@@ -126,19 +133,24 @@ export class NoteCard {
       note.color,
       note.capabilities,
       note.imageUrl,
-      this.clockProjected,
+      this.activeClockCapId,
     ]);
     if (key !== this.textureKey) {
       this.textureKey = key;
       this.texture?.dispose();
-      const texOpts = { clockProjected: this.clockProjected };
+      const texOpts = { activeClockCapId: this.activeClockCapId };
       this.texture = createNoteTexture(note, null, texOpts);
       this.material.map = this.texture;
       this.material.roughnessMap = noteRoughnessMap(note, false);
       const isPolaroid = note.cardStyle === "polaroid";
-      this.material.roughness = isPolaroid ? 0.54 : 0.72;
-      this.material.clearcoat = isPolaroid ? 0.32 : 0.10;
-      this.material.envMapIntensity = isPolaroid ? 2.1 : 1.5;
+      this.material.roughness = isIdCard ? 0.28 : isPolaroid ? 0.54 : 0.72;
+      this.material.clearcoat = isIdCard ? 0.76 : isPolaroid ? 0.32 : 0.10;
+      this.material.clearcoatRoughness = isIdCard ? 0.14 : 0.34;
+      this.material.envMapIntensity = isIdCard ? 2.2 : isPolaroid ? 2.1 : 1.5;
+      this.material.normalScale.set(
+        isIdCard ? 0.025 : 0.18,
+        isIdCard ? 0.025 : 0.18,
+      );
       this.material.needsUpdate = true;
       const token = (this.imageToken = {});
       if (note.imageUrl) {
@@ -150,8 +162,8 @@ export class NoteCard {
           this.texture = createNoteTexture(note, image, texOpts);
           this.material.map = this.texture;
           this.material.roughnessMap = noteRoughnessMap(note, true);
-          this.material.roughness = isPolaroid ? 0.44 : 0.64;
-          this.material.clearcoat = isPolaroid ? 0.42 : 0.18;
+          this.material.roughness = isIdCard ? 0.26 : isPolaroid ? 0.44 : 0.64;
+          this.material.clearcoat = isIdCard ? 0.8 : isPolaroid ? 0.42 : 0.18;
           this.material.needsUpdate = true;
         };
         image.src = note.imageUrl;
@@ -306,10 +318,17 @@ export class NoteCard {
     const wz = this.object.position.z - lx * Math.sin(yaw) + lz * Math.cos(yaw);
     return target.set(wx, this.object.position.y + 0.005, wz);
   }
-  setClockProjected(active) {
-    const next = Boolean(active);
-    if (this.clockProjected === next) return;
-    this.clockProjected = next;
+  setClockProjected(capIdOrBool) {
+    const next =
+      typeof capIdOrBool === "string" && capIdOrBool
+        ? capIdOrBool
+        : capIdOrBool === true
+          ? (this.note?.capabilities?.find(
+              (c) => c.enabled && c.type === "event_clock",
+            )?.id ?? null)
+          : null;
+    if (this.activeClockCapId === next) return;
+    this.activeClockCapId = next;
     if (this.note) {
       this.update(this.note, this.width);
     }
@@ -318,8 +337,8 @@ export class NoteCard {
     if (!point || this.swept || this.burningAway || this.archiving || !this.note) {
       return null;
     }
-    const layout = getClockStepUvRects(this.note);
-    if (!layout) return null;
+    const list = getClockStepUvRectsList(this.note);
+    if (!list.items.length) return null;
     const dx = point.x - this.object.position.x;
     const dz = point.z - this.object.position.z;
     const yaw = this.object.rotation.y;
@@ -328,17 +347,21 @@ export class NoteCard {
     const lz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
     const u = lx / (this.width * scale) + 0.5;
     const v = lz / (this.height * scale) + 0.5;
-    const btnPad = 0.024;
+    const btnPad = list.items.length >= 2 ? 0.016 : 0.024;
     const inRect = (r, pad = btnPad) =>
       u >= r.u0 - pad && u <= r.u1 + pad && v >= r.v0 - pad && v <= r.v1 + pad;
-    if (inRect(layout.plus)) return "plus";
-    if (inRect(layout.minus)) return "minus";
-    if (inRect(layout.gauge, 0.012)) return "toggle";
+    for (const layout of list.items) {
+      if (inRect(layout.plus)) return { capId: layout.cap.id, action: "plus" };
+      if (inRect(layout.minus)) return { capId: layout.cap.id, action: "minus" };
+      if (inRect(layout.gauge, 0.01)) {
+        return { capId: layout.cap.id, action: "toggle" };
+      }
+    }
     return null;
   }
   clockButtonWorldPositions() {
-    const layout = getClockStepUvRects(this.note);
-    if (!layout) return null;
+    const list = getClockStepUvRectsList(this.note);
+    if (!list.items.length) return null;
     const scale = Math.max(0.1, this.object.scale.x || 1);
     const yaw = this.object.rotation.y;
     const toWorld = (r) => {
@@ -350,10 +373,15 @@ export class NoteCard {
         this.object.position.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
       );
     };
-    return {
+    const clocks = list.items.map((layout) => ({
+      capId: layout.cap.id,
       minus: toWorld(layout.minus),
       gauge: toWorld(layout.gauge),
       plus: toWorld(layout.plus),
+    }));
+    return {
+      ...clocks[0],
+      clocks,
     };
   }
   dragTo(x, z, { latched = false, zone = null } = {}) {

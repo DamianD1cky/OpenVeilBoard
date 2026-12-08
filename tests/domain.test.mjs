@@ -22,7 +22,12 @@ import {
   configurePolaroidWiggle,
   createPolaroidWiggleUpdater,
 } from "../src/features/polaroids/polaroidWiggle.js";
+import { getClockStepUvRectsList } from "../src/features/polaroids/noteTexture.js";
 import { Group } from "../src/engine/index.js";
+import {
+  parseIdCardFields,
+  setIdCardEnrolledAt,
+} from "../src/features/polaroids/noteTexture.js";
 import { setImmediate as nextTurn } from "node:timers/promises";
 const note = {
   id: "a",
@@ -383,4 +388,58 @@ test("高刷新率（240Hz）下纸卡骨骼摆动不会卡死变形，静止后
     );
     assert.equal(wb.target.position.length(), 0);
   }
+});
+test("同卡多进度钟在卡面最多排布 2 条独立热区，第 3 条起计入 overflowCount", () => {
+  const multiNote = {
+    cardStyle: "note",
+    title: "三钟测试",
+    body: "线索正文",
+    capabilities: [
+      { id: "c1", type: "event_clock", enabled: true, data: { name: "潮汐", segments: 6, value: 2 } },
+      { id: "c2", type: "event_clock", enabled: true, data: { name: "钟声", segments: 4, value: 1 } },
+      { id: "c3", type: "event_clock", enabled: true, data: { name: "警戒", segments: 8, value: 3 } },
+    ],
+  };
+  const singleNote = {
+    ...multiNote,
+    capabilities: [multiNote.capabilities[0]],
+  };
+  const list = getClockStepUvRectsList(multiNote);
+  assert.equal(list.totalCount, 3);
+  assert.equal(list.items.length, 2);
+  assert.equal(list.overflowCount, 1);
+  assert.equal(list.items[0].cap.id, "c1");
+  assert.equal(list.items[1].cap.id, "c2");
+  assert.ok(
+    list.items[0].btnY < list.items[1].btnY,
+    "两条进度钟应上下分行且互不重叠",
+  );
+  assert.ok(
+    paperAspect(multiNote) < paperAspect(singleNote),
+    "双钟卡片应自动增高以容纳两行进度钟",
+  );
+});
+test("证件卡解析并同步入学时间字段", () => {
+  const fallback = parseIdCardFields({ body: "机构: 國立臺灣科技大學\n编号: B1123036" });
+  assert.equal(fallback.enrolledAt, "2023.09");
+  assert.equal(fallback.enrolledLabel, "入学时间");
+
+  const custom = parseIdCardFields({
+    body: "机构: 國立臺灣科技大學\n编号: B1123036\n入學年月: 2024.09\n类别: 學生證 STUDENT ID",
+  });
+  assert.equal(custom.enrolledAt, "2024.09");
+  assert.equal(custom.enrolledLabel, "入學年月");
+
+  const cleared = parseIdCardFields({ body: "编号: B1123036\n入学时间:" });
+  assert.equal(cleared.enrolledAt, "");
+
+  const inserted = setIdCardEnrolledAt(
+    "机构: 國立臺灣科技大學\n编号: B1123036\n类别: 學生證 STUDENT ID",
+    "2025.09",
+  );
+  assert.equal(parseIdCardFields({ body: inserted }).enrolledAt, "2025.09");
+  assert.ok(inserted.indexOf("入学时间: 2025.09") < inserted.indexOf("类别:"));
+
+  const updated = setIdCardEnrolledAt(inserted, "2022.09");
+  assert.equal(parseIdCardFields({ body: updated }).enrolledAt, "2022.09");
 });

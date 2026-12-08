@@ -51,6 +51,11 @@ export class Opening {
     const { app, controls, counter } = this.ctx,
       { layout, slot } = counter.get();
     if (!layout) return;
+    // When the live zoom/focus view controller owns the camera, don't clobber its pose on resize
+    if (!this.active && this.ctx.viewCameraActive) {
+      this.dirty = false;
+      return;
+    }
     this.dirty = false;
     const marks = openingMarks(
       layout,

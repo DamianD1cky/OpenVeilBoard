@@ -413,7 +413,7 @@ function paintCardstockGrain(ctx, width, height, seed, dark) {
 export function getDiceButtonUvRect(note) {
   const enabledCaps = (note?.capabilities ?? []).filter((c) => c.enabled);
   const diceCap = enabledCaps.find((c) => c.type === "dice_action");
-  if (!diceCap) return null;
+  if (!diceCap || note?.cardStyle === "id_card") return null;
   const isSealedStub =
     note.title === "机密便签" &&
     !note.body &&
@@ -440,63 +440,94 @@ export function getDiceButtonUvRect(note) {
   };
 }
 
-export function getClockStepUvRects(note) {
+export const MAX_CARD_VISIBLE_CLOCKS = 2;
+
+export function getClockStepUvRectsList(note) {
   const enabledCaps = (note?.capabilities ?? []).filter((c) => c.enabled);
-  const clockCap = enabledCaps.find((c) => c.type === "event_clock");
-  if (!clockCap || note?.cardStyle === "polaroid") return null;
+  const clockCaps = enabledCaps.filter((c) => c.type === "event_clock");
+  if (
+    !clockCaps.length ||
+    note?.cardStyle === "polaroid" ||
+    note?.cardStyle === "id_card"
+  ) {
+    return { items: [], totalCount: 0, overflowCount: 0 };
+  }
   const isSealedStub =
     note.title === "机密便签" &&
     !note.body &&
     enabledCaps.some((c) => c.type === "secret" && c.data?.scope !== "all");
-  if (isSealedStub) return null;
+  if (isSealedStub) {
+    return { items: [], totalCount: 0, overflowCount: 0 };
+  }
   const width = 768;
   const height = Math.round(width / cardAspect(note));
   const hasDice = enabledCaps.some((c) => c.type === "dice_action");
-  const btnSize = 48;
+  const visible = clockCaps.slice(0, MAX_CARD_VISIBLE_CLOCKS);
+  const overflowCount = Math.max(0, clockCaps.length - visible.length);
+  const multi = visible.length >= 2;
+  const btnSize = multi ? 44 : 48;
   const gap = 12;
-  const barW = hasDice ? 168 : 228;
   const rightEdge = width - 44;
-  const plusX = rightEdge - btnSize;
-  const barX = plusX - gap - barW;
-  const minusX = barX - gap - btnSize;
-  const btnY = height - 86;
+  const rowStep = 68;
+  const baseBottomY = height - (multi ? 82 : 86);
+
+  const items = visible.map((cap, idx) => {
+    const isBottomRow = idx === visible.length - 1;
+    // Keep rows aligned with the right edge; top row uses wider track when dice button occupies bottom-left
+    const barW = hasDice && isBottomRow ? 168 : multi ? 240 : hasDice ? 168 : 228;
+    const plusX = rightEdge - btnSize;
+    const barX = plusX - gap - barW;
+    const minusX = barX - gap - btnSize;
+    const btnY = baseBottomY - (visible.length - 1 - idx) * rowStep;
+    return {
+      cap,
+      index: idx,
+      barX,
+      barW,
+      btnSize,
+      btnY,
+      minus: {
+        x: minusX,
+        y: btnY,
+        w: btnSize,
+        h: btnSize,
+        u0: minusX / width,
+        u1: (minusX + btnSize) / width,
+        v0: btnY / height,
+        v1: (btnY + btnSize) / height,
+      },
+      gauge: {
+        x: barX,
+        y: btnY,
+        w: barW,
+        h: btnSize,
+        u0: barX / width,
+        u1: (barX + barW) / width,
+        v0: btnY / height,
+        v1: (btnY + btnSize) / height,
+      },
+      plus: {
+        x: plusX,
+        y: btnY,
+        w: btnSize,
+        h: btnSize,
+        u0: plusX / width,
+        u1: (plusX + btnSize) / width,
+        v0: btnY / height,
+        v1: (btnY + btnSize) / height,
+      },
+    };
+  });
+
   return {
-    cap: clockCap,
-    barX,
-    barW,
-    btnSize,
-    btnY,
-    minus: {
-      x: minusX,
-      y: btnY,
-      w: btnSize,
-      h: btnSize,
-      u0: minusX / width,
-      u1: (minusX + btnSize) / width,
-      v0: btnY / height,
-      v1: (btnY + btnSize) / height,
-    },
-    gauge: {
-      x: barX,
-      y: btnY,
-      w: barW,
-      h: btnSize,
-      u0: barX / width,
-      u1: (barX + barW) / width,
-      v0: btnY / height,
-      v1: (btnY + btnSize) / height,
-    },
-    plus: {
-      x: plusX,
-      y: btnY,
-      w: btnSize,
-      h: btnSize,
-      u0: plusX / width,
-      u1: (plusX + btnSize) / width,
-      v0: btnY / height,
-      v1: (btnY + btnSize) / height,
-    },
+    items,
+    totalCount: clockCaps.length,
+    overflowCount,
   };
+}
+
+export function getClockStepUvRects(note) {
+  return getClockStepUvRectsList(note).items[0] ?? null;
 }
 
 function drawRoundedRectPath(ctx, x, y, w, h, r) {
@@ -510,7 +541,552 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+export const ID_CARD_DEFAULT_BODY = [
+  "机构: 國立臺灣科技大學",
+  "英文: NATIONAL TAIWAN UNIVERSITY OF SCIENCE AND TECHNOLOGY",
+  "编号: B1123036",
+  "学制: 大學部四年制",
+  "院系: 管理學士班",
+  "入学时间: 2023.09",
+  "类别: 學生證 STUDENT ID",
+].join("\n");
+
+const ENROLLED_KEYS = new Set([
+  "入学时间",
+  "入學時間",
+  "入学年月",
+  "入學年月",
+  "入学年份",
+  "入學年份",
+  "入学日期",
+  "入學日期",
+  "入校时间",
+  "入校時間",
+  "入学",
+  "入學",
+  "enrolled",
+  "enrollment",
+  "admitted",
+  "admission",
+  "entry",
+]);
+
+/**
+ * @param {any} note
+ * @returns {{ org: string; en: string; idNo: string; line1: string; line2: string; enrolledAt: string; enrolledLabel: string; kind: string }}
+ */
+export function parseIdCardFields(note) {
+  const defaults = {
+    org: "國立臺灣科技大學",
+    en: "NATIONAL TAIWAN UNIVERSITY OF SCIENCE AND TECHNOLOGY",
+    idNo: "B1123036",
+    line1: "大學部四年制",
+    line2: "管理學士班",
+    enrolledAt: "2023.09",
+    enrolledLabel: "入学时间",
+    kind: "學生證 STUDENT ID",
+  };
+  const rawLines = String(note?.body ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const fields = { ...defaults };
+  const plain = [];
+  let hasKeyed = false;
+  for (const line of rawLines) {
+    const m = /^([^:：]{1,12})[:：]\s*(.*)$/.exec(line);
+    if (m) {
+      const rawKey = m[1].trim();
+      const k = rawKey.toLowerCase();
+      const v = m[2].trim();
+      if (["机构", "機構", "学校", "學校", "单位", "單位", "org", "school"].includes(k)) {
+        if (v) fields.org = v;
+        hasKeyed = true;
+        continue;
+      }
+      if (["英文", "副标", "副標", "en", "english", "sub"].includes(k)) {
+        if (v) fields.en = v.toUpperCase();
+        hasKeyed = true;
+        continue;
+      }
+      if (["编号", "編號", "学号", "學號", "证号", "證號", "id", "no"].includes(k)) {
+        if (v) fields.idNo = v;
+        hasKeyed = true;
+        continue;
+      }
+      if (["学制", "學制", "职级", "職級", "部别", "部別", "program", "line1"].includes(k)) {
+        if (v) fields.line1 = v;
+        hasKeyed = true;
+        continue;
+      }
+      if (["院系", "系所", "部门", "部門", "班级", "班級", "dept", "department", "line2"].includes(k)) {
+        if (v) fields.line2 = v;
+        hasKeyed = true;
+        continue;
+      }
+      if (ENROLLED_KEYS.has(k)) {
+        fields.enrolledAt = v;
+        if (/^入[学學]/.test(rawKey) || /^入校/.test(rawKey)) {
+          fields.enrolledLabel = rawKey;
+        }
+        hasKeyed = true;
+        continue;
+      }
+      if (["类别", "類別", "类型", "類型", "证别", "證別", "type", "kind"].includes(k)) {
+        if (v) fields.kind = v;
+        hasKeyed = true;
+        continue;
+      }
+    }
+    plain.push(line);
+  }
+  if (!hasKeyed && plain.length > 0) {
+    if (plain[0]) fields.idNo = plain[0];
+    if (plain[1]) fields.line1 = plain[1];
+    if (plain[2]) fields.line2 = plain[2];
+    if (plain[4]) {
+      fields.enrolledAt = plain[3];
+      fields.org = plain[4];
+    } else if (plain[3]) {
+      if (/\d/.test(plain[3])) fields.enrolledAt = plain[3];
+      else fields.org = plain[3];
+    }
+  }
+  return fields;
+}
+
+/**
+ * Update or insert the `入学时间` line in an ID card note body while keeping other lines intact.
+ * @param {string} body
+ * @param {string} value
+ * @returns {string}
+ */
+export function setIdCardEnrolledAt(body, value) {
+  const lines = String(body ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
+  const trimmedVal = String(value ?? "").trim();
+  let replaced = false;
+  const next = lines.map((line) => {
+    const m = /^(\s*)([^:：]{1,12})([:：])\s*(.*)$/.exec(line);
+    if (m && ENROLLED_KEYS.has(m[2].trim().toLowerCase())) {
+      replaced = true;
+      return `${m[1]}${m[2].trim()}${m[3]} ${trimmedVal}`;
+    }
+    return line;
+  });
+  if (replaced) return next.join("\n");
+  const newLine = `入学时间: ${trimmedVal}`;
+  const kindIdx = next.findIndex((line) => {
+    const m = /^\s*([^:：]{1,12})[:：]/.exec(line);
+    return Boolean(
+      m &&
+        ["类别", "類別", "类型", "類型", "证别", "證別", "type", "kind"].includes(
+          m[1].trim().toLowerCase(),
+        ),
+    );
+  });
+  if (kindIdx >= 0) {
+    next.splice(kindIdx, 0, newLine);
+    return next.join("\n");
+  }
+  const compact = next.filter((l, i, arr) => l.trim() || (i > 0 && i < arr.length - 1));
+  return [...compact, newLine].filter(Boolean).join("\n");
+}
+
+function idCardPalette(colorKey) {
+  const map = {
+    blue: {
+      baseTop: "#c3daf0",
+      baseMid: "#b4cde3",
+      baseBot: "#a4c0da",
+      brand: "#34699e",
+      ink: "#2b4967",
+      subInk: "#3a5a79",
+      barcode: "#1b2430",
+    },
+    yellow: {
+      baseTop: "#efe4cc",
+      baseMid: "#e5d7b8",
+      baseBot: "#d9c8a5",
+      brand: "#7a5328",
+      ink: "#3e2e1d",
+      subInk: "#5c462e",
+      barcode: "#221b13",
+    },
+    pink: {
+      baseTop: "#edd5dc",
+      baseMid: "#e2c5ce",
+      baseBot: "#d4b3be",
+      brand: "#8a3f56",
+      ink: "#4b2633",
+      subInk: "#663747",
+      barcode: "#24161b",
+    },
+    green: {
+      baseTop: "#cde2d8",
+      baseMid: "#bdd6ca",
+      baseBot: "#abc8ba",
+      brand: "#2e6b56",
+      ink: "#21463a",
+      subInk: "#315b4d",
+      barcode: "#16241f",
+    },
+    "#f1ede2": {
+      baseTop: "#f3f5f7",
+      baseMid: "#eaeef2",
+      baseBot: "#dfe5eb",
+      brand: "#34699e",
+      ink: "#24374a",
+      subInk: "#43596e",
+      barcode: "#182028",
+    },
+    "#ceb38a": {
+      baseTop: "#dfc8a4",
+      baseMid: "#d2b890",
+      baseBot: "#c3a67c",
+      brand: "#5e3d1e",
+      ink: "#362516",
+      subInk: "#523a23",
+      barcode: "#1f170f",
+    },
+    "#8a3e35": {
+      baseTop: "#9a4b41",
+      baseMid: "#873d34",
+      baseBot: "#733129",
+      brand: "#f3e3cc",
+      ink: "#f7ede0",
+      subInk: "#e6d2bc",
+      barcode: "#1a1412",
+    },
+  };
+  return map[colorKey] ?? map.blue;
+}
+
+function drawIdEmblem(ctx, cx, cy, r, brand, cutColor) {
+  ctx.save();
+  // Outer circular disc
+  ctx.fillStyle = brand;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner geometric hexagonal-cup cutout + radial split (inspired by classic tech university seal)
+  ctx.strokeStyle = cutColor;
+  ctx.lineWidth = r * 0.145;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.56, cy - r * 0.54);
+  ctx.lineTo(cx - r * 0.56, cy + r * 0.08);
+  ctx.lineTo(cx, cy + r * 0.44);
+  ctx.lineTo(cx + r * 0.56, cy + r * 0.08);
+  ctx.lineTo(cx + r * 0.56, cy - r * 0.54);
+  ctx.stroke();
+
+  // Lower vertical channel splitting the base
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + r * 0.44);
+  ctx.lineTo(cx, cy + r * 1.04);
+  ctx.stroke();
+
+  // Center bright circle cutout + inner solid core
+  ctx.fillStyle = cutColor;
+  ctx.beginPath();
+  ctx.arc(cx, cy - r * 0.14, r * 0.34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = brand;
+  ctx.beginPath();
+  ctx.arc(cx, cy - r * 0.14, r * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawIdPortraitPlaceholder(ctx, x, y, w, h) {
+  ctx.save();
+  const bg = ctx.createLinearGradient(x, y, x, y + h);
+  bg.addColorStop(0, "#f5f7f9");
+  bg.addColorStop(1, "#e7ecf1");
+  ctx.fillStyle = bg;
+  ctx.fillRect(x, y, w, h);
+
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  const cx = x + w * 0.5;
+  // Subtle shoulders / sleeveless top silhouette like studio ID photo
+  ctx.fillStyle = "#526378";
+  ctx.beginPath();
+  ctx.moveTo(cx - w * 0.33, y + h + 4);
+  ctx.quadraticCurveTo(cx - w * 0.31, y + h * 0.72, cx - w * 0.14, y + h * 0.65);
+  ctx.lineTo(cx + w * 0.14, y + h * 0.65);
+  ctx.quadraticCurveTo(cx + w * 0.31, y + h * 0.72, cx + w * 0.33, y + h + 4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Neck
+  ctx.fillStyle = "#b9c5d1";
+  ctx.beginPath();
+  ctx.roundRect(cx - w * 0.08, y + h * 0.52, w * 0.16, h * 0.17, 12);
+  ctx.fill();
+
+  // Head silhouette
+  ctx.fillStyle = "#9fb0c2";
+  ctx.beginPath();
+  ctx.ellipse(cx, y + h * 0.37, w * 0.21, h * 0.22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle studio caption
+  ctx.fillStyle = "rgba(62, 84, 108, 0.36)";
+  ctx.font = '600 18px "PingFang SC", "Archivo", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText("ID PHOTO", cx, y + h - 14);
+  ctx.restore();
+}
+
+function drawIdBarcode(ctx, x, y, w, h, code, inkColor) {
+  ctx.save();
+  ctx.fillStyle = "#f4f6f8";
+  ctx.fillRect(x, y, w, h);
+
+  // Subtle top/bottom hairline inset inside barcode bay
+  const padX = Math.round(w * 0.055);
+  const padY = Math.round(h * 0.14);
+  const bx = x + padX;
+  const by = y + padY;
+  const bw = w - padX * 2;
+  const bh = h - padY * 2;
+
+  // Deterministic Code-128 style bar pattern from code string
+  const rand = seededRand(hash(`barcode:${code || "ID0000"}`));
+  const modules = [2, 1, 1, 2, 3, 2]; // start guard
+  const text = String(code || "B1123036");
+  for (let i = 0; i < Math.max(12, text.length + 4); i++) {
+    const ch = text.charCodeAt(i % text.length);
+    const a = 1 + ((ch + i) % 3);
+    const b = 1 + (Math.floor(rand() * 3) % 3);
+    const c = 1 + ((ch >> 2) % 2);
+    const d = 1 + (Math.floor(rand() * 2) % 2);
+    modules.push(a, b, c, d);
+  }
+  modules.push(2, 3, 3, 1, 1, 1, 2); // stop guard
+
+  const totalUnits = modules.reduce((s, v) => s + v, 0);
+  const unitW = bw / totalUnits;
+  let cursor = bx;
+  ctx.fillStyle = inkColor;
+  for (let i = 0; i < modules.length; i++) {
+    const mw = modules[i] * unitW;
+    if (i % 2 === 0) {
+      ctx.fillRect(cursor, by, Math.max(1.2, mw - 0.15), bh);
+    }
+    cursor += mw;
+  }
+  ctx.restore();
+}
+
+function drawIdCardToCanvas(canvas, note, image = null) {
+  const width = canvas.width;
+  const height = canvas.height;
+  const ctx = canvas.getContext("2d", { colorSpace: "srgb" });
+  const seed = hash(note?.id);
+  const rand = seededRand(seed ^ 0x49444344);
+  const pal = idCardPalette(note?.color);
+  const fields = parseIdCardFields(note);
+  const cornerR = Math.round(height * 0.062);
+
+  // Transparent outer canvas so alphaTest carves genuine 3D rounded PVC corners!
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  drawRoundedRectPath(ctx, 2, 2, width - 4, height - 4, cornerR);
+  ctx.clip();
+
+  // Base laminated PVC gradient
+  const baseGrad = ctx.createLinearGradient(0, 0, width, height);
+  baseGrad.addColorStop(0, pal.baseTop);
+  baseGrad.addColorStop(0.52, pal.baseMid);
+  baseGrad.addColorStop(1, pal.baseBot);
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle diagonal glossy PVC reflection sweep
+  const sheen = ctx.createLinearGradient(width * 0.08, 0, width * 0.92, height);
+  sheen.addColorStop(0, "rgba(255, 255, 255, 0.18)");
+  sheen.addColorStop(0.36, "rgba(255, 255, 255, 0.03)");
+  sheen.addColorStop(0.62, "rgba(255, 255, 255, 0.10)");
+  sheen.addColorStop(1, "rgba(18, 32, 48, 0.06)");
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, width, height);
+
+  // Top-left emblem
+  drawIdEmblem(ctx, 102, 88, 45, pal.brand, pal.baseMid);
+
+  // Institution Chinese title + tracked English subtitle
+  ctx.save();
+  ctx.fillStyle = pal.brand;
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  const headerX = 162;
+  const headerMaxW = 472;
+  let orgSize = 54;
+  ctx.font = `700 ${orgSize}px "Songti SC", "STSong", "Noto Serif TC", "Noto Serif SC", Georgia, serif`;
+  while (orgSize > 28 && ctx.measureText(fields.org).width > headerMaxW) {
+    orgSize -= 2;
+    ctx.font = `700 ${orgSize}px "Songti SC", "STSong", "Noto Serif TC", "Noto Serif SC", Georgia, serif`;
+  }
+  ctx.fillText(fields.org, headerX, 104, headerMaxW);
+
+  let enSize = 14.5;
+  ctx.font = `600 ${enSize}px "Archivo", "Helvetica Neue", Arial, sans-serif`;
+  while (enSize > 10 && ctx.measureText(fields.en).width > headerMaxW) {
+    enSize -= 0.5;
+    ctx.font = `600 ${enSize}px "Archivo", "Helvetica Neue", Arial, sans-serif`;
+  }
+  ctx.fillText(fields.en, headerX, 128, headerMaxW);
+  ctx.restore();
+
+  // Left identity typography block
+  const leftX = 58;
+  const leftMaxW = 550;
+  const hasEnrolled = Boolean(fields.enrolledAt);
+  ctx.save();
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+
+  // Holder Name (note.title)
+  const holderName = String(note?.title || "未命名持證人").trim();
+  ctx.fillStyle = pal.ink;
+  let nameSize = 54;
+  ctx.font = `600 ${nameSize}px "PingFang TC", "PingFang SC", "Noto Sans TC", sans-serif`;
+  while (nameSize > 30 && ctx.measureText(holderName).width > leftMaxW) {
+    nameSize -= 2;
+    ctx.font = `600 ${nameSize}px "PingFang TC", "PingFang SC", "Noto Sans TC", sans-serif`;
+  }
+  ctx.fillText(holderName, leftX, hasEnrolled ? 248 : 268, leftMaxW);
+
+  // Student / ID number
+  ctx.fillStyle = pal.subInk;
+  ctx.font = '500 30px "Archivo", "PingFang SC", ui-monospace, sans-serif';
+  ctx.fillText(fields.idNo, leftX, hasEnrolled ? 304 : 330, leftMaxW);
+
+  // Program / Department 2 lines
+  ctx.fillStyle = pal.ink;
+  ctx.font = '500 31px "PingFang TC", "PingFang SC", "Noto Sans TC", sans-serif';
+  ctx.fillText(fields.line1, leftX, hasEnrolled ? 388 : 434, leftMaxW);
+  ctx.fillText(fields.line2, leftX, hasEnrolled ? 434 : 484, leftMaxW);
+
+  // Enrollment date line (aligned cleanly above barcode & level with portrait bottom)
+  if (hasEnrolled) {
+    const enrolledText = fields.enrolledAt;
+    const enrolledY = 492;
+    if (/入[学學]/.test(enrolledText)) {
+      ctx.fillStyle = pal.subInk;
+      ctx.font = '500 26px "PingFang TC", "PingFang SC", "Archivo", sans-serif';
+      ctx.fillText(enrolledText, leftX, enrolledY, leftMaxW);
+    } else {
+      const label = fields.enrolledLabel || "入学时间";
+      ctx.save();
+      ctx.fillStyle = pal.subInk;
+      ctx.globalAlpha = 0.88;
+      ctx.font = '500 25px "PingFang TC", "PingFang SC", "Noto Sans TC", sans-serif';
+      const labelW = ctx.measureText(label).width;
+      ctx.fillText(label, leftX, enrolledY);
+      ctx.restore();
+
+      const valueX = leftX + labelW + 14;
+      const valueMaxW = Math.max(120, leftMaxW - labelW - 14);
+      ctx.fillStyle = pal.ink;
+      ctx.font = '500 26px "Archivo", "PingFang SC", ui-monospace, sans-serif';
+      ctx.fillText(enrolledText, valueX, enrolledY, valueMaxW);
+    }
+  }
+
+  // Bottom-left card type footer (e.g. 學生證 STUDENT ID)
+  ctx.fillStyle = pal.brand;
+  ctx.font = '500 28px "PingFang TC", "PingFang SC", "Archivo", sans-serif';
+  ctx.fillText(fields.kind, leftX, 594, 420);
+  ctx.restore();
+
+  // Right portrait photo bay (white studio mat + real photo or studio silhouette)
+  const photoX = 654;
+  const photoY = 148;
+  const photoW = 296;
+  const photoH = 342;
+  ctx.save();
+  ctx.fillStyle = "#f5f7f9";
+  ctx.fillRect(photoX, photoY, photoW, photoH);
+  if (image) {
+    const scale = Math.max(photoW / image.width, photoH / image.height);
+    const dw = image.width * scale;
+    const dh = image.height * scale;
+    ctx.beginPath();
+    ctx.rect(photoX, photoY, photoW, photoH);
+    ctx.clip();
+    ctx.drawImage(
+      image,
+      photoX + (photoW - dw) / 2,
+      photoY + (photoH - dh) * 0.22,
+      dw,
+      dh,
+    );
+    // Subtle laminate reflection across photo
+    const photoSheen = ctx.createLinearGradient(photoX, photoY, photoX + photoW, photoY + photoH);
+    photoSheen.addColorStop(0, "rgba(255, 255, 255, 0.12)");
+    photoSheen.addColorStop(0.5, "rgba(255, 255, 255, 0.0)");
+    photoSheen.addColorStop(1, "rgba(18, 28, 40, 0.08)");
+    ctx.fillStyle = photoSheen;
+    ctx.fillRect(photoX, photoY, photoW, photoH);
+  } else {
+    drawIdPortraitPlaceholder(ctx, photoX, photoY, photoW, photoH);
+  }
+  ctx.strokeStyle = "rgba(40, 74, 108, 0.10)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(photoX + 0.75, photoY + 0.75, photoW - 1.5, photoH - 1.5);
+  ctx.restore();
+
+  // Bottom-right barcode strip (extends slightly left of photo, flush right with photo)
+  drawIdBarcode(ctx, 498, 510, 452, 104, fields.idNo, pal.barcode);
+
+  // Delicate pocket-wear micro-scuffs on PVC laminate
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+  for (let i = 0; i < 14; i++) {
+    const sx = rand() * width;
+    const sy = rand() * height;
+    const len = 24 + rand() * 88;
+    const ang = (rand() - 0.5) * 0.9;
+    ctx.lineWidth = 0.6 + rand() * 0.7;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Crisp beveled PVC rim highlight & soft bottom-right edge thickness
+  ctx.save();
+  drawRoundedRectPath(ctx, 3, 3, width - 6, height - 6, cornerR - 1);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  drawRoundedRectPath(ctx, 2, 2, width - 4, height - 4, cornerR);
+  ctx.strokeStyle = "rgba(30, 56, 82, 0.20)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+}
+
 function drawNoteToCanvas(canvas, note, image = null, options = {}) {
+  if (note?.cardStyle === "id_card") {
+    drawIdCardToCanvas(canvas, note, image);
+    return;
+  }
   const width = canvas.width;
   const height = canvas.height;
   const ctx = canvas.getContext("2d", { colorSpace: "srgb" });
@@ -534,7 +1110,8 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
 
   let top = 114;
   const enabledCaps = (note.capabilities ?? []).filter((c) => c.enabled);
-  const clockCap = enabledCaps.find((c) => c.type === "event_clock");
+  const clockList = getClockStepUvRectsList(note);
+  const clockCap = clockList.items[0]?.cap ?? null;
   const diceBtn = getDiceButtonUvRect(note);
 
   if (note.cardStyle === "dossier") {
@@ -552,7 +1129,13 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
       ? "rgba(241, 229, 203, 0.12)"
       : "rgba(68, 60, 48, 0.15)";
     ctx.lineWidth = 1.6;
-    const ruleStop = height - (clockCap || diceBtn ? 106 : 44);
+    const ruleStop =
+      height -
+      (clockList.items.length >= 2
+        ? 174
+        : clockCap || diceBtn
+          ? 106
+          : 44);
     for (let y = 196; y < ruleStop; y += 64) {
       ctx.beginPath();
       ctx.moveTo(44, y);
@@ -665,58 +1248,22 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
     ctx.restore();
   }
 
-  // Tactile horizontal segmented tally bar + direct [-] / [+] step buttons on the card
-  const clockLayout = getClockStepUvRects(note);
-  if (clockLayout && !isPolaroid) {
-    const cap = clockLayout.cap;
-    const segs = Math.max(2, Math.min(24, Number(cap.data?.segments) || 6));
-    const val = Math.max(0, Math.min(segs, Number(cap.data?.value) || 0));
-    const accentStroke = dark ? "rgba(233, 123, 104, 0.86)" : "rgba(156, 47, 34, 0.82)";
+  // Tactile horizontal segmented tally bars (up to 2 stacked) + direct [-] / [+] step buttons on the card
+  if (clockList.items.length > 0 && !isPolaroid) {
+    const accentStroke = dark
+      ? "rgba(233, 123, 104, 0.86)"
+      : "rgba(156, 47, 34, 0.82)";
     const accentFill = dark ? "#e97b68" : "#9c2f22";
-    const accentWash = dark ? "rgba(233, 123, 104, 0.16)" : "rgba(156, 47, 34, 0.10)";
-    const barH = 18;
-    const by = clockLayout.btnY + clockLayout.btnSize - barH - 4;
-    const segGap = segs > 10 ? 3 : 5;
-    const sw = (clockLayout.barW - segGap * (segs - 1)) / segs;
+    const accentWash = dark
+      ? "rgba(233, 123, 104, 0.16)"
+      : "rgba(156, 47, 34, 0.10)";
+    const activeCapId =
+      typeof options?.activeClockCapId === "string"
+        ? options.activeClockCapId
+        : options?.clockProjected
+          ? clockList.items[0]?.cap?.id ?? null
+          : null;
 
-    ctx.save();
-    // Compact clock name + active floor-projection indicator + fraction right above the segmented bar
-    const clockProjected = Boolean(options?.clockProjected);
-    const clockLabel = String(cap.data?.name || "事件钟").trim();
-    ctx.font = '700 20px "PingFang SC", "Noto Sans CJK SC", sans-serif';
-    ctx.fillStyle = clockProjected
-      ? accentFill
-      : dark
-        ? "rgba(243, 232, 208, 0.82)"
-        : "rgba(62, 50, 36, 0.78)";
-    ctx.textBaseline = "bottom";
-    ctx.textAlign = "left";
-    const prefix = clockProjected ? "● " : "";
-    const maxNameW = clockLayout.barW - 52;
-    let shownName = `${prefix}${clockLabel}`;
-    while (shownName.length > 3 && ctx.measureText(shownName).width > maxNameW) {
-      shownName = `${shownName.slice(0, -2)}…`;
-    }
-    ctx.fillText(shownName, clockLayout.barX, by - 6);
-    ctx.textAlign = "right";
-    ctx.fillStyle = accentFill;
-    ctx.font = '700 20px ui-monospace, "SF Mono", monospace';
-    ctx.fillText(`${val}/${segs}`, clockLayout.barX + clockLayout.barW, by - 6);
-
-    // Segmented tally track
-    for (let i = 0; i < segs; i++) {
-      const x = clockLayout.barX + i * (sw + segGap);
-      if (i < val) {
-        ctx.fillStyle = accentFill;
-        ctx.fillRect(x, by, sw, barH);
-      } else {
-        ctx.strokeStyle = accentStroke;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x + 1, by + 1, sw - 2, barH - 2);
-      }
-    }
-
-    // Stamped [-] and [+] buttons flanking the gauge
     const drawStepBtn = (rect, glyph, disabled) => {
       ctx.save();
       ctx.globalAlpha = disabled ? 0.34 : 0.96;
@@ -727,15 +1274,84 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
       ctx.strokeStyle = accentStroke;
       ctx.stroke();
       ctx.fillStyle = accentFill;
-      ctx.font = '700 32px ui-monospace, "SF Mono", "PingFang SC", sans-serif';
+      ctx.font = `700 ${rect.h <= 44 ? 29 : 32}px ui-monospace, "SF Mono", "PingFang SC", sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(glyph, rect.x + rect.w * 0.5, rect.y + rect.h * 0.52);
       ctx.restore();
     };
-    drawStepBtn(clockLayout.minus, "−", val <= 0);
-    drawStepBtn(clockLayout.plus, "+", val >= segs);
-    ctx.restore();
+
+    for (const clockLayout of clockList.items) {
+      const cap = clockLayout.cap;
+      const segs = Math.max(2, Math.min(24, Number(cap.data?.segments) || 6));
+      const val = Math.max(0, Math.min(segs, Number(cap.data?.value) || 0));
+      const barH = clockList.items.length >= 2 ? 15 : 18;
+      const by = clockLayout.btnY + clockLayout.btnSize - barH - 4;
+      const segGap = segs > 10 ? 3 : 5;
+      const sw = (clockLayout.barW - segGap * (segs - 1)) / segs;
+      const isProjected = Boolean(activeCapId && cap.id === activeCapId);
+
+      ctx.save();
+      const clockLabel = String(cap.data?.name || "事件钟").trim();
+      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px "PingFang SC", "Noto Sans CJK SC", sans-serif`;
+      ctx.fillStyle = isProjected
+        ? accentFill
+        : dark
+          ? "rgba(243, 232, 208, 0.82)"
+          : "rgba(62, 50, 36, 0.78)";
+      ctx.textBaseline = "bottom";
+      ctx.textAlign = "left";
+      const prefix = isProjected ? "● " : "";
+      const maxNameW = clockLayout.barW - 50;
+      let shownName = `${prefix}${clockLabel}`;
+      while (shownName.length > 3 && ctx.measureText(shownName).width > maxNameW) {
+        shownName = `${shownName.slice(0, -2)}…`;
+      }
+      ctx.fillText(shownName, clockLayout.barX, by - 5);
+      ctx.textAlign = "right";
+      ctx.fillStyle = accentFill;
+      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px ui-monospace, "SF Mono", monospace`;
+      ctx.fillText(`${val}/${segs}`, clockLayout.barX + clockLayout.barW, by - 5);
+
+      for (let i = 0; i < segs; i++) {
+        const x = clockLayout.barX + i * (sw + segGap);
+        if (i < val) {
+          ctx.fillStyle = accentFill;
+          ctx.fillRect(x, by, sw, barH);
+        } else {
+          ctx.strokeStyle = accentStroke;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1, by + 1, sw - 2, barH - 2);
+        }
+      }
+
+      drawStepBtn(clockLayout.minus, "−", val <= 0);
+      drawStepBtn(clockLayout.plus, "+", val >= segs);
+      ctx.restore();
+    }
+
+    // Compact "+N 进度钟" overflow badge when a note holds more than 2 clocks
+    if (clockList.overflowCount > 0) {
+      ctx.save();
+      const badgeText = `+${clockList.overflowCount} 进度钟`;
+      ctx.font = '700 18px "PingFang SC", ui-monospace, sans-serif';
+      const tw = ctx.measureText(badgeText).width;
+      const bw = tw + 22;
+      const bh = 30;
+      const bx = 44;
+      const by = clockList.items[0].btnY + (clockList.items[0].btnSize - bh) * 0.5;
+      drawRoundedRectPath(ctx, bx, by, bw, bh, 6);
+      ctx.fillStyle = accentWash;
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = accentStroke;
+      ctx.stroke();
+      ctx.fillStyle = accentFill;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(badgeText, bx + bw * 0.5, by + bh * 0.53);
+      ctx.restore();
+    }
   }
 
   // Ink absorption pass
@@ -762,7 +1378,12 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
     const title = wrapText(ctx, note.title, width - 92, 2);
     title.forEach((line, i) => ctx.fillText(line, 46, top + i * 62));
     top += title.length * 62 + 22;
-    const footerReserve = clockCap || diceBtn ? 108 : 44;
+    const footerReserve =
+      clockList.items.length >= 2
+        ? 174
+        : clockCap || diceBtn
+          ? 108
+          : 44;
     const maxLines = Math.max(
       0,
       Math.min(5, Math.floor((height - top - footerReserve) / 56)),
@@ -832,7 +1453,7 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
 }
 
 export function createNoteTexture(note, image = null, options = {}) {
-  const width = 768,
+  const width = note?.cardStyle === "id_card" ? 1024 : 768,
     height = Math.round(width / cardAspect(note));
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -852,18 +1473,20 @@ export function createNoteTexture(note, image = null, options = {}) {
  */
 export function renderNotePreviewDataUrl(note, image = null) {
   const aspect = cardAspect(note);
-  const width = 384;
+  const isIdCard = note?.cardStyle === "id_card";
+  const width = isIdCard ? 512 : 384;
   const height = Math.round(width / aspect);
+  const fullW = isIdCard ? 1024 : 768;
   const full = document.createElement("canvas");
-  full.width = 768;
-  full.height = Math.round(768 / aspect);
+  full.width = fullW;
+  full.height = Math.round(fullW / aspect);
   drawNoteToCanvas(full, note, image);
   const thumb = document.createElement("canvas");
   thumb.width = width;
   thumb.height = height;
   const tctx = thumb.getContext("2d", { colorSpace: "srgb" });
   tctx.drawImage(full, 0, 0, width, height);
-  return thumb.toDataURL("image/webp", 0.86);
+  return thumb.toDataURL("image/webp", 0.9);
 }
 
 const roughMaps = new Map();
@@ -876,25 +1499,47 @@ export function noteRoughnessMap(note, photo = false) {
   canvas.height = Math.round(192 / aspect);
   const ctx = canvas.getContext("2d", { colorSpace: "srgb" });
   const isPolaroid = note.cardStyle === "polaroid";
-  // Satin-matte cardstock base with gentle organic variation
-  ctx.fillStyle = isPolaroid ? "#b8b8b8" : "#d4d4d4";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const rand = seededRand(hash(key));
-  for (let i = 0; i < 90; i++) {
-    const shade = (isPolaroid ? 172 : 196) + Math.floor(rand() * 34);
-    ctx.fillStyle = `rgba(${shade},${shade},${shade},0.28)`;
-    ctx.beginPath();
-    ctx.arc(rand() * canvas.width, rand() * canvas.height, 4 + rand() * 14, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (photo || isPolaroid) {
-    // Glossy photo emulsion region
-    const padX = isPolaroid ? canvas.width * 0.068 : (44 / 768) * canvas.width;
-    const padTop = isPolaroid ? canvas.height * 0.062 : (64 / (768 / aspect)) * canvas.height;
-    const availW = canvas.width - padX * 2;
-    const photoH = canvas.height * (isPolaroid ? 0.66 : 0.36);
-    ctx.fillStyle = photo ? "#1c1c1c" : "#444444";
-    ctx.fillRect(padX, padTop, availW, photoH);
+  const isIdCard = note.cardStyle === "id_card";
+  if (isIdCard) {
+    // Smooth laminated PVC finish with faint micro-wear and extra-gloss photo bay
+    ctx.fillStyle = "#484848";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const rand = seededRand(hash(key));
+    for (let i = 0; i < 45; i++) {
+      const shade = 62 + Math.floor(rand() * 26);
+      ctx.fillStyle = `rgba(${shade},${shade},${shade},0.22)`;
+      ctx.beginPath();
+      ctx.arc(rand() * canvas.width, rand() * canvas.height, 4 + rand() * 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#262626";
+    ctx.fillRect(
+      (654 / 1024) * canvas.width,
+      (148 / 646) * canvas.height,
+      (296 / 1024) * canvas.width,
+      (342 / 646) * canvas.height,
+    );
+  } else {
+    // Satin-matte cardstock base with gentle organic variation
+    ctx.fillStyle = isPolaroid ? "#b8b8b8" : "#d4d4d4";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const rand = seededRand(hash(key));
+    for (let i = 0; i < 90; i++) {
+      const shade = (isPolaroid ? 172 : 196) + Math.floor(rand() * 34);
+      ctx.fillStyle = `rgba(${shade},${shade},${shade},0.28)`;
+      ctx.beginPath();
+      ctx.arc(rand() * canvas.width, rand() * canvas.height, 4 + rand() * 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (photo || isPolaroid) {
+      // Glossy photo emulsion region
+      const padX = isPolaroid ? canvas.width * 0.068 : (44 / 768) * canvas.width;
+      const padTop = isPolaroid ? canvas.height * 0.062 : (64 / (768 / aspect)) * canvas.height;
+      const availW = canvas.width - padX * 2;
+      const photoH = canvas.height * (isPolaroid ? 0.66 : 0.36);
+      ctx.fillStyle = photo ? "#1c1c1c" : "#444444";
+      ctx.fillRect(padX, padTop, availW, photoH);
+    }
   }
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = NoColorSpace;

@@ -20,13 +20,19 @@ import type {
   PinColor,
 } from "../domain/types";
 import { paperOptions } from "../domain/paperColors.js";
-import { renderNotePreviewDataUrl } from "../features/polaroids/noteTexture.js";
+import {
+  ID_CARD_DEFAULT_BODY,
+  parseIdCardFields,
+  renderNotePreviewDataUrl,
+  setIdCardEnrolledAt,
+} from "../features/polaroids/noteTexture.js";
 
 const STYLE_LABELS: Record<CardStyle, string> = {
   note: "纸笺",
   polaroid: "拍立得",
   dossier: "案卷索引",
   urgent: "紧急封条",
+  id_card: "证件卡",
 };
 
 const BURN_LABELS: Record<BurnMode, string> = {
@@ -78,6 +84,7 @@ export function Inspector({
   edges = [],
   onEdge,
   indentRect = null,
+  initialShowTools = false,
 }: {
   note: Note | null;
   store: BoardStore;
@@ -90,6 +97,7 @@ export function Inspector({
   edges?: NoteEdge[];
   onEdge?: (edge: NoteEdge) => void;
   indentRect?: IndentRect | null;
+  initialShowTools?: boolean;
 }) {
   const [draft, setDraft] = useState(() =>
     note
@@ -109,7 +117,7 @@ export function Inspector({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [showTools, setShowTools] = useState(false);
+  const [showTools, setShowTools] = useState(initialShowTools);
   const [editorExpanded, setEditorExpanded] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -844,17 +852,23 @@ export function Inspector({
                           <select
                             value={draft.cardStyle}
                             disabled={readonly}
-                            onChange={(e) =>
-                              setDraft({
-                                ...draft,
-                                cardStyle: e.target.value as CardStyle,
-                              })
-                            }
+                            onChange={(e) => {
+                              const nextStyle = e.target.value as CardStyle;
+                              setDraft((prev) => ({
+                                ...prev,
+                                cardStyle: nextStyle,
+                                body:
+                                  nextStyle === "id_card" && !prev.body.trim()
+                                    ? ID_CARD_DEFAULT_BODY
+                                    : prev.body,
+                              }));
+                            }}
                           >
                             <option value="note">纸笺</option>
                             <option value="polaroid">拍立得</option>
                             <option value="dossier">案卷索引</option>
                             <option value="urgent">紧急封条</option>
+                            <option value="id_card">证件卡</option>
                           </select>
                         </label>
                         <label>
@@ -896,6 +910,30 @@ export function Inspector({
                           </select>
                         </label>
                       </div>
+
+                      {/* ID Card Enrollment Date Field */}
+                      {draft.cardStyle === "id_card" && (
+                        <div className="note-id-fields">
+                          <label>
+                            <span>入学时间</span>
+                            <input
+                              type="text"
+                              disabled={readonly}
+                              placeholder="例如 2023.09"
+                              value={parseIdCardFields(draft).enrolledAt}
+                              onChange={(e) =>
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  body: setIdCardEnrolledAt(
+                                    prev.body,
+                                    e.target.value,
+                                  ),
+                                }))
+                              }
+                            />
+                          </label>
+                        </div>
+                      )}
 
                       {/* Burnt Note Shader Controls */}
                       <div className="note-burn-controls">
@@ -972,18 +1010,33 @@ export function Inspector({
                     {plugins
                       .filter((p) => p.type !== "secret" || role === "gm")
                       .map((p) => {
-                        const existing = draft.capabilities.find(
+                        const isMulti = p.type === "event_clock";
+                        const matching = draft.capabilities.filter(
                           (c) => c.type === p.type,
                         );
-                        const active = Boolean(existing?.enabled);
+                        const existing = matching[0];
+                        const active = matching.some((c) => c.enabled);
                         return (
                           <button
                             key={p.type}
                             type="button"
                             className={`note-mech-chip ${existing ? "attached" : ""} ${active ? "active" : ""}`}
-                            aria-pressed={active}
+                            aria-pressed={!isMulti ? active : undefined}
                             onClick={() => {
-                              if (!existing) {
+                              if (isMulti) {
+                                const cap = createCapability("event_clock");
+                                const nextNum = matching.length + 1;
+                                if (nextNum > 1) {
+                                  cap.data = {
+                                    ...cap.data,
+                                    name: `进度钟 ${nextNum}`,
+                                  };
+                                }
+                                setDraft({
+                                  ...draft,
+                                  capabilities: [...draft.capabilities, cap],
+                                });
+                              } else if (!existing) {
                                 setDraft({
                                   ...draft,
                                   capabilities: [
@@ -1002,7 +1055,15 @@ export function Inspector({
                             }}
                           >
                             <i aria-hidden="true">{p.icon}</i>
-                            <span>{existing ? p.label : `＋ ${p.label}`}</span>
+                            <span>
+                              {isMulti
+                                ? matching.length > 0
+                                  ? `＋ ${p.label} (${matching.length})`
+                                  : `＋ ${p.label}`
+                                : existing
+                                  ? p.label
+                                  : `＋ ${p.label}`}
+                            </span>
                           </button>
                         );
                       })}

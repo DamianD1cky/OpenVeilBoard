@@ -35,6 +35,8 @@ export class NoteField {
       pointerup: (e) => this.up(e),
       pointercancel: () => this.cancel(),
       contextmenu: (e) => this.contextMenu(e),
+      wheel: (e) => this.wheel(e),
+      dblclick: (e) => this.dblClick(e),
       pointerleave: () => {
         if (!this.downState) {
           this.setHoveredPin(null);
@@ -45,17 +47,25 @@ export class NoteField {
       },
     };
     Object.entries(this.handlers).forEach(([key, handler]) =>
-      this.canvas.addEventListener(key, handler),
+      this.canvas.addEventListener(
+        key,
+        handler,
+        key === "wheel" ? { passive: false } : undefined,
+      ),
     );
     this.off = ctx.counter.subscribe(() => {
       for (const card of this.cards.values())
         card.update(card.note, this.cardWidthFor(card.note));
       if (this.avoidZone) this.applyAvoidance(false);
-      if (this.activeFloorClockNoteId) {
-      for (const [id, card] of this.cards) {
-        card.setClockProjected(id === this.activeFloorClockNoteId);
+      if (this.activeFloorClock?.noteId) {
+        for (const [id, card] of this.cards) {
+          card.setClockProjected(
+            id === this.activeFloorClock.noteId
+              ? this.activeFloorClock.capId
+              : null,
+          );
+        }
       }
-    }
     if (this.archiveMode) this.syncArchiveCards(false);
     });
   }
@@ -69,8 +79,10 @@ export class NoteField {
       typeof styleOrNote === "string"
         ? styleOrNote
         : styleOrNote?.cardStyle ?? "note";
-    // Polaroids are tall (0.8 aspect); scale width down so their visual footprint stays compact & balanced
-    return style === "polaroid" ? base * 0.72 : base;
+    // Polaroids are tall (0.8 aspect); ID cards are landscape PVC (1.586 aspect)
+    if (style === "polaroid") return base * 0.72;
+    if (style === "id_card") return base * 1.12;
+    return base;
   }
   freePosition(style, preferred = { x: 0, y: 0 }) {
     const { layout, zone } = this.ctx.counter.get(),
@@ -162,9 +174,13 @@ export class NoteField {
         });
       }
     }
-    if (this.activeFloorClockNoteId) {
+    if (this.activeFloorClock?.noteId) {
       for (const [id, card] of this.cards) {
-        card.setClockProjected(id === this.activeFloorClockNoteId);
+        card.setClockProjected(
+          id === this.activeFloorClock.noteId
+            ? this.activeFloorClock.capId
+            : null,
+        );
       }
     }
     if (this.archiveMode) this.syncArchiveCards(false);
@@ -476,10 +492,16 @@ export class NoteField {
     this.callbacks.onDiceButtonHover?.(card ? card.note.id : null);
   }
   setActiveFloorClock(clock) {
-    const activeNoteId = clock?.noteId ?? null;
-    this.activeFloorClockNoteId = activeNoteId;
+    this.activeFloorClock =
+      clock?.noteId && clock?.capId
+        ? { noteId: clock.noteId, capId: clock.capId }
+        : null;
     for (const [id, card] of this.cards) {
-      card.setClockProjected(id === activeNoteId);
+      card.setClockProjected(
+        this.activeFloorClock && id === this.activeFloorClock.noteId
+          ? this.activeFloorClock.capId
+          : null,
+      );
     }
   }
   clockAt(point) {
@@ -487,25 +509,40 @@ export class NoteField {
     for (const card of [...this.cards.values()].sort(
       (a, b) => b.note.layer - a.note.layer,
     )) {
-      const action = card.clockHitTest(point);
-      if (!action) continue;
-      if (action === "toggle") {
-        return { card, action: "toggle", delta: 0 };
+      const hit = card.clockHitTest(point);
+      if (!hit) continue;
+      if (hit.action === "toggle") {
+        return { card, capId: hit.capId, action: "toggle", delta: 0 };
       }
       if (this.callbacks.canEdit && !this.callbacks.canEdit(card.note)) {
         return null;
       }
-      return { card, action, delta: action === "plus" ? 1 : -1 };
+      return {
+        card,
+        capId: hit.capId,
+        action: hit.action,
+        delta: hit.action === "plus" ? 1 : -1,
+      };
     }
     return null;
   }
   setHoveredClockBtn(hit) {
     const prev = this.hoveredClockBtnHit;
-    if (prev?.card === hit?.card && prev?.action === hit?.action) return;
+    if (
+      prev?.card === hit?.card &&
+      prev?.capId === hit?.capId &&
+      prev?.action === hit?.action
+    )
+      return;
     this.hoveredClockBtnHit = hit ?? null;
     this.callbacks.onClockButtonHover?.(
       hit
-        ? { noteId: hit.card.note.id, action: hit.action, delta: hit.delta }
+        ? {
+            noteId: hit.card.note.id,
+            capId: hit.capId,
+            action: hit.action,
+            delta: hit.delta,
+          }
         : null,
     );
   }
@@ -595,11 +632,59 @@ export class NoteField {
       if (hoverTarget?.kind !== "edge") this.ctx.rope?.highlight(null);
     }
   }
+  wheel(e) {
+    if (!this.enabled || this.archiveMode) return;
+    const scene = this.ctx.scene;
+    if (!scene?.setViewZoom) return;
+    e.preventDefault();
+    const anchor = this.point(e);
+    const factor = e.ctrlKey ? 0.0085 : 0.0014;
+    const currentZoom = scene.viewCam?.targetZoom ?? 1;
+    const nextZoom = currentZoom * Math.exp(-e.deltaY * factor);
+    scene.setViewZoom(nextZoom, anchor);
+  }
+  dblClick(e) {
+    if (!this.enabled || this.archiveMode) return;
+    const scene = this.ctx.scene;
+    if (!scene?.resetView || (scene.viewCam?.targetZoom ?? 1) <= 1.02) return;
+    const point = this.point(e);
+    if (!point) return;
+    if (this.at(point) || this.pinAt(point) || this.clockAt(point) || this.diceAt(point)) {
+      return;
+    }
+    scene.resetView();
+  }
   down(e) {
-    if (!this.enabled || e.button !== 0) return;
+    if (!this.enabled || (e.button !== 0 && e.button !== 1)) return;
     const point = this.point(e);
     if (!point) return;
     this.lastPointerPoint = point.clone();
+    const zoom = this.ctx.scene?.viewCam?.targetZoom ?? 1;
+    if (e.button === 1) {
+      if (zoom <= 1.01) return;
+      e.preventDefault();
+      this.downState = {
+        card: null,
+        pinCard: null,
+        clockHit: null,
+        diceCard: null,
+        x: e.clientX,
+        y: e.clientY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        time: performance.now(),
+        offsetX: 0,
+        offsetZ: 0,
+        moved: false,
+        canPan: true,
+        panning: true,
+        wasDocked: false,
+      };
+      this.canvas.setPointerCapture(e.pointerId);
+      this.pointerId = e.pointerId;
+      this.canvas.style.cursor = "grabbing";
+      return;
+    }
     const canLink = !this.archiveMode && (this.callbacks.canLink?.() ?? true);
     const canRoll = !this.archiveMode && (this.callbacks.canRoll?.() ?? true);
     const pinCard = canLink ? this.pinAt(point) : null;
@@ -628,10 +713,14 @@ export class NoteField {
       diceCard,
       x: e.clientX,
       y: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
       time: performance.now(),
       offsetX: card ? card.object.position.x - point.x : 0,
       offsetZ: card ? card.object.position.z - point.z : 0,
       moved: false,
+      canPan: !card && !this.archiveMode && !this.linkStartId && zoom > 1.02,
+      panning: false,
       wasDocked,
     };
     this.canvas.setPointerCapture(e.pointerId);
@@ -700,6 +789,23 @@ export class NoteField {
       return;
     }
     down.moved ||= Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 6;
+    if (down.panning || (down.canPan && down.moved)) {
+      down.panning = true;
+      const { layout } = this.ctx.counter.get();
+      const scene = this.ctx.scene;
+      if (layout && scene?.panViewBy) {
+        const rect = this.canvas.getBoundingClientRect();
+        const z = Math.max(1, scene.viewCam?.zoom ?? 1);
+        const worldPerPx = layout.view.height / z / Math.max(rect.height, 1);
+        const dx = -(e.clientX - down.lastX) * worldPerPx;
+        const dz = -(e.clientY - down.lastY) * worldPerPx;
+        down.lastX = e.clientX;
+        down.lastY = e.clientY;
+        scene.panViewBy(dx, dz);
+        this.canvas.style.cursor = "grabbing";
+      }
+      return;
+    }
     if (!down.card || !down.moved) return;
     if (!this.callbacks.canEdit?.(down.card.note)) return;
     const { layout, zone } = this.ctx.counter.get();
@@ -744,6 +850,11 @@ export class NoteField {
       card = down.card;
     if (point) this.lastPointerPoint = point.clone();
     this.ctx.counterObject.well?.highlight(false);
+    if (down.panning) {
+      this.canvas.style.cursor = "default";
+      this.releaseCapture();
+      return;
+    }
     if (card && down.moved && card.dragging) {
       if (this.archiveMode) {
         this.callbacks.onArchivePull?.(null);
@@ -814,11 +925,15 @@ export class NoteField {
       } else if (down.clockHit) {
         down.clockHit.card.pulse();
         if (down.clockHit.action === "toggle") {
-          this.callbacks.onCardToggleClockBackdrop?.(down.clockHit.card.note.id);
+          this.callbacks.onCardToggleClockBackdrop?.(
+            down.clockHit.card.note.id,
+            down.clockHit.capId,
+          );
         } else {
           this.callbacks.onCardStepClock?.(
             down.clockHit.card.note.id,
             down.clockHit.delta,
+            down.clockHit.capId,
           );
         }
       } else if (down.diceCard) {

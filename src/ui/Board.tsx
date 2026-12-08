@@ -14,6 +14,7 @@ import { createSupabaseRepository } from "../data/supabaseRepository";
 import { createLocalRepository } from "../data/localRepository";
 import { FallbackBoard2D, type BoardCallbacks } from "./FallbackBoard2D";
 import { Inspector } from "./Inspector";
+import { NoteReaderOverlay } from "./NoteReaderOverlay";
 import { ArchiveDrawer } from "./ArchiveDrawer";
 import { HoverDeck } from "./HoverDeck";
 import { ClockDialog } from "./ClockDialog";
@@ -23,6 +24,7 @@ import {
   SurfaceThemeDrawer,
   type SurfaceDrawerTab,
 } from "./SurfaceThemeDrawer";
+import { TacticalMapView } from "./TacticalMapView";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
@@ -140,6 +142,7 @@ export function Board({
     [diceBtnHovered, setDiceBtnHovered] = useState<string | null>(null),
     [clockBtnHovered, setClockBtnHovered] = useState<{
       noteId: string;
+      capId?: string;
       action: "plus" | "minus" | "toggle";
       delta: number;
     } | null>(null),
@@ -147,7 +150,10 @@ export function Board({
       { mode: "hidden" } | { mode: "pin"; key: string } | null
     >(null),
     [archivePullId, setArchivePullId] = useState<string | null>(null),
-    [linkStart, setLinkStart] = useState<string | null>(null);
+    [linkStart, setLinkStart] = useState<string | null>(null),
+    [readerNoteId, setReaderNoteId] = useState<string | null>(null),
+    [inspectorOpenTools, setInspectorOpenTools] = useState(false),
+    [zoomLevel, setZoomLevel] = useState(1);
   const [error, setError] = useState(""),
     [formula, setFormula] = useState("1d20"),
     [material, setMaterial] = useState("ivory"),
@@ -181,6 +187,7 @@ export function Board({
       setRoomMenu(false);
       setOverlay(null);
       setEdge(null);
+      setReaderNoteId(null);
     }
   }, [accountOpen]);
   useEffect(() => {
@@ -188,6 +195,40 @@ export function Board({
       onCloseAccount?.();
     }
   }, [route.kind, accountOpen, onCloseAccount]);
+  useEffect(() => {
+    if (route.kind === "note" || route.kind === "new") {
+      setReaderNoteId(null);
+    }
+  }, [route.kind]);
+  useEffect(() => {
+    if (overlay || edge || roomMenu) {
+      setReaderNoteId(null);
+    }
+  }, [overlay, edge, roomMenu]);
+  useEffect(() => {
+    scene?.focusNote?.(readerNoteId);
+  }, [scene, readerNoteId]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "0" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if (route.kind === "home" && !readerNoteId && zoomLevel > 1.02) {
+        e.preventDefault();
+        scene?.resetView?.();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [scene, route.kind, readerNoteId, zoomLevel]);
   const lastRoll = useRef<string | null>(null),
     lastRollMeta = useRef<{ notation: string; label: string } | null>(null),
     rollFromCorner = useRef(false),
@@ -212,7 +253,18 @@ export function Board({
       navigateBoard(inspected?.archivedAt ? "/archive" : "/");
     }
   };
-  const inspect = (id: string) => {
+  const openReader = (id: string) => {
+    onCloseAccount?.();
+    setOverlay(null);
+    setEdge(null);
+    setRoomMenu(false);
+    setHovered(null);
+    setQuickEdge(null);
+    setReaderNoteId(id);
+  };
+  const inspect = (id: string, openTools = false) => {
+    setReaderNoteId(null);
+    setInspectorOpenTools(openTools);
     setOverlay(null);
     setEdge(null);
     setRoomMenu(false);
@@ -426,12 +478,16 @@ export function Board({
     }
     return syncedPrimaryClock;
   }, [floorClockOverride, floorClockItems, syncedPrimaryClock]);
-  const toggleCardClockBackdrop = (noteId: string) => {
+  const toggleCardClockBackdrop = (noteId: string, capId?: string) => {
     const notes = store.getSnapshot().notes;
     const target = notes.find((n) => n.id === noteId && !n.archivedAt);
-    const clockCap = target?.capabilities.find(
-      (c) => c.enabled && c.type === "event_clock",
-    );
+    const clockCap = capId
+      ? target?.capabilities.find(
+          (c) => c.enabled && c.type === "event_clock" && c.id === capId,
+        )
+      : target?.capabilities.find(
+          (c) => c.enabled && c.type === "event_clock",
+        );
     if (!target || !clockCap) return;
     const key = `${target.id}:${clockCap.id}`;
     playSound("polaroid.dock", { volume: 0.2, rate: 1.24 });
@@ -480,7 +536,7 @@ export function Board({
       if (linkStart) {
         if (linkStart === id) setLinkStart(null);
         else connect(id);
-      } else inspect(id);
+      } else openReader(id);
     },
     onHover: (id) => {
       setHovered(id);
@@ -498,17 +554,21 @@ export function Board({
     onClockButtonHover: (hit) => {
       setClockBtnHovered(hit);
     },
-    onCardStepClock: (id, delta) => {
+    onCardStepClock: (id, delta, capId) => {
       const target = store.getSnapshot().notes.find((n) => n.id === id);
       if (!target || !bridge.current.canEdit(target)) return;
-      const clockCap = target.capabilities.find(
-        (c) => c.enabled && c.type === "event_clock",
-      );
+      const clockCap = capId
+        ? target.capabilities.find(
+            (c) => c.enabled && c.type === "event_clock" && c.id === capId,
+          )
+        : target.capabilities.find(
+            (c) => c.enabled && c.type === "event_clock",
+          );
       if (!clockCap) return;
       stepEventClock(target.id, clockCap.id, delta);
     },
-    onCardToggleClockBackdrop: (id) => {
-      toggleCardClockBackdrop(id);
+    onCardToggleClockBackdrop: (id, capId) => {
+      toggleCardClockBackdrop(id, capId);
     },
     onCardRoll: (id) => {
       if (room.role === "observer" || rolling) return;
@@ -564,6 +624,7 @@ export function Board({
     onBlank: () => {
       setLinkStart(null);
       setResult(null);
+      setReaderNoteId(null);
       scene?.dice.tidyToCorner();
     },
     onLinkStart: (id) => {
@@ -586,6 +647,9 @@ export function Board({
       setRoomMenu(false);
       setEdge(null);
       setOverlay("dice");
+    },
+    onZoomChange: (zoom) => {
+      setZoomLevel(zoom);
     },
   };
   useEffect(() => {
@@ -713,9 +777,16 @@ export function Board({
   const clockBtnNote = clockBtnHovered
     ? (state.notes.find((n) => n.id === clockBtnHovered.noteId) ?? null)
     : null;
-  const clockBtnCap = clockBtnNote?.capabilities.find(
-    (c) => c.enabled && c.type === "event_clock",
-  );
+  const clockBtnCap = clockBtnHovered?.capId
+    ? clockBtnNote?.capabilities.find(
+        (c) =>
+          c.enabled &&
+          c.type === "event_clock" &&
+          c.id === clockBtnHovered.capId,
+      )
+    : clockBtnNote?.capabilities.find(
+        (c) => c.enabled && c.type === "event_clock",
+      );
   const clockBtnHint = (() => {
     if (!clockBtnNote || !clockBtnCap || !clockBtnHovered) return null;
     const segs = Math.max(2, Math.min(24, Number(clockBtnCap.data?.segments) || 6));
@@ -777,6 +848,18 @@ export function Board({
   const resultOpen = Boolean(result?.result && !activeModal && !isArchiveView);
   const resultPresence = usePresence(resultOpen, 155);
   const resultShown = usePreservedValue(result, resultOpen);
+  const readerNote = readerNoteId
+    ? (state.notes.find((n) => n.id === readerNoteId) ?? null)
+    : null;
+  const readerOpen = Boolean(
+    readerNote && (route.kind === "home" || route.kind === "archive") && !activeModal,
+  );
+  const readerPresence = usePresence(readerOpen, 185);
+  const readerShown = usePreservedValue(readerNote, readerOpen);
+  const zoomPillOpen = Boolean(
+    route.kind === "home" && !activeModal && !readerOpen && zoomLevel > 1.03,
+  );
+  const zoomPillPresence = usePresence(zoomPillOpen, 150);
   const floorClockHidden =
     !showCornerBar ||
     Boolean(
@@ -864,6 +947,17 @@ export function Board({
                   }}
                 >
                   投骰
+                </button>
+                <button
+                  onClick={() => {
+                    onCloseAccount?.();
+                    setRoomMenu(false);
+                    setOverlay(null);
+                    setEdge(null);
+                    navigateBoard("/map");
+                  }}
+                >
+                  地图
                 </button>
                 <button
                   aria-pressed={overlay === "surface"}
@@ -973,6 +1067,7 @@ export function Board({
         role={room.role}
         hidden={
           activeModal ||
+          readerOpen ||
           Boolean(quickEdge) ||
           Boolean(result?.result) ||
           (hoverBlocked && !pinHint)
@@ -1095,13 +1190,17 @@ export function Board({
       )}
       {(route.kind === "new" || (route.kind === "note" && currentNote)) && (
         <Inspector
-          key={selectedId ?? "new"}
+          key={`${selectedId ?? "new"}:${inspectorOpenTools ? "tools" : "body"}`}
           note={currentNote}
           store={store}
           scene={scene}
           userId={session.user.id}
           role={room.role}
-          onClose={close}
+          initialShowTools={inspectorOpenTools}
+          onClose={(target) => {
+            setInspectorOpenTools(false);
+            close(target);
+          }}
           onDelete={(id) => {
             close();
             if (scene?.burnNote) {
@@ -1133,6 +1232,26 @@ export function Board({
           <p className="empty-box">这张便签可能已被移除或归属其他房间。</p>
         </PaperDialog>
       )}
+      {route.kind === "map" && (
+        <TacticalMapView
+          campaignId={room.campaignId}
+          role={room.role}
+          userName={session.user.displayName}
+          notes={state.notes}
+          indentRect={indentRect}
+          onClose={() => {
+            setOverlay(null);
+            navigateBoard("/");
+          }}
+          onOpenNote={(noteId) => {
+            setOverlay(null);
+            inspect(noteId);
+          }}
+          onOpenDice={() => {
+            setOverlay(overlay === "dice" ? null : "dice");
+          }}
+        />
+      )}
       {archivePresence.mounted && (
         <ArchiveDrawer
           notes={state.notes}
@@ -1141,10 +1260,75 @@ export function Board({
           userId={session.user.id}
           role={room.role}
           onClose={close}
-          onInspect={inspect}
+          onInspect={openReader}
           indentRect={indentRect}
           exiting={archivePresence.state === "exiting"}
         />
+      )}
+      {readerPresence.mounted && readerShown && (
+        <NoteReaderOverlay
+          note={readerShown}
+          allNotes={state.notes}
+          edges={state.edges}
+          userId={session.user.id}
+          role={room.role}
+          activeFloorClockKey={activeFloorClock?.key ?? null}
+          indentRect={indentRect}
+          exiting={readerPresence.state === "exiting"}
+          onClose={() => setReaderNoteId(null)}
+          onEdit={(openTools = false) => inspect(readerShown.id, openTools)}
+          onStepClock={stepEventClock}
+          onToggleClockBackdrop={toggleCardClockBackdrop}
+          onRoll={(notation, label, id) => {
+            setReaderNoteId(null);
+            void roll(notation, label, id);
+          }}
+          onSelectLinkedNote={(targetId) => openReader(targetId)}
+          onEditEdge={(targetEdge) => {
+            setReaderNoteId(null);
+            setEdge(targetEdge);
+          }}
+          onToggleTask={(noteId, nextBody) =>
+            safe(store.patch(noteId, { body: nextBody }))
+          }
+        />
+      )}
+      {zoomPillPresence.mounted && (
+        <div
+          className={`tray-zoom-pill ${zoomPillPresence.state === "exiting" ? "exiting" : ""}`}
+          style={
+            indentRect
+              ? {
+                  left: `${indentRect.left + 26}px`,
+                  bottom: `${Math.max(20, window.innerHeight - (indentRect.top + indentRect.height) + 20)}px`,
+                }
+              : undefined
+          }
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            aria-label="缩小桌面"
+            onClick={() => scene?.setViewZoom?.(Math.max(1, zoomLevel - 0.35))}
+          >
+            −
+          </button>
+          <span>{Math.round(zoomLevel * 100)}%</span>
+          <button
+            type="button"
+            aria-label="放大桌面"
+            onClick={() => scene?.setViewZoom?.(Math.min(2.4, zoomLevel + 0.35))}
+          >
+            ＋
+          </button>
+          <button
+            type="button"
+            title="恢复全景视角 (0)"
+            onClick={() => scene?.resetView?.()}
+          >
+            归位
+          </button>
+        </div>
       )}
       {surfacePresence.mounted && (
         <SurfaceThemeDrawer
