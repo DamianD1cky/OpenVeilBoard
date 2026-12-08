@@ -15,11 +15,14 @@ export class Skeleton {
     this.bones = bones.slice();
     this.boneInverses = boneInverses;
     this.boneMatrices = new Float32Array(this.bones.length * 16);
+    this.worldTransforms = new Float64Array(this.boneMatrices.length);
+    this.version = 0;
     if (boneInverses.length === 0) {
       this.calculateInverses();
     }
   }
   calculateInverses() {
+    this.worldTransforms.fill(NaN);
     this.boneInverses.length = 0;
     for (const bone of this.bones) {
       const inverse = new Matrix4();
@@ -46,11 +49,17 @@ export class Skeleton {
   }
   update() {
     const bones = this.bones;
+    let updated = false;
     for (let i = 0; i < bones.length; i++) {
       const matrix = bones[i] ? bones[i].matrixWorld : _identity;
+      const offset = i * 16;
+      if (matrix.elements.every((value, index) => value === this.worldTransforms[offset + index])) continue;
+      this.worldTransforms.set(matrix.elements, offset);
       _offsetMatrix.multiplyMatrices(matrix, this.boneInverses[i]);
-      _offsetMatrix.toArray(this.boneMatrices, i * 16);
+      _offsetMatrix.toArray(this.boneMatrices, offset);
+      updated = true;
     }
+    if (updated) this.version++;
   }
 }
 const _skinIndex = [0, 0, 0, 0];

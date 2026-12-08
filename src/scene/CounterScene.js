@@ -19,8 +19,8 @@ import {
 import { resolveSurfaceTheme } from "./surfacePresets.js";
 import { Gobo } from "./gobo.js";
 import { ScenePost, objectData } from "./post.js";
-import { createPMREM, loadGainMap } from "../engine/pmrem.js";
-import { ENVIRONMENT_GAINMAP } from "../shared/sceneAssets.js";
+import { loadBakedPMREM } from "../engine/bakedPMREM.js";
+import { ENVIRONMENT_GAINMAP, ENVIRONMENT_PMREM } from "../shared/sceneAssets.js";
 import {
   createRenderBudget,
   sampleRenderBudget,
@@ -30,6 +30,7 @@ import {
 } from "../shared/renderBudget.js";
 import { Counter } from "./Counter.js";
 import { NoteField } from "./NoteField.js";
+import { PinBatch } from "./PinBatch.js";
 import { RopeLinkLayer } from "./RopeLinkLayer.js";
 import { SurfaceClock3D } from "./SurfaceClock3D.js";
 import { SurfaceMenu3D } from "./SurfaceMenu3D.js";
@@ -84,6 +85,7 @@ export class CounterScene {
       }),
       route: createStore({ pathname: "/", notFound: false }),
     };
+    app.shouldContinue = () => this.needsNextFrame();
     app.events.disconnect(); // The note field owns one explicit pointer classifier.
     app.renderer.objectData = objectData;
     app.scene.background = new Color("#24221e");
@@ -128,7 +130,7 @@ export class CounterScene {
       app.onFrame((_, dt) =>
         ctx.gobo.frame(
           dt,
-          matchMedia("(prefers-reduced-motion: reduce)").matches,
+          this.motionPreference?.matches ?? false,
         ),
       ),
     );
@@ -150,6 +152,8 @@ export class CounterScene {
       app.stores.size.subscribe(() => this.emitIndentRect()),
     );
     ctx.scene = this;
+    this.pins = ctx.pinBatch = new PinBatch(app);
+    app.scene.add(this.pins.object);
     this.field = new NoteField(ctx, this.callbacks);
     app.scene.add(this.field.object);
     this.rope = ctx.rope = new RopeLinkLayer(ctx, this.field);
@@ -180,8 +184,11 @@ export class CounterScene {
       dprMax: c.scene.dprMax,
       deviceDpr: devicePixelRatio,
     });
-    const input = () => noteRenderBudgetInput(budget);
-    const inputEvents = ["pointerdown", "pointermove", "wheel", "keydown"];
+    const input = () => {
+      noteRenderBudgetInput(budget);
+      app.invalidate();
+    };
+    const inputEvents = ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel", "keydown", "focusin", "focusout"];
     for (const event of inputEvents)
       window.addEventListener(event, input, { passive: true });
     this.cleanups.push(() => {
@@ -201,12 +208,15 @@ export class CounterScene {
         if (next != null) app.setDpr(next);
       }),
     );
-    const visibility = () =>
-      app.setFrameloop(document.hidden ? "never" : "always");
+    const visibility = () => app.setFrameloop(document.hidden ? "never" : "demand");
     document.addEventListener("visibilitychange", visibility);
+    const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+    this.motionPreference = motionPreference;
+    motionPreference.addEventListener("change", input);
     this.cleanups.push(() =>
       document.removeEventListener("visibilitychange", visibility),
     );
+    this.cleanups.push(() => motionPreference.removeEventListener("change", input));
     this.cleanups.push(
       app.onFrame((_, dt) => this.updateViewCamera(dt), -0.9),
     );
@@ -232,31 +242,60 @@ export class CounterScene {
           this.blur.value,
           (this.projection?.lightboxProgress ?? 0) * 0.85,
         );
-        ctx.post.render(app.scene, app.camera, null);
+        ctx.post.render(app.scene, app.camera, null, {
+          allowAmbient: this.canCacheAmbient(),
+          allowInteraction: this.canRedrawInteraction(),
+        });
       }, 1),
     );
     await Promise.all([
       ctx.gobo.load(c.gobo.blur),
       this.counter.ready,
-      loadGainMap(app.renderer, ENVIRONMENT_GAINMAP).then((map) => {
-        try {
-          app.scene.environment = createPMREM(app.renderer, map.texture);
-          app.scene.environmentIntensity = c.environment.intensity;
-        } finally {
-          const release = () => map.dispose();
-          app.renderer.device.queue.onSubmittedWorkDone().then(release, release);
-        }
-      }),
+      this.loadEnvironment(),
     ]);
     // Re-apply after async gobo texture load so pattern & softness take effect on Flora 11
     this.applyLightingRig(computeLightingRig(this.lightingState));
     app.renderer.device.lost.then(() => {
       if (!this.disposed) this.callbacks.onLost?.();
     });
+    visibility();
     app.start();
+    const warmPipelines = setTimeout(() => {
+      if (!this.disposed && !app.renderer.lost) ctx.post.warm(app.scene, app.camera);
+    }, 600);
+    this.cleanups.push(() => clearTimeout(warmPipelines));
     this.ctx.app.container.dataset.scene = "ready";
   }
+
+  async loadEnvironment() {
+    const { app, ctx } = this;
+    let environment;
+    try {
+      environment = await loadBakedPMREM(ENVIRONMENT_PMREM);
+    } catch (error) {
+      if (this.disposed) return;
+      console.warn("Baked environment unavailable, generating PMREM", error);
+      const { createPMREM, loadGainMap } = await import("../engine/pmrem.js");
+      if (this.disposed) return;
+      const map = await loadGainMap(app.renderer, ENVIRONMENT_GAINMAP);
+      try {
+        if (this.disposed) return;
+        environment = createPMREM(app.renderer, map.texture);
+        environment.dispose = () => environment.target.dispose();
+      } finally {
+        const release = () => map.dispose();
+        app.renderer.device.queue.onSubmittedWorkDone().then(release, release);
+      }
+    }
+    if (this.disposed) {
+      environment.dispose();
+      return;
+    }
+    app.scene.environment = environment;
+    app.scene.environmentIntensity = ctx.controls.environment.intensity;
+  }
   sync(snapshot) {
+    this.app.invalidate();
     this.field.sync(snapshot.notes);
     this.rope.sync(snapshot.notes, snapshot.edges);
     this.clock.setClock(snapshot.clock);
@@ -343,18 +382,23 @@ export class CounterScene {
   }
   setNoteProjection(state) {
     this.projection?.setState(state);
+    this.app.invalidate();
   }
   setNoteProjectionBounds(bounds) {
     this.projection?.setBounds(bounds);
+    this.app.invalidate();
   }
   selectProjectionIndex(index) {
     this.projection?.selectIndex(index);
+    this.app.invalidate();
   }
   openProjectionLightbox(index) {
     this.projection?.openLightbox(index);
+    this.app.invalidate();
   }
   closeProjectionLightbox(immediate = false) {
     this.projection?.closeLightbox(immediate);
+    this.app.invalidate();
   }
   async setSurfaceTheme(theme, { animate = true } = {}) {
     if (!this.counter) return;
@@ -363,7 +407,9 @@ export class CounterScene {
     const prevKey = this.counter.appliedThemeKey;
     const dipDur = whenMotion(0.12);
     if (!animate || !prevKey || prevKey === nextKey || dipDur <= 0) {
-      return this.counter.setSurfaceTheme(theme);
+      await this.counter.setSurfaceTheme(theme);
+      this.app.invalidate();
+      return;
     }
     const token = ++this.surfaceSwitchToken;
     gsap.killTweensOf(this.surfaceExposure);
@@ -377,6 +423,7 @@ export class CounterScene {
         onUpdate: () => {
           this.app.renderer.exposure =
             this.baseExposure * this.surfaceExposure.scale;
+          this.app.invalidate();
         },
         onComplete: resolve,
       });
@@ -392,6 +439,7 @@ export class CounterScene {
       onUpdate: () => {
         this.app.renderer.exposure =
           this.baseExposure * this.surfaceExposure.scale;
+        this.app.invalidate();
       },
     });
   }
@@ -428,9 +476,8 @@ export class CounterScene {
     app.scene.environmentIntensity = rig.environment.intensity;
     this.baseExposure = rig.post.exposure;
     app.renderer.exposure = this.baseExposure * this.surfaceExposure.scale;
-    if (ctx.post?.bloom) {
-      ctx.post.bloom.strength = rig.post.bloomStrength;
-    }
+    ctx.post.bloomSettings.strength = rig.post.bloomStrength;
+    if (ctx.post.bloom) ctx.post.bloom.strength = rig.post.bloomStrength;
     if (ctx.gobo) {
       c.gobo.pattern = rig.gobo.pattern;
       c.gobo.enabled = rig.gobo.enabled;
@@ -445,6 +492,7 @@ export class CounterScene {
       ctx.gobo.configure(c, app.size);
     }
     this.dust?.setOptions(rig.dust);
+    app.invalidate();
   }
   setLighting(nextLighting, { immediate = false } = {}) {
     const target = resolveLightingState(nextLighting);
@@ -526,9 +574,11 @@ export class CounterScene {
   }
   setAvoidanceZone(zone) {
     this.field?.setAvoidanceZone(zone);
+    this.app.invalidate();
   }
   setSurfaceMenu(config) {
     this.surfaceMenu?.setConfig(config);
+    this.app.invalidate();
   }
   pickTopBarAtClient(clientX, clientY) {
     if (this.routeActive) return null;
@@ -549,6 +599,7 @@ export class CounterScene {
   }
   setLinkStart(id) {
     this.field?.setLinkStart(id);
+    this.app.invalidate();
   }
   captureDiceSnapshot() {
     if (this.disposed || !this.app?.canvas) return Promise.resolve(null);
@@ -564,6 +615,7 @@ export class CounterScene {
         resolve(file);
       };
       this.pendingSnapshot = { resolve: done };
+      this.app.invalidate();
     });
   }
   fulfillDiceSnapshot({ resolve }) {
@@ -754,10 +806,12 @@ export class CounterScene {
   }
   burnNote(id, done) {
     this.field.burnAndRemove(id, done);
+    this.app.invalidate();
   }
   setEventClock(clock) {
     this.eventClock?.setEventClock(clock);
     this.field?.setActiveFloorClock?.(clock);
+    this.app.invalidate();
   }
   clampViewPan(panX, panZ, zoom, extraMargin = 0) {
     const { layout } = this.ctx.counter.get();
@@ -777,6 +831,7 @@ export class CounterScene {
     };
   }
   setViewZoom(nextZoom, anchorWorld = null) {
+    this.app.invalidate();
     const vc = this.viewCam;
     const clampedZoom = Math.max(1, Math.min(2.4, Number(nextZoom) || 1));
     if (clampedZoom <= 1.01) {
@@ -801,6 +856,7 @@ export class CounterScene {
   panViewBy(dxWorld, dzWorld) {
     const vc = this.viewCam;
     if (vc.targetZoom <= 1.01) return;
+    this.app.invalidate();
     const clamped = this.clampViewPan(
       vc.targetPanX + dxWorld,
       vc.targetPanZ + dzWorld,
@@ -811,6 +867,7 @@ export class CounterScene {
     vc.targetPanZ = clamped.z;
   }
   resetView() {
+    this.app.invalidate();
     const vc = this.viewCam;
     vc.focusedNoteId = null;
     vc.savedBeforeFocus = null;
@@ -819,6 +876,7 @@ export class CounterScene {
     vc.targetPanZ = 0;
   }
   focusNote(noteId) {
+    this.app.invalidate();
     const vc = this.viewCam;
     if (!noteId) {
       if (!vc.focusedNoteId) return;
@@ -912,6 +970,7 @@ export class CounterScene {
     }
   }
   setRouteView(activePage) {
+    this.app.invalidate();
     this.routeActive = Boolean(activePage);
     if (this.routeActive) {
       this.resetView();
@@ -925,13 +984,53 @@ export class CounterScene {
   }
   setArchiveView(active, visibleIds = null) {
     this.field?.setArchiveView(active, visibleIds);
+    this.app.invalidate();
   }
   setUI(active, inspect = false, blur = inspect) {
     this.field.enabled = active && !inspect;
     this.blurTarget = blur ? 0.45 : 0;
+    this.app.invalidate();
   }
   enter(skip = false) {
     this.opening.play(skip);
+    this.app.invalidate();
+  }
+  needsNextFrame() {
+    const gobo = this.ctx.gobo;
+    const reduced = this.motionPreference?.matches;
+    const view = this.viewCam;
+    const clock = this.eventClock;
+    if (!reduced && (this.dust?.object.visible || gobo.cloudsEnabled ||
+      (gobo.controls?.enabled && gobo.pattern === "flora" && gobo.controls.sway > 0))) return true;
+    if ((this.ctx.post.ambientEligible && !this.ctx.post.ambientReady) ||
+      Math.abs(gobo.cloudStrength - Number(gobo.cloudsEnabled)) > 0.002 ||
+      this.blur.value !== this.blurTarget || this.opening?.active || this.pendingSnapshot ||
+      view.zoom !== view.targetZoom || view.panX !== view.targetPanX || view.panZ !== view.targetPanZ ||
+      this.field.downState || this.rope.active.size || this.rope.snapping.size ||
+      this.dice.state === "rolling" || this.dice.exiting.size ||
+      (clock.clock && !clock.routeHidden && clock.clock.segments - clock.clock.value === 1)) return true;
+    for (const card of this.field.cards.values()) {
+      if (card.hasMotion) return true;
+    }
+    for (const card of this.field.archiveCards.values()) {
+      if (card.hasMotion) return true;
+    }
+    return gsap.globalTimeline.getChildren(false, true, true).some((animation) =>
+      !animation.paused() && animation.totalProgress() < 1 && animation.timeScale() !== 0,
+    );
+  }
+  canCacheAmbient() {
+    const view = this.viewCam;
+    return !this.opening.active && !this.field.downState && !this.lightingTween &&
+      !this.projection.object.visible && !this.rope.active.size && !this.rope.snapping.size &&
+      this.dice.state !== "rolling" && !this.dice.exiting.size &&
+      view.zoom === view.targetZoom && view.panX === view.targetPanX && view.panZ === view.targetPanZ;
+  }
+  canRedrawInteraction() {
+    const view = this.viewCam;
+    return !this.routeActive && !this.opening.active && !this.lightingTween && !this.projection.object.visible &&
+      (Boolean(this.field.downState?.card?.dragging) || this.dice.state === "rolling" || this.dice.exiting.size > 0) &&
+      view.zoom === view.targetZoom && view.panX === view.targetPanX && view.panZ === view.targetPanZ;
   }
   diagnostics() {
     const project = (point) => {
@@ -944,6 +1043,11 @@ export class CounterScene {
     const { zone, floorY } = this.ctx.counter.get();
     return {
       frame: this.app.frame,
+      frameloop: this.app.frameloop,
+      render: { ...this.app.renderer.info, samples: this.ctx.post.beauty.samples, blur: this.ctx.post.viewerProgress,
+        ambient: this.ctx.post.ambientReady, ambientStatus: this.ctx.post.ambientStatus,
+        interactionCoverage: this.ctx.post.interactionCoverage,
+        interactionRegionCount: this.ctx.post.interactionRegionCount },
       dpr: this.app.viewport.dpr,
       camera: {
         zoom: this.viewCam.zoom,
@@ -1024,6 +1128,7 @@ export class CounterScene {
     this.projection?.dispose();
     this.rope?.dispose();
     this.field?.dispose();
+    this.pins?.dispose();
     this.clock?.dispose();
     this.surfaceMenu?.dispose();
     this.eventClock?.dispose();
@@ -1031,7 +1136,7 @@ export class CounterScene {
     this.dust?.dispose();
     this.counter?.dispose();
     this.ctx.post?.dispose?.();
-    this.app.scene.environment?.target?.dispose();
+    this.app.scene.environment?.dispose();
     this.ctx.gobo?.dispose?.();
     this.app.dispose();
   }

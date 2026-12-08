@@ -470,10 +470,8 @@ function fbmTile(u, v, octaves) {
   return sum / norm;
 }
 
-function buildNormalFromHeight(height, size, strength) {
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
+function buildNormalFromHeight(height, size, strength, makeCanvas) {
+  const canvas = makeCanvas(size);
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(size, size);
   const mask = size - 1;
@@ -497,15 +495,19 @@ function buildNormalFromHeight(height, size, strength) {
   return canvas;
 }
 
-function buildProceduralSet(kind, anisotropy = 11) {
+function makeBrowserCanvas(size) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  return canvas;
+}
+
+export function renderProceduralCanvases(kind, makeCanvas = makeBrowserCanvas) {
   const size = 512;
-  const diffCanvas = document.createElement("canvas");
-  diffCanvas.width = diffCanvas.height = size;
+  const diffCanvas = makeCanvas(size);
   const dctx = diffCanvas.getContext("2d", { colorSpace: "srgb" });
   const dImg = dctx.createImageData(size, size);
 
-  const roughCanvas = document.createElement("canvas");
-  roughCanvas.width = roughCanvas.height = size;
+  const roughCanvas = makeCanvas(size);
   const rctx = roughCanvas.getContext("2d");
   const rImg = rctx.createImageData(size, size);
 
@@ -629,8 +631,11 @@ function buildProceduralSet(kind, anisotropy = 11) {
 
   dctx.putImageData(dImg, 0, 0);
   rctx.putImageData(rImg, 0, 0);
-  const normCanvas = buildNormalFromHeight(height, size, normalStrength);
+  const normCanvas = buildNormalFromHeight(height, size, normalStrength, makeCanvas);
+  return [diffCanvas, normCanvas, roughCanvas];
+}
 
+function createProceduralSet([diffCanvas, normCanvas, roughCanvas], anisotropy) {
   const map = new CanvasTexture(diffCanvas);
   map.colorSpace = SRGBColorSpace;
   const normalMap = new CanvasTexture(normCanvas);
@@ -651,7 +656,7 @@ function buildProceduralSet(kind, anisotropy = 11) {
 
 const textureSetCache = new Map();
 
-export async function loadSurfaceTextureSet(slotConfig, anisotropy = 11) {
+export async function loadSurfaceTextureSet(slotConfig, anisotropy = 11, generate = renderProceduralCanvases) {
   if (slotConfig.maps?.diffuse) {
     const key = `files:${slotConfig.maps.diffuse}`;
     if (!textureSetCache.has(key)) {
@@ -683,7 +688,9 @@ export async function loadSurfaceTextureSet(slotConfig, anisotropy = 11) {
   if (!textureSetCache.has(genKey)) {
     textureSetCache.set(
       genKey,
-      Promise.resolve(buildProceduralSet(slotConfig.generator, anisotropy)),
+      Promise.resolve().then(() => generate(slotConfig.generator))
+        .catch(() => renderProceduralCanvases(slotConfig.generator))
+        .then((canvases) => createProceduralSet(canvases, anisotropy)),
     );
   }
   return textureSetCache.get(genKey);

@@ -57,6 +57,7 @@ export class SceneApp {
     this.subscribers = [];
     this.effects = new Set();
     this.frameloop = `always`;
+    this.raf = null;
     this.frame = 0;
     this.stores = {
       size: createStore(this.size),
@@ -101,6 +102,7 @@ export class SceneApp {
     this.camera.updateProjectionMatrix();
     this.updateViewport();
     this.stores.size.replace(this.size);
+    this.invalidate();
   }
   setDpr(dpr) {
     this.viewport.dpr = dpr;
@@ -109,6 +111,7 @@ export class SceneApp {
     this.stores.size.replace({
       ...this.size,
     });
+    this.invalidate();
   }
   getCurrentViewport(camera = this.camera, target = [0, 0, 0], size = this.size) {
     const { width, height, top, left } = size;
@@ -169,31 +172,31 @@ export class SceneApp {
     }
     this.frameloop = mode;
     this.clock.oldTime = null;
-    if (mode === `always`) {
-      this.start();
+    if (mode === `never`) {
+      if (this.raf !== null) cancelAnimationFrame(this.raf);
+      this.raf = null;
+    } else {
+      this.invalidate();
     }
   }
   start() {
-    if (this.running) {
-      return;
-    }
     this.running = true;
-    const loop = (timestamp) => {
-      if (!this.running) {
-        return;
-      }
-      if (this.frameloop === `never`) {
-        this.running = false;
-        return;
-      }
-      this.raf = requestAnimationFrame(loop);
+    this.invalidate();
+  }
+  invalidate() {
+    if (!this.running || this.frameloop === `never` || this.raf !== null) return;
+    this.raf = requestAnimationFrame((timestamp) => {
+      this.raf = null;
       this.advance(timestamp);
-    };
-    this.raf = requestAnimationFrame(loop);
+      if (this.frameloop === `always` || this.shouldContinue?.()) this.invalidate();
+      if (this.raf === null) this.clock.oldTime = null;
+    });
   }
   stop() {
     this.running = false;
-    cancelAnimationFrame(this.raf);
+    if (this.raf !== null) cancelAnimationFrame(this.raf);
+    this.raf = null;
+    this.clock.oldTime = null;
   }
   dispose() {
     this.stop();
@@ -210,7 +213,7 @@ export class SceneApp {
       effect(timestamp);
     }
     const now = performance.now();
-    const delta = this.clock.oldTime === null ? 0 : (now - this.clock.oldTime) / 1e3;
+    const delta = this.clock.oldTime === null ? 0 : Math.min(0.05, (now - this.clock.oldTime) / 1e3);
     this.clock.oldTime = now;
     this.clock.elapsedTime += delta;
     this.clock.delta = delta;

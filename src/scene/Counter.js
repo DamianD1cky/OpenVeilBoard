@@ -10,7 +10,7 @@ import {
   createIndentFloorGeometry,
   applyBoxUVs,
 } from "../shared/counterGeometry.js";
-import { loadPlasterTextures, paintWearUniforms } from "./plaster.js";
+import { loadPaintTextures, paintMaps, paintWearUniforms } from "./plaster.js";
 import {
   loadLastSurfaceTheme,
   loadSurfaceTextureSet,
@@ -19,6 +19,38 @@ import {
 import { createSurfaceMaterial } from "./surfaceMaterial.js";
 import { ArchiveWell } from "./ArchiveWell.js";
 import { CounterSlot } from "./CounterSlot.js";
+
+function generateSurfaceImages(kind) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./surfaceTextureWorker.js", import.meta.url), { type: "module" });
+    const settle = (callback, value) => {
+      worker.terminate();
+      callback(value);
+    };
+    worker.onmessage = ({ data }) => {
+      try {
+        const canvases = data.map((image) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          canvas.getContext("2d").drawImage(image, 0, 0);
+          return canvas;
+        });
+        settle(resolve, canvases);
+      } catch (error) {
+        settle(reject, error);
+      } finally {
+        for (const image of data) image.close();
+      }
+    };
+    worker.onerror = (event) => {
+      event.preventDefault();
+      settle(reject, new Error(event.message));
+    };
+    worker.onmessageerror = () => settle(reject, new Error("Surface textures could not be decoded"));
+    worker.postMessage(kind);
+  });
+}
 
 export class Counter {
   constructor(ctx) {
@@ -39,9 +71,8 @@ export class Counter {
     this.off = ctx.app.stores.size.subscribe(() => this.rebuild());
     this.rebuild();
     const initToken = this.themeVersion;
-    // Always load plaster base maps once so SurfaceClock3D paintMaps stay populated
     this.ready = Promise.all([
-      loadPlasterTextures(ctx.controls.material.anisotropy),
+      loadPaintTextures(ctx.controls.material.anisotropy),
       this.loadThemeTextures(this.theme, initToken),
     ]).then(() => {
       if (this.disposed || initToken !== this.themeVersion) return;
@@ -66,27 +97,24 @@ export class Counter {
   preloadSurfaceTheme(resolved) {
     const aniso = this.ctx.controls.material.anisotropy;
     return Promise.all([
-      loadSurfaceTextureSet(resolved.frame, aniso),
-      loadSurfaceTextureSet(resolved.tray, aniso),
+      loadSurfaceTextureSet(resolved.frame, aniso, generateSurfaceImages),
+      loadSurfaceTextureSet(resolved.tray, aniso, generateSurfaceImages),
     ]);
   }
 
   async loadThemeTextures(resolved, token) {
-    const aniso = this.ctx.controls.material.anisotropy;
-    const [frameTex, trayTex] = await Promise.all([
-      loadSurfaceTextureSet(resolved.frame, aniso),
-      loadSurfaceTextureSet(resolved.tray, aniso),
-    ]);
-    if (this.disposed || token !== this.themeVersion) return false;
+    const [frameTex, trayTex] = await this.preloadSurfaceTheme(resolved);
+    if (this.disposed || token !== this.themeVersion) return null;
+    const previous = [...Object.values(this.frameTextures ?? {}), ...Object.values(this.trayTextures ?? {})];
     this.frameTextures = frameTex;
     this.trayTextures = trayTex;
-    return true;
+    return previous;
   }
 
   async setSurfaceTheme(nextTheme) {
     const resolved = resolveSurfaceTheme(nextTheme);
     const nextKey = `${resolved.frameId}|${resolved.trayId}`;
-    const desiredKey = `${this.theme.frameId}|${this.theme.trayId}`;
+    const desiredKey = this.requestedThemeKey ?? `${this.theme.frameId}|${this.theme.trayId}`;
     if (
       nextKey === this.appliedThemeKey &&
       nextKey === desiredKey &&
@@ -95,13 +123,18 @@ export class Counter {
     ) {
       return;
     }
-    this.theme = resolved;
+    this.requestedThemeKey = nextKey;
     const token = ++this.themeVersion;
+    const previous = await this.loadThemeTextures(resolved, token);
+    if (!previous || this.disposed || token !== this.themeVersion) return;
+    this.theme = resolved;
     this.updateSurfaceInk();
-    const loaded = await this.loadThemeTextures(resolved, token);
-    if (!loaded || this.disposed || token !== this.themeVersion) return;
     this.disposeSurfaces();
-    this.rebuild(true);
+    this.rebuild(true, false);
+    const active = new Set([...Object.values(this.frameTextures), ...Object.values(this.trayTextures), ...Object.values(paintMaps)]);
+    for (const texture of new Set(previous)) {
+      if (!active.has(texture)) texture.dispose();
+    }
     this.ctx.clock?.refreshInk?.();
     this.ctx.surfaceMenu?.refreshInk?.();
     this.ctx.eventClock?.refreshInk?.();
@@ -123,7 +156,7 @@ export class Counter {
     this.appliedThemeKey = null;
   }
 
-  rebuild(force = false) {
+  rebuild(force = false, rebuildGeometry = true) {
     const { app, controls, counter } = this.ctx;
     const ready = Boolean(this.frameTextures && this.trayTextures);
     const layoutKey = `${app.size.width}|${app.size.height}|${ready}|${this.theme.frameId}|${this.theme.trayId}`;
@@ -158,24 +191,26 @@ export class Counter {
       height: 0.025,
       radius: 0.005,
     };
-    counter.replace({ layout, zone, floorY, slot });
-    this.slab.geometry?.dispose();
-    this.floor.geometry?.dispose();
-    const geometry = new ExtrudeGeometry(createCounterShape(layout), {
-      depth: layout.thickness,
-      bevelEnabled: true,
-      bevelThickness:
-        Math.max(layout.bevelThickness, layout.indentDepth) + 0.01,
-      bevelSize: layout.bevelSize,
-      bevelOffset: controls.bevel.offset,
-      bevelSegments: controls.bevel.segments,
-      curveSegments: layout.curveSegments,
-    });
-    geometry.rotateX(-Math.PI / 2);
-    applyBoxUVs(geometry);
-    this.slab.geometry = geometry;
-    this.floor.geometry = createIndentFloorGeometry(layout, zone, slot);
-    this.floor.position.y = floorY;
+    if (rebuildGeometry) {
+      counter.replace({ layout, zone, floorY, slot });
+      this.slab.geometry?.dispose();
+      this.floor.geometry?.dispose();
+      const geometry = new ExtrudeGeometry(createCounterShape(layout), {
+        depth: layout.thickness,
+        bevelEnabled: true,
+        bevelThickness:
+          Math.max(layout.bevelThickness, layout.indentDepth) + 0.01,
+        bevelSize: layout.bevelSize,
+        bevelOffset: controls.bevel.offset,
+        bevelSegments: controls.bevel.segments,
+        curveSegments: layout.curveSegments,
+      });
+      geometry.rotateX(-Math.PI / 2);
+      applyBoxUVs(geometry);
+      this.slab.geometry = geometry;
+      this.floor.geometry = createIndentFloorGeometry(layout, zone, slot);
+      this.floor.position.y = floorY;
+    }
     if (!ready) {
       const framePlaceholder =
         this.theme.frame.selectBg ?? this.theme.frame.color ?? "#281910";
@@ -248,6 +283,12 @@ export class Counter {
       this.theme.tray.wearMode === "plaster" ? controls.wear.text : 0.16;
     paintWearUniforms.dirt.value =
       this.theme.tray.wearMode === "plaster" ? controls.wear.stains * 2 : 0.06;
+    if (!rebuildGeometry && this.well && this.slotModule) {
+      this.well.setSurfaceMaterial(this.floorSurface.material);
+      this.well.setArchived(this.archivedNotes ?? []);
+      this.slotModule.setSurfaceMaterial(this.floorSurface.material, this.ctx.surfaceInk?.slotBaseColor);
+      return;
+    }
     this.well?.dispose();
     this.well = new ArchiveWell(this.ctx, this.floorSurface.material);
     this.well.setArchived(this.archivedNotes ?? []);

@@ -1,4 +1,4 @@
-export const RENDER_DPR_MIN = 1.5;
+export const RENDER_DPR_MIN = 1;
 export const RENDER_TARGET_FPS = 120;
 export const ROUTE_SETTLE_MS = 2500;
 export const FRAME_CALM = 0;
@@ -174,13 +174,13 @@ export function sampleRenderBudget(state, frameMs, activity = FRAME_CALM) {
     resetRenderBudget(state);
     return null;
   }
-  const sampled = activity === FRAME_CALM && state.calm;
+  const sampled = activity === FRAME_BUSY || state.calm;
   state.calm = activity === FRAME_CALM;
   if (!sampled) {
     state.quiet = 0;
     return null;
   }
-  state.quiet += frameMs;
+  state.quiet = activity === FRAME_CALM ? state.quiet + frameMs : 0;
   if (state.warmup > 0) {
     state.warmup = Math.max(0, state.warmup - frameMs);
     return null;
@@ -193,7 +193,7 @@ export function sampleRenderBudget(state, frameMs, activity = FRAME_CALM) {
   if (state.elapsed >= WINDOW_MS) {
     closeWindow(state);
   }
-  if (state.pending === null || state.quiet < APPLY_QUIET_MS) {
+  if (state.pending === null || (state.quiet < APPLY_QUIET_MS && state.pending >= state.dpr)) {
     return null;
   }
   return applyPending(state);

@@ -39,13 +39,14 @@ fn lipDistance(xz: vec2f, half: vec2f, radius: f32) -> f32 {
 `;
 const PLASTER_WGSL = `
 fn plasterTriplanar(t: texture_2d<f32>, s: sampler, positionWorld: vec3f, normalWorld: vec3f, scale: f32, walls: bool) -> vec4f {
+  let p = positionWorld * vec3f(scale);
+  if (!walls) { return textureSample(t, s, p.xz); }
   let n = abs(normalWorld);
-  let wall = select(0.0, 1.0 - clamp((n.y - 0.42) / 0.56, 0.0, 1.0), walls);
+  let wall = 1.0 - clamp((n.y - 0.42) / 0.56, 0.0, 1.0);
   let yBoost = 3.4 - wall * 2.6;
   let xz = 0.22 + wall * 0.7;
   let biased = n * vec3f(xz, yBoost, xz);
   let blend = biased / vec3f(dot(biased, vec3f(1.0)));
-  let p = positionWorld * vec3f(scale);
   return textureSample(t, s, p.zy) * vec4f(blend.x) + textureSample(t, s, p.xz) * vec4f(blend.y) + textureSample(t, s, p.xy) * vec4f(blend.z);
 }
 
@@ -126,32 +127,32 @@ fn wearColor(s: WearSample, baseColor: vec3f) -> vec3f {
 }
 `;
 let shared = null;
+let paintReady = null;
+function configureTexture(texture, anisotropy, colorSpace = ``) {
+  texture.wrapS = texture.wrapT = `repeat`;
+  texture.anisotropy = anisotropy;
+  texture.colorSpace = colorSpace;
+  return texture;
+}
+export function loadPaintTextures(anisotropy = 11) {
+  paintReady ??= Promise.all([loadTexture(PLASTER_WEAR), loadTexture(PLASTER_DISPLACEMENT)])
+    .then(([wear, grain]) => {
+      paintMaps.wear = configureTexture(wear, anisotropy);
+      paintMaps.grain = configureTexture(grain, anisotropy);
+      return paintMaps;
+    });
+  return paintReady;
+}
 export function loadPlasterTextures(anisotropy = 11) {
   shared ??= Promise.all(
-    [PLASTER_DIFFUSE, PLASTER_DISPLACEMENT, PLASTER_NORMAL, PLASTER_ROUGHNESS, PLASTER_WEAR].map(
-      (url) => loadTexture(url),
-    ),
-  ).then(([map, displacementMap, normalMap, roughnessMap, wearMap]) => {
-    for (const texture of [map, displacementMap, normalMap, roughnessMap, wearMap]) {
-      texture.wrapS = `repeat`;
-      texture.wrapT = `repeat`;
-      texture.anisotropy = anisotropy;
-      texture.colorSpace = ``;
-      texture.needsUpdate = true;
-    }
-    map.colorSpace = `srgb`;
-    paintMaps.wear.image = wearMap.image;
-    paintMaps.wear.needsUpdate = true;
-    paintMaps.grain.image = displacementMap.image;
-    paintMaps.grain.needsUpdate = true;
-    return {
-      map,
-      displacementMap,
-      normalMap,
-      roughnessMap,
-      wearMap,
-    };
-  });
+    [loadPaintTextures(anisotropy), loadTexture(PLASTER_DIFFUSE), loadTexture(PLASTER_NORMAL), loadTexture(PLASTER_ROUGHNESS)],
+  ).then(([{ wear, grain }, map, normalMap, roughnessMap]) => ({
+    map: configureTexture(map, anisotropy, `srgb`),
+    displacementMap: grain,
+    normalMap: configureTexture(normalMap, anisotropy),
+    roughnessMap: configureTexture(roughnessMap, anisotropy),
+    wearMap: wear,
+  }));
   return shared;
 }
 function blankTexel() {
@@ -199,8 +200,8 @@ export function paintWearHooks() {
       paintDirt: paintWearUniforms.dirt,
     },
     textures: {
-      paintWearMap: paintMaps.wear,
-      paintGrainMap: paintMaps.grain,
+      get paintWearMap() { return paintMaps.wear; },
+      get paintGrainMap() { return paintMaps.grain; },
     },
   };
 }

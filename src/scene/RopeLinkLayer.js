@@ -104,17 +104,28 @@ function getCollarGeometry() {
   return geo;
 }
 
-function createStringMaterial(edge) {
-  const cfg = STYLE_CONFIG[edge.style] ?? STYLE_CONFIG.rope;
+function stringMaterialKey({ style, color }) {
+  return `${Object.hasOwn(STYLE_CONFIG, style) ? style : "rope"}|${color || "#b83227"}`;
+}
+
+function setStringOpacity(link, opacity) {
+  link.mesh.userData.ropeOpacity = opacity;
+  if (link.collarA) link.collarA.userData.ropeOpacity = opacity;
+  if (link.collarB) link.collarB.userData.ropeOpacity = opacity;
+}
+
+function createStringMaterial({ style, color }) {
+  const cfg = STYLE_CONFIG[style];
   const material = new MeshStandardMaterial({
-    color: edge.color || "#b83227",
+    color,
     roughness: cfg.roughness,
     metalness: cfg.metalness,
     transparent: true,
     opacity: 1,
   });
   material.hooks = {
-    key: `clue-string:${edge.style || "rope"}`,
+    key: `clue-string:${style}`,
+    opacityNode: "object.custom0.w",
     color: `
   {
     let braid = sin((uv.y * ${(cfg.twist * 6.28318).toFixed(1)} + uv.x * 12.56636));
@@ -155,6 +166,7 @@ class ClueLineTag {
     this.object.castShadow = true;
     this.object.receiveShadow = true;
     this.object.renderOrder = 6;
+    this.object.userData.ambientStatic = true;
     this.draw();
   }
 
@@ -247,6 +259,7 @@ export class RopeLinkLayer {
     this.active = new Set();
     this.byNote = new Map();
     this.snapping = new Set();
+    this.stringMaterials = new Map();
     this.snappedEdgeIds = new Set();
     this.routeVisible = true;
     this.routeAlpha = { value: 1 };
@@ -264,6 +277,25 @@ export class RopeLinkLayer {
     this._up = new Vector3(0, 1, 0);
   }
 
+  retainStringMaterial(key) {
+    let entry = this.stringMaterials.get(key);
+    if (!entry) {
+      const separator = key.indexOf("|");
+      entry = { material: createStringMaterial({ style: key.slice(0, separator), color: key.slice(separator + 1) }), users: 0 };
+      this.stringMaterials.set(key, entry);
+    }
+    entry.users++;
+    return entry.material;
+  }
+
+  releaseStringMaterial(key) {
+    const entry = this.stringMaterials.get(key);
+    if (--entry.users === 0) {
+      entry.material.dispose();
+      this.stringMaterials.delete(key);
+    }
+  }
+
   sync(notes, edges) {
     this.notes = notes;
     const active = visibleEdges(notes, edges),
@@ -278,12 +310,13 @@ export class RopeLinkLayer {
       }
     for (const edge of active) {
       if (this.snappedEdgeIds.has(edge.id)) continue;
+      const materialKey = stringMaterialKey(edge);
       let link = this.links.get(edge.id);
       if (!link) {
         const a = this.field.cards.get(edge.fromNoteId)?.anchor(),
           b = this.field.cards.get(edge.toNoteId)?.anchor();
         if (!a || !b) continue;
-        const material = createStringMaterial(edge);
+        const material = this.retainStringMaterial(materialKey);
         const mesh = new Mesh(createTubeGeometry(STRING_SEGMENTS), material);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -297,7 +330,7 @@ export class RopeLinkLayer {
           collarA,
           collarB,
           edge,
-          styleKey: edge.style || "rope",
+          materialKey,
           lastA: new Vector3(1e4, 1e4, 1e4),
           lastB: new Vector3(1e4, 1e4, 1e4),
           pluckAmp: 0.0048,
@@ -311,16 +344,13 @@ export class RopeLinkLayer {
         }
         this.wake(link);
       }
-      const nextStyle = edge.style || "rope";
-      if (nextStyle !== link.styleKey) {
-        const nextMat = createStringMaterial(edge);
-        link.mesh.material.dispose();
+      if (materialKey !== link.materialKey) {
+        const nextMat = this.retainStringMaterial(materialKey);
+        this.releaseStringMaterial(link.materialKey);
         link.mesh.material = nextMat;
         link.collarA.material = nextMat;
         link.collarB.material = nextMat;
-        link.styleKey = nextStyle;
-      } else {
-        link.mesh.material.color.set(edge.color || "#b83227");
+        link.materialKey = materialKey;
       }
       link.edge = edge;
       const tagKey = `${edge.label || ""}|${edge.style || "rope"}|${edge.color || ""}`;
@@ -403,7 +433,7 @@ export class RopeLinkLayer {
         : !this.highlighted ||
           link.edge.fromNoteId === this.highlighted ||
           link.edge.toNoteId === this.highlighted;
-      link.mesh.material.opacity = (active ? 1 : 0.24) * fade;
+      setStringOpacity(link, (active ? 1 : 0.24) * fade);
       if (link.label) {
         link.label.material.opacity = (active ? 1 : 0.35) * fade;
         const hovered = this.highlightedEdge === link.edge.id;
@@ -556,7 +586,9 @@ export class RopeLinkLayer {
           initialPoint.z,
         )
       : a.clone();
-    const material = createStringMaterial({ color: "#b83227", style: "rope" });
+    const edge = { fromNoteId: noteId, style: "rope", color: "#b83227" };
+    const materialKey = stringMaterialKey(edge);
+    const material = this.retainStringMaterial(materialKey);
     const mesh = new Mesh(createTubeGeometry(STRING_SEGMENTS), material);
     mesh.castShadow = true;
     const collarA = new Mesh(getCollarGeometry(), material);
@@ -566,7 +598,8 @@ export class RopeLinkLayer {
       mesh,
       collarA,
       collarB: null,
-      edge: { fromNoteId: noteId, style: "rope", color: "#b83227" },
+      edge,
+      materialKey,
       end,
       lastA: new Vector3(1e4, 1e4, 1e4),
       lastB: new Vector3(1e4, 1e4, 1e4),
@@ -684,7 +717,7 @@ export class RopeLinkLayer {
         link.pluckPhase += stepDt * 26 * Math.PI * 2;
         link.pluckAmp *= Math.exp(-4.8 * stepDt);
         const fade = s.t < 0.52 ? 1 : Math.max(0, 1 - (s.t - 0.52) / 0.48);
-        link.mesh.material.opacity = fade;
+        setStringOpacity(link, fade);
         const radiusScale = Math.max(0.35, 1 - s.t * 0.45);
 
         const endA = s.burnedIsFrom ? this._tmpA : s.surviveEnd;
@@ -824,7 +857,7 @@ export class RopeLinkLayer {
       link.snap.ember.removeFromParent();
     }
     link.mesh.geometry.dispose();
-    link.mesh.material.dispose();
+    this.releaseStringMaterial(link.materialKey);
     link.mesh.removeFromParent();
     link.collarA?.removeFromParent();
     link.collarB?.removeFromParent();

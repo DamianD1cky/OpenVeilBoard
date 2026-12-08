@@ -68,6 +68,7 @@ export class TableDiceLayer {
     this.state = next;
     this.stats.state = next;
     this.ctx.onDiceState?.(next);
+    this.ctx.app.invalidate();
   }
 
   createWorld(layout, floorY, zone) {

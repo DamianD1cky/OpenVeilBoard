@@ -1,11 +1,7 @@
 import {
   Group,
-  Mesh,
   MeshPhysicalMaterial,
-  MeshStandardMaterial,
   SkinnedMesh,
-  CylinderGeometry,
-  SphereGeometry,
   DoubleSide,
   FrontSide,
   Vector2,
@@ -28,13 +24,6 @@ import {
 import { createNoteBurnHooks } from "../features/polaroids/noteBurnHooks.js";
 import { fitScaleInWell, wellSeatOffsetZ } from "./ArchiveWell.js";
 import { gsap, whenMotion } from "../shared/motion.js";
-const pinColors = {
-  red: "#a63125",
-  blue: "#49687e",
-  green: "#587257",
-  yellow: "#bd984e",
-  black: "#35312b",
-};
 export class NoteCard {
   constructor(ctx, note, width) {
     this.ctx = ctx;
@@ -53,7 +42,6 @@ export class NoteCard {
       envMapIntensity: 1.65,
       normalMap: notePaperNormalMap(),
       normalScale: new Vector2(0.18, 0.18),
-      alphaTest: 0.08,
       side: DoubleSide,
       shadowSide: FrontSide,
     });
@@ -63,19 +51,6 @@ export class NoteCard {
     this.mesh.receiveShadow = true;
     this.paper.add(this.mesh);
     this.pin = new Group();
-    this.pinMaterial = new MeshStandardMaterial({
-      color: pinColors[note.pinColor],
-      roughness: 0.35,
-      metalness: 0.35,
-    });
-    this.pin.add(
-      new Mesh(new CylinderGeometry(0.012, 0.008, 0.048, 8), this.pinMaterial),
-      new Mesh(new SphereGeometry(0.026, 12, 8), this.pinMaterial),
-    );
-    this.pin.children[1].position.y = 0.032;
-    this.pin.children.forEach((part) => {
-      part.castShadow = true;
-    });
     this.object.add(this.pin);
     this.pinHovered = false;
     this.pinSelected = false;
@@ -88,6 +63,7 @@ export class NoteCard {
     this.archiving = false;
     this.swept = false;
     this.update(note, width);
+    ctx.pinBatch.add(this);
     this.off = ctx.app.onFrame((_, dt) => this.frame(dt), -0.6);
   }
   update(note, width = this.width) {
@@ -153,6 +129,7 @@ export class NoteCard {
           this.material.roughness = isPolaroid ? 0.44 : 0.64;
           this.material.clearcoat = isPolaroid ? 0.42 : 0.18;
           this.material.needsUpdate = true;
+          this.ctx.app.invalidate();
         };
         image.src = note.imageUrl;
       }
@@ -160,7 +137,7 @@ export class NoteCard {
     if (!this.burningAway) {
       this.burnActive = this.burnHooks.update(note, aspect);
     }
-    this.pinMaterial.color.set(pinColors[note.pinColor] ?? pinColors.red);
+    this.material.alphaTest = this.burnActive || this.burningAway ? 0.08 : 0;
     this.note = note;
     if (!this.dragging) this.place();
     if (geometryChanged) this.wakeLinks();
@@ -253,15 +230,6 @@ export class NoteCard {
     if (this.pinHovered === hovered && this.pinSelected === selected) return;
     this.pinHovered = hovered;
     this.pinSelected = selected;
-    if (selected || hovered) {
-      this.pinMaterial.emissive.set(
-        pinColors[this.note?.pinColor] ?? pinColors.red,
-      );
-      this.pinMaterial.emissiveIntensity = selected ? 0.78 : 0.42;
-    } else {
-      this.pinMaterial.emissive.set(0x000000);
-      this.pinMaterial.emissiveIntensity = 0;
-    }
     this.wakeLinks();
   }
   pinHitTest(point, radius = 0.045) {
@@ -434,19 +402,24 @@ export class NoteCard {
     }
     const k = 1 - Math.exp(-15 * stepDt),
       now = performance.now();
+    let settling = false;
+    const approach = (current, target, blend) => {
+      if (Math.abs(target - current) <= 1e-6) return target;
+      settling = true;
+      return current + (target - current) * blend;
+    };
     if (!this.printing && !this.swept) {
       const targetX = this.aim.x + (this.dragging ? 0 : this.avoid.x);
       const targetZ = this.aim.z + (this.dragging ? 0 : this.avoid.z);
       const targetYaw = this.aim.yaw + (this.dragging ? 0 : this.avoid.yaw);
       const movedX = Math.abs(targetX - this.object.position.x);
       const movedZ = Math.abs(targetZ - this.object.position.z);
-      this.object.position.x += (targetX - this.object.position.x) * k;
-      this.object.position.z += (targetZ - this.object.position.z) * k;
-      this.object.rotation.x += (this.aim.tilt - this.object.rotation.x) * k;
-      this.object.rotation.y += (targetYaw - this.object.rotation.y) * k;
+      this.object.position.x = approach(this.object.position.x, targetX, k);
+      this.object.position.z = approach(this.object.position.z, targetZ, k);
+      this.object.rotation.x = approach(this.object.rotation.x, this.aim.tilt, k);
+      this.object.rotation.y = approach(this.object.rotation.y, targetYaw, k);
       if (movedX + movedZ > 0.002) this.wakeLinks();
-      const nextScale =
-        this.object.scale.x + (this.aim.scale - this.object.scale.x) * k;
+      const nextScale = approach(this.object.scale.x, this.aim.scale, k);
       this.object.scale.setScalar(nextScale);
       const tiltClearance =
         Math.abs(Math.sin(this.object.rotation.x)) * this.height * 0.52;
@@ -455,8 +428,7 @@ export class NoteCard {
         (now < this.pulseUntil
           ? Math.sin((this.pulseUntil - now) * 0.03) * 0.0025
           : 0);
-      this.object.position.y +=
-        (this.floor + lift - this.object.position.y) * k;
+      this.object.position.y = approach(this.object.position.y, this.floor + lift, k);
     }
     const targetPinY = this.pinSelected
       ? 0.036
@@ -470,9 +442,8 @@ export class NoteCard {
         : 1;
     const pinK = 1 - Math.exp(-18 * stepDt);
     const prevPinY = this.pin.position.y;
-    this.pin.position.y += (targetPinY - this.pin.position.y) * pinK;
-    const nextPinScale =
-      this.pin.scale.x + (targetPinScale - this.pin.scale.x) * pinK;
+    this.pin.position.y = approach(this.pin.position.y, targetPinY, pinK);
+    const nextPinScale = approach(this.pin.scale.x, targetPinScale, pinK);
     this.pin.scale.setScalar(nextPinScale);
     if (Math.abs(this.pin.position.y - prevPinY) > 0.0002 || this.pinSelected) {
       this.wakeLinks();
@@ -501,6 +472,9 @@ export class NoteCard {
         simulation.sleeping = simulation.quietTime > 0.25;
       }
     }
+    this.hasMotion = settling || this.burnActive === 2 || this.burningAway ||
+      this.printing || this.dragging || (this.pinSelected && this.pin.visible) ||
+      now < this.pulseUntil || Boolean(simulation && !simulation.sleeping);
   }
   anchor() {
     const pos = this.pin.getWorldPosition(new Vector3());
@@ -741,6 +715,7 @@ export class NoteCard {
     this.wakeWiggle();
     const u = this.burnHooks.uniforms;
     u.uBurnActive.value = 2;
+    this.material.alphaTest = 0.08;
     u.uBurnTopo.value = 0; // corner radial burn
     u.uBurnOrigin.value.set(0.86, 0.14);
     u.uBurnGlow.value = 2.8;
@@ -783,10 +758,7 @@ export class NoteCard {
     this.mesh.geometry.dispose();
     this.texture?.dispose();
     this.material.dispose();
-    this.pin.traverse((o) => {
-      if (o.isMesh) o.geometry.dispose();
-    });
-    this.pinMaterial.dispose();
+    this.ctx.pinBatch.remove(this);
     this.object.removeFromParent();
   }
 }

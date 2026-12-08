@@ -195,6 +195,7 @@ export class NoteProjection {
             this.aspects.set(item.url, aspect);
             entry.material.slideMap = texture;
             this.layout();
+            this.app.invalidate();
           })
           .catch(() => {});
       }

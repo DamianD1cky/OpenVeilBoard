@@ -541,5 +541,16 @@ export async function loadGainMap(renderer, [sdrUrl, gainUrl, metaUrl], { flipY 
       },
     ],
   });
+  const release = () => {
+    sdr.dispose();
+    gain.dispose();
+    block.destroy();
+    const cached = renderer.passCache.get(`fs:gainmap-decode:rgba16float:null`);
+    if (cached) {
+      cached.groups.length = 0;
+      cached.bindGroup = null;
+    }
+  };
+  renderer.device.queue.onSubmittedWorkDone().then(release, release);
   return target;
 }

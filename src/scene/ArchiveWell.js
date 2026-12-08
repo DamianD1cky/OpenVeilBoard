@@ -49,6 +49,7 @@ export class ArchiveWell {
     );
     base.position.y = -0.1;
     base.receiveShadow = true;
+    this.surfaceMeshes = [wall, base];
     this.object.add(wall, base);
 
     this.previewMaterial = new MeshStandardMaterial({
@@ -78,6 +79,9 @@ export class ArchiveWell {
     if (this.archiveMode === next) return;
     this.archiveMode = next;
     this.setArchived(this.lastArchivedNotes);
+  }
+  setSurfaceMaterial(material) {
+    for (const mesh of this.surfaceMeshes) mesh.material = material;
   }
   setArchived(archivedNotes = []) {
     this.lastArchivedNotes = archivedNotes;
@@ -132,6 +136,7 @@ export class ArchiveWell {
       image.crossOrigin = "anonymous";
       image.onload = () => {
         if (this.disposed || token !== this.imageToken) return;
+        this.ctx.app.invalidate();
         this.previewTexture?.dispose();
         this.previewTexture = createNoteTexture(latest, image);
         this.previewMaterial.map = this.previewTexture;

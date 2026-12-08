@@ -24,6 +24,7 @@ export class SurfaceStamp {
     this.context = this.canvas.getContext("2d", { colorSpace: "srgb" });
     this.texture = new CanvasTexture(this.canvas);
     this.texture.colorSpace = SRGBColorSpace;
+    this.texture.maxMipLevels = 2;
     this.material = new MeshBasicMaterial({
       map: this.texture,
       transparent: true,
@@ -81,6 +82,9 @@ export class SurfaceClock3D {
     this.object = this.stamp.object;
     this.hovered = false;
     this.routeHidden = false;
+    this.timer = setInterval(() => {
+      if (this.clock && !this.routeHidden) this.frame();
+    }, 1000);
     this.off = ctx.app.onFrame(() => this.frame());
   }
   setRouteHidden(hidden) {
@@ -145,10 +149,12 @@ export class SurfaceClock3D {
       const ink = this.ctx.surfaceInk;
       const baseInk = ink?.stampInk ?? "#514b3e";
       const hoverInk = ink?.stampHoverInk ?? "#2a241b";
+      const version = this.stamp.texture.version;
       this.stamp.draw(
         clockText(this.clock),
         urgent ? (ink?.isDark ? "#f07c6a" : "#963f31") : this.hovered ? hoverInk : baseInk,
       );
+      if (this.stamp.texture.version !== version) this.ctx.app.invalidate();
     }
   }
   contains(point) {
@@ -159,6 +165,7 @@ export class SurfaceClock3D {
     );
   }
   dispose() {
+    clearInterval(this.timer);
     gsap.killTweensOf(this.stamp.material);
     this.off();
     this.stamp.dispose();

@@ -48,7 +48,7 @@ fn D_GGX(alpha: f32, dotNH: f32) -> f32 {
 }
 
 // Direct specular with the DFG-LUT multi-scattering term (three r185).
-fn directSpecularGGX(lightDir: vec3f, viewDir: vec3f, normal: vec3f, specColor: vec3f, roughness: f32) -> vec3f {
+fn directSpecularGGX(lightDir: vec3f, viewDir: vec3f, normal: vec3f, specColor: vec3f, roughness: f32, dfgV: vec2f) -> vec3f {
   let halfDir = normalize(lightDir + viewDir);
   let dotVH = saturate1(dot(viewDir, halfDir));
   let fresnel = exp2((dotVH * -5.55473 - 6.98316) * dotVH);
@@ -56,7 +56,6 @@ fn directSpecularGGX(lightDir: vec3f, viewDir: vec3f, normal: vec3f, specColor: 
   let dotNL = saturate1(dot(normal, lightDir));
   let dotNV = saturate1(dot(normal, viewDir));
   let dotNH = saturate1(dot(normal, halfDir));
-  let dfgV = textureSample(dfgLut, dfgSampler, vec2f(roughness, dotNV)).xy;
   let dfgL = textureSample(dfgLut, dfgSampler, vec2f(roughness, dotNL)).xy;
   let Favg = specColor + (vec3f(1.0) - specColor) * vec3f(0.047619);
   let EssV = 1.0 - (dfgV.x + dfgV.y);
@@ -82,7 +81,7 @@ fn D_GGX_Anisotropic(alphaT: f32, alphaB: f32, dotNH: f32, dotTH: f32, dotBH: f3
 }
 
 fn directSpecularGGXAnisotropic(lightDir: vec3f, viewDir: vec3f, normal: vec3f, specColor: vec3f, roughness: f32,
-  alphaT: f32, anisotropyT: vec3f, anisotropyB: vec3f) -> vec3f {
+  alphaT: f32, anisotropyT: vec3f, anisotropyB: vec3f, dfgV: vec2f) -> vec3f {
   let halfDir = normalize(lightDir + viewDir);
   let dotVH = saturate1(dot(viewDir, halfDir));
   let fresnel = exp2((dotVH * -5.55473 - 6.98316) * dotVH);
@@ -90,7 +89,6 @@ fn directSpecularGGXAnisotropic(lightDir: vec3f, viewDir: vec3f, normal: vec3f, 
   let dotNL = saturate1(dot(normal, lightDir));
   let dotNV = saturate1(dot(normal, viewDir));
   let dotNH = saturate1(dot(normal, halfDir));
-  let dfgV = textureSample(dfgLut, dfgSampler, vec2f(roughness, dotNV)).xy;
   let dfgL = textureSample(dfgLut, dfgSampler, vec2f(roughness, dotNL)).xy;
   let Favg = specColor + (vec3f(1.0) - specColor) * vec3f(0.047619);
   let EssV = 1.0 - (dfgV.x + dfgV.y);
@@ -581,8 +579,8 @@ ${
   let diffuseContribution = diffuseColor.rgb * vec3f(1.0 - metalness);
 ${cfg.anisotropy ? ANISOTROPY_FRAME : ``}${clearcoat ? CLEARCOAT_SURFACE : ``}`;
     const specularCall = cfg.anisotropy
-      ? `directSpecularGGXAnisotropic(lightDir, positionViewDirection, normalView, specularColorBlended, roughness, alphaT, anisotropyT, anisotropyB)`
-      : `directSpecularGGX(lightDir, positionViewDirection, normalView, specularColorBlended, roughness)`;
+      ? `directSpecularGGXAnisotropic(lightDir, positionViewDirection, normalView, specularColorBlended, roughness, alphaT, anisotropyT, anisotropyB, fab)`
+      : `directSpecularGGX(lightDir, positionViewDirection, normalView, specularColorBlended, roughness, fab)`;
     let dirLights = ``;
     for (let i = 0; i < cfg.lights.directional; i++) {
       const shadowed = i === 0 && cfg.lights.shadow;
@@ -590,11 +588,12 @@ ${cfg.anisotropy ? ANISOTROPY_FRAME : ``}${clearcoat ? CLEARCOAT_SURFACE : ``}`;
   {
     let lightDir = normalize((frame.view * vec4f(frame.dirDirection${i}.xyz, 0.0)).xyz);
     let dotNL = dot(normalView, lightDir);
-    ${shadowed ? `let shadowFactor = select(1.0, keyShadow(positionWorld, normalWorld), frame.shadowEnabled > 0.5);` : `let shadowFactor = 1.0;`}
+    var shadowFactor = 1.0;
+    ${shadowed ? `if (frame.shadowEnabled > 0.5) { shadowFactor = keyShadow(positionWorld, normalWorld); }` : ``}
     let irradianceL = vec3f(saturate1(dotNL)) * (frame.dirColor${i}.xyz * vec3f(shadowFactor));
 ${clearcoat ? clearcoatDirect(`frame.dirColor${i}.xyz * vec3f(shadowFactor)`) : ``}
     directDiffuse = directDiffuse + irradianceL * (diffuseContribution * vec3f(RECIPROCAL_PI));
-    directSpecular = directSpecular + irradianceL * ${specularCall};
+    if (dotNL > 0.0) { directSpecular = directSpecular + irradianceL * ${specularCall}; }
   }`;
     }
     let pointLights = ``;
@@ -608,7 +607,7 @@ ${clearcoat ? clearcoatDirect(`frame.dirColor${i}.xyz * vec3f(shadowFactor)`) : 
     let irradianceL = vec3f(saturate1(dot(normalView, lightDir))) * (frame.pointColor${i}.xyz * vec3f(attenuation));
 ${clearcoat ? clearcoatDirect(`frame.pointColor${i}.xyz * vec3f(attenuation)`) : ``}
     directDiffuse = directDiffuse + irradianceL * (diffuseContribution * vec3f(RECIPROCAL_PI));
-    directSpecular = directSpecular + irradianceL * ${specularCall};
+    if (dot(normalView, lightDir) > 0.0) { directSpecular = directSpecular + irradianceL * ${specularCall}; }
   }`;
     }
     const envSample = cfg.lights.materialEnv ? `textureCubeUVM` : `textureCubeUV`;
@@ -634,14 +633,14 @@ ${
   var irradiance = frame.ambient;
   var directDiffuse = vec3f(0.0);
   var directSpecular = vec3f(0.0);
+  let dotNV = dot(normalView, positionViewDirection);
+  let fab = textureSample(dfgLut, dfgSampler, vec2f(roughness, saturate1(dotNV))).xy;
 ${dirLights}
 ${pointLights}
   var radiance = vec3f(0.0);
   var iblIrradiance = vec3f(0.0);
 ${envCode}
   var indirectDiffuse = irradiance * (diffuseContribution * vec3f(RECIPROCAL_PI));
-  let dotNV = dot(normalView, positionViewDirection);
-  let fab = textureSample(dfgLut, dfgSampler, vec2f(roughness, saturate1(dotNV))).xy;
   let FssEssD = specularColorBase * vec3f(fab.x) + vec3f(fab.y);
   let FavgD = specularColorBase + (vec3f(1.0) - specularColorBase) * vec3f(0.047619);
   let EmsD = 1.0 - (fab.x + fab.y);
@@ -717,9 +716,8 @@ fn fs(in: Varyings, @builtin(front_facing) isFront: bool) -> FragOut {
 ${fragmentInputs}
 ${normalCode}
 ${colorCode}
-${surfaceCode}
-${lightingCode}
-${hooks.output ?? ``}
+${pass.kind === `normals` || pass.kind === `mask` ? `` : surfaceCode}
+${pass.kind === `color` ? lightingCode + (hooks.output ?? ``) : `let outputColor = vec4f(diffuseColor.rgb, diffuseColor.a);`}
   var out: FragOut;
 ${pass.write}
   return out;

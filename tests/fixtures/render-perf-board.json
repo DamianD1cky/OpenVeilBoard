@@ -1,0 +1,11 @@
+{
+  "notes": [
+    { "id": "perf-note-0", "campaignId": "local-demo", "title": "潮水记录", "body": "码头守夜人的记录。\n听见远处钟声。\n留意未署名的来信。", "x": -0.29, "y": -0.03, "rotation": -5, "layer": 1, "cardStyle": "dossier", "color": "yellow", "pinColor": "red", "imagePath": null, "imageUrl": null, "media": [], "capabilities": [], "archivedAt": null, "authorId": "demo", "authorName": "profile", "createdAt": "2026-12-08T00:00:00Z", "updatedAt": "2026-12-08T00:00:00Z", "version": 0 },
+    { "id": "perf-note-1", "campaignId": "local-demo", "title": "钟表匠", "body": "码头守夜人的记录。\n听见远处钟声。\n留意未署名的来信。", "x": 0.02, "y": 0.05, "rotation": 4, "layer": 2, "cardStyle": "note", "color": "blue", "pinColor": "blue", "imagePath": null, "imageUrl": null, "media": [], "capabilities": [], "archivedAt": null, "authorId": "demo", "authorName": "profile", "createdAt": "2026-12-08T00:00:00Z", "updatedAt": "2026-12-08T00:00:00Z", "version": 0 },
+    { "id": "perf-note-2", "campaignId": "local-demo", "title": "失踪者清单", "body": "码头守夜人的记录。\n听见远处钟声。\n留意未署名的来信。", "x": 0.27, "y": 0.02, "rotation": -3, "layer": 3, "cardStyle": "urgent", "color": "pink", "pinColor": "red", "imagePath": null, "imageUrl": null, "media": [], "capabilities": [], "archivedAt": null, "authorId": "demo", "authorName": "profile", "createdAt": "2026-12-08T00:00:00Z", "updatedAt": "2026-12-08T00:00:00Z", "version": 0 },
+    { "id": "perf-note-3", "campaignId": "local-demo", "title": "未寄出的信", "body": "码头守夜人的记录。\n听见远处钟声。\n留意未署名的来信。", "x": -0.13, "y": 0.21, "rotation": 6, "layer": 4, "cardStyle": "polaroid", "color": "green", "pinColor": "green", "imagePath": null, "imageUrl": null, "media": [], "capabilities": [], "archivedAt": null, "authorId": "demo", "authorName": "profile", "createdAt": "2026-12-08T00:00:00Z", "updatedAt": "2026-12-08T00:00:00Z", "version": 0 }
+  ],
+  "edges": [{ "id": "perf-edge", "fromNoteId": "perf-note-0", "toNoteId": "perf-note-1", "label": "线索", "color": "#b83227", "style": "rope" }],
+  "clock": { "mode": "clock", "style": "digital", "era": "AD", "eraYear": 2026, "running": false, "valueMs": 1796688000000, "initialValueMs": 1796688000000, "referenceAt": "2026-12-08T00:00:00.000Z", "calendarVersion": 1 },
+  "members": []
+}

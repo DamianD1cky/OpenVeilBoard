@@ -41,6 +41,10 @@ export class CounterSlot {
     });
     this.timer = setTimeout(() => this.close(), 750);
   }
+  setSurfaceMaterial(material, baseColor = "#24211c") {
+    for (const shutter of this.shutters) shutter.material = material;
+    this.base.material.color.set(baseColor);
+  }
   close() {
     this.shutters.forEach((shutter) =>
       gsap.to(shutter.position, { z: 0, duration: whenMotion(0.35) }),

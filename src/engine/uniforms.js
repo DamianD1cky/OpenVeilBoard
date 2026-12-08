@@ -188,6 +188,8 @@ export class UniformBlock {
     this.layout = layout;
     this.data = new Float32Array(layout.size / 4);
     this.buffer = null;
+    this.uploaded = null;
+    this.bits = new Uint32Array(this.data.buffer);
   }
   set(name, value) {
     const field = this.layout.byName.get(name);
@@ -203,11 +205,15 @@ export class UniformBlock {
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
       });
     }
-    device.queue.writeBuffer(this.buffer, 0, this.data);
+    if (!this.uploaded || this.bits.some((value, index) => value !== this.uploaded[index])) {
+      device.queue.writeBuffer(this.buffer, 0, this.data);
+      (this.uploaded ??= new Uint32Array(this.bits.length)).set(this.bits);
+    }
     return this.buffer;
   }
   destroy() {
     this.buffer?.destroy();
     this.buffer = null;
+    this.uploaded = null;
   }
 }

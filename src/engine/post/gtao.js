@@ -62,9 +62,7 @@ struct GTAOUniforms {
 };
 @group(0) @binding(0) var<uniform> u: GTAOUniforms;
 @group(0) @binding(1) var depthTexture: texture_depth_2d;
-@group(0) @binding(2) var normalTexture: texture_2d<f32>;
-@group(0) @binding(3) var normalSampler: sampler;
-@group(0) @binding(4) var noiseTexture: texture_2d<f32>;
+@group(0) @binding(2) var noiseTexture: texture_2d<f32>;
 
 fn loadDepth(uv: vec2f) -> f32 {
   let size = textureDimensions(depthTexture, 0u);
@@ -73,32 +71,59 @@ fn loadDepth(uv: vec2f) -> f32 {
 }
 
 fn viewPosition(uv: vec2f, depth: f32) -> vec3f {
-  let clip = vec4f(vec2f(uv.x, 1.0 - uv.y) * 2.0 - vec2f(1.0), depth, 1.0);
-  let view = u.projectionInverse * clip;
-  return view.xyz / vec3f(view.w);
+  let ndc = vec2f(uv.x, 1.0 - uv.y) * 2.0 - vec2f(1.0);
+  let view = vec3f(ndc * vec2f(u.projectionInverse[0].x, u.projectionInverse[1].y), 0.0)
+    + u.projectionInverse[2].xyz * depth + u.projectionInverse[3].xyz;
+  return view / (u.projectionInverse[2].w * depth + u.projectionInverse[3].w);
+}
+
+fn depthGradient(pixel: vec2i, axis: vec2i, size: vec2i, center: vec3f) -> vec3f {
+  var best = vec3f(0.0);
+  var error = 1e20;
+  for (var side = -1; side <= 1; side += 2) {
+    let neighbor = pixel + axis * side;
+    if (all(neighbor >= vec2i(0)) && all(neighbor < size)) {
+      let depth = textureLoad(depthTexture, neighbor, 0);
+      if (depth < 1.0) {
+        let uv = (vec2f(neighbor) + 0.5) / vec2f(size);
+        let delta = (viewPosition(uv, depth) - center) * f32(side);
+        if (abs(delta.z) < error) {
+          best = delta;
+          error = abs(delta.z);
+        }
+      }
+    }
+  }
+  return best;
 }
 
 @fragment
 fn fs(in: FullscreenOut) -> @location(0) vec4f {
   let uv = in.uv;
   let depth = loadDepth(uv);
-  if (depth >= 1.0) { discard; }
+  if (depth >= 1.0) { return vec4f(1.0); }
   let viewPos = viewPosition(uv, depth);
-  let viewNormal = normalize((textureSample(normalTexture, normalSampler, uv) * 2.0 - vec4f(1.0)).xyz);
+  let pixel = vec2i(in.clip.xy);
+  let depthSize = vec2i(textureDimensions(depthTexture));
+  let dx = depthGradient(pixel, vec2i(1, 0), depthSize, viewPos);
+  let dy = depthGradient(pixel, vec2i(0, -1), depthSize, viewPos);
+  let normal = cross(dx, dy);
+  let viewDir = normalize(-viewPos);
+  var viewNormal = viewDir;
+  if (dot(normal, normal) > 1e-16) { viewNormal = normalize(normal); }
   let directions = select(5.0, 3.0, u.samples < 30.0);
   let steps = (u.samples + (directions - 1.0)) / directions;
   var ao = 0.0;
   let noiseSize = textureDimensions(noiseTexture, 0u);
+  let noiseUv = fract(vec2f(uv.x, 1.0 - uv.y) * (u.resolution / vec2f(noiseSize)));
+  let noiseTexel = vec2u(clamp(floor(noiseUv * vec2f(noiseSize)), vec2f(0.0), vec2f(noiseSize - vec2u(1u, 1u))));
+  let noise = textureLoad(noiseTexture, noiseTexel, 0u);
+  let randomVec = normalize(vec3f((noise.xyz * 2.0 - vec3f(1.0)).xy, 0.0));
   for (var i: i32 = 0; i < i32(directions); i++) {
     let angle = (f32(i) / directions) * 3.141592653589793 + u.temporalDirection;
-    let noiseUv = fract(vec2f(uv.x, 1.0 - uv.y) * (u.resolution / vec2f(textureDimensions(noiseTexture, 0))));
-    let noiseTexel = vec2u(clamp(floor(noiseUv * vec2f(noiseSize)), vec2f(0.0), vec2f(noiseSize - vec2u(1u, 1u))));
-    let noise = textureLoad(noiseTexture, noiseTexel, 0u);
     var sampleDir = vec4f(cos(angle), sin(angle), 0.0, 0.5 + 0.5 * noise.w);
-    let randomVec = normalize(vec3f((noise.xyz * 2.0 - vec3f(1.0)).xy, 0.0));
     let rotated = normalize(mat3x3f(randomVec, vec3f(randomVec.y * -1.0, randomVec.x, 0.0), vec3f(0.0, 0.0, 1.0)) * sampleDir.xyz);
     sampleDir = vec4f(rotated, sampleDir.w);
-    let viewDir = normalize(-viewPos);
     let sliceBitangent = normalize(cross(sampleDir.xyz, viewDir));
     let sliceTangent = cross(sliceBitangent, viewDir);
     let normalInSlice = viewNormal - sliceBitangent * vec3f(dot(viewNormal, sliceBitangent));
@@ -112,17 +137,14 @@ fn fs(in: FullscreenOut) -> @location(0) vec4f {
     var horizons = vec2f(dot(viewDir, crossN), dot(viewDir, -crossN));
     for (var j: i32 = 0; j < i32(steps); j++) {
       let offset = ((sampleDir.xyz * vec3f(u.radius)) * vec3f(sampleDir.w)) * vec3f(pow((f32(j) + 1.0) / steps, u.distanceExponent));
-      let clipA = u.projection * vec4f(viewPos + offset, 1.0);
-      let ndcA = (clipA.xy / vec2f(clipA.w)) * 0.5 + vec2f(0.5);
-      let uvA = vec2f(ndcA.x, 1.0 - ndcA.y);
+      let uvOffset = offset.xy * vec2f(u.projection[0].x, -u.projection[1].y) / (-2.0 * viewPos.z);
+      let uvA = uv + uvOffset;
       let posA = viewPosition(uvA, loadDepth(uvA));
       let deltaA = posA - viewPos;
       if (abs(deltaA.z) < u.thickness) {
         horizons.x = horizons.x + max(0.0, (dot(viewDir, normalize(deltaA)) - horizons.x) * mix(1.0, 2.0 / (f32(j) + 2.0), u.distanceFallOff));
       }
-      let clipB = u.projection * vec4f(viewPos - offset, 1.0);
-      let ndcB = (clipB.xy / vec2f(clipB.w)) * 0.5 + vec2f(0.5);
-      let uvB = vec2f(ndcB.x, 1.0 - ndcB.y);
+      let uvB = uv - uvOffset;
       let posB = viewPosition(uvB, loadDepth(uvB));
       let deltaB = posB - viewPos;
       if (abs(deltaB.z) < u.thickness) {
@@ -180,7 +202,7 @@ export class GTAOEffect {
   setSize(width, height) {
     this.target.setSize(width, height);
   }
-  render(camera, prepass) {
+  render(camera, prepass, regions) {
     const b = this.block;
     const p = this.params;
     b.set(`projectionInverse`, camera.projectionMatrixInverse);
@@ -199,21 +221,15 @@ export class GTAOEffect {
       bindings: [
         b,
         prepass.depthTexture,
-        prepass.texture,
-        {
-          isSampler: true,
-          texture: LINEAR,
-        },
         this.noise,
       ],
       clear: [1, 1, 1, 1],
+      regions,
     });
   }
+  dispose() {
+    this.target.dispose();
+    this.noise.dispose();
+    this.block.destroy();
+  }
 }
-const LINEAR = {
-  wrapS: `clamp-to-edge`,
-  wrapT: `clamp-to-edge`,
-  magFilter: `linear`,
-  minFilter: `linear`,
-  anisotropy: 1,
-};

@@ -5,7 +5,16 @@ import { UniformBlock, UniformLayout } from "./uniforms.js";
 import { buildMeshShader, FRAME_FIELDS, FULLSCREEN_VERTEX } from "./wgsl.js";
 import { DFG_LUT, DFG_LUT_SIZE } from "./dfg-lut.js";
 import { DataTexture, RenderTargetTexture } from "./texture.js";
+import { RenderInputs } from "./renderInputs.js";
+import { RenderDamage, packDamageRegions, projectDamage } from "./renderDamage.js";
 const FRAME_LAYOUT = new UniformLayout(`Frame`, FRAME_FIELDS);
+const REGION_CLEAR_LAYOUT = new UniformLayout(`RegionClear`, [[`color`, `vec4f`]]);
+const REGION_CLEAR_VERTEX = `
+@vertex fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+  let x = f32((index << 1u) & 2u);
+  let y = f32(index & 2u);
+  return vec4f(x * 2.0 - 1.0, 1.0 - y * 2.0, 1.0, 1.0);
+}`;
 class Frustum {
   constructor() {
     this.planes = Array.from(
@@ -184,6 +193,7 @@ export class RenderTarget {
       depth = `depth24plus`,
       samples = 1,
       label = ``,
+      copyable = true,
     } = {},
   ) {
     this.width = Math.max(1, Math.floor(width));
@@ -194,6 +204,7 @@ export class RenderTarget {
     }));
     this.depthFormat = depth;
     this.samples = samples;
+    this.copyable = copyable;
     this.label = label;
     this.textures = this.colors.map((_, i) => new RenderTargetTexture(this, i));
     this.depthTexture = depth ? new RenderTargetTexture(this, -1) : null;
@@ -213,6 +224,11 @@ export class RenderTarget {
     this.height = height;
     this.version++;
   }
+  setSamples(samples) {
+    if (samples === this.samples) return;
+    this.samples = samples;
+    this.version++;
+  }
   dispose() {
     if (!this.gpu) {
       return;
@@ -225,6 +241,7 @@ export class RenderTarget {
     }
     this.gpu.depth?.destroy();
     this.gpu = null;
+    this.regionClear?.destroy();
   }
 }
 export class Renderer {
@@ -587,7 +604,7 @@ export class Renderer {
     const format = this.textureFormat(texture);
     const mipLevelCount =
       texture.generateMipmaps && texture.minFilter.includes(`mipmap`)
-        ? Math.floor(Math.log2(Math.max(width, height))) + 1
+        ? Math.min(texture.maxMipLevels ?? Infinity, Math.floor(Math.log2(Math.max(width, height))) + 1)
         : 1;
     if (
       !entry ||
@@ -596,6 +613,7 @@ export class Renderer {
       entry.format !== format ||
       entry.mips !== mipLevelCount
     ) {
+      const registered = Boolean(entry);
       entry?.gpu.destroy();
       const gpu = this.device.createTexture({
         label: texture.name || `texture`,
@@ -617,13 +635,14 @@ export class Renderer {
         version: -1,
       };
       this.textures.set(texture, entry);
-      texture.addEventListener?.(`dispose`, () => {
-        const current = this.textures.get(texture);
-        if (current) {
-          current.gpu.destroy();
+      if (!registered) {
+        const release = () => {
+          this.textures.get(texture)?.gpu.destroy();
           this.textures.delete(texture);
-        }
-      });
+          texture.removeEventListener?.(`dispose`, release);
+        };
+        texture.addEventListener?.(`dispose`, release);
+      }
     }
     const frameless = texture.isVideoTexture && image.readyState < 2;
     if (entry.version !== texture.version && !frameless) {
@@ -713,9 +732,9 @@ export class Renderer {
         magFilter: `linear`,
       });
     this.samplers.set(`mip`, sampler);
-    const encoder = device.createCommandEncoder({
-      label: `mipmaps`,
-    });
+    const encoder = this.encoder
+      ? (this.mipmapEncoder ??= device.createCommandEncoder({ label: `mipmaps` }))
+      : device.createCommandEncoder({ label: `mipmaps` });
     for (let level = 1; level < entry.mips; level++) {
       const bindGroup = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
@@ -751,7 +770,7 @@ export class Renderer {
       pass.draw(3);
       pass.end();
     }
-    device.queue.submit([encoder.finish()]);
+    if (!this.encoder) device.queue.submit([encoder.finish()]);
   }
   initTexture(texture) {
     this.textureView(texture);
@@ -763,11 +782,8 @@ export class Renderer {
     }
     target.dispose();
     const { device } = this;
-    const usage =
-      GPUTextureUsage.RENDER_ATTACHMENT |
-      GPUTextureUsage.TEXTURE_BINDING |
-      GPUTextureUsage.COPY_SRC |
-      GPUTextureUsage.COPY_DST;
+    const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING |
+      (target.copyable ? GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST : 0);
     const size = [target.width, target.height];
     const colors = target.colors.map((c, i) =>
       device.createTexture({
@@ -1146,6 +1162,9 @@ export class Renderer {
       state = {
         buffer,
         data: new Float32Array(OBJECT_SIZE / 4),
+        uploaded: null,
+        skeleton: null,
+        boneVersion: -1,
         frame: -1,
         bindGroup: null,
         bones: null,
@@ -1177,7 +1196,10 @@ export class Renderer {
       } else {
         d.fill(0, 60, 68);
       }
-      this.device.queue.writeBuffer(state.buffer, 0, d);
+      if (!state.uploaded || d.some((value, index) => value !== state.uploaded[index])) {
+        this.device.queue.writeBuffer(state.buffer, 0, d);
+        (state.uploaded ??= new Float32Array(d.length)).set(d);
+      }
       if (skinned) {
         const skeleton = object.skeleton;
         skeleton.update();
@@ -1190,8 +1212,13 @@ export class Renderer {
             usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
           });
           state.bindGroup = null;
+          state.boneVersion = -1;
         }
-        this.device.queue.writeBuffer(state.bones, 0, skeleton.boneMatrices);
+        if (state.skeleton !== skeleton || state.boneVersion !== skeleton.version) {
+          this.device.queue.writeBuffer(state.bones, 0, skeleton.boneMatrices);
+          state.skeleton = skeleton;
+          state.boneVersion = skeleton.version;
+        }
       }
     }
     if (!state.bindGroup) {
@@ -1378,7 +1405,7 @@ export class Renderer {
         const geometry = object.geometry;
         const material = object.material;
         let inFrustum = true;
-        if (object.frustumCulled) {
+        if (object.frustumCulled && !options.ignoreFrustum) {
           if (geometry.boundingSphere === null) {
             geometry.computeBoundingSphere();
           }
@@ -1463,11 +1490,10 @@ export class Renderer {
       shadowLight,
     };
   }
-  pipeline(item, pass, lights, targetFormats, samples, depthFormat, side) {
+  pipeline(item, pass, lights, targetFormats, samples, depthFormat, side, warm = false) {
     const { geometry, material, object } = item;
-    const attributes = this.vertexLayout(geometry, material);
-    const textures = this.materialState(material, object).textures;
-    const { uvTransforms } = this.materialLayoutFields(material, textures);
+    const attributes = item.vertexLayout ??= this.vertexLayout(geometry, material);
+    const { textures, uvTransforms, layout: materialLayout } = item.materialState ??= this.materialState(material, object);
     const skinned = Boolean(object.isSkinnedMesh && object.skeleton);
     const model = material.isMeshPhysicalMaterial
       ? `physical`
@@ -1504,6 +1530,7 @@ export class Renderer {
       JSON.stringify(blend ?? null),
       material.depthTest,
       material.depthWrite,
+      pass.depthReadOnly ?? false,
       material.depthCompare,
       material.colorWrite,
       material.polygonOffset,
@@ -1516,11 +1543,9 @@ export class Renderer {
     if (pipeline) {
       return pipeline;
     }
-    if (this.pendingPipelines.has(key)) {
+    if (warm && this.pendingPipelines.has(key)) {
       return null;
     }
-    const { fields } = this.materialLayoutFields(material, textures);
-    const materialLayout = new UniformLayout(`MaterialUniforms`, fields);
     const code = buildMeshShader({
       material,
       pass,
@@ -1607,7 +1632,7 @@ export class Renderer {
     if (depthFormat) {
       descriptor.depthStencil = {
         format: depthFormat,
-        depthWriteEnabled: material.depthWrite,
+        depthWriteEnabled: material.depthWrite && !pass.depthReadOnly,
         depthCompare: material.depthTest ? material.depthCompare : `always`,
       };
       if (material.polygonOffset) {
@@ -1618,12 +1643,14 @@ export class Renderer {
     if (pass.kind === `depth` && material.alphaTest <= 0) {
       delete descriptor.fragment;
     }
-    if (this.asyncPipelines) {
+    if (warm) {
       const pending = this.device.createRenderPipelineAsync(descriptor).then(
         (p) => {
-          this.pipelines.set(key, p);
           this.pendingPipelines.delete(key);
-          this.info.pipelines++;
+          if (!this.pipelines.has(key)) {
+            this.pipelines.set(key, p);
+            this.info.pipelines++;
+          }
           return p;
         },
         (error) => {
@@ -1639,6 +1666,18 @@ export class Renderer {
     this.info.pipelines++;
     return pipeline;
   }
+  warmPass(items, pass, lights, target) {
+    const formats = target.colors.map(({ format }) => format);
+    for (const item of items) {
+      const { material } = item;
+      if (material.transparent && material.side === DoubleSide && !material.forceSinglePass) {
+        this.pipeline(item, pass, lights, formats, target.samples, pass.depthFormat ?? target.depthFormat, BackSide, true);
+        this.pipeline(item, pass, lights, formats, target.samples, pass.depthFormat ?? target.depthFormat, FrontSide, true);
+      } else {
+        this.pipeline(item, pass, lights, formats, target.samples, pass.depthFormat ?? target.depthFormat, material.side, true);
+      }
+    }
+  }
   beginFrame() {
     this.info.frame++;
     this.info.drawCalls = 0;
@@ -1652,35 +1691,69 @@ export class Renderer {
     if (!this.encoder) {
       return;
     }
-    this.device.queue.submit([this.encoder.finish()]);
+    const frame = this.encoder.finish();
+    const mipmaps = this.mipmapEncoder?.finish();
+    this.mipmapEncoder = null;
+    this.device.queue.submit(mipmaps ? [mipmaps, frame] : [frame]);
     this.encoder = null;
   }
+  prepare(scene, camera, options = {}) {
+    if (scene.matrixAutoUpdate !== false) scene.updateMatrixWorld();
+    if (camera.parent === null) camera.updateMatrixWorld();
+    const list = this.project(scene, camera, { opaque: [], transparent: [], lights: [] }, options);
+    const lights = this.gatherLights(list.lights);
+    lights.env = Boolean(scene.environment);
+    return { list, lights };
+  }
+  clearRegion(pass, region, depthFormat, target, color) {
+    const format = target?.colors[0]?.format;
+    const key = `region clear:${format}:${depthFormat}`;
+    let pipeline = this.passCache.get(key);
+    if (!pipeline) {
+      const module = this.module(`${REGION_CLEAR_VERTEX}${format ? `
+${REGION_CLEAR_LAYOUT.wgsl()}
+@group(0) @binding(0) var<uniform> clear: RegionClear;
+@fragment fn fs() -> @location(0) vec4f { return clear.color; }` : ``}`, key);
+      pipeline = this.device.createRenderPipeline({
+        label: key,
+        layout: `auto`,
+        vertex: { module, entryPoint: `vs` },
+        fragment: format ? { module, entryPoint: `fs`, targets: [{ format }] } : undefined,
+        depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: `always` },
+      });
+      this.passCache.set(key, pipeline);
+    }
+    pass.setScissorRect(...region);
+    pass.setPipeline(pipeline);
+    if (format) {
+      const block = target.regionClear ??= new UniformBlock(REGION_CLEAR_LAYOUT);
+      block.set(`color`, color);
+      const buffer = block.upload(this.device, key);
+      if (target.regionClearBuffer !== buffer) {
+        target.regionClearBuffer = buffer;
+        target.regionClearGroup = this.device.createBindGroup({
+          layout: pipeline.getBindGroupLayout(0),
+          entries: [{ binding: 0, resource: { buffer } }],
+        });
+      }
+      pass.setBindGroup(0, target.regionClearGroup);
+    }
+    pass.draw(3);
+    this.info.drawCalls++;
+    this.info.triangles++;
+  }
   render(scene, camera, target, pass, options = {}) {
-    if (this.lost) {
+    const { regions } = options;
+    if (this.lost || regions?.length === 0) {
       return;
     }
     const ownEncoder = !this.encoder;
     if (ownEncoder) {
       this.beginFrame();
     }
-    if (scene.matrixAutoUpdate !== false) {
-      scene.updateMatrixWorld();
-    }
-    if (camera.parent === null) {
-      camera.updateMatrixWorld();
-    }
-    const list = this.project(
-      scene,
-      camera,
-      {
-        opaque: [],
-        transparent: [],
-        lights: [],
-      },
-      options,
-    );
-    const lights = this.gatherLights(list.lights);
-    lights.env = Boolean(scene.environment);
+    const prepared = options.prepared ?? this.prepare(scene, camera, options);
+    const { list } = prepared;
+    let { lights } = prepared;
     if (
       lights.shadowLight &&
       options.shadows !== false &&
@@ -1688,19 +1761,21 @@ export class Renderer {
     ) {
       this.renderShadow(scene, lights.shadowLight, options);
     } else if (lights.shadowLight && !this.shadowMaps.get(lights.shadowLight)) {
-      lights.shadowLight = null;
+      lights = { ...lights, shadowLight: null };
     }
     const gpu = target ? this.ensureTarget(target) : null;
     const width = target ? target.width : this.canvas.width;
     const height = target ? target.height : this.canvas.height;
     const samples = target ? target.samples : 1;
     const formats = target ? target.colors.map((c) => c.format) : [this.format];
-    const depthFormat = target ? target.depthFormat : null;
+    const depthFormat = options.sharedDepth?.depthFormat ?? target?.depthFormat ?? null;
+    const depthView = options.sharedDepth ? this.ensureTarget(options.sharedDepth).depthView : gpu?.depthView;
     const frame = this.frameState(scene, camera, lights, width, height, pass);
     const clear = options.clear !== undefined ? options.clear : pass.clear;
     const background = scene.background?.isColor
       ? [scene.background.r, scene.background.g, scene.background.b, 1]
       : [0, 0, 0, 0];
+    const label = options.label ?? pass.id;
     const colorAttachments = formats.map((_, i) => {
       const resolve = gpu ? gpu.colorViews[i] : this.context.getCurrentTexture().createView();
       const msaa = gpu?.msaaViews[i];
@@ -1708,27 +1783,23 @@ export class Renderer {
       return {
         view: msaa ?? resolve,
         resolveTarget: msaa ? resolve : undefined,
-        loadOp: clear === null ? `load` : `clear`,
+        loadOp: regions || clear === null ? `load` : `clear`,
         storeOp: msaa ? `discard` : `store`,
         clearValue: clear === undefined ? (i === 0 ? background : [0, 0, 0, 0]) : clearValue,
       };
     });
     const renderPass = this.encoder.beginRenderPass({
-      label: pass.id,
+      label: regions ? `${label}:scissor` : label,
       colorAttachments,
-      depthStencilAttachment: gpu?.depthView
-        ? {
-            view: gpu.depthView,
+      depthStencilAttachment: depthView
+        ? pass.depthReadOnly ? { view: depthView, depthReadOnly: true } : {
+            view: depthView,
             depthClearValue: 1,
-            depthLoadOp: `clear`,
+            depthLoadOp: regions ? `load` : `clear`,
             depthStoreOp: `store`,
           }
         : undefined,
     });
-    renderPass.setBindGroup(0, frame.bindGroup);
-    if (pass.sceneHook?.bindGroup) {
-      renderPass.setBindGroup(3, pass.sceneHook.bindGroup);
-    }
     const draw = (item, side) => {
       const pipeline = this.pipeline(item, pass, lights, formats, samples, depthFormat, side);
       if (!pipeline) {
@@ -1736,17 +1807,25 @@ export class Renderer {
       }
       this.drawItem(renderPass, pipeline, item);
     };
-    for (const item of list.opaque) {
-      draw(item, item.material.side);
-    }
-    if (pass.transparent !== false) {
-      for (const item of list.transparent) {
-        const material = item.material;
-        if (material.side === DoubleSide && !material.forceSinglePass) {
-          draw(item, BackSide);
-          draw(item, FrontSide);
-        } else {
-          draw(item, material.side);
+    for (const region of regions ?? [null]) {
+      if (region) this.clearRegion(renderPass, region, depthFormat, target, clear ?? background);
+      renderPass.setBindGroup(0, frame.bindGroup);
+      if (pass.sceneHook?.bindGroup) renderPass.setBindGroup(3, pass.sceneHook.bindGroup);
+      const tracker = region && options.damageTracker;
+      for (const item of list.opaque) {
+        if (tracker && !tracker.intersects(item, camera, width, height, region)) continue;
+        draw(item, item.material.side);
+      }
+      if (pass.transparent !== false) {
+        for (const item of list.transparent) {
+          if (tracker && !tracker.intersects(item, camera, width, height, region)) continue;
+          const material = item.material;
+          if (material.side === DoubleSide && !material.forceSinglePass) {
+            draw(item, BackSide);
+            draw(item, FrontSide);
+          } else {
+            draw(item, material.side);
+          }
         }
       }
     }
@@ -1758,12 +1837,12 @@ export class Renderer {
   drawItem(renderPass, pipeline, item) {
     const { geometry, material, object, group } = item;
     const buffers = this.geometryBuffers(geometry);
-    const materialState = this.materialState(material, object);
+    const materialState = item.materialState ??= this.materialState(material, object);
     const objectState = this.objectState(object);
     renderPass.setPipeline(pipeline);
     renderPass.setBindGroup(1, materialState.bindGroup);
     renderPass.setBindGroup(2, objectState.bindGroup);
-    const attributes = this.vertexLayout(geometry, material);
+    const attributes = item.vertexLayout ??= this.vertexLayout(geometry, material);
     attributes.forEach((a, slot) =>
       renderPass.setVertexBuffer(slot, buffers.attributes.get(a.name).buffer),
     );
@@ -1802,6 +1881,16 @@ export class Renderer {
     }
     this.info.drawCalls++;
   }
+  prepareOverlay(prepared, scene, camera, item, descriptor) {
+    const pipeline = this.pipeline(item, descriptor, prepared.lights, [this.format], 1, null, item.material.side);
+    const frame = this.frameState(scene, camera, prepared.lights, this.canvas.width, this.canvas.height, descriptor);
+    return (pass) => {
+      if (!pipeline) return;
+      pass.setBindGroup(0, frame.bindGroup);
+      pass.setBindGroup(3, descriptor.sceneHook.bindGroup);
+      this.drawItem(pass, pipeline, item);
+    };
+  }
   renderShadow(scene, light, options) {
     let shadowMap = this.shadowMaps.get(light);
     const size = light.shadow.mapSize;
@@ -1818,6 +1907,8 @@ export class Renderer {
         view: texture.createView(),
         width: size.x,
         height: size.y,
+        inputs: new RenderInputs(),
+        damage: new RenderDamage(),
       };
       this.shadowMaps.set(light, shadowMap);
     }
@@ -1836,9 +1927,27 @@ export class Renderer {
       },
       {
         ...options,
+        ignoreFrustum: Boolean(options.localShadows),
         filter: (object) => object.castShadow && (options.filter?.(object) ?? true),
       },
     );
+    const casters = [...list.opaque, ...list.transparent];
+    const inputs = [
+      ...camera.matrixWorldInverse.elements,
+      ...camera.projectionMatrix.elements,
+      Boolean(options.localShadows),
+    ];
+    let regions;
+    if (options.localShadows) {
+      const damage = shadowMap.damage.update(casters, inputs, "shadow");
+      if (damage) {
+        const rectangles = damage.geometry.map((bounds) => projectDamage(bounds, camera, size.x, size.y, 3));
+        regions = packDamageRegions(rectangles, size.x, size.y);
+      }
+    } else {
+      shadowMap.damage.reset();
+    }
+    if (!shadowMap.inputs.changed(casters, inputs, "shadow") || regions?.length === 0) return;
     const lights = {
       ambient: new Color(0, 0, 0),
       directional: [],
@@ -1848,34 +1957,37 @@ export class Renderer {
     };
     const frame = this.frameState(scene, camera, lights, size.x, size.y, null);
     const renderPass = this.encoder.beginRenderPass({
-      label: `shadow`,
+      label: regions ? `shadow:scissor` : `shadow`,
       colorAttachments: [],
       depthStencilAttachment: {
         view: shadowMap.view,
         depthClearValue: 1,
-        depthLoadOp: `clear`,
+        depthLoadOp: regions ? `load` : `clear`,
         depthStoreOp: `store`,
       },
     });
-    renderPass.setBindGroup(0, frame.bindGroup);
     const pass = SHADOW_PASS;
-    for (const item of [...list.opaque, ...list.transparent]) {
-      const material = item.material;
-      const side =
-        material.shadowSide ??
-        (material.side === FrontSide
-          ? BackSide
-          : material.side === BackSide
-            ? FrontSide
-            : DoubleSide);
-      const pipeline = this.pipeline(item, pass, lights, [], 1, `depth24plus`, side);
-      if (pipeline) {
-        this.drawItem(renderPass, pipeline, item);
+    for (const region of regions ?? [null]) {
+      if (region) this.clearRegion(renderPass, region, `depth24plus`);
+      renderPass.setBindGroup(0, frame.bindGroup);
+      for (const item of casters) {
+        if (region && !shadowMap.damage.intersects(item, camera, size.x, size.y, region)) continue;
+        const material = item.material;
+        const side =
+          material.shadowSide ??
+          (material.side === FrontSide
+            ? BackSide
+            : material.side === BackSide
+              ? FrontSide
+              : DoubleSide);
+        const pipeline = this.pipeline(item, pass, lights, [], 1, `depth24plus`, side);
+        if (pipeline) this.drawItem(renderPass, pipeline, item);
       }
     }
     renderPass.end();
   }
-  fullscreen(target, { id, fragment, bindings = [], blend, clear = [0, 0, 0, 0], load = false }) {
+  fullscreen(target, { id, fragment, bindings = [], blend, clear = [0, 0, 0, 0], load = false, regions, drawOverlay }) {
+    if (regions?.length === 0) return;
     const gpu = target ? this.ensureTarget(target) : null;
     const formats = target ? target.colors.map((c) => c.format) : [this.format];
     const key = `fs:${id}:${formats.join(`,`)}:${JSON.stringify(blend ?? null)}`;
@@ -1911,6 +2023,8 @@ export class Renderer {
       };
       this.passCache.set(key, entry);
     }
+    const ownEncoder = !this.encoder;
+    if (ownEncoder) this.beginFrame();
     const resources = bindings.map((b) => {
       if (b instanceof UniformBlock) {
         return b.upload(this.device, id);
@@ -1955,25 +2069,25 @@ export class Renderer {
       }
     }
     entry.bindGroup = group.bindGroup;
-    const ownEncoder = !this.encoder;
-    if (ownEncoder) {
-      this.beginFrame();
-    }
     const view = gpu ? gpu.colorViews[0] : this.context.getCurrentTexture().createView();
     const pass = this.encoder.beginRenderPass({
-      label: id,
+      label: regions ? `${id}:scissor` : id,
       colorAttachments: (gpu ? gpu.colorViews : [view]).map((v) => ({
         view: v,
-        loadOp: load ? `load` : `clear`,
+        loadOp: regions || load ? `load` : `clear`,
         storeOp: `store`,
         clearValue: clear,
       })),
     });
-    pass.setPipeline(entry.pipeline);
-    if (entry.bindGroup) {
-      pass.setBindGroup(0, entry.bindGroup);
+    for (const region of regions ?? [null]) {
+      if (region) pass.setScissorRect(...region);
+      pass.setPipeline(entry.pipeline);
+      if (entry.bindGroup) pass.setBindGroup(0, entry.bindGroup);
+      pass.draw(3);
+      this.info.drawCalls++;
+      this.info.triangles++;
+      drawOverlay?.(pass);
     }
-    pass.draw(3);
     pass.end();
     if (ownEncoder) {
       this.endFrame();

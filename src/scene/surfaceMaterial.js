@@ -108,7 +108,7 @@ export function createSurfaceMaterial(
   const cavityScale = walls ? "1.0" : "1.15";
 
   material.hooks = {
-    key: material.name,
+    key: `surface:${walls}:${usePatina}:${useSheen}`,
     uniforms: u,
     textures: {
       pDiffuse: textures.map,

@@ -54,11 +54,16 @@ fn goboFade(uv: vec2f) -> f32 {
 }
 
 fn goboVeil(positionWorld: vec3f) -> f32 {
+  if (gobo.enabled <= 0.0 && gobo.enabled2 <= 0.0) { return 0.0; }
   let uv1 = goboProjectUv(positionWorld, gobo.origin, gobo.u, gobo.v, gobo.size);
   let primary = goboMask(uv1, gobo.soft, gobo.wind) * goboFade(uv1) * gobo.opacity * gobo.enabled;
-  let uv2 = goboProjectUv(positionWorld, gobo.origin2, gobo.u2, gobo.v2, gobo.size2);
-  let down = goboMask(uv2, gobo.soft2, gobo.wind2) * goboFade(uv2) * gobo.opacity2 * gobo.enabled2;
+  var down = 0.0;
+  if (gobo.enabled2 > 0.0) {
+    let uv2 = goboProjectUv(positionWorld, gobo.origin2, gobo.u2, gobo.v2, gobo.size2);
+    down = goboMask(uv2, gobo.soft2, gobo.wind2) * goboFade(uv2) * gobo.opacity2 * gobo.enabled2;
+  }
   let leaves = max(primary, down);
+  if (gobo.cloudShape.z <= 0.0) { return leaves; }
   // Rare moments: a cloud's soft band where the leaves dissolve into shade.
   let floor = positionWorld.xz - (gobo.dir.xz / vec2f(gobo.dir.y)) * vec2f(positionWorld.y);
   let along = dot(floor, gobo.cloud.xy);
@@ -610,6 +615,7 @@ export class Gobo {
       wgsl: GOBO_WGSL,
       layout: this.layout,
       bindGroup: this.bindGroup,
+      resources: [{ buffer }, view, this.renderer.sampler(texture)],
     };
   }
 
@@ -618,6 +624,7 @@ export class Gobo {
       tex?.dispose?.();
     }
     this.patternCache.clear();
+    this.block.destroy();
     this.map = null;
     this.bindGroup = null;
     this.view = null;
