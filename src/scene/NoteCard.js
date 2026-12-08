@@ -110,12 +110,7 @@ export class NoteCard {
       this.object.updateMatrixWorld(true);
       this.mesh.bind(this.rig.skeleton);
       this.wiggle = new WiggleRig(this.rig.skeleton);
-      const isIdCardGeom = note.cardStyle === "id_card";
-      configurePolaroidWiggle(
-        this.wiggle,
-        isIdCardGeom ? 0.08 : 0.24,
-        isIdCardGeom ? 0.08 : 0.24,
-      );
+      configurePolaroidWiggle(this.wiggle, 0.24, 0.24);
       this.simulation = {
         matrix: new Float64Array(16),
         quietTime: 0,
@@ -124,8 +119,6 @@ export class NoteCard {
       };
       this.pin.position.set(0, 0.02, -this.height * 0.45);
     }
-    const isIdCard = note.cardStyle === "id_card";
-    this.pin.visible = !isIdCard;
     const key = JSON.stringify([
       note.title,
       note.body,
@@ -143,14 +136,9 @@ export class NoteCard {
       this.material.map = this.texture;
       this.material.roughnessMap = noteRoughnessMap(note, false);
       const isPolaroid = note.cardStyle === "polaroid";
-      this.material.roughness = isIdCard ? 0.28 : isPolaroid ? 0.54 : 0.72;
-      this.material.clearcoat = isIdCard ? 0.76 : isPolaroid ? 0.32 : 0.10;
-      this.material.clearcoatRoughness = isIdCard ? 0.14 : 0.34;
-      this.material.envMapIntensity = isIdCard ? 2.2 : isPolaroid ? 2.1 : 1.5;
-      this.material.normalScale.set(
-        isIdCard ? 0.025 : 0.18,
-        isIdCard ? 0.025 : 0.18,
-      );
+      this.material.roughness = isPolaroid ? 0.54 : 0.72;
+      this.material.clearcoat = isPolaroid ? 0.32 : 0.10;
+      this.material.envMapIntensity = isPolaroid ? 2.1 : 1.5;
       this.material.needsUpdate = true;
       const token = (this.imageToken = {});
       if (note.imageUrl) {
@@ -162,8 +150,8 @@ export class NoteCard {
           this.texture = createNoteTexture(note, image, texOpts);
           this.material.map = this.texture;
           this.material.roughnessMap = noteRoughnessMap(note, true);
-          this.material.roughness = isIdCard ? 0.26 : isPolaroid ? 0.44 : 0.64;
-          this.material.clearcoat = isIdCard ? 0.8 : isPolaroid ? 0.42 : 0.18;
+          this.material.roughness = isPolaroid ? 0.44 : 0.64;
+          this.material.clearcoat = isPolaroid ? 0.42 : 0.18;
           this.material.needsUpdate = true;
         };
         image.src = note.imageUrl;

@@ -29,7 +29,6 @@ function estimateWrappedLines(text, unitsPerLine, maxLines) {
  */
 export const paperAspect = (styleOrNote) => {
   if (!styleOrNote || typeof styleOrNote === "string") {
-    if (styleOrNote === "id_card") return 1.586;
     return styleOrNote === "dossier"
       ? 1.25
       : styleOrNote === "note"
@@ -37,7 +36,6 @@ export const paperAspect = (styleOrNote) => {
         : 0.8;
   }
   const style = styleOrNote.cardStyle ?? "note";
-  if (style === "id_card") return 1.586;
   if (style === "polaroid") return 0.8;
 
   const hasImage = Boolean(
@@ -70,7 +68,7 @@ export const paperAspect = (styleOrNote) => {
 
   const topStart = style === "dossier" ? 142 : style === "urgent" ? 136 : 114;
   const clockCount =
-    style === "polaroid" || style === "id_card"
+    style === "polaroid"
       ? 0
       : Math.min(2, caps.filter((c) => c.type === "event_clock").length);
   const hasClock = clockCount > 0;

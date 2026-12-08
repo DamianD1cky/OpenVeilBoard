@@ -20,19 +20,13 @@ import type {
   PinColor,
 } from "../domain/types";
 import { paperOptions } from "../domain/paperColors.js";
-import {
-  ID_CARD_DEFAULT_BODY,
-  parseIdCardFields,
-  renderNotePreviewDataUrl,
-  setIdCardEnrolledAt,
-} from "../features/polaroids/noteTexture.js";
+import { renderNotePreviewDataUrl } from "../features/polaroids/noteTexture.js";
 
 const STYLE_LABELS: Record<CardStyle, string> = {
   note: "纸笺",
   polaroid: "拍立得",
   dossier: "案卷索引",
   urgent: "紧急封条",
-  id_card: "证件卡",
 };
 
 const BURN_LABELS: Record<BurnMode, string> = {
@@ -852,23 +846,17 @@ export function Inspector({
                           <select
                             value={draft.cardStyle}
                             disabled={readonly}
-                            onChange={(e) => {
-                              const nextStyle = e.target.value as CardStyle;
-                              setDraft((prev) => ({
-                                ...prev,
-                                cardStyle: nextStyle,
-                                body:
-                                  nextStyle === "id_card" && !prev.body.trim()
-                                    ? ID_CARD_DEFAULT_BODY
-                                    : prev.body,
-                              }));
-                            }}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                cardStyle: e.target.value as CardStyle,
+                              })
+                            }
                           >
                             <option value="note">纸笺</option>
                             <option value="polaroid">拍立得</option>
                             <option value="dossier">案卷索引</option>
                             <option value="urgent">紧急封条</option>
-                            <option value="id_card">证件卡</option>
                           </select>
                         </label>
                         <label>
@@ -910,30 +898,6 @@ export function Inspector({
                           </select>
                         </label>
                       </div>
-
-                      {/* ID Card Enrollment Date Field */}
-                      {draft.cardStyle === "id_card" && (
-                        <div className="note-id-fields">
-                          <label>
-                            <span>入学时间</span>
-                            <input
-                              type="text"
-                              disabled={readonly}
-                              placeholder="例如 2023.09"
-                              value={parseIdCardFields(draft).enrolledAt}
-                              onChange={(e) =>
-                                setDraft((prev) => ({
-                                  ...prev,
-                                  body: setIdCardEnrolledAt(
-                                    prev.body,
-                                    e.target.value,
-                                  ),
-                                }))
-                              }
-                            />
-                          </label>
-                        </div>
-                      )}
 
                       {/* Burnt Note Shader Controls */}
                       <div className="note-burn-controls">

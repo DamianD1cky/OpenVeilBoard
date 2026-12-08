@@ -8,7 +8,6 @@ import {
 import { useClockText } from "./useClockText";
 import type { CampaignClockConfig } from "../features/campaign/domain/campaignClock";
 import { darkPaper } from "../domain/paperColors.js";
-import { renderNotePreviewDataUrl } from "../features/polaroids/noteTexture.js";
 export interface BoardCallbacks {
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
@@ -88,12 +87,7 @@ export function FallbackBoard2D({
       innerWidth <= 700
         ? innerWidth * 0.3
         : Math.max(100, Math.min(190, innerWidth * 0.14));
-    const width =
-      note.cardStyle === "polaroid"
-        ? base * 0.76
-        : note.cardStyle === "id_card"
-          ? base * 1.12
-          : base;
+    const width = note.cardStyle === "polaroid" ? base * 0.76 : base;
     return { width, height: width / paperAspect(note) };
   };
   const bounds = (note: Note) => {
@@ -353,41 +347,30 @@ export function FallbackBoard2D({
                 }
               }}
             >
-              {note.cardStyle === "id_card" ? (
-                <img
-                  className="id-card-surface"
-                  src={renderNotePreviewDataUrl(note)}
-                  alt={note.title}
-                  draggable={false}
-                />
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className={`physical-pin ${note.pinColor}`}
-                    aria-label={`点击图钉连线：${note.title}`}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!disabled && (callbacks.canLink?.() ?? true)) {
-                        callbacks.onPinClick?.(note.id);
-                      }
-                    }}
-                  />
-                  {note.cardStyle === "dossier" && (
-                    <small className="dossier-stamp">
-                      档案 / {note.id.slice(-6).toUpperCase()}
-                    </small>
-                  )}
-                  {note.imageUrl && (
-                    <img src={note.imageUrl} alt="" draggable={false} />
-                  )}
-                  <h3>{note.title}</h3>
-                  <p>{note.body.replace(/[#*`>]/g, "")}</p>
-                </>
+              <button
+                type="button"
+                className={`physical-pin ${note.pinColor}`}
+                aria-label={`点击图钉连线：${note.title}`}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!disabled && (callbacks.canLink?.() ?? true)) {
+                    callbacks.onPinClick?.(note.id);
+                  }
+                }}
+              />
+              {note.cardStyle === "dossier" && (
+                <small className="dossier-stamp">
+                  档案 / {note.id.slice(-6).toUpperCase()}
+                </small>
               )}
+              {note.imageUrl && (
+                <img src={note.imageUrl} alt="" draggable={false} />
+              )}
+              <h3>{note.title}</h3>
+              <p>{note.body.replace(/[#*`>]/g, "")}</p>
               {(clockCap || diceCap) && (
                 <div className="paper-badges">
                   {diceCap && (

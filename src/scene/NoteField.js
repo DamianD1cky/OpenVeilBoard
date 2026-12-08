@@ -79,10 +79,8 @@ export class NoteField {
       typeof styleOrNote === "string"
         ? styleOrNote
         : styleOrNote?.cardStyle ?? "note";
-    // Polaroids are tall (0.8 aspect); ID cards are landscape PVC (1.586 aspect)
-    if (style === "polaroid") return base * 0.72;
-    if (style === "id_card") return base * 1.12;
-    return base;
+    // Polaroids are tall (0.8 aspect); scale width down so their visual footprint stays compact & balanced
+    return style === "polaroid" ? base * 0.72 : base;
   }
   freePosition(style, preferred = { x: 0, y: 0 }) {
     const { layout, zone } = this.ctx.counter.get(),

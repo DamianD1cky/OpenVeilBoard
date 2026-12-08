@@ -24,7 +24,6 @@ import {
   SurfaceThemeDrawer,
   type SurfaceDrawerTab,
 } from "./SurfaceThemeDrawer";
-import { TacticalMapView } from "./TacticalMapView";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
@@ -949,17 +948,6 @@ export function Board({
                   投骰
                 </button>
                 <button
-                  onClick={() => {
-                    onCloseAccount?.();
-                    setRoomMenu(false);
-                    setOverlay(null);
-                    setEdge(null);
-                    navigateBoard("/map");
-                  }}
-                >
-                  地图
-                </button>
-                <button
                   aria-pressed={overlay === "surface"}
                   onClick={() => {
                     onCloseAccount?.();
@@ -1231,26 +1219,6 @@ export function Board({
         >
           <p className="empty-box">这张便签可能已被移除或归属其他房间。</p>
         </PaperDialog>
-      )}
-      {route.kind === "map" && (
-        <TacticalMapView
-          campaignId={room.campaignId}
-          role={room.role}
-          userName={session.user.displayName}
-          notes={state.notes}
-          indentRect={indentRect}
-          onClose={() => {
-            setOverlay(null);
-            navigateBoard("/");
-          }}
-          onOpenNote={(noteId) => {
-            setOverlay(null);
-            inspect(noteId);
-          }}
-          onOpenDice={() => {
-            setOverlay(overlay === "dice" ? null : "dice");
-          }}
-        />
       )}
       {archivePresence.mounted && (
         <ArchiveDrawer
