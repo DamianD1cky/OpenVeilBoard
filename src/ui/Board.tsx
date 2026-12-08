@@ -1306,16 +1306,6 @@ export function Board({
             setInspectorOpenTools(false);
             close(target);
           }}
-          onDelete={(id) => {
-            close();
-            if (scene?.burnNote) {
-              setTimeout(() => {
-                scene.burnNote(id, () => safe(store.remove(id)));
-              }, 260);
-            } else {
-              safe(store.remove(id));
-            }
-          }}
           onRoll={(notation, label, id) => roll(notation, label, id)}
           edges={state.edges.filter(
             (e) => e.fromNoteId === selectedId || e.toNoteId === selectedId,
@@ -1376,6 +1366,27 @@ export function Board({
           onToggleTask={(noteId, nextBody) =>
             safe(store.patch(noteId, { body: nextBody }))
           }
+          onArchiveToggle={(noteId, archive) => {
+            setReaderNoteId(null);
+            safe(
+              store.patch(noteId, {
+                archivedAt: archive ? new Date().toISOString() : null,
+              }),
+            );
+            if (!archive && route.kind === "archive") {
+              navigateBoard("/");
+            }
+          }}
+          onDelete={(id) => {
+            setReaderNoteId(null);
+            if (scene?.burnNote && route.kind === "home") {
+              setTimeout(() => {
+                scene.burnNote(id, () => safe(store.remove(id)));
+              }, 220);
+            } else {
+              safe(store.remove(id));
+            }
+          }}
         />
       )}
       {zoomPillPresence.mounted && (

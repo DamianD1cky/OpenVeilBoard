@@ -73,7 +73,6 @@ export function Inspector({
   userId,
   role,
   onClose,
-  onDelete,
   onRoll,
   edges = [],
   onEdge,
@@ -86,7 +85,6 @@ export function Inspector({
   userId: string;
   role: string;
   onClose: (target?: "/" | "/archive") => void;
-  onDelete?: (id: string) => void;
   onRoll: (notation: string, label: string, noteId?: string) => Promise<void>;
   edges?: NoteEdge[];
   onEdge?: (edge: NoteEdge) => void;
@@ -116,7 +114,6 @@ export function Inspector({
   const [activeSlide, setActiveSlide] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
-  const [confirmBurn, setConfirmBurn] = useState(false);
   const [cardThumb, setCardThumb] = useState<string>("");
 
   const baseline = useRef<Record<string, any>>(
@@ -741,51 +738,6 @@ export function Inspector({
               >
                 {showTools ? "收起属性" : "属性"}
               </button>
-              {note && !readonly && (
-                <button
-                  type="button"
-                  className="about-link"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (busy) return;
-                    setBusy(true);
-                    setError("");
-                    try {
-                      await store.patch(note.id, {
-                        archivedAt: note.archivedAt
-                          ? null
-                          : new Date().toISOString(),
-                      });
-                      onClose("/");
-                    } catch (cause) {
-                      setError(errorText(cause));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  {note.archivedAt ? "放回台面" : "归档"}
-                </button>
-              )}
-              {note && !readonly && onDelete && (
-                confirmBurn ? (
-                  <button
-                    type="button"
-                    className="about-link note-link-danger"
-                    onClick={() => onDelete(note.id)}
-                  >
-                    确认焚毁
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="about-link"
-                    onClick={() => setConfirmBurn(true)}
-                  >
-                    焚毁
-                  </button>
-                )
-              )}
               {!readonly && (
                 <button
                   type="button"

@@ -205,6 +205,8 @@ export function NoteReaderOverlay({
   onSelectLinkedNote,
   onEditEdge,
   onToggleTask,
+  onArchiveToggle,
+  onDelete,
 }: {
   note: Note;
   allNotes: Note[];
@@ -222,8 +224,11 @@ export function NoteReaderOverlay({
   onSelectLinkedNote: (noteId: string) => void;
   onEditEdge: (edge: NoteEdge) => void;
   onToggleTask?: (noteId: string, nextBody: string) => void;
+  onArchiveToggle?: (noteId: string, archive: boolean) => void;
+  onDelete?: (noteId: string) => void;
 }) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [confirmBurn, setConfirmBurn] = useState(false);
 
   const sealed = !canReadNote(note, userId, role);
   const canEdit =
@@ -269,9 +274,10 @@ export function NoteReaderOverlay({
     [edges, note.id, allNotes, userId, role],
   );
 
-  // Reset lightbox when switching to another note
+  // Reset transient states when switching to another note
   useEffect(() => {
     setLightboxIdx(null);
+    setConfirmBurn(false);
   }, [note.id]);
 
   // Keyboard shortcut: E opens Edit Mode for editors (Esc is handled via TrayOverlay / handleOverlayClose)
@@ -346,6 +352,43 @@ export function NoteReaderOverlay({
             {note.archivedAt && <span>· 便签盒</span>}
           </div>
           <div className="note-reader-head-actions">
+            {canEdit && !sealed && onArchiveToggle && (
+              <button
+                type="button"
+                className="note-reader-action-btn"
+                onClick={() => onArchiveToggle(note.id, !note.archivedAt)}
+              >
+                {note.archivedAt ? "放回台面" : "归档"}
+              </button>
+            )}
+            {canEdit && !sealed && onDelete && (
+              confirmBurn ? (
+                <>
+                  <button
+                    type="button"
+                    className="note-reader-action-btn danger"
+                    onClick={() => onDelete(note.id)}
+                  >
+                    确认焚毁
+                  </button>
+                  <button
+                    type="button"
+                    className="note-reader-action-btn"
+                    onClick={() => setConfirmBurn(false)}
+                  >
+                    取消
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="note-reader-action-btn"
+                  onClick={() => setConfirmBurn(true)}
+                >
+                  焚毁
+                </button>
+              )
+            )}
             {canEdit && !sealed && (
               <button
                 type="button"

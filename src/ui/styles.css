@@ -4944,8 +4944,32 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .note-reader-head-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-shrink: 0;
+}
+.note-reader-action-btn {
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-muted);
+  text-shadow: var(--tray-halo);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.note-reader-action-btn:hover {
+  color: var(--tray-ink-strong);
+  border-color: var(--tray-line);
+}
+.note-reader-action-btn.danger {
+  color: var(--tray-danger);
+  border-color: var(--tray-danger);
+}
+.note-reader-action-btn.danger:hover {
+  background: rgba(196, 68, 52, 0.14);
 }
 .note-reader-edit-btn {
   padding: 4px 12px;
