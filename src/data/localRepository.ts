@@ -95,7 +95,23 @@ export function createLocalRepository(campaignId: string): BoardRepository {
   const read = () => {
     try {
       const saved = localStorage.getItem(key);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (
+          parsed &&
+          Array.isArray(parsed.notes) &&
+          !parsed.seededIdCard &&
+          !parsed.notes.some((n: any) => n.id === "demo-note-4")
+        ) {
+          const idCard = demoNotes(campaignId).find(
+            (n) => n.id === "demo-note-4",
+          );
+          if (idCard) parsed.notes.push(idCard);
+          parsed.seededIdCard = true;
+          localStorage.setItem(key, JSON.stringify(parsed));
+        }
+        return parsed;
+      }
     } catch {}
       return {
         notes: demoNotes(campaignId),
@@ -386,8 +402,8 @@ function demoNotes(campaignId: string) {
     [
       "一封未寄出的信",
       "「若你看见灯塔闪烁两次，\n请带上那枚铜扣。」\n落款处只有一个字母：V。",
-      -0.16,
-      0.28,
+      -0.25,
+      0.27,
       "note",
       "yellow",
       [
@@ -396,6 +412,15 @@ function demoNotes(campaignId: string) {
           data: { notation: "1d20+3", label: "解读密信", last: null },
         },
       ],
+    ],
+    [
+      "鄧〇予",
+      "机构: 國立臺灣科技大學\n英文: NATIONAL TAIWAN UNIVERSITY OF SCIENCE AND TECHNOLOGY\n编号: B1123036\n学制: 大學部四年制\n院系: 管理學士班\n入学时间: 2023.09\n类别: 學生證 STUDENT ID",
+      0.13,
+      0.24,
+      "id_card",
+      "blue",
+      [],
     ],
   ];
   const now = new Date().toISOString();
@@ -409,7 +434,7 @@ function demoNotes(campaignId: string) {
       y,
       cardStyle,
       color,
-      rotation: [-5, 4, -3, 6][i],
+      rotation: [-5, 4, -3, 6, -2.5][i],
       layer: i + 1,
       pinColor: i === 1 ? "blue" : "red",
       imagePath: null,

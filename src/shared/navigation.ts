@@ -1,6 +1,7 @@
 export type BoardRoute =
   | { kind: "home"; pathname: string }
   | { kind: "archive"; pathname: string }
+  | { kind: "map"; pathname: string }
   | { kind: "new"; pathname: string }
   | { kind: "note"; noteId: string; pathname: string };
 
@@ -11,6 +12,9 @@ export function parseBoardRoute(pathname: string): BoardRoute {
   const clean = pathname.replace(/\/+$/, "") || "/";
   if (clean === "/archive") {
     return { kind: "archive", pathname: "/archive" };
+  }
+  if (clean === "/map") {
+    return { kind: "map", pathname: "/map" };
   }
   if (clean === "/note/new") {
     return { kind: "new", pathname: "/note/new" };

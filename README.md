@@ -1,70 +1,157 @@
 # OpenVeilBoard
 
-一间房，一张实体台面。以 `branch/veilboard` 的自研 WebGPU 引擎重建，账号与房间权限复用 `branch/Hamburger_Protect`。
+[English](./README_EN.md) · 简体中文
 
-## 运行
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.12-339933.svg)](https://nodejs.org/)
+[![WebGPU](https://img.shields.io/badge/Renderer-Custom%20WebGPU-orange.svg)](#技术架构)
+[![React 19](https://img.shields.io/badge/UI-React%2019-61dafb.svg)](https://react.dev/)
+[![Supabase](https://img.shields.io/badge/Backend-Supabase-3ecf8e.svg)](https://supabase.com/)
 
-需要 Node.js 22.12 或以上。
+**一间房，一张实体台面。**
+
+OpenVeilBoard 是一款面向跑团（TRPG）、调查叙事与推理解谜的多人协作 3D 物理线索台面。它使用**零 Three.js 依赖的自研 WebGPU 引擎**渲染可交互的实体工作台、骨骼纸卡、物理红线、3D 骰子与动态光影，并在不支持 WebGPU 的环境中自动降级为同一数据源的 2D 台面。
+
+---
+
+## 核心特性
+
+### 实体台面与动态光影（自研 WebGPU 引擎）
+- **多材质可定制台面**：内置 5 套主题预设（维多利亚调查局、暗房石膏、复古黄铜皮桌、刑侦实验台、黑金古堡），支持 10 种程序化 PBR 材质在**外框**与**内槽**间自由混搭，界面印漆文字随台面明暗自适应对比度。
+- **实时灯光与 Gobo 投影**：内置 6 套氛围光预设（午后树影、深夜台灯、月夜薄雾、阴雨天窗、黄昏百叶、刑侦读图），提供可拖拽主光方位/仰角罗盘、色温（2700K–8200K）、明暗对比、5 种 Gobo 投影（树影、百叶窗、格子窗、台灯罩、无投影）以及浮动尘埃与云影。
+- **无 WebGPU 自动降级**：未启用 WebGPU 的浏览器自动回退至同数据源 2D 台面，也可通过 `/?fallback=1` 手动切换。
+
+### 骨骼纸卡、富文本与线索网络
+- **四种实体纸张形态**：支持拍立得（`polaroid`）、便签（`note`）、档案（`dossier`）与紧急件（`urgent`），带帧率无关的弹簧骨骼晃动（Wiggle）、悬停抬升、打印落桌与多图附件。
+- **所见即所得编辑器与聚焦阅读**：内置基于 Tiptap 的类 Notion Markdown 编辑器，纸面实时渲染富文本样式；支持桌面原地镜头推近阅读（Reader Overlay）与有界缩放平移。
+- **实时纸张烧灼效果**：基于 WGSL 着色器的焦痕与燃烧（Burn）状态，便签销毁或烧灼时关联绳索会产生物理回弹。
+- **物理关系连线**：点击图钉即可拉线连接便签，内置 8 种常见语义关系预设（仇人、情人、盟友、血亲、债务、嫌疑、秘密、雇佣）与 4 种线材（红绳、麻绳、金线、暗线），带方向标注与静止休眠优化。
+- **3D 实体归档**：归档便签自动解绑连线，并在归档视图中以整齐排列的 3D 纸卡形式呈现，支持检索与一键取回空位。
+
+### 跑团工具：物理骰子、事件钟与保密封条
+- **3D 物理投骰与服务端校验**：基于 `cannon-es` 模拟 7 种多面骰（d4 / d6 / d8 / d10 / d12 / d20 / d100）及 Fate 骰（dF），支持完整 RPG 骰子公式（取高低、重投、爆炸等）。多人房间由 Supabase Edge Function 使用加密随机源计算结果并广播，各端物理动画独立但最终骰面严格一致；支持微距拍立得定格投骰结果直接成签。
+- **模块化便签能力**：
+  - **事件钟（Event Clock）**：单张便签支持挂载多组进度钟，卡片表面可直接 `- / +` 推进并一键投影为台面 3D 印漆事件钟。
+  - **检定（Dice Action）**：为便签绑定常用检定公式，直接在 3D 卡片表面一键投骰。
+  - **保密封条（Secret）**：支持全员 / 仅 GM / 指定成员可见；机密标题、正文、附件与能力数据在数据库层存入私有表隔离，未授权成员仅看到封条占位。
+- **台面战役时钟**：印漆风格战役历法、正计时与倒计时。
+
+### 多人协作与权限模型
+- 基于 Supabase Auth、PostgreSQL RPC 与 Realtime 构建，支持 **GM / Player / Observer** 角色权限、邀请码入房、GM 审批与对象级乐观并发冲突检测。
+
+---
+
+## 快速开始
+
+### 环境要求
+- **Node.js** `>= 22.12`（项目提供 `.nvmrc`）
+- 现代桌面或移动浏览器（推荐使用支持 WebGPU 的 Chrome / Edge 获取完整 3D 体验；其他浏览器自动降级至 2D）
+
+### 1. 安装并体验本机演示模式（零后端）
+
+无需注册账号或配置数据库，即可完整体验 3D 台面、材质灯光、编辑器、红线与投骰：
 
 ```bash
+git clone https://github.com/DamianD1cky/OpenVeilBoard.git
+cd OpenVeilBoard
 npm ci
 npm run dev
 ```
 
-默认地址：<http://127.0.0.1:5188/>。
+启动后在浏览器访问：
 
-本机开发由 Vite 转发投骰请求，携带当前用户的 JWT；生产环境使用 Supabase Edge Function。房间成员权限和投骰结果始终由服务端校验。
-
-- 正常登录：`/`，读取 `.env.local` 的 Supabase 配置。
-- 本机演示：`/?demo=1`，演示数据仅保存到浏览器。
-- 强制 2D：`/?demo=1&fallback=1`。
-
-演示入口不创建云账号，也不代替登录与权限校验。
-
-```bash
-npm run build
-npm test
-npm run check:browser
-```
-
-浏览器检查使用本机 Chrome，支持 `CHROME_PATH`、`BASE_URL`、`OUTPUT_DIR`。截图和检查结果默认写入系统临时目录。
-
-## 结构
-
-| 层 | 入口 | 职责 |
+| 入口 | 地址 | 说明 |
 |---|---|---|
-| 实体台面 | `src/scene/CounterScene.js` | 石膏材质、树影、骨骼纸卡、绳索、归档槽、印漆时钟、Cannon 骰子 |
-| 领域内核 | `src/domain/boardStore.ts` | 对象级乐观写入、顺序保存、冲突检测、归档与投骰 |
-| 数据适配 | `src/data/` | Supabase RPC/Realtime；同接口的本机演示仓库 |
-| React 浮层 | `src/ui/` | 登录、房间、检视编辑器、能力插件、归档与 2D 降级 |
+| 本机演示（推荐初体验） | `http://127.0.0.1:5188/?demo=1` | 无需 Supabase，所有数据保存在浏览器 `localStorage` |
+| 强制 2D 模式演示 | `http://127.0.0.1:5188/?demo=1&fallback=1` | 预览无 WebGPU 环境下的 2D 降级台面 |
+| 正常联机入口 | `http://127.0.0.1:5188/` | 读取 `.env.local` 中的 Supabase 配置进行登录与多人同步 |
 
-视觉采用石膏台面、旧纸与红线；工作界面只保留四角入口。动效围绕登录落桌、打印落纸、悬停抬升与拖拽入盒。
+> 演示入口不会创建云账号，也不替代服务端的登录与房间权限校验。
 
-便签有四种纸张形态与七类能力。纸面最多显示三个角标，完整操作集中在检视编辑器。清单、事件钟、检定、批注、保密、物资和标签的面板各自独立。
+### 2. 配置完整多人后端（Supabase）
 
-## 数据与权限
-
-实际后端使用 `notes`、`note_links`、`campaign_settings.clock_config`、`dice_rolls`。账号、注册、邀请码申请、GM 审批、站点审核和服务端投骰沿用已上线接口。
-
-新增迁移：`supabase/migrations/20261123000000_veilboard_surface.sql`。
+1. 复制环境变量模板并填入你的 Supabase 项目配置：
 
 ```bash
-npm run supabase:push:dry
-npm run supabase:push
+cp .env.example .env.local
 ```
 
-脚本从当前 Supabase URL 选择项目，仅执行这份增量迁移，使用事务与迁移锁。旧字段 `x/y` 仍是像素坐标，新增 `surface_x/surface_y` 是归一化坐标，两套接口双向换算。
+编辑 `.env.local`：
 
-机密标题、正文、封面路径和能力数据存入私有表；公开表与 Realtime 只包含封条占位。图片访问同时校验便签受众，未关联的新上传只允许上传者读取。批注由独立 RPC 添加，仅作者可删除。编辑器以打开时的数据为基线检查冲突。
+```dotenv
+VITE_BACKEND=supabase
+VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<your-supabase-anon-or-publishable-key>
+VITE_GM_ACCOUNT_DOMAIN=gm.local
+```
 
-多人共用服务端骰子结果。动画随机源由投骰 ID 派生；不同屏幕的运动轨迹允许有差异，最终骰面与结果一致。物理展示最多 40 颗，公式完整结果保留。
+2. 应用数据库迁移（位于 `supabase/migrations/`）：
+   - 全新 Supabase 项目可使用 Supabase CLI 执行 `npx supabase db push`。
+   - 从已有旧版表结构增量升级时，可使用内置安全迁移脚本：
+     ```bash
+     npm run supabase:push:dry   # 预检待执行迁移
+     npm run supabase:push       # 带事务与咨询锁执行增量迁移
+     ```
+3. 部署 Edge Functions（`supabase/functions/roll-dice` 等），并按需配置 `DICE_ALLOWED_ORIGINS` 环境变量。
+4. 本地开发时，Vite 会自动将 `/api/veilboard/dice` 代理至目标 Supabase 项目的 `/functions/v1/roll-dice` 并透传用户 JWT。
 
-## 验证范围
+---
 
-已覆盖桌面与手机尺寸的登录接口契约、登录恢复、中文便签、清单、连线纸签、归档取回、投骰成签与刷新保留。WebGPU 检查覆盖七种骰体、点击拖拽、绳索休眠和归档恢复。
+## 技术架构
 
-登录浏览器检查使用明确的 Auth/RPC 测试夹具；不代表真实云账号、邮件注册与双成员联机已实测。Safari、120 Hz 屏幕及大量便签的性能仍需实机验收。
+| 层级 | 目录 / 入口 | 职责 |
+|---|---|---|
+| 自研 WebGPU 引擎 | `src/engine/` | 渲染器、场景图、数学库、几何体、PMREM 环境贴图、WGSL 管线与后处理 |
+| 实体台面场景 | `src/scene/CounterScene.js` | 台面 PBR 材质与灯光预设、Gobo 投影、骨骼纸卡、绳索、3D 归档槽、印漆时钟、Cannon 3D 骰子 |
+| 领域内核 | `src/domain/boardStore.ts` | 对象级乐观写入、顺序保存、冲突检测、便签能力注册、关系预设与归档状态管理 |
+| 数据适配层 | `src/data/` | Supabase RPC / Realtime 仓库，以及同接口的本机演示仓库（`localRepository.ts`） |
+| 功能模块 | `src/features/` | 账号与房间访问控制、RPG 骰子公式与程序化几何、骨骼纸卡与烧灼、物理绳索、战役时钟、空间音效 |
+| React 浮层 UI | `src/ui/` | 印漆风登录与房间大厅、Tiptap 检视编辑器、原地阅读器、灯光/材质抽屉、归档视图与 2D 降级台面 |
+| 后端与迁移 | `supabase/` | PostgreSQL 表结构、RLS 安全策略、RPC 函数与 Deno Edge Functions |
 
-原作品集页面、作品视频、Lab 场景、旧办公室和旧板块 UI 已退出工程。引擎与素材来源见 `THIRD_PARTY_NOTICES.md`。
+---
 
-本次实施与验证明细见 [重构验收记录](docs/rebuild-validation-20261123.md)。
+## 常用脚本与验证
+
+```bash
+npm run dev            # 启动本地开发服务器 (127.0.0.1:5188)
+npm run check          # TypeScript 类型检查 (tsc --noEmit)
+npm test               # 运行领域、灯光预设与数据库权限单元测试
+npm run build          # 类型检查 + Vite 生产构建
+npm run preview        # 预览生产构建产物
+npm run check:browser  # 启动本机 Chrome 运行端到端浏览器验证
+```
+
+`npm run check:browser` 支持以下环境变量：`CHROME_PATH`、`BASE_URL`、`OUTPUT_DIR`（截图与检查结果默认写入系统临时目录）。
+
+---
+
+## 部署
+
+仓库已包含 `vercel.json`，可直接连接至 **Vercel** 或任意静态站点托管平台部署前端：
+- **Build Command**：`npm run build`
+- **Output Directory**：`dist`
+- **Environment Variables**：配置 `.env.example` 中的 `VITE_*` 变量；生产环境投骰请确保 `/api/veilboard/dice` 路由或前端配置已指向已部署的 Supabase Edge Function。
+
+---
+
+## 安全与隐私设计
+
+- **机密隔离**：标记为保密的便签内容与附件受数据库私有表与 RLS 策略保护，公开表与 Realtime 频道仅广播封条占位。
+- **服务端权威投骰**：联机模式下的投骰公式校验、加密随机抽取（`crypto.getRandomValues`）、频率限制与盲投（Blind Roll）结果隐藏均在 Supabase Edge Function 与数据库 RPC 内完成。
+- **密钥扫描**：仓库内置 GitHub Actions `secret-scan`（Gitleaks）及 `.githooks/` 钩子，防止敏感凭据意外提交。
+
+更多安全漏洞披露方式请参见 [SECURITY.md](./SECURITY.md)。
+
+---
+
+## 参与贡献
+
+欢迎提交 Issue 或 Pull Request！提交前请阅读 [CONTRIBUTING.md](./CONTRIBUTING.md)，并确保 `npm run check`、`npm test` 与 `npm run build` 均通过。
+
+---
+
+## 开源协议与致谢
+
+- 本项目自有代码采用 [MIT License](./LICENSE) 开源。
+- 第三方依赖、内置运行时源码（GSAP、Howler.js）及上游渲染与素材来源说明请务必查阅 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)（本项目的 MIT 协议不替代上游第三方资产与库的原始授权）。

@@ -2,7 +2,7 @@ import type { CampaignClockConfig } from "../features/campaign/domain/campaignCl
 import type { RoomMusicConfig } from "../features/audio/roomMusic";
 import type { DiceRoll } from "../features/dice/types";
 export type CapabilityType = "event_clock" | "dice_action" | "secret";
-export type CardStyle = "polaroid" | "note" | "dossier" | "urgent";
+export type CardStyle = "polaroid" | "note" | "dossier" | "urgent" | "id_card";
 export type PinColor = "red" | "blue" | "green" | "yellow" | "black";
 export type BurnMode = "none" | "scorched" | "burning";
 export type BurnTopology = "corner" | "bottom" | "perimeter" | "point";

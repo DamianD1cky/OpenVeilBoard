@@ -15,6 +15,7 @@ const STYLE_LABELS: Record<CardStyle, string> = {
   polaroid: "拍立得",
   dossier: "案卷索引",
   urgent: "紧急封条",
+  id_card: "证件卡",
 };
 
 function noteMediaList(note: Note): NoteMediaItem[] {

@@ -24,6 +24,10 @@ import {
 } from "../src/features/polaroids/polaroidWiggle.js";
 import { getClockStepUvRectsList } from "../src/features/polaroids/noteTexture.js";
 import { Group } from "../src/engine/index.js";
+import {
+  parseIdCardFields,
+  setIdCardEnrolledAt,
+} from "../src/features/polaroids/noteTexture.js";
 import { setImmediate as nextTurn } from "node:timers/promises";
 const note = {
   id: "a",
@@ -414,4 +418,28 @@ test("同卡多进度钟在卡面最多排布 2 条独立热区，第 3 条起�
     paperAspect(multiNote) < paperAspect(singleNote),
     "双钟卡片应自动增高以容纳两行进度钟",
   );
+});
+test("证件卡解析并同步入学时间字段", () => {
+  const fallback = parseIdCardFields({ body: "机构: 國立臺灣科技大學\n编号: B1123036" });
+  assert.equal(fallback.enrolledAt, "2023.09");
+  assert.equal(fallback.enrolledLabel, "入学时间");
+
+  const custom = parseIdCardFields({
+    body: "机构: 國立臺灣科技大學\n编号: B1123036\n入學年月: 2024.09\n类别: 學生證 STUDENT ID",
+  });
+  assert.equal(custom.enrolledAt, "2024.09");
+  assert.equal(custom.enrolledLabel, "入學年月");
+
+  const cleared = parseIdCardFields({ body: "编号: B1123036\n入学时间:" });
+  assert.equal(cleared.enrolledAt, "");
+
+  const inserted = setIdCardEnrolledAt(
+    "机构: 國立臺灣科技大學\n编号: B1123036\n类别: 學生證 STUDENT ID",
+    "2025.09",
+  );
+  assert.equal(parseIdCardFields({ body: inserted }).enrolledAt, "2025.09");
+  assert.ok(inserted.indexOf("入学时间: 2025.09") < inserted.indexOf("类别:"));
+
+  const updated = setIdCardEnrolledAt(inserted, "2022.09");
+  assert.equal(parseIdCardFields({ body: updated }).enrolledAt, "2022.09");
 });

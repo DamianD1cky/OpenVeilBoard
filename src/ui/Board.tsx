@@ -25,6 +25,7 @@ import {
   SurfaceThemeDrawer,
   type SurfaceDrawerTab,
 } from "./SurfaceThemeDrawer";
+import { TacticalMapView } from "./TacticalMapView";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
@@ -967,6 +968,15 @@ export function Board({
       setOverlay(overlay === "dice" ? null : "dice");
       return;
     }
+    if (id === "map") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setOverlay(null);
+      setEdge(null);
+      setReaderNoteId(null);
+      navigateBoard("/map");
+      return;
+    }
     if (id === "surface") {
       onCloseAccount?.();
       setRoomMenu(false);
@@ -991,6 +1001,7 @@ export function Board({
       list.push(
         { id: "new", label: "＋ 便签", active: false },
         { id: "dice", label: "投骰", active: overlay === "dice" },
+        { id: "map", label: "地图", active: false },
         { id: "surface", label: "台面", active: overlay === "surface" },
       );
     }
@@ -1121,6 +1132,17 @@ export function Board({
                   }}
                 >
                   投骰
+                </button>
+                <button
+                  onClick={() => {
+                    onCloseAccount?.();
+                    setRoomMenu(false);
+                    setOverlay(null);
+                    setEdge(null);
+                    navigateBoard("/map");
+                  }}
+                >
+                  地图
                 </button>
                 <button
                   aria-pressed={overlay === "surface"}
@@ -1389,6 +1411,26 @@ export function Board({
         >
           <p className="empty-box">这张便签可能已被移除或归属其他房间。</p>
         </PaperDialog>
+      )}
+      {route.kind === "map" && (
+        <TacticalMapView
+          campaignId={room.campaignId}
+          role={room.role}
+          userName={session.user.displayName}
+          notes={state.notes}
+          indentRect={indentRect}
+          onClose={() => {
+            setOverlay(null);
+            navigateBoard("/");
+          }}
+          onOpenNote={(noteId) => {
+            setOverlay(null);
+            inspect(noteId);
+          }}
+          onOpenDice={() => {
+            setOverlay(overlay === "dice" ? null : "dice");
+          }}
+        />
       )}
       {archivePresence.mounted && (
         <ArchiveDrawer

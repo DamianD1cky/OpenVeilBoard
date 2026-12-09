@@ -1,9 +1,29 @@
 {
   "name": "open-veilboard",
   "version": "2.0.0",
+  "description": "Multiplayer 3D physical clue board for TRPGs and collaborative mystery investigations, powered by a custom WebGPU engine, React 19, and Supabase.",
   "private": true,
   "type": "module",
   "license": "MIT",
+  "homepage": "https://github.com/DamianD1cky/OpenVeilBoard#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DamianD1cky/OpenVeilBoard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DamianD1cky/OpenVeilBoard/issues"
+  },
+  "keywords": [
+    "webgpu",
+    "trpg",
+    "vtt",
+    "clue-board",
+    "tabletop",
+    "react",
+    "supabase",
+    "3d-dice",
+    "collaborative"
+  ],
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5188",
     "build": "npm run check && node scripts/build.mjs",

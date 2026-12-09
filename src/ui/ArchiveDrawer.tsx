@@ -4,6 +4,7 @@ import type { Note } from "../domain/types";
 import { errorText, type BoardStore } from "../domain/boardStore";
 import { capabilityRegistry } from "../domain/capabilityRegistry";
 import { darkPaper } from "../domain/paperColors.js";
+import { renderNotePreviewDataUrl } from "../features/polaroids/noteTexture.js";
 
 const PAGE_SIZE = 8;
 
@@ -266,17 +267,28 @@ export function ArchiveDrawer({
                   }
                 }}
               >
-                <span className={`physical-pin ${note.pinColor}`} />
-                {note.cardStyle === "dossier" && (
-                  <small className="dossier-stamp">
-                    档案 / {note.id.slice(-6).toUpperCase()}
-                  </small>
+                {note.cardStyle === "id_card" ? (
+                  <img
+                    className="id-card-surface"
+                    src={renderNotePreviewDataUrl(note)}
+                    alt={note.title}
+                    draggable={false}
+                  />
+                ) : (
+                  <>
+                    <span className={`physical-pin ${note.pinColor}`} />
+                    {note.cardStyle === "dossier" && (
+                      <small className="dossier-stamp">
+                        档案 / {note.id.slice(-6).toUpperCase()}
+                      </small>
+                    )}
+                    {note.imageUrl && (
+                      <img src={note.imageUrl} alt="" draggable={false} />
+                    )}
+                    <h3>{note.title}</h3>
+                    <p>{note.body.replace(/[#*`>]/g, "")}</p>
+                  </>
                 )}
-                {note.imageUrl && (
-                  <img src={note.imageUrl} alt="" draggable={false} />
-                )}
-                <h3>{note.title}</h3>
-                <p>{note.body.replace(/[#*`>]/g, "")}</p>
                 {clockCap && (
                   <div className="paper-badges">
                     <span>
