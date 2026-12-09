@@ -14,12 +14,13 @@ import { FONT_WENKAI } from "../shared/fonts.js";
 const STAMP_HEIGHT = 0.085;
 const LEFT_WIDTH = 1.25;
 const RIGHT_WIDTH = 1.45;
-const CANVAS_W = 1536;
+const CANVAS_H = 128;
+const TOP_BAR_FONT_RATIO = 0.64;
 
 function createWearStampMesh(width, height) {
   const canvas = document.createElement("canvas");
-  canvas.width = CANVAS_W;
-  canvas.height = Math.max(96, Math.round((CANVAS_W * height) / width));
+  canvas.height = CANVAS_H;
+  canvas.width = Math.min(3072, Math.max(256, Math.round((CANVAS_H * width) / height)));
   const context = canvas.getContext("2d", { colorSpace: "srgb" });
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
@@ -156,9 +157,9 @@ export class SurfaceMenu3D {
       return true;
     }
 
-    const padL = 10;
+    const padL = 12;
     const maxW = width - padL * 2;
-    let size = Math.round(height * 0.68);
+    let size = Math.round(height * TOP_BAR_FONT_RATIO);
     ctx.font = `500 ${size}px ${FONT_WENKAI}`;
     while (ctx.measureText(label).width > maxW && size > 18) {
       size -= 2;
@@ -208,10 +209,10 @@ export class SurfaceMenu3D {
       return true;
     }
 
-    const padR = 10;
+    const padR = 12;
     const availW = width - padR * 2;
-    let size = Math.round(height * 0.68);
-    let gap = Math.round(height * 0.78);
+    let size = Math.round(height * TOP_BAR_FONT_RATIO);
+    let gap = Math.round(height * 0.62);
     const measureTotal = () => {
       ctx.font = `500 ${size}px ${FONT_WENKAI}`;
       const widths = items.map((item) => ctx.measureText(item.label).width);

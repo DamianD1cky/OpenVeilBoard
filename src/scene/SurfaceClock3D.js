@@ -14,14 +14,26 @@ import {
 import { clockText } from "../domain/clockText.ts";
 import { gsap, whenMotion } from "../shared/motion.js";
 import { FONT_WENKAI } from "../shared/fonts.js";
+const TOP_BAR_CANVAS_H = 128;
+const TOP_BAR_FONT_RATIO = 0.64;
+
 export class SurfaceStamp {
   constructor(ctx, width, height, paper = false) {
     this.paper = paper;
     this.width = width;
     this.height = height;
     this.canvas = document.createElement("canvas");
-    this.canvas.width = 1536;
-    this.canvas.height = Math.max(96, Math.round((1536 * height) / width));
+    const targetH = Math.round((1536 * height) / width);
+    if (targetH >= TOP_BAR_CANVAS_H) {
+      this.canvas.width = 1536;
+      this.canvas.height = targetH;
+    } else {
+      this.canvas.height = TOP_BAR_CANVAS_H;
+      this.canvas.width = Math.min(
+        3072,
+        Math.max(256, Math.round((TOP_BAR_CANVAS_H * width) / height)),
+      );
+    }
     this.context = this.canvas.getContext("2d", { colorSpace: "srgb" });
     this.texture = new CanvasTexture(this.canvas);
     this.texture.colorSpace = SRGBColorSpace;
@@ -185,15 +197,14 @@ export class SurfaceClock3D {
     const { width, height } = this.stamp.canvas;
     ctx.clearRect(0, 0, width, height);
 
-    let size = Math.round(height * 0.68);
+    let size = Math.round(height * TOP_BAR_FONT_RATIO);
     const measureGroup = (fontSize) => {
       ctx.font = `500 ${fontSize}px ${FONT_WENKAI}`;
       const clockW = ctx.measureText(label).width;
-      const musicFontSize = Math.max(16, Math.round(fontSize * 0.88));
-      ctx.font = `500 ${musicFontSize}px ${FONT_WENKAI}`;
+      const musicFontSize = fontSize;
       const musicLabelW = ctx.measureText(musicLabel).width;
-      const sepGap = Math.round(fontSize * 0.56);
-      const iconW = Math.round(musicFontSize * 0.72);
+      const sepGap = Math.round(fontSize * 0.52);
+      const iconW = Math.round(musicFontSize * 0.62);
       const iconGap = Math.round(musicFontSize * 0.24);
       const musicW = iconW + iconGap + musicLabelW;
       const totalW = clockW + sepGap * 2 + 2 + musicW;
