@@ -1,7 +1,94 @@
 import type { BoardRepository, Note } from "../domain/types";
 import { defaultCampaignClock } from "../features/campaign/domain/campaignClock";
+import {
+  defaultRoomMusic,
+  normalizeRoomMusic,
+  resolveAudioFileMeta,
+  serializeRoomMusic,
+  type RoomMusicConfig,
+} from "../features/audio/roomMusic";
 import { evaluateDice } from "../features/dice/engine";
 import { errorText } from "../domain/boardStore";
+
+const LOCAL_AUDIO_DB = "veilboard-local-audio";
+const LOCAL_AUDIO_STORE = "tracks";
+const blobUrlCache = new Map<string, string>();
+
+function openLocalAudioDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(LOCAL_AUDIO_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(LOCAL_AUDIO_STORE)) {
+          db.createObjectStore(LOCAL_AUDIO_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function putLocalAudioBlob(path: string, blob: Blob): Promise<void> {
+  const db = await openLocalAudioDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(LOCAL_AUDIO_STORE, "readwrite");
+      tx.objectStore(LOCAL_AUDIO_STORE).put(blob, path);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+async function getLocalAudioUrl(path: string): Promise<string | null> {
+  if (!path) return null;
+  if (blobUrlCache.has(path)) return blobUrlCache.get(path)!;
+  if (/^(blob:|data:|https?:\/\/|\/)/i.test(path)) return path;
+  const db = await openLocalAudioDb();
+  if (!db) return null;
+  const blob = await new Promise<Blob | null>((resolve) => {
+    try {
+      const tx = db.transaction(LOCAL_AUDIO_STORE, "readonly");
+      const req = tx.objectStore(LOCAL_AUDIO_STORE).get(path);
+      req.onsuccess = () => resolve((req.result as Blob) ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  blobUrlCache.set(path, url);
+  return url;
+}
+
+async function deleteLocalAudioBlob(path: string): Promise<void> {
+  const cached = blobUrlCache.get(path);
+  if (cached) {
+    URL.revokeObjectURL(cached);
+    blobUrlCache.delete(path);
+  }
+  const db = await openLocalAudioDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(LOCAL_AUDIO_STORE, "readwrite");
+      tx.objectStore(LOCAL_AUDIO_STORE).delete(path);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
 export function createLocalRepository(campaignId: string): BoardRepository {
   const key = `veilboard:demo:${campaignId}`;
   const listeners = new Set<() => void>();
@@ -34,6 +121,7 @@ export function createLocalRepository(campaignId: string): BoardRepository {
           ...defaultCampaignClock(new Date("1893-11-24T22:15:00")),
           running: false,
         },
+        music: defaultRoomMusic(),
         members: [{ userId: "demo", name: "守秘人", role: "gm" }],
       };
   };
@@ -46,7 +134,17 @@ export function createLocalRepository(campaignId: string): BoardRepository {
   };
   return {
     async load() {
-      return read();
+      const state = read();
+      const music: RoomMusicConfig = normalizeRoomMusic(state.music);
+      if (music.tracks.length) {
+        music.tracks = await Promise.all(
+          music.tracks.map(async (track) => ({
+            ...track,
+            url: track.url || (await getLocalAudioUrl(track.path)),
+          })),
+        );
+      }
+      return { ...state, music };
     },
     async create(note) {
       const state = read();
@@ -124,6 +222,38 @@ export function createLocalRepository(campaignId: string): BoardRepository {
       s.clock = clock;
       write(s);
       return clock;
+    },
+    async saveMusic(music) {
+      const s = read();
+      const normalized = normalizeRoomMusic(music);
+      s.music = {
+        ...serializeRoomMusic(normalized),
+        updatedAt: new Date().toISOString(),
+      };
+      write(s);
+      const tracks = await Promise.all(
+        normalized.tracks.map(async (track) => ({
+          ...track,
+          url: track.url || (await getLocalAudioUrl(track.path)),
+        })),
+      );
+      return { ...normalized, tracks, updatedAt: s.music.updatedAt };
+    },
+    async uploadAudio(file) {
+      const { extension, mimeType } = resolveAudioFileMeta(file);
+      const path = `${campaignId}/audio-${crypto.randomUUID()}.${extension}`;
+      await putLocalAudioBlob(path, file);
+      const url = URL.createObjectURL(file);
+      blobUrlCache.set(path, url);
+      return {
+        path,
+        url,
+        mimeType,
+        sizeBytes: file.size,
+      };
+    },
+    async removeAudio(path) {
+      await deleteLocalAudioBlob(path);
     },
     async roll(notation, label) {
       const library = await import("@dice-roller/rpg-dice-roller");

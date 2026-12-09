@@ -56,6 +56,7 @@ export class ArchiveWell {
       color: "#ffffff",
       roughness: 0.85,
       metalness: 0,
+      alphaTest: 0.08,
     });
     this.preview = new Mesh(new PlaneGeometry(1, 1), this.previewMaterial);
     this.preview.rotation.x = -Math.PI / 2;
@@ -91,11 +92,14 @@ export class ArchiveWell {
     this.lastArchivedNotes = archivedNotes;
     const count = archivedNotes.length;
     const ink = this.ctx.surfaceInk?.wellInk ?? "#655d4c";
+    const shadow = this.ctx.surfaceInk?.stampShadow ?? "";
     this.stamp.draw(
       this.archiveMode
         ? "← 返回台面"
         : `便签盒 · ${String(count).padStart(2, "0")}`,
       ink,
+      false,
+      shadow,
     );
     if (!count) {
       this.preview.visible = false;
@@ -109,7 +113,7 @@ export class ArchiveWell {
         new Date(b.archivedAt || 0).getTime() -
         new Date(a.archivedAt || 0).getTime(),
     )[0];
-    const aspect = cardAspect(latest.cardStyle);
+    const aspect = cardAspect(latest);
     const maxW = this.zone.width * 0.78;
     const maxH = this.zone.height * 0.62;
     const width = Math.min(maxW, maxH * aspect);
@@ -152,7 +156,8 @@ export class ArchiveWell {
   }
   setCount(count) {
     const ink = this.ctx.surfaceInk?.wellInk ?? "#655d4c";
-    this.stamp.draw(`便签盒 · ${String(count).padStart(2, "0")}`, ink);
+    const shadow = this.ctx.surfaceInk?.stampShadow ?? "";
+    this.stamp.draw(`便签盒 · ${String(count).padStart(2, "0")}`, ink, false, shadow);
     if (!count) this.preview.visible = false;
   }
   highlight(active, point, hint = false) {

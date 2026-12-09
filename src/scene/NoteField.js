@@ -593,8 +593,8 @@ export class NoteField {
           ? null
           : menuHit
             ? { kind: "menu", hit: menuHit }
-            : point && this.ctx.clock?.contains(point)
-              ? { kind: "clock" }
+            : point && this.ctx.clock?.hitAt?.(point)
+              ? { kind: this.ctx.clock.hitAt(point) }
               : point && this.ctx.dice?.containsDocked?.(point)
                 ? { kind: "dice" }
                 : point
@@ -606,7 +606,11 @@ export class NoteField {
     this.ctx.surfaceMenu?.setHover?.(
       hoverTarget?.kind === "menu" ? hoverTarget.hit.id : null,
     );
-    this.ctx.clock?.setHover?.(hoverTarget?.kind === "clock");
+    this.ctx.clock?.setHoverPart?.(
+      hoverTarget?.kind === "clock" || hoverTarget?.kind === "music"
+        ? hoverTarget.kind
+        : null,
+    );
     const nextDiceHover =
       hoverTarget?.kind === "dice" && (this.callbacks.canRoll?.() ?? true);
     if (nextDiceHover !== this.diceHovered) {
@@ -977,7 +981,9 @@ export class NoteField {
         this.callbacks.onOpenArchive?.();
       else if (point && this.ctx.surfaceMenu?.itemAt(point))
         this.callbacks.onSurfaceMenu?.(this.ctx.surfaceMenu.itemAt(point).id);
-      else if (point && this.ctx.clock.contains(point))
+      else if (point && this.ctx.clock?.hitAt?.(point) === "music")
+        this.callbacks.onMusic?.();
+      else if (point && this.ctx.clock?.hitAt?.(point) === "clock")
         this.callbacks.onClock?.();
       else if (
         down.wasDocked &&

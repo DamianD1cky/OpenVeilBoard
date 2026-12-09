@@ -5,13 +5,35 @@ import {
   normalizeCampaignClock,
   materializeCampaignClock,
 } from "../features/campaign/domain/campaignClock";
+import {
+  normalizeRoomMusic,
+  resolveAudioFileMeta,
+  serializeRoomMusic,
+  type RoomMusicConfig,
+} from "../features/audio/roomMusic";
 import { validateDiceNotation } from "../features/dice/engine";
 import { legacyToNormalized } from "../domain/geometry.js";
 export function createSupabaseRepository(campaignId: string): BoardRepository {
   const client = requireSupabase();
   const urlCache = new Map<string, { url: string; until: number }>();
+  const audioUrlCache = new Map<string, { url: string; until: number }>();
   const extKey = `veilboard:note-ext:${campaignId}`;
+  const musicFallbackKey = `veilboard:music-local:${campaignId}`;
   let supportsExtendedFields = true;
+
+  function readLocalMusicFallback(): RoomMusicConfig | null {
+    try {
+      const raw = localStorage.getItem(musicFallbackKey);
+      return raw ? normalizeRoomMusic(JSON.parse(raw)) : null;
+    } catch {
+      return null;
+    }
+  }
+  function writeLocalMusicFallback(config: RoomMusicConfig) {
+    try {
+      localStorage.setItem(musicFallbackKey, JSON.stringify(serializeRoomMusic(config)));
+    } catch {}
+  }
 
   function readLocalExt(): Record<string, { burn?: any; media?: any[] }> {
     try {
@@ -103,6 +125,31 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     });
     return data.signedUrl;
   }
+  async function audioUrl(path: string): Promise<string | null> {
+    if (!path) return null;
+    const cached = audioUrlCache.get(path);
+    if (cached && cached.until > Date.now()) return cached.url;
+    const { data, error } = await client.storage
+      .from("campaign-audio")
+      .createSignedUrl(path, 3600);
+    if (error || !data?.signedUrl) return null;
+    audioUrlCache.set(path, {
+      url: data.signedUrl,
+      until: Date.now() + 50 * 60_000,
+    });
+    return data.signedUrl;
+  }
+  async function hydrateMusic(raw: any): Promise<RoomMusicConfig> {
+    const normalized = normalizeRoomMusic(raw ?? readLocalMusicFallback());
+    if (!normalized.tracks.length) return normalized;
+    const tracks = await Promise.all(
+      normalized.tracks.map(async (track) => ({
+        ...track,
+        url: track.url || (await audioUrl(track.path)),
+      })),
+    );
+    return { ...normalized, tracks };
+  }
   async function mapNote(r: any): Promise<Note> {
     const point =
       r.surface_x == null || r.surface_y == null
@@ -176,6 +223,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
           style: e.style,
         })),
         clock: normalizeCampaignClock(data.clock),
+        music: await hydrateMusic(data.music),
         members: (data.members ?? []).map((m: any) => ({
           userId: m.user_id,
           name: m.character_name,
@@ -221,6 +269,66 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
           p_config: materializeCampaignClock(clock),
         }),
       );
+    },
+    async saveMusic(music) {
+      const payload = serializeRoomMusic(music);
+      try {
+        const saved = await rpc<any>("update_campaign_music", {
+          p_campaign_id: campaignId,
+          p_config: payload,
+        });
+        writeLocalMusicFallback(normalizeRoomMusic(saved));
+        return hydrateMusic(saved);
+      } catch (cause: any) {
+        const msg = String(cause?.message ?? cause ?? "");
+        if (/PGRST202|update_campaign_music|does not exist/i.test(msg)) {
+          if (payload.tracks.length > 0) {
+            throw new Error(
+              "远端数据库尚未执行房间音乐迁移（20261209000000_room_music.sql），暂无法全房同步自定义曲目。",
+            );
+          }
+          const local = normalizeRoomMusic(payload);
+          writeLocalMusicFallback(local);
+          return local;
+        }
+        throw cause;
+      }
+    },
+    async uploadAudio(file) {
+      const { extension, mimeType } = resolveAudioFileMeta(file);
+      const path = `${campaignId}/audio-${crypto.randomUUID()}.${extension}`;
+      const { error } = await client.storage
+        .from("campaign-audio")
+        .upload(path, file, { upsert: false, contentType: mimeType });
+      if (error) {
+        const msg = String(error.message ?? error);
+        if (/bucket|not found/i.test(msg)) {
+          throw new Error(
+            "远端存储桶 campaign-audio 尚未创建，请先执行 20261209000000_room_music.sql 迁移。",
+          );
+        }
+        throw error;
+      }
+      const signed = await audioUrl(path);
+      if (!signed) {
+        throw new Error("音频已上传，但生成播放链接失败。");
+      }
+      return {
+        path,
+        url: signed,
+        mimeType,
+        sizeBytes: file.size,
+      };
+    },
+    async removeAudio(path) {
+      if (!path) return;
+      audioUrlCache.delete(path);
+      const { error } = await client.storage
+        .from("campaign-audio")
+        .remove([path]);
+      if (error) {
+        console.warn("Failed to remove audio object", error);
+      }
     },
     async roll(notation, label) {
       const body = {
@@ -310,6 +418,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       return () => {
         void client.removeChannel(channel);
         urlCache.clear();
+        audioUrlCache.clear();
       };
     },
     imageUrl,

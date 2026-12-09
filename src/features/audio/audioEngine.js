@@ -53,12 +53,16 @@ let libraryPromise = null;
 let autoplayProbe = null;
 let codecSupport = null;
 let enabled = false;
+let musicVolume = 0.65;
+let sfxVolume = 0.85;
 let visible = true;
 let started = false;
 let contextRan = false;
 let watchedContext = null;
 let ambientTarget = null;
 let pendingAmbient = null;
+let customTarget = null;
+const customVoices = new Set();
 let introduced = false;
 let nextFade = AMBIENT_INTRO_MS;
 let gestureArmed = false;
@@ -304,12 +308,107 @@ function warmCache() {
     }
   });
 }
+function builtinAmbientGain(config) {
+  const base = config?.volume ?? 0.12;
+  return clamp((base / 0.65) * musicVolume, 0, 1);
+}
+function customAmbientGain() {
+  return clamp(0.42 * musicVolume, 0, 1);
+}
+function fadeHtmlAudio(voice, toVolume, fadeMs, onDone) {
+  if (voice.fadeRaf) {
+    cancelAnimationFrame(voice.fadeRaf);
+    voice.fadeRaf = 0;
+  }
+  const fromVolume = clamp(voice.audio.volume, 0, 1);
+  const target = clamp(toVolume, 0, 1);
+  if (fadeMs <= 0 || Math.abs(target - fromVolume) < 0.002) {
+    voice.audio.volume = target;
+    onDone?.();
+    return;
+  }
+  const startAt = performance.now();
+  const step = (now) => {
+    const t = clamp((now - startAt) / fadeMs, 0, 1);
+    voice.audio.volume = fromVolume + (target - fromVolume) * t;
+    if (t < 1) {
+      voice.fadeRaf = requestAnimationFrame(step);
+    } else {
+      voice.fadeRaf = 0;
+      onDone?.();
+    }
+  };
+  voice.fadeRaf = requestAnimationFrame(step);
+}
+function retireCustomAmbient(keep, fadeMs) {
+  for (const voice of [...customVoices]) {
+    if (voice === keep || voice.retiring) continue;
+    voice.retiring = true;
+    fadeHtmlAudio(voice, 0, fadeMs, () => {
+      try {
+        voice.audio.pause();
+        voice.audio.removeAttribute(`src`);
+        voice.audio.load();
+      } catch {}
+      customVoices.delete(voice);
+    });
+  }
+}
+function beginCustomAmbient(spec, fadeMs) {
+  const audio = new Audio();
+  audio.preload = `auto`;
+  audio.loop = spec.loop !== false;
+  audio.volume = 0;
+  if (/^https?:\/\//i.test(spec.url)) {
+    audio.crossOrigin = `anonymous`;
+  }
+  audio.src = spec.url;
+  const voice = {
+    key: spec.key,
+    id: spec.id,
+    url: spec.url,
+    audio,
+    retiring: false,
+    fadeRaf: 0,
+  };
+  customVoices.add(voice);
+  const targetVol = customAmbientGain();
+  const playPromise = audio.play();
+  if (playPromise && typeof playPromise.then === `function`) {
+    playPromise
+      .then(() => {
+        if (!voice.retiring) {
+          fadeHtmlAudio(voice, targetVol, fadeMs);
+          introduced = true;
+        }
+      })
+      .catch(() => {
+        customVoices.delete(voice);
+      });
+  } else {
+    fadeHtmlAudio(voice, targetVol, fadeMs);
+    introduced = true;
+  }
+  return voice;
+}
+function refreshActiveAmbientVolumes() {
+  for (const voice of voices) {
+    if (voice.retiring) continue;
+    const { howl, config } = voice.track;
+    const target = builtinAmbientGain(config);
+    howl.fade(howl.volume(voice.id), target, 140, voice.id);
+  }
+  for (const voice of customVoices) {
+    if (voice.retiring) continue;
+    fadeHtmlAudio(voice, customAmbientGain(), 140);
+  }
+}
 function beginAmbient(track, fadeMs) {
   const { howl, config } = track;
   const [offset, length] = config.loopRegion;
   const id = howl.play(`loop`);
   howl.seek((offset + Math.random() * length) / 1e3, id);
-  howl.fade(0, config.volume ?? 1, fadeMs, id);
+  howl.fade(0, builtinAmbientGain(config), fadeMs, id);
   const voice = {
     name: track.name,
     track,
@@ -355,7 +454,34 @@ function syncAmbient() {
   if (!started) {
     return;
   }
-  const wanted = enabled && visible && contextRan && ambientMayLoad() ? ambientTarget : null;
+  const mayPlay = enabled && visible && contextRan && ambientMayLoad() && musicVolume > 0.001;
+  const wantedCustom = mayPlay && customTarget?.url ? customTarget : null;
+  const wanted = mayPlay && !wantedCustom ? ambientTarget : null;
+
+  if (wantedCustom) {
+    pendingAmbient = null;
+    retireAmbient(null, AMBIENT_CROSSFADE_MS);
+    const currentCustom = [...customVoices].find(
+      (voice) => !voice.retiring && voice.key === wantedCustom.key,
+    );
+    if (currentCustom) {
+      currentCustom.audio.loop = wantedCustom.loop !== false;
+      retireCustomAmbient(currentCustom, AMBIENT_CROSSFADE_MS);
+      return;
+    }
+    const replacing =
+      [...voices].some((v) => !v.retiring) ||
+      [...customVoices].some((v) => !v.retiring);
+    const voice = beginCustomAmbient(
+      wantedCustom,
+      replacing ? AMBIENT_CROSSFADE_MS : nextFade,
+    );
+    retireCustomAmbient(voice, AMBIENT_CROSSFADE_MS);
+    return;
+  }
+
+  retireCustomAmbient(null, wanted ? AMBIENT_CROSSFADE_MS : AMBIENT_RELEASE_MS);
+
   const current = wanted
     ? [...voices].find((voice) => !voice.retiring && voice.name === wanted)
     : null;
@@ -404,9 +530,8 @@ function playTake(track, options) {
   if (rate !== 1) {
     howl.rate(rate, id);
   }
-  if (options.volume != null) {
-    howl.volume(clamp(options.volume, 0, 1) * (config.volume ?? 1), id);
-  }
+  const baseGain = (options.volume != null ? clamp(options.volume, 0, 1) : 1) * (config.volume ?? 1);
+  howl.volume(clamp(baseGain * sfxVolume, 0, 1), id);
   if (options.pan) {
     howl.stereo(clamp(options.pan, -1, 1), id);
   }
@@ -524,13 +649,13 @@ function syncWind() {
   }
   const time = voice.context.currentTime;
   const settle = level > voice.level ? WIND_ATTACK : WIND_RELEASE;
-  voice.air.gain.gain.setTargetAtTime(WIND_AIR.gain * level ** 1.5, time, settle);
+  voice.air.gain.gain.setTargetAtTime(WIND_AIR.gain * sfxVolume * level ** 1.5, time, settle);
   voice.air.band.frequency.setTargetAtTime(
     WIND_AIR.from + (WIND_AIR.to - WIND_AIR.from) * level,
     time,
     settle,
   );
-  voice.paper.gain.gain.setTargetAtTime(WIND_PAPER.gain * level ** 3, time, settle);
+  voice.paper.gain.gain.setTargetAtTime(WIND_PAPER.gain * sfxVolume * level ** 3, time, settle);
   voice.paper.band.frequency.setTargetAtTime(
     WIND_PAPER.from + (WIND_PAPER.to - WIND_PAPER.from) * level,
     time,
@@ -563,6 +688,12 @@ export function prepareAudio() {
 export function applyAudioPreferences(preferences) {
   const wasEnabled = enabled;
   enabled = Boolean(preferences.enabled);
+  if (typeof preferences.musicVolume === `number` && Number.isFinite(preferences.musicVolume)) {
+    musicVolume = clamp(preferences.musicVolume, 0, 1);
+  }
+  if (typeof preferences.sfxVolume === `number` && Number.isFinite(preferences.sfxVolume)) {
+    sfxVolume = clamp(preferences.sfxVolume, 0, 1);
+  }
   if (enabled && !wasEnabled) {
     nextFade = AMBIENT_INTRO_MS;
   }
@@ -574,6 +705,7 @@ export function applyAudioPreferences(preferences) {
     startWhenAllowed();
   }
   syncAmbient();
+  refreshActiveAmbientVolumes();
   syncWind();
 }
 export function unlockAudio() {
@@ -600,7 +732,7 @@ export function playSound(name, options = {}) {
   if (!config || config.kind === `ambient`) {
     return stopNothing;
   }
-  if (!enabled || !visible || !started || !contextRan) {
+  if (!enabled || !visible || !started || !contextRan || sfxVolume <= 0.001) {
     return stopNothing;
   }
   const now = performance.now();
@@ -673,7 +805,36 @@ export function setWindActivity(source, motion, clientX) {
   syncWind();
 }
 export function setAmbientTrack(name) {
+  customTarget = null;
   ambientTarget = name ?? null;
+  syncAmbient();
+}
+export function setAmbientSource(source) {
+  if (!source || source.playing === false || !source.id) {
+    customTarget = null;
+    ambientTarget = null;
+    syncAmbient();
+    return;
+  }
+  if (AUDIO_TRACKS[source.id]?.kind === `ambient`) {
+    customTarget = null;
+    ambientTarget = source.id;
+    syncAmbient();
+    return;
+  }
+  if (typeof source.url === `string` && source.url) {
+    ambientTarget = null;
+    customTarget = {
+      key: `${source.id}|${source.url}`,
+      id: source.id,
+      url: source.url,
+      loop: source.loop !== false,
+    };
+    syncAmbient();
+    return;
+  }
+  customTarget = null;
+  ambientTarget = null;
   syncAmbient();
 }
 export function setAudioActive(nextActive) {

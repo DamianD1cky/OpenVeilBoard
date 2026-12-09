@@ -1,4 +1,8 @@
 import { defaultCampaignClock } from "../features/campaign/domain/campaignClock.ts";
+import {
+  defaultRoomMusic,
+  normalizeRoomMusic,
+} from "../features/audio/roomMusic.ts";
 import type {
   CardStyle,
   BoardRepository,
@@ -20,6 +24,7 @@ export function createBoardStore(
     notes: [],
     edges: [],
     clock: defaultCampaignClock(),
+    music: defaultRoomMusic(),
     members: [],
     roll: null,
     loading: true,
@@ -64,7 +69,14 @@ export function createBoardStore(
           !optimisticEdges.some((item) => item && sameEdge(item, edge)),
       );
       for (const item of optimisticEdges) if (item) edges.push(item);
-      emit({ ...next, notes, edges, loading: false, error: "" });
+      emit({
+        ...next,
+        music: normalizeRoomMusic(next.music),
+        notes,
+        edges,
+        loading: false,
+        error: "",
+      });
     } catch (cause) {
       if (!disposed && ticket === loadVersion)
         emit({ loading: false, error: errorText(cause) });
@@ -295,6 +307,15 @@ export function createBoardStore(
       const saved = await repository.saveClock(clock);
       savedVersion++;
       emit({ clock: saved });
+    },
+    async music(nextMusic: BoardSnapshot["music"]) {
+      const normalized = normalizeRoomMusic(nextMusic);
+      const saved = repository.saveMusic
+        ? await repository.saveMusic(normalized)
+        : normalized;
+      savedVersion++;
+      emit({ music: normalizeRoomMusic(saved) });
+      return saved;
     },
     async roll(notation: string, label = "") {
       const roll = await repository.roll(notation, label);

@@ -15,6 +15,7 @@ import {
   loadLastSurfaceTheme,
   loadSurfaceTextureSet,
   resolveSurfaceTheme,
+  resolveTrayInk,
 } from "./surfacePresets.js";
 import { createSurfaceMaterial } from "./surfaceMaterial.js";
 import { ArchiveWell } from "./ArchiveWell.js";
@@ -67,6 +68,7 @@ export class Counter {
     this.appliedThemeKey = null;
     this.frameTextures = null;
     this.trayTextures = null;
+    this.lightingState = null;
     this.updateSurfaceInk();
     this.off = ctx.app.stores.size.subscribe(() => this.rebuild());
     this.rebuild();
@@ -83,15 +85,37 @@ export class Counter {
     });
   }
 
-  updateSurfaceInk() {
-    const tray = this.theme.tray;
-    this.ctx.surfaceInk = {
-      isDark: Boolean(tray.isDark),
-      stampInk: tray.stampInk ?? "#514b3e",
-      stampHoverInk: tray.stampHoverInk ?? "#2a241b",
-      wellInk: tray.wellInk ?? "#655d4c",
-      slotBaseColor: tray.slotBaseColor ?? "#24211c",
-    };
+  updateSurfaceInk(lighting = this.lightingState) {
+    this.ctx.surfaceInk = resolveTrayInk(
+      {
+        presetId: this.theme.presetId,
+        framePreset: this.theme.frameId,
+        trayPreset: this.theme.trayId,
+      },
+      lighting,
+    );
+  }
+
+  setLightingState(lighting) {
+    const prev = this.ctx.surfaceInk;
+    this.lightingState = lighting ?? null;
+    this.updateSurfaceInk(this.lightingState);
+    const next = this.ctx.surfaceInk;
+    if (
+      prev &&
+      prev.isDark === next.isDark &&
+      prev.stampInk === next.stampInk &&
+      prev.stampHoverInk === next.stampHoverInk &&
+      prev.wellInk === next.wellInk &&
+      prev.dangerInk === next.dangerInk &&
+      prev.stampShadow === next.stampShadow
+    ) {
+      return;
+    }
+    this.ctx.clock?.refreshInk?.();
+    this.ctx.surfaceMenu?.refreshInk?.();
+    this.ctx.eventClock?.refreshInk?.();
+    this.well?.setArchived?.(this.archivedNotes ?? []);
   }
 
   preloadSurfaceTheme(resolved) {

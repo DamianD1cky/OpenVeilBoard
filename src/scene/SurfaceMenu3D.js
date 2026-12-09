@@ -139,11 +139,11 @@ export class SurfaceMenu3D {
     }
   }
 
-  drawLeft(baseInk, hoverInk) {
+  drawLeft(baseInk, hoverInk, shadowColor = "") {
     const label = this.config.roomName ? this.config.roomName : "";
     const active = this.config.roomActive;
     const hovered = this.hoveredId === "room";
-    const key = `${label}|${active}|${hovered}|${baseInk}|${hoverInk}`;
+    const key = `${label}|${active}|${hovered}|${baseInk}|${hoverInk}|${shadowColor}`;
     if (key === this.leftKey) return false;
     this.leftKey = key;
 
@@ -166,6 +166,13 @@ export class SurfaceMenu3D {
     }
     const textW = Math.min(maxW, ctx.measureText(label).width);
     const color = active || hovered ? hoverInk : baseInk;
+    ctx.save();
+    if (shadowColor) {
+      ctx.shadowColor = shadowColor;
+      ctx.shadowBlur = Math.max(4, Math.round(height * 0.065));
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = Math.max(1, Math.round(height * 0.02));
+    }
     ctx.fillStyle = color;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -174,6 +181,7 @@ export class SurfaceMenu3D {
     if (active) {
       ctx.fillRect(padL, height * 0.5 + size * 0.56, textW, 3);
     }
+    ctx.restore();
 
     this.leftHit = {
       id: "room",
@@ -185,9 +193,9 @@ export class SurfaceMenu3D {
     return true;
   }
 
-  drawRight(baseInk, hoverInk) {
+  drawRight(baseInk, hoverInk, shadowColor = "") {
     const items = this.config.items;
-    const key = `${JSON.stringify(items)}|${this.hoveredId}|${baseInk}|${hoverInk}`;
+    const key = `${JSON.stringify(items)}|${this.hoveredId}|${baseInk}|${hoverInk}|${shadowColor}`;
     if (key === this.rightKey) return false;
     this.rightKey = key;
 
@@ -220,6 +228,13 @@ export class SurfaceMenu3D {
       measured = measureTotal();
     }
 
+    ctx.save();
+    if (shadowColor) {
+      ctx.shadowColor = shadowColor;
+      ctx.shadowBlur = Math.max(4, Math.round(height * 0.065));
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = Math.max(1, Math.round(height * 0.02));
+    }
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     let cursorX = width - padR - measured.total;
@@ -241,6 +256,7 @@ export class SurfaceMenu3D {
       });
       cursorX += w + gap;
     });
+    ctx.restore();
 
     texture.needsUpdate = true;
     return true;
@@ -278,8 +294,9 @@ export class SurfaceMenu3D {
       const ink = this.ctx.surfaceInk;
       const baseInk = ink?.stampInk ?? "#514b3e";
       const hoverInk = ink?.stampHoverInk ?? "#2a241b";
-      const changedL = this.drawLeft(baseInk, hoverInk);
-      const changedR = this.drawRight(baseInk, hoverInk);
+      const shadowColor = ink?.stampShadow ?? "";
+      const changedL = this.drawLeft(baseInk, hoverInk, shadowColor);
+      const changedR = this.drawRight(baseInk, hoverInk, shadowColor);
       if (changedL || changedR) this.ctx.app.invalidate?.();
     }
   }

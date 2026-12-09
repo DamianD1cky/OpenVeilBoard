@@ -145,7 +145,7 @@ export class SurfaceEventClock3D {
       stampHoverInk: "#2a241b",
       wellInk: "#655d4c",
     };
-    const key = `${clock.key}|${clock.name}|${clock.noteTitle}|${clock.value}|${clock.segments}|${clock.consequence}|${ink.isDark}|${ink.stampInk}|${ink.stampHoverInk}`;
+    const key = `${clock.key}|${clock.name}|${clock.noteTitle}|${clock.value}|${clock.segments}|${clock.consequence}|${ink.isDark}|${ink.stampInk}|${ink.stampHoverInk}|${ink.dangerInk ?? ""}`;
     if (key === this.drawKey) return;
     this.drawKey = key;
 
@@ -164,7 +164,7 @@ export class SurfaceEventClock3D {
     const isDark = Boolean(ink.isDark);
     const baseInk = ink.stampHoverInk || (isDark ? "#f5dfad" : "#2a241b");
     const mutedInk = ink.stampInk || (isDark ? "#d8bc82" : "#514b3e");
-    const dangerInk = isDark ? "#e56a56" : "#8e261b";
+    const dangerInk = ink.dangerInk || (isDark ? "#e56a56" : "#8e261b");
     const accent = tense ? dangerInk : baseInk;
 
     const title =

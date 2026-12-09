@@ -15,13 +15,17 @@ import {
   applyTrayInkTokens,
   loadLastSurfaceTheme,
 } from "./scene/surfacePresets.js";
+import { loadLastLighting } from "./scene/lightingPresets.js";
 import {
   unlockAudio,
   setAmbientTrack,
   setAudioActive,
   applyAudioPreferences,
 } from "./features/audio/audioEngine.js";
-import { getAudioPreferences } from "./features/audio/audioPreferences.js";
+import {
+  getAudioPreferences,
+  subscribeAudioPreferences,
+} from "./features/audio/audioPreferences.js";
 import "./ui/styles.css";
 declare global {
   interface Window {
@@ -110,16 +114,19 @@ function Application({
     };
     void start();
     applyAudioPreferences(getAudioPreferences());
+    const unsubAudio = subscribeAudioPreferences(() => {
+      applyAudioPreferences(getAudioPreferences());
+    });
     const unlock = () => {
       unlockAudio();
       setAudioActive(true);
-      setAmbientTrack("ambient.home");
     };
     window.addEventListener("pointerdown", unlock, { once: true });
     return () => {
       disposed = true;
       live?.dispose();
       delete window.__veilboardDiagnostics;
+      unsubAudio();
       window.removeEventListener("pointerdown", unlock);
       setAudioActive(false);
     };
@@ -134,8 +141,9 @@ function Application({
   useEffect(() => {
     if (!session || !room) {
       const preRoomTheme = loadLastSurfaceTheme();
-      applyTrayInkTokens(preRoomTheme);
+      applyTrayInkTokens(preRoomTheme, loadLastLighting());
       void scene?.setSurfaceTheme?.(preRoomTheme);
+      setAmbientTrack("ambient.home");
       scene?.setAvoidanceZone?.(null);
       scene?.setUI(false, true, false);
     }
@@ -203,7 +211,7 @@ function AuthApplication() {
   const auth = useAuthSession();
   return <Application {...auth} />;
 }
-applyTrayInkTokens(loadLastSurfaceTheme());
+applyTrayInkTokens(loadLastSurfaceTheme(), loadLastLighting());
 createRoot(document.getElementById("ui-root")!).render(
   demo ? (
     <Application

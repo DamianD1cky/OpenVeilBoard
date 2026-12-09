@@ -19,6 +19,7 @@ export interface BoardCallbacks {
   onCloseArchive?: () => void;
   onArchivePull?: (id: string | null) => void;
   onClock: () => void;
+  onMusic?: () => void;
   onEdge?: (edge: NoteEdge) => void;
   onBlank: () => void;
   onLinkStart: (id: string) => void;
@@ -257,7 +258,18 @@ export function FallbackBoard2D({
         }
       }}
     >
-      <SurfaceClock clock={clock} onClick={callbacks.onClock} />
+      <div className="surface-clock-cluster-2d">
+        <SurfaceClock clock={clock} onClick={callbacks.onClock} />
+        {callbacks.onMusic && (
+          <button
+            type="button"
+            className="surface-music-2d"
+            onClick={callbacks.onMusic}
+          >
+            ♪ 音乐
+          </button>
+        )}
+      </div>
       <div className="print-slot-2d" />
       <svg
         className="fallback-edges"

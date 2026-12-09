@@ -37,11 +37,13 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#120a06",
     cavityOpacity: 0.62,
     isDark: true,
-    stampInk: "#f0dfb9",
-    stampHoverInk: "#fff7e2",
-    wellInk: "#dcc69a",
+    stampInk: "#f3e2be",
+    stampHoverInk: "#fff8e4",
+    wellInk: "#e0cb9e",
+    dangerInk: "#ffa08b",
+    stampShadow: "rgba(16, 8, 4, 0.56)",
     selectBg: "#281910",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.56)",
+    halo: "0 1px 3px rgba(0, 0, 0, 0.58)",
     slotBaseColor: "#140c07",
   },
   baize_felt: {
@@ -66,11 +68,13 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#0a1710",
     cavityOpacity: 0.52,
     isDark: true,
-    stampInk: "#ecd5a1",
-    stampHoverInk: "#fff4d4",
-    wellInk: "#d8be87",
+    stampInk: "#f0dbab",
+    stampHoverInk: "#fff6dc",
+    wellInk: "#dec690",
+    dangerInk: "#ff9b88",
+    stampShadow: "rgba(4, 16, 10, 0.48)",
     selectBg: "#152b1f",
-    halo: "0 1px 2px rgba(0, 0, 0, 0.44)",
+    halo: "0 1px 2px rgba(0, 0, 0, 0.46)",
     slotBaseColor: "#09140e",
   },
   velour_velvet: {
@@ -95,11 +99,13 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#1a0609",
     cavityOpacity: 0.56,
     isDark: true,
-    stampInk: "#f3dfba",
-    stampHoverInk: "#fff6e0",
-    wellInk: "#dfc494",
+    stampInk: "#f6e4c0",
+    stampHoverInk: "#fff8e4",
+    wellInk: "#e6cd9c",
+    dangerInk: "#ffd88a",
+    stampShadow: "rgba(24, 4, 8, 0.54)",
     selectBg: "#351017",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.56)",
+    halo: "0 1px 3px rgba(0, 0, 0, 0.58)",
     slotBaseColor: "#180609",
   },
   scuba_suede: {
@@ -124,11 +130,13 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#061518",
     cavityOpacity: 0.54,
     isDark: true,
-    stampInk: "#ecdcb8",
-    stampHoverInk: "#fff6e0",
-    wellInk: "#d5c299",
+    stampInk: "#f0e1be",
+    stampHoverInk: "#fff7e2",
+    wellInk: "#dcc99f",
+    dangerInk: "#ffa38e",
+    stampShadow: "rgba(4, 16, 20, 0.52)",
     selectBg: "#0d282e",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.52)",
+    halo: "0 1px 3px rgba(0, 0, 0, 0.54)",
     slotBaseColor: "#07161a",
   },
   aged_brass: {
@@ -155,9 +163,11 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#181106",
     cavityOpacity: 0.62,
     isDark: true,
-    stampInk: "#f7e7c0",
+    stampInk: "#faf0d4",
     stampHoverInk: "#ffffff",
-    wellInk: "#e6cfa0",
+    wellInk: "#ebd7ac",
+    dangerInk: "#ffa68f",
+    stampShadow: "rgba(22, 14, 4, 0.62)",
     selectBg: "#24190c",
     halo: "0 1px 3px rgba(0, 0, 0, 0.68)",
     slotBaseColor: "#181209",
@@ -186,11 +196,13 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#120a07",
     cavityOpacity: 0.56,
     isDark: true,
-    stampInk: "#f0dbb0",
-    stampHoverInk: "#fff6dc",
-    wellInk: "#dbc18f",
+    stampInk: "#f3dfb6",
+    stampHoverInk: "#fff8e0",
+    wellInk: "#dfc696",
+    dangerInk: "#ff9f8a",
+    stampShadow: "rgba(18, 10, 5, 0.55)",
     selectBg: "#2b1c13",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.54)",
+    halo: "0 1px 3px rgba(0, 0, 0, 0.56)",
     slotBaseColor: "#120b07",
   },
   hessian_380: {
@@ -203,23 +215,27 @@ export const SURFACE_MATERIALS = {
       roughness: "/textures/surfaces/hessian_380/rough-1k.webp",
     },
     model: "standard",
-    color: "#c6b79f",
+    color: "#a7967b",
     roughness: 0.96,
     metalness: 0.0,
     envMapIntensity: 0.55,
     repeat: 3.2,
     normalScale: 0.26,
     sheen: 0.1,
-    sheenColor: "#9a886d",
+    sheenColor: "#8f7d61",
     wearMode: "none",
-    cavityColor: "#261d12",
-    cavityOpacity: 0.44,
-    isDark: false,
-    stampInk: "#2c2317",
-    stampHoverInk: "#110c06",
-    wellInk: "#473a28",
-    selectBg: "#a99679",
-    halo: "0 1px 0 rgba(255, 248, 232, 0.32)",
+    cavityColor: "#241b10",
+    cavityOpacity: 0.48,
+    isDark: true,
+    stampInk: "#fff8e8",
+    stampHoverInk: "#ffffff",
+    wellInk: "#f5ebd4",
+    dangerInk: "#ffd19e",
+    stampShadow: "rgba(28, 17, 6, 0.72)",
+    subtleAlpha: 0.88,
+    lineAlpha: 0.58,
+    selectBg: "#4a3b27",
+    halo: "0 1px 4px rgba(24, 15, 6, 0.82), 0 0 2px rgba(24, 15, 6, 0.52)",
     slotBaseColor: "#261e14",
   },
   rough_linen: {
@@ -232,23 +248,27 @@ export const SURFACE_MATERIALS = {
       roughness: "/textures/surfaces/rough_linen/rough-1k.webp",
     },
     model: "standard",
-    color: "#b4c2d0",
+    color: "#93a6b8",
     roughness: 0.95,
     metalness: 0.0,
-    envMapIntensity: 0.6,
+    envMapIntensity: 0.58,
     repeat: 3.0,
     normalScale: 0.24,
     sheen: 0.14,
-    sheenColor: "#7e95ad",
+    sheenColor: "#7088a1",
     wearMode: "none",
     cavityColor: "#141d28",
-    cavityOpacity: 0.48,
+    cavityOpacity: 0.5,
     isDark: true,
-    stampInk: "#f3f6fa",
+    stampInk: "#f7fbff",
     stampHoverInk: "#ffffff",
-    wellInk: "#dce4ee",
-    selectBg: "#3d4e61",
-    halo: "0 1px 3px rgba(10, 18, 28, 0.56)",
+    wellInk: "#edf4fc",
+    dangerInk: "#ffbaa8",
+    stampShadow: "rgba(10, 18, 30, 0.65)",
+    subtleAlpha: 0.88,
+    lineAlpha: 0.58,
+    selectBg: "#2e3d4d",
+    halo: "0 1px 4px rgba(10, 18, 28, 0.78), 0 0 2px rgba(10, 18, 28, 0.46)",
     slotBaseColor: "#19232e",
   },
   brushed_metal: {
@@ -273,9 +293,11 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#0e1114",
     cavityOpacity: 0.58,
     isDark: true,
-    stampInk: "#e4ebf2",
+    stampInk: "#ecf2f8",
     stampHoverInk: "#ffffff",
-    wellInk: "#c4d0dc",
+    wellInk: "#d0dce7",
+    dangerInk: "#ff9684",
+    stampShadow: "rgba(10, 14, 18, 0.62)",
     selectBg: "#1e2328",
     halo: "0 1px 3px rgba(0, 0, 0, 0.68)",
     slotBaseColor: "#121518",
@@ -298,11 +320,13 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#0e1215",
     cavityOpacity: 0.5,
     isDark: true,
-    stampInk: "#e4edf4",
+    stampInk: "#e8f0f6",
     stampHoverInk: "#ffffff",
-    wellInk: "#c4d1dc",
+    wellInk: "#cbd8e3",
+    dangerInk: "#ff9684",
+    stampShadow: "rgba(8, 12, 16, 0.5)",
     selectBg: "#232a30",
-    halo: "0 1px 2px rgba(0, 0, 0, 0.5)",
+    halo: "0 1px 2px rgba(0, 0, 0, 0.52)",
     slotBaseColor: "#101417",
   },
   nero_marble: {
@@ -328,9 +352,11 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#080706",
     cavityOpacity: 0.65,
     isDark: true,
-    stampInk: "#f4e8ca",
+    stampInk: "#f6ebd0",
     stampHoverInk: "#ffffff",
-    wellInk: "#dfd0ac",
+    wellInk: "#e4d5b0",
+    dangerInk: "#ff9a88",
+    stampShadow: "rgba(6, 5, 4, 0.62)",
     selectBg: "#171513",
     halo: "0 1px 4px rgba(0, 0, 0, 0.72)",
     slotBaseColor: "#080706",
@@ -356,11 +382,13 @@ export const SURFACE_MATERIALS = {
     cavityColor: "#100f0d",
     cavityOpacity: 0.58,
     isDark: true,
-    stampInk: "#eee8dc",
+    stampInk: "#f2ece2",
     stampHoverInk: "#ffffff",
-    wellInk: "#d4ccc0",
+    wellInk: "#dcd4c7",
+    dangerInk: "#ff9a88",
+    stampShadow: "rgba(12, 11, 10, 0.5)",
     selectBg: "#292724",
-    halo: "0 1px 2px rgba(0, 0, 0, 0.46)",
+    halo: "0 1px 2px rgba(0, 0, 0, 0.48)",
     slotBaseColor: "#11100e",
   },
 };
@@ -801,14 +829,13 @@ export async function loadSurfaceTextureSet(slotConfig, anisotropy = 11, generat
 }
 
 /**
+ * Resolve unified ink tokens shared by both DOM overlays and 3D tabletop stamps.
  * @param {any} theme
  * @param {any} [lighting]
  */
-export function applyTrayInkTokens(theme, lighting) {
-  if (typeof document === "undefined") return;
+export function resolveTrayInk(theme, lighting) {
   const resolved = resolveSurfaceTheme(theme);
   const tray = resolved.tray;
-  const root = document.documentElement;
   const dimLighting = Boolean(
     lighting &&
       (lighting.brightness < 0.86 ||
@@ -816,33 +843,61 @@ export function applyTrayInkTokens(theme, lighting) {
   );
   const isDark = Boolean(tray.isDark || dimLighting);
   const coolDark = dimLighting && !tray.isDark && (lighting?.warmth ?? 5600) >= 6200;
-  root.dataset.trayTone = isDark ? "dark" : "light";
   if (dimLighting && !tray.isDark) {
-    root.style.setProperty("--tray-stamp-ink", coolDark ? "#dce6f5" : "#efe2c8");
-    root.style.setProperty("--tray-stamp-strong", coolDark ? "#f5f9ff" : "#fff8e8");
-    root.style.setProperty("--tray-stamp-muted", coolDark ? "#b4c6df" : "#d8c4a0");
-    root.style.setProperty("--tray-select-bg", coolDark ? "#1a2230" : "#241e18");
-    root.style.setProperty("--tray-halo", "0 1px 3px rgba(0, 0, 0, 0.72)");
-    return;
+    return {
+      isDark: true,
+      stampInk: coolDark ? "#dce6f5" : "#efe2c8",
+      stampHoverInk: coolDark ? "#f5f9ff" : "#fff8e8",
+      wellInk: coolDark ? "#b4c6df" : "#d8c4a0",
+      dangerInk: coolDark ? "#ffa292" : "#ffad94",
+      stampShadow: "rgba(0, 0, 0, 0.65)",
+      selectBg: coolDark ? "#1a2230" : "#241e18",
+      halo: "0 1px 3px rgba(0, 0, 0, 0.72)",
+      slotBaseColor: tray.slotBaseColor ?? "#24211c",
+      subtleAlpha: 0.84,
+      lineAlpha: 0.5,
+    };
   }
+  return {
+    isDark,
+    stampInk: tray.stampInk ?? (isDark ? "#ecd5a1" : "#241d14"),
+    stampHoverInk: tray.stampHoverInk ?? (isDark ? "#fff4d4" : "#0e0a05"),
+    wellInk: tray.wellInk ?? (isDark ? "#d8be87" : "#3a3125"),
+    dangerInk: tray.dangerInk ?? (isDark ? "#ff9a88" : "#982b1d"),
+    stampShadow: tray.stampShadow ?? (isDark ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 250, 240, 0.35)"),
+    selectBg: tray.selectBg ?? (isDark ? "#1b201b" : "#dad3c6"),
+    halo:
+      tray.halo ??
+      (isDark
+        ? "0 1px 2px rgba(0, 0, 0, 0.46)"
+        : "0 1px 0 rgba(255, 250, 240, 0.28)"),
+    slotBaseColor: tray.slotBaseColor ?? "#24211c",
+    subtleAlpha: tray.subtleAlpha ?? (isDark ? 0.8 : 0.86),
+    lineAlpha: tray.lineAlpha ?? (isDark ? 0.46 : 0.52),
+  };
+}
+
+/**
+ * @param {any} theme
+ * @param {any} [lighting]
+ */
+export function applyTrayInkTokens(theme, lighting) {
+  if (typeof document === "undefined") return;
+  const ink = resolveTrayInk(theme, lighting);
+  const root = document.documentElement;
+  root.dataset.trayTone = ink.isDark ? "dark" : "light";
+  root.style.setProperty("--tray-stamp-ink", ink.stampInk);
+  root.style.setProperty("--tray-stamp-strong", ink.stampHoverInk);
+  root.style.setProperty("--tray-stamp-muted", ink.wellInk);
+  root.style.setProperty("--tray-danger", ink.dangerInk);
+  root.style.setProperty("--tray-select-bg", ink.selectBg);
+  root.style.setProperty("--tray-halo", ink.halo);
   root.style.setProperty(
-    "--tray-stamp-ink",
-    tray.stampInk ?? (isDark ? "#ecd5a1" : "#363026"),
+    "--tray-subtle-mix",
+    `${Math.round(ink.subtleAlpha * 100)}%`,
   );
   root.style.setProperty(
-    "--tray-stamp-strong",
-    tray.stampHoverInk ?? (isDark ? "#fff4d4" : "#17130d"),
-  );
-  root.style.setProperty(
-    "--tray-stamp-muted",
-    tray.wellInk ?? (isDark ? "#d8be87" : "#4f473a"),
-  );
-  root.style.setProperty(
-    "--tray-select-bg",
-    tray.selectBg ?? (isDark ? "#1b201b" : "#dad3c6"),
-  );
-  root.style.setProperty(
-    "--tray-halo",
-    tray.halo ?? (isDark ? "0 1px 2px rgba(0, 0, 0, 0.46)" : "0 1px 0 rgba(255, 250, 240, 0.24)"),
+    "--tray-line-mix",
+    `${Math.round(ink.lineAlpha * 100)}%`,
   );
 }

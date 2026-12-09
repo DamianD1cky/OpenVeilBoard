@@ -1,4 +1,5 @@
 import type { CampaignClockConfig } from "../features/campaign/domain/campaignClock";
+import type { RoomMusicConfig } from "../features/audio/roomMusic";
 import type { DiceRoll } from "../features/dice/types";
 export type CapabilityType = "event_clock" | "dice_action" | "secret";
 export type CardStyle = "polaroid" | "note" | "dossier" | "urgent";
@@ -89,6 +90,7 @@ export interface BoardSnapshot {
   notes: Note[];
   edges: NoteEdge[];
   clock: CampaignClockConfig;
+  music: RoomMusicConfig;
   members: Member[];
   roll: DiceRoll | null;
   loading: boolean;
@@ -120,6 +122,9 @@ export interface BoardRepository {
   saveEdge(edge: NoteEdge): Promise<NoteEdge>;
   removeEdge(id: string): Promise<void>;
   saveClock(clock: CampaignClockConfig): Promise<CampaignClockConfig>;
+  saveMusic?(music: RoomMusicConfig): Promise<RoomMusicConfig>;
+  uploadAudio?(file: File): Promise<{ path: string; url: string; mimeType: string; sizeBytes: number }>;
+  removeAudio?(path: string): Promise<void>;
   roll(notation: string, label: string): Promise<DiceRoll>;
   subscribe(onChange: () => void, onRoll: (roll: DiceRoll) => void): () => void;
   imageUrl(path: string): Promise<string>;

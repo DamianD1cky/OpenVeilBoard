@@ -7,6 +7,7 @@ export type TrayMenuKey =
   | "dice"
   | "surface"
   | "clock"
+  | "music"
   | "edge"
   | "account"
   | "reader";
@@ -39,6 +40,13 @@ export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
     top: -0.31,
     bottom: 0.28,
     preferDir: "down",
+  },
+  music: {
+    left: -0.25,
+    right: 0.25,
+    top: -0.41,
+    bottom: 0.41,
+    preferDir: "left",
   },
   edge: {
     left: -0.25,

@@ -176,6 +176,7 @@ export class CounterScene {
     this.dust = new DustField(ctx);
     if (this.dust.object) app.scene.add(this.dust.object);
     this.lightingState = resolveLightingState(loadLastLighting());
+    this.counter?.setLightingState?.(this.lightingState);
     this.lightingTween = null;
     this.applyLightingRig(computeLightingRig(this.lightingState));
     this.blur = { value: 0 };
@@ -535,6 +536,7 @@ export class CounterScene {
     const target = resolveLightingState(nextLighting);
     const prev = this.lightingState ?? target;
     this.lightingState = target;
+    this.counter?.setLightingState?.(target);
     this.lightingTween?.kill?.();
     this.lightingTween = null;
 
@@ -620,13 +622,22 @@ export class CounterScene {
     );
     this.app.invalidate();
   }
+  setMusicIndicator(state) {
+    this.clock?.setMusicState?.(state);
+    ensureWenKaiLoaded("音乐静音暂停");
+    this.app.invalidate();
+  }
   pickTopBarAtClient(clientX, clientY) {
     if (this.routeActive) return null;
     const point = this.field?.point({ clientX, clientY });
     if (!point) return null;
     const menuHit = this.surfaceMenu?.itemAt(point);
     if (menuHit) return { kind: "menu", id: menuHit.id, label: menuHit.label };
-    if (this.clock?.contains(point)) {
+    const clockHit = this.clock?.hitAt?.(point);
+    if (clockHit === "music") {
+      return { kind: "music", id: "music", label: "音乐" };
+    }
+    if (clockHit === "clock") {
       return { kind: "clock", id: "clock", label: "时钟" };
     }
     return null;
@@ -634,7 +645,9 @@ export class CounterScene {
   hoverTopBarAtClient(clientX, clientY) {
     const hit = this.pickTopBarAtClient(clientX, clientY);
     this.surfaceMenu?.setHover(hit?.kind === "menu" ? hit.id : null);
-    this.clock?.setHover(hit?.kind === "clock");
+    this.clock?.setHoverPart?.(
+      hit?.kind === "clock" || hit?.kind === "music" ? hit.kind : null,
+    );
     return hit;
   }
   setLinkStart(id) {

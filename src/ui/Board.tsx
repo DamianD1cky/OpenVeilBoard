@@ -18,6 +18,7 @@ import { NoteReaderOverlay } from "./NoteReaderOverlay";
 import { ArchiveDrawer } from "./ArchiveDrawer";
 import { HoverDeck } from "./HoverDeck";
 import { ClockDialog } from "./ClockDialog";
+import { MusicDialog } from "./MusicDialog";
 import { EdgeDialog } from "./EdgeDialog";
 import { PaperDialog, type IndentRect } from "./PaperDialog";
 import {
@@ -27,7 +28,12 @@ import {
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
-import { playSound } from "../features/audio/audioEngine.js";
+import { playSound, setAmbientSource } from "../features/audio/audioEngine.js";
+import {
+  getAudioPreferences,
+  getAudioServerSnapshot,
+  subscribeAudioPreferences,
+} from "../features/audio/audioPreferences.js";
 import {
   applyTrayInkTokens,
   loadSavedSurfaceTheme,
@@ -105,10 +111,15 @@ export function Board({
     [room.campaignId, session.user.id, demo],
   );
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const route = useSyncExternalStore(subscribeBoardRoute, getBoardRoute);
-  const [overlay, setOverlay] = useState<"clock" | "dice" | "surface" | null>(
-    null,
+  const audioPrefs = useSyncExternalStore(
+    subscribeAudioPreferences,
+    getAudioPreferences,
+    getAudioServerSnapshot,
   );
+  const route = useSyncExternalStore(subscribeBoardRoute, getBoardRoute);
+  const [overlay, setOverlay] = useState<
+    "clock" | "music" | "dice" | "surface" | null
+  >(null);
   const [surfaceTab, setSurfaceTab] = useState<SurfaceDrawerTab>("surface");
   const [surfaceTheme, setSurfaceTheme] = useState<SurfaceTheme>(() =>
     loadSavedSurfaceTheme(room.campaignId),
@@ -608,7 +619,15 @@ export function Board({
       onCloseAccount?.();
       setRoomMenu(false);
       setEdge(null);
+      setReaderNoteId(null);
       setOverlay("clock");
+    },
+    onMusic: () => {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setEdge(null);
+      setReaderNoteId(null);
+      setOverlay((prev) => (prev === "music" ? null : "music"));
     },
     onEdge: (nextEdge) => {
       onCloseAccount?.();
@@ -681,6 +700,42 @@ export function Board({
   useEffect(() => {
     scene?.sync(state);
   }, [scene, state.notes, state.edges, state.clock]);
+  useEffect(() => {
+    const music = state.music;
+    if (!music.playing || !music.activeTrackId) {
+      setAmbientSource(null);
+      return;
+    }
+    const custom = music.tracks.find((t) => t.id === music.activeTrackId);
+    if (custom) {
+      setAmbientSource({
+        id: custom.id,
+        url: custom.url ?? null,
+        loop: music.loop,
+        playing: music.playing,
+      });
+    } else {
+      setAmbientSource({
+        id: music.activeTrackId,
+        loop: music.loop,
+        playing: music.playing,
+      });
+    }
+  }, [state.music]);
+  useEffect(() => {
+    scene?.setMusicIndicator?.({
+      playing: Boolean(state.music.playing && state.music.activeTrackId),
+      muted: !audioPrefs.enabled || audioPrefs.musicVolume <= 0.001,
+      active: overlay === "music",
+    });
+  }, [
+    scene,
+    state.music.playing,
+    state.music.activeTrackId,
+    audioPrefs.enabled,
+    audioPrefs.musicVolume,
+    overlay,
+  ]);
   const isArchiveView = route.kind === "archive";
   const readerNote = readerNoteId
     ? (state.notes.find((n) => n.id === readerNoteId) ?? null)
@@ -705,6 +760,7 @@ export function Board({
     if (overlay === "dice") return TRAY_MENU_ZONES.dice;
     if (overlay === "surface") return TRAY_MENU_ZONES.surface;
     if (overlay === "clock") return TRAY_MENU_ZONES.clock;
+    if (overlay === "music") return TRAY_MENU_ZONES.music;
     if (edge) return TRAY_MENU_ZONES.edge;
     if (roomMenu) return TRAY_MENU_ZONES.roomMenu;
     return null;
@@ -842,6 +898,7 @@ export function Board({
   const roomMenuPresence = usePresence(roomMenuOpen, 185);
   const surfacePresence = usePresence(overlay === "surface", 185);
   const clockPresence = usePresence(overlay === "clock", 185);
+  const musicPresence = usePresence(overlay === "music", 185);
   const dicePresence = usePresence(overlay === "dice", 185);
   const edgePresence = usePresence(Boolean(edge), 185);
   const edgeShown = usePreservedValue(edge, Boolean(edge));
@@ -870,6 +927,7 @@ export function Board({
     !showCornerBar ||
     Boolean(
       overlay === "clock" ||
+        overlay === "music" ||
         overlay === "surface" ||
         overlay === "dice" ||
         edge ||
@@ -971,6 +1029,12 @@ export function Board({
         setEdge(null);
         setReaderNoteId(null);
         setOverlay(overlay === "clock" ? null : "clock");
+      } else if (hit.kind === "music") {
+        onCloseAccount?.();
+        setRoomMenu(false);
+        setEdge(null);
+        setReaderNoteId(null);
+        setOverlay(overlay === "music" ? null : "music");
       } else {
         handleSurfaceMenuRef.current(hit.id);
       }
@@ -1452,6 +1516,16 @@ export function Board({
           onClose={close}
           indentRect={indentRect}
           exiting={clockPresence.state === "exiting"}
+        />
+      )}
+      {musicPresence.mounted && (
+        <MusicDialog
+          store={store}
+          role={room.role}
+          actorName={session.user.displayName}
+          onClose={close}
+          indentRect={indentRect}
+          exiting={musicPresence.state === "exiting"}
         />
       )}
       {edgePresence.mounted && edgeShown && (
