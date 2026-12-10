@@ -27,7 +27,6 @@ import {
 } from "./SurfaceThemeDrawer";
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
-import { TerminalDiceSimulator } from "../features/terminal-os/TerminalDiceSimulator";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
@@ -1217,6 +1216,8 @@ export function Board({
           edges={state.edges}
           clock={state.clock}
           lastRoll={state.roll}
+          activeDiceRoll={result?.result && !activeModal && !isArchiveView ? result : null}
+          savingRollNote={savingRollNote}
           musicPlaying={Boolean(state.music.playing && state.music.activeTrackId)}
           musicMuted={!audioPrefs.enabled || audioPrefs.musicVolume <= 0.001}
           frameId={resolvedSurface.frameId}
@@ -1241,6 +1242,8 @@ export function Board({
           onOpenOverlay={handleDosOpenOverlay}
           onEditNote={(id) => inspect(id, false)}
           onStepClock={stepEventClock}
+          onSaveRollNote={(record) => void saveRollAsPolaroid(record)}
+          onClearDiceRoll={() => setResult(null)}
         />
       )}
       {!scene && !isTerminalMode && (
@@ -1856,18 +1859,6 @@ export function Board({
             </div>
           </form>
         </TrayOverlay>
-      )}
-      {resultPresence.mounted && resultShown?.result && isTerminalMode && (
-        <TerminalDiceSimulator
-          roll={resultShown}
-          indentRect={activeIndentRect}
-          canSave={room.role !== "observer"}
-          saving={savingRollNote}
-          exiting={resultPresence.state === "exiting"}
-          onReroll={(notation, label) => void roll(notation, label)}
-          onSaveNote={(record) => void saveRollAsPolaroid(record)}
-          onClose={() => setResult(null)}
-        />
       )}
       {resultPresence.mounted && resultShown?.result && !isTerminalMode && (
         <div

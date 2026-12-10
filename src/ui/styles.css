@@ -6889,266 +6889,105 @@ body:has(.note-lightbox-overlay) .corner-bar,
 }
 
 /* ==========================================================================
-   CRT Terminal Simulated Wireframe Dice Window (RNG_SIM.EXE)
+   Full-Desktop 3D Flickering ASCII Physical Dice Layer
    ========================================================================== */
-@keyframes term-die-spin {
-  0% {
-    transform: rotate(0deg) scale(0.95);
-  }
-  25% {
-    transform: rotate(90deg) scale(1.04);
-  }
-  50% {
-    transform: rotate(180deg) scale(0.95);
-  }
-  75% {
-    transform: rotate(270deg) scale(1.04);
-  }
-  100% {
-    transform: rotate(360deg) scale(0.95);
-  }
+.term-ascii-dice-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 75;
+  pointer-events: none;
+  overflow: hidden;
 }
-@keyframes term-die-lock {
-  0% {
-    transform: scale(1.14);
-  }
-  100% {
-    transform: scale(1);
-  }
+.term-ascii-dice-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
 }
-.term-dice-sim {
-  position: fixed;
+.term-ascii-die-hit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.term-ascii-die-hit:hover {
+  outline: 1px dashed var(--term-ink, #3dff7f);
+  outline-offset: 4px;
+}
+.term-ascii-dice-bar {
+  position: absolute;
   left: 50%;
-  bottom: 148px;
+  bottom: 12px;
   transform: translateX(-50%);
-  z-index: 165;
-  width: min(468px, calc(100vw - 48px));
+  z-index: 82;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 280px);
+  padding: 5px 11px;
   background: var(--term-bg, #030a05);
   border: 1.5px solid var(--term-ink, #3dff7f);
   box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.92),
-    4px 4px 0 rgba(0, 0, 0, 0.8),
-    0 0 26px var(--term-glow, rgba(61, 255, 127, 0.28));
+    3px 3px 0 rgba(0, 0, 0, 0.8),
+    0 0 18px var(--term-glow);
   color: var(--term-ink, #3dff7f);
   font-family: var(--font-mono);
-  display: flex;
-  flex-direction: column;
-  animation: in-frame-enter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  font-size: 11.5px;
+  animation: in-frame-enter 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.term-dice-sim.exiting {
-  opacity: 0;
-  transform: translateX(-50%) translateY(8px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-.term-dice-sim-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px;
-  background: var(--term-ink, #3dff7f);
-  color: var(--term-bg, #030a05);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-.term-dice-sim-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.term-dice-sim-status {
-  margin-left: auto;
-  padding: 1px 6px;
-  border: 1px solid currentColor;
-  font-size: 10px;
-}
-.term-dice-sim-status.busy {
-  background: var(--term-bg, #030a05);
-  color: var(--term-ink, #3dff7f);
-}
-.term-dice-sim-close {
-  width: 20px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid currentColor;
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-}
-.term-dice-sim-close:hover {
-  background: var(--term-bg, #030a05);
-  color: var(--term-ink, #3dff7f);
-}
-.term-dice-sim-telemetry {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 5px 10px;
-  border-bottom: 1px dashed var(--term-line, rgba(61, 255, 127, 0.38));
-  font-size: 10.5px;
-  color: color-mix(in srgb, var(--term-ink, #3dff7f) 76%, transparent);
-}
-.term-dice-stage {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 12px;
-  background:
-    linear-gradient(
-      to right,
-      color-mix(in srgb, var(--term-ink, #3dff7f) 6%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--term-ink, #3dff7f) 6%, transparent) 1px,
-      transparent 1px
-    );
-  background-size: 18px 18px;
-}
-.term-die-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 70px;
-}
-.term-die-cell.tone-dropped {
-  opacity: 0.44;
-}
-.term-die-cell.tone-dropped .term-die-val {
-  text-decoration: line-through;
-}
-.term-die-cell.tone-fumble {
-  color: #ff6b57;
-}
-.term-die-visual {
-  position: relative;
-  width: 64px;
-  height: 64px;
-  display: grid;
-  place-items: center;
-}
-.term-die-svg {
-  width: 64px;
-  height: 64px;
-  overflow: visible;
-}
-.term-die-svg.spinning {
-  animation: term-die-spin 0.44s steps(8, end) infinite;
-}
-.term-die-svg.locked {
-  animation: term-die-lock 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.term-die-outer {
-  fill: color-mix(in srgb, currentColor 9%, transparent);
-  stroke: currentColor;
-  stroke-width: 1.8;
-  vector-effect: non-scaling-stroke;
-}
-.term-die-cell.tone-crit .term-die-outer {
-  fill: color-mix(in srgb, currentColor 22%, transparent);
-  stroke-width: 2.3;
-}
-.term-die-facet {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 0.85;
-  opacity: 0.42;
-}
-.term-die-val {
-  position: absolute;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  text-shadow: var(--tray-halo);
-}
-.term-die-meta {
-  font-size: 10px;
-  letter-spacing: 0.05em;
-  color: color-mix(in srgb, currentColor 76%, transparent);
-}
-.term-die-cell.tone-crit .term-die-meta {
-  padding: 0 5px;
-  background: var(--term-ink, #3dff7f);
-  color: var(--term-bg, #030a05);
-  font-weight: 700;
-}
-.term-die-cell.tone-fumble .term-die-meta {
-  padding: 0 5px;
-  background: #ff6b57;
-  color: #140403;
-  font-weight: 700;
-}
-.term-dice-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  border-top: 1px dashed var(--term-line, rgba(61, 255, 127, 0.38));
-  border-bottom: 1px dashed var(--term-line, rgba(61, 255, 127, 0.38));
-  background: color-mix(in srgb, var(--term-ink, #3dff7f) 7%, transparent);
-}
-.term-dice-total {
+.term-ascii-dice-readout {
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.term-dice-total span {
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: color-mix(in srgb, var(--term-ink, #3dff7f) 72%, transparent);
-}
-.term-dice-total strong {
-  font-size: 24px;
-  line-height: 1;
-  color: var(--term-ink, #3dff7f);
-  text-shadow: var(--tray-halo);
-}
-.term-dice-output {
-  font-size: 11px;
-  color: color-mix(in srgb, var(--term-ink, #3dff7f) 80%, transparent);
-  text-align: right;
+  gap: 4px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.term-dice-sim-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 7px 10px;
+.term-ascii-dice-readout em {
+  font-style: normal;
+  font-weight: 700;
 }
-.term-dice-sim-actions button {
-  padding: 4px 10px;
+.term-ascii-dice-readout strong {
+  font-size: 15px;
+  line-height: 1;
+  color: var(--term-ink, #3dff7f);
+  text-shadow: var(--tray-halo);
+}
+.term-ascii-dice-readout small {
+  color: color-mix(in srgb, var(--term-ink, #3dff7f) 68%, transparent);
+  font-size: 10.5px;
+}
+.term-ascii-dice-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.term-ascii-dice-actions button {
+  padding: 2px 7px;
   border: 1px dashed var(--term-ink, #3dff7f);
   border-radius: 0;
   background: transparent;
   color: var(--term-ink, #3dff7f);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.04em;
   cursor: pointer;
 }
-.term-dice-sim-actions button:hover:not(:disabled) {
+.term-ascii-dice-actions button:hover:not(:disabled) {
   background: var(--term-ink, #3dff7f);
   color: var(--term-bg, #030a05);
   border-style: solid;
 }
-.term-dice-sim-actions button:disabled {
+.term-ascii-dice-actions button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

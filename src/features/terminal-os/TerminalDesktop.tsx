@@ -22,6 +22,7 @@ import { parseEdgeLabel } from "../../domain/edgeRelations";
 import type { BoardCallbacks } from "../../ui/FallbackBoard2D";
 import type { IndentRect } from "../../ui/PaperDialog";
 import { useClockText } from "../../ui/useClockText";
+import { TerminalAsciiDiceLayer } from "./TerminalAsciiDiceLayer";
 import {
   completeDosInput,
   executeDosCommand,
@@ -65,6 +66,8 @@ interface TerminalDesktopProps {
   edges: NoteEdge[];
   clock: CampaignClockConfig;
   lastRoll: DiceRoll | null;
+  activeDiceRoll: DiceRoll | null;
+  savingRollNote: boolean;
   musicPlaying: boolean;
   musicMuted: boolean;
   frameId: string;
@@ -99,6 +102,8 @@ interface TerminalDesktopProps {
   ) => void;
   onEditNote: (id: string) => void;
   onStepClock: (noteId: string, capId: string, delta: number) => void;
+  onSaveRollNote: (roll: DiceRoll) => void;
+  onClearDiceRoll: () => void;
 }
 
 function stripMarkdownPreview(raw: string): string {
@@ -120,6 +125,8 @@ export function TerminalDesktop({
   edges,
   clock,
   lastRoll,
+  activeDiceRoll,
+  savingRollNote,
   musicPlaying,
   musicMuted,
   frameId,
@@ -144,6 +151,8 @@ export function TerminalDesktop({
   onOpenOverlay,
   onEditNote,
   onStepClock,
+  onSaveRollNote,
+  onClearDiceRoll,
 }: TerminalDesktopProps) {
   const clockLabel = useClockText(clock);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -1201,6 +1210,16 @@ export function TerminalDesktop({
                   : `ARCHIVE.DIR (${String(archivedCount).padStart(2, "0")})`}
               </span>
             </button>
+
+            {/* Full-Desktop 3D Flickering ASCII Physical Dice Layer */}
+            <TerminalAsciiDiceLayer
+              roll={activeDiceRoll}
+              canSave={room.role !== "observer"}
+              saving={savingRollNote}
+              onReroll={(notation, label) => void onDosRoll(notation, label)}
+              onSaveNote={onSaveRollNote}
+              onClear={onClearDiceRoll}
+            />
           </main>
 
           {/* Bottom Docked DOS Command Console */}

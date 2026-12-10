@@ -161,3 +161,46 @@ test("executeDosCommand routes roll, link, clock, rm confirmation, and theme", a
   ]);
   assert.equal(renderAsciiBar(3, 6), "[███░░░] 3/6");
 });
+
+import {
+  meshForSides,
+  spawnAsciiDiceBodies,
+  stepAsciiDiceBodies,
+} from "../src/features/terminal-os/asciiDiceEngine.ts";
+
+test("asciiDiceEngine builds 3D polyhedron meshes and settles thrown dice within bounds", () => {
+  assert.equal(meshForSides(4).faces.length, 4);
+  assert.equal(meshForSides(6).faces.length, 6);
+  assert.equal(meshForSides(8).faces.length, 8);
+  assert.equal(meshForSides(10).faces.length, 10);
+  assert.equal(meshForSides(12).faces.length, 12);
+  assert.equal(meshForSides(20).faces.length, 20);
+
+  const bodies = spawnAsciiDiceBodies(
+    [
+      { value: 18, sides: 20, kept: true, flags: "" },
+      { value: 5, sides: 6, kept: true, flags: "" },
+      { value: 1, sides: 20, kept: true, flags: "" },
+    ],
+    1200,
+    620,
+    "roll-test",
+  );
+  assert.equal(bodies.length, 3);
+  assert.equal(bodies[2].tone, "fumble");
+
+  let settled = false;
+  for (let i = 0; i < 240; i += 1) {
+    const res = stepAsciiDiceBodies(bodies, 0.025, 1200, 620);
+    if (res.allSettled) {
+      settled = true;
+      break;
+    }
+  }
+  assert.equal(settled, true);
+  for (const b of bodies) {
+    assert.equal(b.settled, true);
+    assert.ok(b.x >= b.radius && b.x <= 1200 - b.radius);
+    assert.ok(b.y >= b.radius && b.y <= 620 - b.radius);
+  }
+});
