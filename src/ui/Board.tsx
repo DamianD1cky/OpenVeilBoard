@@ -27,6 +27,7 @@ import {
 } from "./SurfaceThemeDrawer";
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
+import { TerminalDiceSimulator } from "../features/terminal-os/TerminalDiceSimulator";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
@@ -198,6 +199,7 @@ export function Board({
     [zoomLevel, setZoomLevel] = useState(1);
   const [error, setError] = useState(""),
     [formula, setFormula] = useState("1d20"),
+    [diceLabel, setDiceLabel] = useState(""),
     [material, setMaterial] = useState("ivory"),
     [result, setResult] = useState<DiceRoll | null>(null),
     [rolling, setRolling] = useState(false),
@@ -350,7 +352,9 @@ export function Board({
     setSavingRollNote(true);
     setError("");
     try {
-      const snapshotFile = await scene?.captureDiceSnapshot?.().catch(() => null);
+      const snapshotFile = isTerminalMode
+        ? null
+        : await scene?.captureDiceSnapshot?.().catch(() => null);
       let imagePath: string | null = null;
       let imageUrl: string | null = null;
       if (snapshotFile) {
@@ -1364,18 +1368,20 @@ export function Board({
                 setOverlay("surface");
               }}
             >
-              台面纹理
+              {isTerminalMode ? "终端外观" : "台面纹理"}
             </button>
-            <button
-              role="menuitem"
-              onClick={() => {
-                setRoomMenu(false);
-                setSurfaceTab("lighting");
-                setOverlay("surface");
-              }}
-            >
-              光影氛围
-            </button>
+            {!isTerminalMode && (
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setRoomMenu(false);
+                  setSurfaceTab("lighting");
+                  setOverlay("surface");
+                }}
+              >
+                光影氛围
+              </button>
+            )}
             <button
               role="menuitem"
               onClick={async () => {
@@ -1550,7 +1556,7 @@ export function Board({
           key={`${selectedId ?? "new"}:${inspectorOpenTools ? "tools" : "body"}`}
           note={currentNote}
           store={store}
-          scene={scene}
+          scene={isTerminalMode ? null : scene}
           userId={session.user.id}
           role={room.role}
           initialShowTools={inspectorOpenTools}
@@ -1605,7 +1611,7 @@ export function Board({
         <ArchiveDrawer
           notes={state.notes}
           store={store}
-          scene={scene}
+          scene={isTerminalMode ? null : scene}
           userId={session.user.id}
           role={room.role}
           onClose={close}
@@ -1752,7 +1758,7 @@ export function Board({
       {dicePresence.mounted && (
         <TrayOverlay
           menu="dice"
-          title="投掷骰子"
+          title={isTerminalMode ? "RNG_SIM // 终端模拟骰子" : "投掷骰子"}
           onClose={close}
           indentRect={activeIndentRect}
           exiting={dicePresence.state === "exiting"}
@@ -1774,7 +1780,7 @@ export function Board({
             className="tray-overlay-form"
             onSubmit={(e) => {
               e.preventDefault();
-              void roll(formula);
+              void roll(formula, isTerminalMode ? diceLabel.trim() : "");
             }}
           >
             <label className="tray-form-field">
@@ -1787,29 +1793,41 @@ export function Board({
                 maxLength={160}
               />
             </label>
-            <div className="tray-form-field">
-              <span>材质</span>
-              <div className="dice-material-pills">
-                {DICE_MATERIALS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="tray-chip"
-                    aria-pressed={material === item.id}
-                    onClick={() => setMaterial(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+            {isTerminalMode ? (
+              <label className="tray-form-field">
+                <span>检定标签（可选）</span>
+                <input
+                  value={diceLabel}
+                  onChange={(e) => setDiceLabel(e.target.value)}
+                  placeholder="例如 侦查、理智检定、伤害（也可在下方 DOS 敲 r 1d20）"
+                  maxLength={48}
+                />
+              </label>
+            ) : (
+              <div className="tray-form-field">
+                <span>材质</span>
+                <div className="dice-material-pills">
+                  {DICE_MATERIALS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="tray-chip"
+                      aria-pressed={material === item.id}
+                      onClick={() => setMaterial(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
             {error && (
               <p className="tray-inline-error" role="alert">
                 {error}
               </p>
             )}
             <div className="tray-overlay-footer">
-              {diceDocked && (
+              {!isTerminalMode && diceDocked && (
                 <button
                   type="button"
                   className="tray-ghost-btn"
@@ -1827,13 +1845,31 @@ export function Board({
                 className="tray-primary-btn"
                 disabled={rolling}
               >
-                {rolling ? "投掷中…" : "投掷"}
+                {rolling
+                  ? isTerminalMode
+                    ? "采样中…"
+                    : "投掷中…"
+                  : isTerminalMode
+                    ? "执行模拟投掷"
+                    : "投掷"}
               </button>
             </div>
           </form>
         </TrayOverlay>
       )}
-      {resultPresence.mounted && resultShown?.result && (
+      {resultPresence.mounted && resultShown?.result && isTerminalMode && (
+        <TerminalDiceSimulator
+          roll={resultShown}
+          indentRect={activeIndentRect}
+          canSave={room.role !== "observer"}
+          saving={savingRollNote}
+          exiting={resultPresence.state === "exiting"}
+          onReroll={(notation, label) => void roll(notation, label)}
+          onSaveNote={(record) => void saveRollAsPolaroid(record)}
+          onClose={() => setResult(null)}
+        />
+      )}
+      {resultPresence.mounted && resultShown?.result && !isTerminalMode && (
         <div
           className={`dice-result ${resultPresence.state === "exiting" ? "exiting" : ""}`}
           role="status"

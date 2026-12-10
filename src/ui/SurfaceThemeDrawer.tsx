@@ -232,12 +232,14 @@ export function SurfaceThemeDrawer({
     ? TERMINAL_TRAY_OPTIONS
     : PHYSICAL_MATERIAL_OPTIONS;
   useEffect(() => {
-    setTab(initialTab);
-  }, [initialTab]);
+    setTab(isTerminalTray ? "surface" : initialTab);
+  }, [initialTab, isTerminalTray]);
   const selectTab = (next: SurfaceDrawerTab) => {
+    if (isTerminalTray && next === "lighting") return;
     setTab(next);
     onTabChange?.(next);
   };
+  const effectiveTab: SurfaceDrawerTab = isTerminalTray ? "surface" : tab;
 
   const patchLighting = (
     patch: Partial<LightingState>,
@@ -274,13 +276,13 @@ export function SurfaceThemeDrawer({
   const isFlora = lighting.goboPattern === "flora";
   const hasGobo = lighting.goboPattern !== "none";
 
-  const headerTabs = (
+  const headerTabs = isTerminalTray ? undefined : (
     <div className="tray-tabs" role="tablist" aria-label="台面与光影">
       <button
         type="button"
         role="tab"
-        aria-selected={tab === "surface"}
-        className={`tray-tab ${tab === "surface" ? "active" : ""}`}
+        aria-selected={effectiveTab === "surface"}
+        className={`tray-tab ${effectiveTab === "surface" ? "active" : ""}`}
         onClick={() => selectTab("surface")}
       >
         台面材质
@@ -288,8 +290,8 @@ export function SurfaceThemeDrawer({
       <button
         type="button"
         role="tab"
-        aria-selected={tab === "lighting"}
-        className={`tray-tab ${tab === "lighting" ? "active" : ""}`}
+        aria-selected={effectiveTab === "lighting"}
+        className={`tray-tab ${effectiveTab === "lighting" ? "active" : ""}`}
         onClick={() => selectTab("lighting")}
       >
         光影氛围
@@ -300,13 +302,19 @@ export function SurfaceThemeDrawer({
   return (
     <TrayOverlay
       menu="surface"
-      title={tab === "surface" ? "台面材质" : "光影氛围"}
+      title={
+        isTerminalTray
+          ? "终端外观"
+          : effectiveTab === "surface"
+            ? "台面材质"
+            : "光影氛围"
+      }
       headerContent={headerTabs}
       onClose={onClose}
       indentRect={indentRect}
       exiting={exiting}
     >
-      {tab === "surface" ? (
+      {effectiveTab === "surface" ? (
         <>
           <div className="surface-world-switch" role="group" aria-label="主题体系切换">
             <button
@@ -325,7 +333,7 @@ export function SurfaceThemeDrawer({
               onClick={() => switchThemeWorld("terminal")}
             >
               <strong>复古终端</strong>
-              <small>CRT 3D 屏 / 电子档案卡</small>
+              <small>复古 OS 桌面 / DOS 命令行</small>
             </button>
           </div>
 
