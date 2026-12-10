@@ -93,10 +93,15 @@ export class ArchiveWell {
     const count = archivedNotes.length;
     const ink = this.ctx.surfaceInk?.wellInk ?? "#655d4c";
     const shadow = this.ctx.surfaceInk?.stampShadow ?? "";
+    const isTerminal = Boolean(this.ctx.surfaceInk?.terminalMode);
     this.stamp.draw(
       this.archiveMode
-        ? "← 返回台面"
-        : `便签盒 · ${String(count).padStart(2, "0")}`,
+        ? isTerminal
+          ? "[ <- DESKTOP ]"
+          : "← 返回台面"
+        : isTerminal
+          ? `[ ARCHIVE :: ${String(count).padStart(2, "0")} ]`
+          : `便签盒 · ${String(count).padStart(2, "0")}`,
       ink,
       false,
       shadow,
@@ -122,6 +127,8 @@ export class ArchiveWell {
     this.preview.position.set(0, -0.084, wellSeatOffsetZ(this.zone));
     this.preview.visible = true;
 
+    const terminalMode = this.ctx.surfaceInk?.terminalMode ?? null;
+    const terminalPalette = this.ctx.surfaceInk?.terminalPalette ?? null;
     const key = JSON.stringify([
       latest.id,
       latest.title,
@@ -130,13 +137,18 @@ export class ArchiveWell {
       latest.color,
       latest.capabilities,
       latest.imageUrl,
+      terminalMode,
     ]);
     if (key === this.previewKey) return;
     this.previewKey = key;
     this.previewTexture?.dispose();
-    this.previewTexture = createNoteTexture(latest);
+    const texOpts = { terminalMode, terminalPalette };
+    this.previewTexture = createNoteTexture(latest, null, texOpts);
     this.previewMaterial.map = this.previewTexture;
-    this.previewMaterial.roughnessMap = noteRoughnessMap(latest);
+    this.previewMaterial.roughnessMap = terminalMode ? null : noteRoughnessMap(latest);
+    this.previewMaterial.emissiveMap = terminalMode ? this.previewTexture : null;
+    this.previewMaterial.emissive.set(terminalMode ? "#ffffff" : "#000000");
+    this.previewMaterial.emissiveIntensity = terminalMode ? 0.55 : 1;
     this.previewMaterial.needsUpdate = true;
     const token = (this.imageToken = {});
     if (latest.imageUrl) {
@@ -146,9 +158,10 @@ export class ArchiveWell {
         if (this.disposed || token !== this.imageToken) return;
         this.ctx.app.invalidate();
         this.previewTexture?.dispose();
-        this.previewTexture = createNoteTexture(latest, image);
+        this.previewTexture = createNoteTexture(latest, image, texOpts);
         this.previewMaterial.map = this.previewTexture;
-        this.previewMaterial.roughnessMap = noteRoughnessMap(latest, true);
+        this.previewMaterial.roughnessMap = terminalMode ? null : noteRoughnessMap(latest, true);
+        this.previewMaterial.emissiveMap = terminalMode ? this.previewTexture : null;
         this.previewMaterial.needsUpdate = true;
       };
       image.src = latest.imageUrl;
@@ -157,7 +170,15 @@ export class ArchiveWell {
   setCount(count) {
     const ink = this.ctx.surfaceInk?.wellInk ?? "#655d4c";
     const shadow = this.ctx.surfaceInk?.stampShadow ?? "";
-    this.stamp.draw(`便签盒 · ${String(count).padStart(2, "0")}`, ink, false, shadow);
+    const isTerminal = Boolean(this.ctx.surfaceInk?.terminalMode);
+    this.stamp.draw(
+      isTerminal
+        ? `[ ARCHIVE :: ${String(count).padStart(2, "0")} ]`
+        : `便签盒 · ${String(count).padStart(2, "0")}`,
+      ink,
+      false,
+      shadow,
+    );
     if (!count) this.preview.visible = false;
   }
   highlight(active, point, hint = false) {

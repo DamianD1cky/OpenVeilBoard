@@ -361,6 +361,161 @@ export const SURFACE_MATERIALS = {
     halo: "0 1px 4px rgba(0, 0, 0, 0.72)",
     slotBaseColor: "#080706",
   },
+  blue_metal_plate: {
+    id: "blue_metal_plate",
+    label: "舰载烤漆钢板",
+    kind: "pbr",
+    maps: {
+      diffuse: "/textures/surfaces/blue_metal_plate/diff-1k.webp",
+      normal: "/textures/surfaces/blue_metal_plate/nor_gl-1k.webp",
+      roughness: "/textures/surfaces/blue_metal_plate/rough-1k.webp",
+    },
+    model: "physical",
+    color: "#c8daec",
+    roughness: 0.64,
+    metalness: 0.22,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.34,
+    envMapIntensity: 1.55,
+    repeat: 1.4,
+    normalScale: 0.38,
+    sheen: 0,
+    wearMode: "patina",
+    cavityColor: "#0a1017",
+    cavityOpacity: 0.5,
+    isDark: true,
+    stampInk: "#d8e9f8",
+    stampHoverInk: "#ffffff",
+    wellInk: "#b2c8dc",
+    dangerInk: "#ff8c78",
+    stampShadow: "rgba(6, 12, 18, 0.68)",
+    selectBg: "#172330",
+    halo: "0 1px 3px rgba(0, 0, 0, 0.68)",
+    slotBaseColor: "#0b121a",
+  },
+  crt_phosphor_green: {
+    id: "crt_phosphor_green",
+    label: "CRT 荧光绿屏",
+    kind: "procedural",
+    generator: "crt_green",
+    model: "physical",
+    color: "#ffffff",
+    roughness: 0.28,
+    metalness: 0.04,
+    clearcoat: 0.74,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.15,
+    repeat: 2.8,
+    normalScale: 0.16,
+    sheen: 0.06,
+    sheenColor: "#1d5c32",
+    wearMode: "none",
+    cavityColor: "#010502",
+    cavityOpacity: 0.78,
+    isDark: true,
+    terminalMode: "green",
+    terminalPalette: {
+      bg: "#030a05",
+      panel: "#06150b",
+      cardBg: "#041108",
+      ink: "#3dff7f",
+      dim: "#27a457",
+      bright: "#d4ffe2",
+      danger: "#ff6b52",
+    },
+    stampInk: "#3dff7f",
+    stampHoverInk: "#d4ffe2",
+    wellInk: "#27c864",
+    dangerInk: "#ff6b52",
+    stampShadow: "rgba(61, 255, 127, 0.42)",
+    subtleAlpha: 0.84,
+    lineAlpha: 0.56,
+    selectBg: "#05140a",
+    halo: "0 0 8px rgba(61, 255, 127, 0.42), 0 1px 2px rgba(0, 0, 0, 0.86)",
+    slotBaseColor: "#020704",
+  },
+  crt_phosphor_amber: {
+    id: "crt_phosphor_amber",
+    label: "CRT 琥珀终端屏",
+    kind: "procedural",
+    generator: "crt_amber",
+    model: "physical",
+    color: "#ffffff",
+    roughness: 0.28,
+    metalness: 0.04,
+    clearcoat: 0.74,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.15,
+    repeat: 2.8,
+    normalScale: 0.16,
+    sheen: 0.06,
+    sheenColor: "#6e4612",
+    wearMode: "none",
+    cavityColor: "#070400",
+    cavityOpacity: 0.78,
+    isDark: true,
+    terminalMode: "amber",
+    terminalPalette: {
+      bg: "#0c0800",
+      panel: "#181004",
+      cardBg: "#120b02",
+      ink: "#ffb53b",
+      dim: "#b47c22",
+      bright: "#fff0cf",
+      danger: "#ff6b4a",
+    },
+    stampInk: "#ffb53b",
+    stampHoverInk: "#fff0cf",
+    wellInk: "#d8952a",
+    dangerInk: "#ff6b4a",
+    stampShadow: "rgba(255, 181, 59, 0.42)",
+    subtleAlpha: 0.84,
+    lineAlpha: 0.56,
+    selectBg: "#181004",
+    halo: "0 0 8px rgba(255, 181, 59, 0.42), 0 1px 2px rgba(0, 0, 0, 0.86)",
+    slotBaseColor: "#070400",
+  },
+  crt_phosphor_ice: {
+    id: "crt_phosphor_ice",
+    label: "CRT 轨道冰蓝屏",
+    kind: "procedural",
+    generator: "crt_ice",
+    model: "physical",
+    color: "#ffffff",
+    roughness: 0.28,
+    metalness: 0.04,
+    clearcoat: 0.74,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.15,
+    repeat: 2.8,
+    normalScale: 0.16,
+    sheen: 0.06,
+    sheenColor: "#1b5570",
+    wearMode: "none",
+    cavityColor: "#010509",
+    cavityOpacity: 0.78,
+    isDark: true,
+    terminalMode: "ice",
+    terminalPalette: {
+      bg: "#020a10",
+      panel: "#07151f",
+      cardBg: "#041019",
+      ink: "#62d8ff",
+      dim: "#3192b6",
+      bright: "#e2f8ff",
+      danger: "#ff725e",
+    },
+    stampInk: "#62d8ff",
+    stampHoverInk: "#e2f8ff",
+    wellInk: "#43b4db",
+    dangerInk: "#ff725e",
+    stampShadow: "rgba(98, 216, 255, 0.42)",
+    subtleAlpha: 0.84,
+    lineAlpha: 0.56,
+    selectBg: "#06141e",
+    halo: "0 0 8px rgba(98, 216, 255, 0.42), 0 1px 2px rgba(0, 0, 0, 0.86)",
+    slotBaseColor: "#01060b",
+  },
   micro_cement: {
     id: "micro_cement",
     label: "磨损深灰水泥",
@@ -399,11 +554,12 @@ export const DEFAULT_SURFACE_THEME = {
   trayPreset: "baize_felt",
 };
 
-export const SURFACE_THEME_PRESETS = [
+export const PHYSICAL_THEME_PRESETS = [
   {
     id: "victorian_club",
     label: "维多利亚调查局",
     subtitle: "深胡桃木清漆 · 墨绿台球呢绒",
+    mode: "physical",
     frameId: "walnut",
     trayId: "baize_felt",
     swatches: ["#4a2c1a", "#1e3c2b"],
@@ -412,6 +568,7 @@ export const SURFACE_THEME_PRESETS = [
     id: "crimson_salon",
     label: "绯红沙龙",
     subtitle: "深胡桃木清漆 · 酒红丝绒",
+    mode: "physical",
     frameId: "walnut",
     trayId: "velour_velvet",
     swatches: ["#4a2c1a", "#6e1f2b"],
@@ -420,6 +577,7 @@ export const SURFACE_THEME_PRESETS = [
     id: "detective_brass",
     label: "复古黄铜皮桌",
     subtitle: "包浆复古黄铜 · 复古棕色真皮",
+    mode: "physical",
     frameId: "aged_brass",
     trayId: "aged_leather",
     swatches: ["#b08c4f", "#4b2e1e"],
@@ -428,6 +586,7 @@ export const SURFACE_THEME_PRESETS = [
     id: "forensic_lab",
     label: "刑侦实验台",
     subtitle: "直向拉丝钢 · 深灰切割垫",
+    mode: "physical",
     frameId: "brushed_metal",
     trayId: "esd_mat",
     swatches: ["#aeb6be", "#2b3238"],
@@ -436,10 +595,76 @@ export const SURFACE_THEME_PRESETS = [
     id: "obsidian_castle",
     label: "黑金古堡",
     subtitle: "黑金缟玛瑙 · 磨损深灰水泥",
+    mode: "physical",
     frameId: "nero_marble",
     trayId: "micro_cement",
     swatches: ["#1c1a18", "#4d4b48"],
   },
+];
+
+export const TERMINAL_THEME_PRESETS = [
+  {
+    id: "nostromo_crt",
+    label: "诺斯特罗莫 · 荧光绿",
+    subtitle: "舰载烤漆钢板 · CRT P31 荧光绿屏",
+    mode: "terminal",
+    frameId: "blue_metal_plate",
+    trayId: "crt_phosphor_green",
+    swatches: ["#30485e", "#072613"],
+  },
+  {
+    id: "amber_terminal",
+    label: "深空主机 · 琥珀金",
+    subtitle: "舰载烤漆钢板 · CRT P3 琥珀终端屏",
+    mode: "terminal",
+    frameId: "blue_metal_plate",
+    trayId: "crt_phosphor_amber",
+    swatches: ["#30485e", "#2b1c04"],
+  },
+  {
+    id: "orbital_ice_crt",
+    label: "轨道雷达 · 冰蓝",
+    subtitle: "舰载烤漆钢板 · CRT 轨道冰蓝屏",
+    mode: "terminal",
+    frameId: "blue_metal_plate",
+    trayId: "crt_phosphor_ice",
+    swatches: ["#30485e", "#062130"],
+  },
+];
+
+export const SURFACE_THEME_PRESETS = [
+  ...PHYSICAL_THEME_PRESETS,
+  ...TERMINAL_THEME_PRESETS,
+];
+
+export const PHYSICAL_MATERIAL_IDS = [
+  "walnut",
+  "aged_brass",
+  "brushed_metal",
+  "nero_marble",
+  "blue_metal_plate",
+  "baize_felt",
+  "velour_velvet",
+  "scuba_suede",
+  "aged_leather",
+  "hessian_380",
+  "rough_linen",
+  "esd_mat",
+  "micro_cement",
+];
+
+export const TERMINAL_FRAME_MATERIAL_IDS = [
+  "blue_metal_plate",
+  "brushed_metal",
+  "nero_marble",
+  "aged_brass",
+  "walnut",
+];
+
+export const TERMINAL_TRAY_MATERIAL_IDS = [
+  "crt_phosphor_green",
+  "crt_phosphor_amber",
+  "crt_phosphor_ice",
 ];
 
 export function resolveSurfaceTheme(theme) {
@@ -732,6 +957,38 @@ export function renderProceduralCanvases(kind, makeCanvas = makeBrowserCanvas) {
         b = 54 + micro * 8 + line * 30 + sub * 13;
         h = 0.5 + micro * 0.25 - line * 0.18;
         rough = 175 + micro * 20 - line * 24;
+      } else if (kind === "crt_green" || kind === "crt_amber" || kind === "crt_ice") {
+        // Pure 3D physical CRT glass screen texture:
+        // crisp horizontal phosphor scanlines, fine RGB aperture triad,
+        // subtle oscilloscope grid + crosshair ticks (scales naturally on zoom!)
+        normalStrength = 0.72;
+        const micro = n64(u * 2.5, v * 2.5) * 0.42 + (rand() - 0.5) * 0.12;
+        const scanPhase = y & 3;
+        const scan = scanPhase === 0 ? -1.45 : scanPhase === 1 ? 0.55 : scanPhase === 2 ? 0.15 : -0.35;
+        const triad = (x % 3) === 0 ? 0.35 : -0.12;
+        const gx = Math.abs(((x % 64) / 64) - 0.5);
+        const gy = Math.abs(((y % 64) / 64) - 0.5);
+        const majorGrid = gx > 0.49 || gy > 0.49 ? 1 : 0;
+        const cross =
+          (Math.abs((x % 64) - 32) <= 2 && Math.abs((y % 64) - 32) === 0) ||
+          (Math.abs((y % 64) - 32) <= 2 && Math.abs((x % 64) - 32) === 0)
+            ? 1
+            : 0;
+        if (kind === "crt_green") {
+          r = 4 + micro * 3 + scan * 0.8 + majorGrid * 7 + cross * 11;
+          g = 22 + micro * 6 + scan * 4.8 + triad * 2.8 + majorGrid * 26 + cross * 40;
+          b = 10 + micro * 3 + scan * 1.4 + majorGrid * 10 + cross * 15;
+        } else if (kind === "crt_amber") {
+          r = 26 + micro * 6 + scan * 5.2 + triad * 2.8 + majorGrid * 28 + cross * 42;
+          g = 15 + micro * 5 + scan * 3.1 + majorGrid * 18 + cross * 26;
+          b = 2 + micro * 2 + majorGrid * 4 + cross * 6;
+        } else {
+          r = 6 + micro * 3 + scan * 1.1 + majorGrid * 9 + cross * 14;
+          g = 19 + micro * 5 + scan * 3.8 + triad * 2.2 + majorGrid * 22 + cross * 34;
+          b = 27 + micro * 6 + scan * 5.0 + triad * 2.8 + majorGrid * 30 + cross * 44;
+        }
+        h = 0.5 + scan * 0.12 + micro * 0.04 - majorGrid * 0.04;
+        rough = 64 + (scanPhase === 0 ? 14 : 0) + micro * 12 - majorGrid * 8;
       } else if (kind === "marble") {
         normalStrength = 1.1;
         const warp = fbmTile(u, v, [n4, n8, n16, n32]);
@@ -860,6 +1117,8 @@ export function resolveTrayInk(theme, lighting) {
   }
   return {
     isDark,
+    terminalMode: tray.terminalMode ?? null,
+    terminalPalette: tray.terminalPalette ?? null,
     stampInk: tray.stampInk ?? (isDark ? "#ecd5a1" : "#241d14"),
     stampHoverInk: tray.stampHoverInk ?? (isDark ? "#fff4d4" : "#0e0a05"),
     wellInk: tray.wellInk ?? (isDark ? "#d8be87" : "#3a3125"),
@@ -886,6 +1145,24 @@ export function applyTrayInkTokens(theme, lighting) {
   const ink = resolveTrayInk(theme, lighting);
   const root = document.documentElement;
   root.dataset.trayTone = ink.isDark ? "dark" : "light";
+  if (ink.terminalMode) {
+    root.dataset.terminalMode = ink.terminalMode;
+    const pal = ink.terminalPalette;
+    if (pal) {
+      root.style.setProperty("--term-bg", pal.bg);
+      root.style.setProperty("--term-panel", pal.panel);
+      root.style.setProperty("--term-ink", pal.ink);
+      root.style.setProperty("--term-dim", pal.dim);
+      root.style.setProperty("--term-bright", pal.bright);
+    }
+  } else {
+    delete root.dataset.terminalMode;
+    root.style.removeProperty("--term-bg");
+    root.style.removeProperty("--term-panel");
+    root.style.removeProperty("--term-ink");
+    root.style.removeProperty("--term-dim");
+    root.style.removeProperty("--term-bright");
+  }
   root.style.setProperty("--tray-stamp-ink", ink.stampInk);
   root.style.setProperty("--tray-stamp-strong", ink.stampHoverInk);
   root.style.setProperty("--tray-stamp-muted", ink.wellInk);

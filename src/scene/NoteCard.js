@@ -101,7 +101,9 @@ export class NoteCard {
       this.pin.position.set(0, 0.02, -this.height * 0.45);
     }
     const isIdCard = note.cardStyle === "id_card";
-    this.pin.visible = !isIdCard;
+    const terminalMode = this.ctx.surfaceInk?.terminalMode ?? null;
+    const terminalPalette = this.ctx.surfaceInk?.terminalPalette ?? null;
+    this.pin.visible = !isIdCard && !terminalMode;
     const key = JSON.stringify([
       note.title,
       note.body,
@@ -110,23 +112,42 @@ export class NoteCard {
       note.capabilities,
       note.imageUrl,
       this.activeClockCapId,
+      terminalMode,
     ]);
     if (key !== this.textureKey) {
       this.textureKey = key;
       this.texture?.dispose();
-      const texOpts = { activeClockCapId: this.activeClockCapId };
+      const texOpts = {
+        activeClockCapId: this.activeClockCapId,
+        terminalMode,
+        terminalPalette,
+      };
       this.texture = createNoteTexture(note, null, texOpts);
       this.material.map = this.texture;
-      this.material.roughnessMap = noteRoughnessMap(note, false);
+      this.material.roughnessMap = terminalMode ? null : noteRoughnessMap(note, false);
       const isPolaroid = note.cardStyle === "polaroid";
-      this.material.roughness = isIdCard ? 0.28 : isPolaroid ? 0.54 : 0.72;
-      this.material.clearcoat = isIdCard ? 0.76 : isPolaroid ? 0.32 : 0.10;
-      this.material.clearcoatRoughness = isIdCard ? 0.14 : 0.34;
-      this.material.envMapIntensity = isIdCard ? 2.2 : isPolaroid ? 2.1 : 1.5;
-      this.material.normalScale.set(
-        isIdCard ? 0.025 : 0.18,
-        isIdCard ? 0.025 : 0.18,
-      );
+      if (terminalMode) {
+        this.material.emissiveMap = this.texture;
+        this.material.emissive.set("#ffffff");
+        this.material.emissiveIntensity = 0.58;
+        this.material.roughness = 0.34;
+        this.material.clearcoat = 0.48;
+        this.material.clearcoatRoughness = 0.16;
+        this.material.envMapIntensity = 1.1;
+        this.material.normalScale.set(0.015, 0.015);
+      } else {
+        this.material.emissiveMap = null;
+        this.material.emissive.set("#000000");
+        this.material.emissiveIntensity = 1;
+        this.material.roughness = isIdCard ? 0.28 : isPolaroid ? 0.54 : 0.72;
+        this.material.clearcoat = isIdCard ? 0.76 : isPolaroid ? 0.32 : 0.10;
+        this.material.clearcoatRoughness = isIdCard ? 0.14 : 0.34;
+        this.material.envMapIntensity = isIdCard ? 2.2 : isPolaroid ? 2.1 : 1.5;
+        this.material.normalScale.set(
+          isIdCard ? 0.025 : 0.18,
+          isIdCard ? 0.025 : 0.18,
+        );
+      }
       this.material.needsUpdate = true;
       const token = (this.imageToken = {});
       if (note.imageUrl) {
@@ -137,9 +158,13 @@ export class NoteCard {
           this.texture.dispose();
           this.texture = createNoteTexture(note, image, texOpts);
           this.material.map = this.texture;
-          this.material.roughnessMap = noteRoughnessMap(note, true);
-          this.material.roughness = isIdCard ? 0.26 : isPolaroid ? 0.44 : 0.64;
-          this.material.clearcoat = isIdCard ? 0.8 : isPolaroid ? 0.42 : 0.18;
+          if (terminalMode) {
+            this.material.emissiveMap = this.texture;
+          } else {
+            this.material.roughnessMap = noteRoughnessMap(note, true);
+            this.material.roughness = isIdCard ? 0.26 : isPolaroid ? 0.44 : 0.64;
+            this.material.clearcoat = isIdCard ? 0.8 : isPolaroid ? 0.42 : 0.18;
+          }
           this.material.needsUpdate = true;
           this.ctx.app.invalidate();
         };
@@ -245,7 +270,15 @@ export class NoteCard {
     this.wakeLinks();
   }
   pinHitTest(point, radius = 0.045) {
-    if (!point || this.swept || this.burningAway || !this.pin.visible) {
+    const canHitTerminalPort =
+      Boolean(this.ctx.surfaceInk?.terminalMode) &&
+      this.note?.cardStyle !== "id_card";
+    if (
+      !point ||
+      this.swept ||
+      this.burningAway ||
+      (!this.pin.visible && !canHitTerminalPort)
+    ) {
       return false;
     }
     this.pin.getWorldPosition(this._pinWorld);

@@ -889,8 +889,9 @@ export function Board({
   const currentNote = selectedId
     ? (state.notes.find((n) => n.id === selectedId) ?? null)
     : null;
+  const resolvedSurface = resolveSurfaceTheme(surfaceTheme);
   const isDarkTray = Boolean(
-    resolveSurfaceTheme(surfaceTheme).tray.isDark ||
+    resolvedSurface.tray.isDark ||
       lighting.brightness < 0.86 ||
       (lighting.brightness < 0.94 && lighting.contrast > 1.25),
   );
@@ -1005,7 +1006,9 @@ export function Board({
         { id: "surface", label: "台面", active: overlay === "surface" },
       );
     }
-    list.push({ id: "account", label: "账号", active: accountOpen });
+    if (!demo) {
+      list.push({ id: "account", label: "账号", active: accountOpen });
+    }
     return list;
   }, [room.role, overlay, accountOpen]);
   useEffect(() => {

@@ -79,4 +79,17 @@ test("resolveTrayInk adapts burlap, slate linen, and crimson velvet contrast", (
 
   const linen = resolveTrayInk({ trayPreset: "rough_linen" });
   assert.equal(linen.stampInk, "#f7fbff");
+
+  const crtGreen = resolveTrayInk({ presetId: "nostromo_crt" });
+  assert.equal(crtGreen.terminalMode, "green");
+  assert.equal(crtGreen.stampInk, "#3dff7f");
+  assert.equal(crtGreen.terminalPalette.bg, "#030a05");
+
+  const crtAmber = resolveTrayInk({ presetId: "amber_terminal" });
+  assert.equal(crtAmber.terminalMode, "amber");
+  assert.equal(crtAmber.stampInk, "#ffb53b");
+
+  const crtIce = resolveTrayInk({ presetId: "orbital_ice_crt" });
+  assert.equal(crtIce.terminalMode, "ice");
+  assert.equal(crtIce.stampInk, "#62d8ff");
 });

@@ -17,7 +17,7 @@ import {
 } from "../domain/edgeRelations.ts";
 import { playSound } from "../features/audio/audioEngine.js";
 import { gsap, whenMotion } from "../shared/motion.js";
-import { FONT_WENKAI } from "../shared/fonts.js";
+import { FONT_WENKAI, FONT_WENKAI_MONO } from "../shared/fonts.js";
 
 const STRING_SEGMENTS = 10;
 const RADIAL_SEGMENTS = 6;
@@ -105,7 +105,11 @@ function getCollarGeometry() {
   return geo;
 }
 
-function stringMaterialKey({ style, color }) {
+function stringMaterialKey({ style, color }, surfaceInk = null) {
+  if (surfaceInk?.terminalMode) {
+    const ink = surfaceInk.terminalPalette?.ink || surfaceInk.stampInk || "#3dff7f";
+    return `terminal|${ink}`;
+  }
   return `${Object.hasOwn(STYLE_CONFIG, style) ? style : "rope"}|${color || "#b83227"}`;
 }
 
@@ -116,7 +120,23 @@ function setStringOpacity(link, opacity) {
 }
 
 function createStringMaterial({ style, color }) {
-  const cfg = STYLE_CONFIG[style];
+  if (style === "terminal") {
+    const material = new MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.72,
+      roughness: 0.28,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 1,
+    });
+    material.hooks = {
+      key: "clue-string:terminal",
+      opacityNode: "object.custom0.w",
+    };
+    return material;
+  }
+  const cfg = STYLE_CONFIG[style] ?? STYLE_CONFIG.rope;
   const material = new MeshStandardMaterial({
     color,
     roughness: cfg.roughness,
@@ -139,8 +159,9 @@ function createStringMaterial({ style, color }) {
 }
 
 class ClueLineTag {
-  constructor(edge) {
+  constructor(edge, surfaceInk = null) {
     this.edge = edge;
+    this.surfaceInk = surfaceInk;
     const { text, direction } = parseEdgeLabel(edge.label || "");
     this.text = text;
     this.direction = direction;
@@ -177,11 +198,57 @@ class ClueLineTag {
     this.draw();
   }
 
+  setSurfaceInk(surfaceInk) {
+    this.surfaceInk = surfaceInk;
+    this.draw();
+  }
+
   draw() {
     const ctx = this.canvas.getContext("2d", { colorSpace: "srgb" });
     const { width, height } = this.canvas;
     const vis = classifyEdgeTag(this.edge.label || "", this.edge.style || "rope");
+    const termPal = this.surfaceInk?.terminalMode
+      ? this.surfaceInk.terminalPalette
+      : null;
     ctx.clearRect(0, 0, width, height);
+
+    if (termPal) {
+      ctx.fillStyle = termPal.cardBg || termPal.panel || "#041108";
+      ctx.fillRect(4, 4, width - 8, height - 8);
+      ctx.strokeStyle = termPal.ink;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(6, 6, width - 12, height - 12);
+
+      let display = this.text;
+      if (this.direction === "both") {
+        display = `<-> ${this.text} <->`;
+      } else if (this.direction === "forward") {
+        display = this.flipped ? `<- ${this.text}` : `${this.text} ->`;
+      }
+      display = `[ ${display} ]`;
+      ctx.fillStyle = termPal.bright || termPal.ink;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      let size = Math.round(height * 0.5);
+      ctx.font = `700 ${size}px ${FONT_WENKAI_MONO}`;
+      const maxW = width * 0.84;
+      while (ctx.measureText(display).width > maxW && size > 14) {
+        size -= 2;
+        ctx.font = `700 ${size}px ${FONT_WENKAI_MONO}`;
+      }
+      ctx.fillText(display, width / 2, height / 2 + 1);
+      this.material.emissiveMap = this.texture;
+      this.material.emissive.set("#ffffff");
+      this.material.emissiveIntensity = 0.55;
+      this.material.needsUpdate = true;
+      this.texture.needsUpdate = true;
+      return;
+    }
+
+    this.material.emissiveMap = null;
+    this.material.emissive.set("#000000");
+    this.material.emissiveIntensity = 1;
+    this.material.needsUpdate = true;
 
     // Aged cardstock slip base
     ctx.fillStyle = vis.paper;
@@ -245,6 +312,22 @@ class ClueLineTag {
     for (const link of this.links.values()) {
       link.label?.draw?.();
     }
+  }
+  refreshSurfaceTheme() {
+    for (const link of this.links.values()) {
+      const nextKey = stringMaterialKey(link.edge, this.ctx.surfaceInk);
+      if (nextKey !== link.materialKey) {
+        const nextMat = this.retainStringMaterial(nextKey);
+        this.releaseStringMaterial(link.materialKey);
+        link.mesh.material = nextMat;
+        link.collarA.material = nextMat;
+        link.collarB.material = nextMat;
+        link.materialKey = nextKey;
+      }
+      link.tagKey = `${link.edge.label || ""}|${link.edge.style || "rope"}|${link.edge.color || ""}|${this.ctx.surfaceInk?.terminalMode || ""}`;
+      link.label?.setSurfaceInk?.(this.ctx.surfaceInk);
+    }
+    this.ctx.app.invalidate?.();
   }
   dispose() {
     this.texture.dispose();
@@ -314,7 +397,7 @@ export class RopeLinkLayer {
       }
     for (const edge of active) {
       if (this.snappedEdgeIds.has(edge.id)) continue;
-      const materialKey = stringMaterialKey(edge);
+      const materialKey = stringMaterialKey(edge, this.ctx.surfaceInk);
       let link = this.links.get(edge.id);
       if (!link) {
         const a = this.field.cards.get(edge.fromNoteId)?.anchor(),
@@ -357,11 +440,11 @@ export class RopeLinkLayer {
         link.materialKey = materialKey;
       }
       link.edge = edge;
-      const tagKey = `${edge.label || ""}|${edge.style || "rope"}|${edge.color || ""}`;
+      const tagKey = `${edge.label || ""}|${edge.style || "rope"}|${edge.color || ""}|${this.ctx.surfaceInk?.terminalMode || ""}`;
       if (tagKey !== link.tagKey) {
         link.label?.dispose();
         link.tagKey = tagKey;
-        link.label = edge.label ? new ClueLineTag(edge) : null;
+        link.label = edge.label ? new ClueLineTag(edge, this.ctx.surfaceInk) : null;
         if (link.label) {
           this.object.add(link.label.object);
           this.wake(link);
@@ -872,6 +955,22 @@ export class RopeLinkLayer {
     for (const link of this.links.values()) {
       link.label?.draw?.();
     }
+  }
+  refreshSurfaceTheme() {
+    for (const link of this.links.values()) {
+      const nextKey = stringMaterialKey(link.edge, this.ctx.surfaceInk);
+      if (nextKey !== link.materialKey) {
+        const nextMat = this.retainStringMaterial(nextKey);
+        this.releaseStringMaterial(link.materialKey);
+        link.mesh.material = nextMat;
+        link.collarA.material = nextMat;
+        link.collarB.material = nextMat;
+        link.materialKey = nextKey;
+      }
+      link.tagKey = `${link.edge.label || ""}|${link.edge.style || "rope"}|${link.edge.color || ""}|${this.ctx.surfaceInk?.terminalMode || ""}`;
+      link.label?.setSurfaceInk?.(this.ctx.surfaceInk);
+    }
+    this.ctx.app.invalidate?.();
   }
   dispose() {
     this.off();

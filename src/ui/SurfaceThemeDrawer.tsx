@@ -1,9 +1,20 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import {
   DEFAULT_SURFACE_THEME,
+  PHYSICAL_MATERIAL_IDS,
+  PHYSICAL_THEME_PRESETS,
   SURFACE_MATERIALS,
-  SURFACE_THEME_PRESETS,
+  TERMINAL_FRAME_MATERIAL_IDS,
+  TERMINAL_THEME_PRESETS,
+  TERMINAL_TRAY_MATERIAL_IDS,
+  resolveSurfaceTheme,
 } from "../scene/surfacePresets.js";
+import {
+  DEFAULT_CRT_PREFS,
+  loadCrtPrefs,
+  saveCrtPrefs,
+  subscribeCrtPrefs,
+} from "../scene/crtPrefs.js";
 import {
   DEFAULT_LIGHTING_STATE,
   GOBO_PATTERNS,
@@ -15,7 +26,15 @@ import type { GoboPattern, LightingState, SurfaceTheme } from "../domain/types";
 import type { IndentRect } from "./PaperDialog";
 import { TrayOverlay } from "./TrayOverlay";
 
-const MATERIAL_OPTIONS = Object.values(SURFACE_MATERIALS);
+const PHYSICAL_MATERIAL_OPTIONS = PHYSICAL_MATERIAL_IDS.map(
+  (id) => (SURFACE_MATERIALS as Record<string, any>)[id],
+).filter(Boolean);
+const TERMINAL_FRAME_OPTIONS = TERMINAL_FRAME_MATERIAL_IDS.map(
+  (id) => (SURFACE_MATERIALS as Record<string, any>)[id],
+).filter(Boolean);
+const TERMINAL_TRAY_OPTIONS = TERMINAL_TRAY_MATERIAL_IDS.map(
+  (id) => (SURFACE_MATERIALS as Record<string, any>)[id],
+).filter(Boolean);
 
 export type SurfaceDrawerTab = "surface" | "lighting";
 
@@ -168,6 +187,50 @@ export function SurfaceThemeDrawer({
   exiting?: boolean;
 }) {
   const [tab, setTab] = useState<SurfaceDrawerTab>(initialTab);
+  const crtPrefs = useSyncExternalStore(
+    subscribeCrtPrefs,
+    loadCrtPrefs,
+    () => DEFAULT_CRT_PREFS,
+  );
+  const resolvedTheme = resolveSurfaceTheme(theme);
+  const isTerminalTray = Boolean(resolvedTheme.tray.terminalMode);
+  const lastPhysicalRef = useRef<SurfaceTheme>({ ...DEFAULT_SURFACE_THEME });
+  const lastTerminalRef = useRef<SurfaceTheme>({
+    presetId: TERMINAL_THEME_PRESETS[0].id,
+    framePreset: TERMINAL_THEME_PRESETS[0].frameId,
+    trayPreset: TERMINAL_THEME_PRESETS[0].trayId,
+  });
+  useEffect(() => {
+    if (isTerminalTray) {
+      lastTerminalRef.current = {
+        presetId: resolvedTheme.presetId,
+        framePreset: resolvedTheme.frameId,
+        trayPreset: resolvedTheme.trayId,
+      };
+    } else {
+      lastPhysicalRef.current = {
+        presetId: resolvedTheme.presetId,
+        framePreset: resolvedTheme.frameId,
+        trayPreset: resolvedTheme.trayId,
+      };
+    }
+  }, [isTerminalTray, resolvedTheme.presetId, resolvedTheme.frameId, resolvedTheme.trayId]);
+  const switchThemeWorld = (world: "physical" | "terminal") => {
+    if (world === "terminal" && !isTerminalTray) {
+      onChange({ ...lastTerminalRef.current });
+    } else if (world === "physical" && isTerminalTray) {
+      onChange({ ...lastPhysicalRef.current });
+    }
+  };
+  const visiblePresets = isTerminalTray
+    ? TERMINAL_THEME_PRESETS
+    : PHYSICAL_THEME_PRESETS;
+  const frameOptions = isTerminalTray
+    ? TERMINAL_FRAME_OPTIONS
+    : PHYSICAL_MATERIAL_OPTIONS;
+  const trayOptions = isTerminalTray
+    ? TERMINAL_TRAY_OPTIONS
+    : PHYSICAL_MATERIAL_OPTIONS;
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
@@ -245,11 +308,32 @@ export function SurfaceThemeDrawer({
     >
       {tab === "surface" ? (
         <>
+          <div className="surface-world-switch" role="group" aria-label="主题体系切换">
+            <button
+              type="button"
+              className={`surface-world-btn ${!isTerminalTray ? "active" : ""}`}
+              aria-pressed={!isTerminalTray}
+              onClick={() => switchThemeWorld("physical")}
+            >
+              <strong>真实台面</strong>
+              <small>木 / 布 / 皮 / 实体纸卡</small>
+            </button>
+            <button
+              type="button"
+              className={`surface-world-btn ${isTerminalTray ? "active" : ""}`}
+              aria-pressed={isTerminalTray}
+              onClick={() => switchThemeWorld("terminal")}
+            >
+              <strong>复古终端</strong>
+              <small>CRT 3D 屏 / 电子档案卡</small>
+            </button>
+          </div>
+
           <div className="surface-floating-list">
-            {SURFACE_THEME_PRESETS.map((preset) => {
+            {visiblePresets.map((preset) => {
               const active =
-                theme.framePreset === preset.frameId &&
-                theme.trayPreset === preset.trayId;
+                resolvedTheme.frameId === preset.frameId &&
+                resolvedTheme.trayId === preset.trayId;
               return (
                 <button
                   key={preset.id}
@@ -279,18 +363,19 @@ export function SurfaceThemeDrawer({
 
           <div className="surface-floating-mix">
             <label>
-              <span>外框材质</span>
+              <span>{isTerminalTray ? "机箱外框" : "外框材质"}</span>
               <select
-                value={theme.framePreset ?? DEFAULT_SURFACE_THEME.framePreset}
+                value={resolvedTheme.frameId}
                 onChange={(e) =>
                   onChange({
                     ...theme,
                     presetId: "custom",
                     framePreset: e.target.value,
+                    trayPreset: resolvedTheme.trayId,
                   })
                 }
               >
-                {MATERIAL_OPTIONS.map((m) => (
+                {frameOptions.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.label}
                   </option>
@@ -298,18 +383,19 @@ export function SurfaceThemeDrawer({
               </select>
             </label>
             <label>
-              <span>内槽材质</span>
+              <span>{isTerminalTray ? "荧光屏幕" : "内槽材质"}</span>
               <select
-                value={theme.trayPreset ?? DEFAULT_SURFACE_THEME.trayPreset}
+                value={resolvedTheme.trayId}
                 onChange={(e) =>
                   onChange({
                     ...theme,
                     presetId: "custom",
+                    framePreset: resolvedTheme.frameId,
                     trayPreset: e.target.value,
                   })
                 }
               >
-                {MATERIAL_OPTIONS.map((m) => (
+                {trayOptions.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.label}
                   </option>
@@ -317,6 +403,20 @@ export function SurfaceThemeDrawer({
               </select>
             </label>
           </div>
+
+          {isTerminalTray && (
+            <div className="crt-prefs-row" role="group" aria-label="终端界面显示">
+              <span className="crt-prefs-label">终端界面辉光</span>
+              <button
+                type="button"
+                className="tray-chip"
+                aria-pressed={crtPrefs.glow}
+                onClick={() => saveCrtPrefs({ glow: !crtPrefs.glow })}
+              >
+                荧光辉光 · {crtPrefs.glow ? "开" : "关"}
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <div className="lighting-tab-body">

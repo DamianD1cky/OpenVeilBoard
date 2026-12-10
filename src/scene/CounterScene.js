@@ -155,7 +155,7 @@ export class CounterScene {
     ctx.scene = this;
     this.pins = ctx.pinBatch = new PinBatch(app);
     app.scene.add(this.pins.object);
-    this.field = new NoteField(ctx, this.callbacks);
+    this.field = ctx.field = new NoteField(ctx, this.callbacks);
     app.scene.add(this.field.object);
     this.rope = ctx.rope = new RopeLinkLayer(ctx, this.field);
     app.scene.add(this.rope.object);
@@ -446,6 +446,9 @@ export class CounterScene {
     const dipDur = whenMotion(0.12);
     if (!animate || !prevKey || prevKey === nextKey || dipDur <= 0) {
       await this.counter.setSurfaceTheme(theme);
+      if (this.lightingState) {
+        this.applyLightingRig(computeLightingRig(this.lightingState));
+      }
       this.app.invalidate();
       return;
     }
@@ -470,6 +473,9 @@ export class CounterScene {
     if (this.disposed || token !== this.surfaceSwitchToken) return;
     await this.counter.setSurfaceTheme(theme);
     if (this.disposed || token !== this.surfaceSwitchToken) return;
+    if (this.lightingState) {
+      this.applyLightingRig(computeLightingRig(this.lightingState));
+    }
     gsap.to(this.surfaceExposure, {
       scale: 1,
       duration: whenMotion(0.26),
@@ -516,20 +522,21 @@ export class CounterScene {
     app.renderer.exposure = this.baseExposure * this.surfaceExposure.scale;
     ctx.post.bloomSettings.strength = rig.post.bloomStrength;
     if (ctx.post.bloom) ctx.post.bloom.strength = rig.post.bloomStrength;
+    const isTerminal = Boolean(this.counter?.theme?.tray?.terminalMode);
     if (ctx.gobo) {
-      c.gobo.pattern = rig.gobo.pattern;
-      c.gobo.enabled = rig.gobo.enabled;
-      c.gobo.opacity = rig.gobo.opacity;
-      c.gobo.downOpacity = rig.gobo.downOpacity;
+      c.gobo.pattern = isTerminal ? "none" : rig.gobo.pattern;
+      c.gobo.enabled = isTerminal ? false : rig.gobo.enabled;
+      c.gobo.opacity = isTerminal ? 0 : rig.gobo.opacity;
+      c.gobo.downOpacity = isTerminal ? 0 : rig.gobo.downOpacity;
       c.gobo.soft = rig.gobo.soft;
-      c.gobo.sway = rig.gobo.sway;
+      c.gobo.sway = isTerminal ? 0 : rig.gobo.sway;
       c.gobo.speed = rig.gobo.speed;
       c.gobo.color = rig.gobo.color;
-      ctx.gobo.setPattern(rig.gobo.pattern);
-      ctx.gobo.setClouds(rig.gobo.clouds, rig.gobo.cloudDepth);
+      ctx.gobo.setPattern(c.gobo.pattern);
+      ctx.gobo.setClouds(isTerminal ? false : rig.gobo.clouds, rig.gobo.cloudDepth);
       ctx.gobo.configure(c, app.size);
     }
-    this.dust?.setOptions(rig.dust);
+    this.dust?.setOptions(isTerminal ? { ...rig.dust, enabled: false } : rig.dust);
     app.invalidate();
   }
   setLighting(nextLighting, { immediate = false } = {}) {

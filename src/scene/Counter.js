@@ -115,6 +115,9 @@ export class Counter {
     this.ctx.clock?.refreshInk?.();
     this.ctx.surfaceMenu?.refreshInk?.();
     this.ctx.eventClock?.refreshInk?.();
+    this.ctx.field?.refreshSurfaceTheme?.();
+    this.ctx.rope?.refreshSurfaceTheme?.();
+    this.well?.refreshFonts?.();
     this.well?.setArchived?.(this.archivedNotes ?? []);
   }
 
@@ -162,6 +165,9 @@ export class Counter {
     this.ctx.clock?.refreshInk?.();
     this.ctx.surfaceMenu?.refreshInk?.();
     this.ctx.eventClock?.refreshInk?.();
+    this.ctx.field?.refreshSurfaceTheme?.();
+    this.ctx.rope?.refreshSurfaceTheme?.();
+    this.well?.refreshFonts?.();
   }
 
   disposeSurfaces() {

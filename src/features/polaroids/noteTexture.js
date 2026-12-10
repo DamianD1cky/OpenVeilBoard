@@ -86,10 +86,14 @@ function parseInlineRuns(text, baseStyle = {}) {
   return runs;
 }
 
-function runFont(run, baseSize) {
-  if (run.code) {
-    const size = Math.round(baseSize * 0.86);
-    return `${run.bold ? "700 " : "500 "}${size}px ${FONT_WENKAI_MONO}`;
+function runFont(run, baseSize, forceMono = false) {
+  if (run.code || forceMono) {
+    const size = run.code
+      ? Math.round(baseSize * 0.86)
+      : run.heading
+        ? Math.round(baseSize * 1.1)
+        : baseSize;
+    return `${run.bold || run.heading ? "700 " : "500 "}${size}px ${FONT_WENKAI_MONO}`;
   }
   const weight = run.heading || run.bold ? "700" : "400";
   const italic = run.italic ? "italic " : "";
@@ -97,21 +101,27 @@ function runFont(run, baseSize) {
   return `${italic}${weight} ${size}px ${FONT_WENKAI}`;
 }
 
-function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
+function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark, palette = null }) {
   if (!body || maxLines <= 0) return;
   const baseSize = 34;
-  const inkMain = dark ? "#e4d2b4" : "#3f372b";
-  const inkStrong = dark ? "#f7ecd4" : "#221b13";
-  const inkMuted = dark ? "rgba(228, 210, 180, 0.66)" : "rgba(63, 55, 43, 0.62)";
-  const highlightBg = dark
-    ? "rgba(224, 102, 86, 0.34)"
-    : "rgba(182, 48, 36, 0.22)";
-  const codeBg = dark
-    ? "rgba(244, 232, 206, 0.12)"
-    : "rgba(62, 48, 30, 0.09)";
-  const codeBorder = dark
-    ? "rgba(244, 232, 206, 0.28)"
-    : "rgba(62, 48, 30, 0.24)";
+  const forceMono = Boolean(palette?.mono);
+  const inkMain = palette?.main ?? (dark ? "#e4d2b4" : "#3f372b");
+  const inkStrong = palette?.strong ?? (dark ? "#f7ecd4" : "#221b13");
+  const inkMuted = palette?.muted ?? (dark ? "rgba(228, 210, 180, 0.66)" : "rgba(63, 55, 43, 0.62)");
+  const highlightBg =
+    palette?.highlightBg ??
+    (dark ? "rgba(224, 102, 86, 0.34)" : "rgba(182, 48, 36, 0.22)");
+  const codeBg =
+    palette?.codeBg ??
+    (dark ? "rgba(244, 232, 206, 0.12)" : "rgba(62, 48, 30, 0.09)");
+  const codeBorder =
+    palette?.codeBorder ??
+    (dark ? "rgba(244, 232, 206, 0.28)" : "rgba(62, 48, 30, 0.24)");
+  const hrColor =
+    palette?.hr ?? (dark ? "rgba(241, 229, 203, 0.28)" : "rgba(68, 56, 40, 0.28)");
+  const quoteColor =
+    palette?.quote ?? (dark ? "rgba(241, 229, 203, 0.36)" : "rgba(74, 58, 38, 0.34)");
+  const checkBg = palette?.checkBg ?? (dark ? "#241f18" : "#f5efe2");
 
   // Convert Markdown lines into structured visual lines
   const rawLines = String(body)
@@ -189,7 +199,7 @@ function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
     };
 
     for (const run of runs) {
-      ctx.font = runFont(run, baseSize);
+      ctx.font = runFont(run, baseSize, forceMono);
       const padExtra = run.code ? 14 : run.highlight ? 6 : 0;
       let seg = "";
       for (const ch of run.text) {
@@ -222,7 +232,7 @@ function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
     const baselineY = y + idx * lineH;
     if (line.kind === "hr") {
       ctx.save();
-      ctx.strokeStyle = dark ? "rgba(241, 229, 203, 0.28)" : "rgba(68, 56, 40, 0.28)";
+      ctx.strokeStyle = hrColor;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(x, baselineY - 10);
@@ -234,7 +244,7 @@ function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
 
     if (line.kind === "quote") {
       ctx.save();
-      ctx.fillStyle = dark ? "rgba(241, 229, 203, 0.36)" : "rgba(74, 58, 38, 0.34)";
+      ctx.fillStyle = quoteColor;
       ctx.fillRect(x + 2, baselineY - 28, 4, 34);
       ctx.restore();
     } else if (line.hasCheckbox) {
@@ -242,13 +252,13 @@ function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
       const bx = x + 2;
       const by = baselineY - 24;
       const bs = 22;
-      ctx.strokeStyle = dark ? "#e4d2b4" : "#443c30";
+      ctx.strokeStyle = inkMain;
       ctx.lineWidth = 2.4;
       ctx.strokeRect(bx, by, bs, bs);
       if (line.checked) {
-        ctx.fillStyle = dark ? "#e4d2b4" : "#3f372b";
+        ctx.fillStyle = inkMain;
         ctx.fillRect(bx, by, bs, bs);
-        ctx.strokeStyle = dark ? "#241f18" : "#f5efe2";
+        ctx.strokeStyle = checkBg;
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(bx + 4, by + 11);
@@ -260,7 +270,7 @@ function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
     } else if (line.prefix) {
       ctx.save();
       ctx.fillStyle = inkMuted;
-      ctx.font = `600 ${Math.round(baseSize * 0.9)}px ${FONT_WENKAI}`;
+      ctx.font = `600 ${Math.round(baseSize * 0.9)}px ${forceMono ? FONT_WENKAI_MONO : FONT_WENKAI}`;
       ctx.fillText(line.prefix, x + 2, baselineY);
       ctx.restore();
     }
@@ -273,7 +283,7 @@ function drawRichBody(ctx, body, { x, y, maxW, maxLines, lineH, dark }) {
       const text = isLastRun
         ? `${run.text.slice(0, Math.max(0, run.text.length - 1))}…`
         : run.text;
-      ctx.font = runFont(run, baseSize);
+      ctx.font = runFont(run, baseSize, forceMono);
       const textW = ctx.measureText(text).width;
 
       if (run.highlight) {
@@ -1080,7 +1090,379 @@ function drawIdCardToCanvas(canvas, note, image = null) {
   ctx.restore();
 }
 
+function drawTerminalFileCardToCanvas(canvas, note, image = null, options = {}) {
+  const width = canvas.width;
+  const height = canvas.height;
+  const ctx = canvas.getContext("2d", { colorSpace: "srgb" });
+  const pal = options.terminalPalette ?? {
+    bg: "#030a05",
+    panel: "#06150b",
+    cardBg: "#041108",
+    ink: "#3dff7f",
+    dim: "#27a457",
+    bright: "#d4ffe2",
+    danger: "#ff6b52",
+  };
+  const isUrgent = note.cardStyle === "urgent";
+  const isDossier = note.cardStyle === "dossier";
+  const isPolaroid = note.cardStyle === "polaroid";
+  const isIdCard = note.cardStyle === "id_card";
+  const isSealedStub =
+    note.title === "机密便签" &&
+    !note.body &&
+    (note.capabilities ?? []).some(
+      (c) => c.type === "secret" && c.enabled && c.data?.scope !== "all",
+    );
+
+  const accent = isUrgent || isSealedStub ? pal.danger : pal.ink;
+  const softWash =
+    isUrgent || isSealedStub
+      ? "rgba(255, 107, 82, 0.14)"
+      : options.terminalMode === "amber"
+        ? "rgba(255, 181, 59, 0.11)"
+        : options.terminalMode === "ice"
+          ? "rgba(98, 216, 255, 0.11)"
+          : "rgba(61, 255, 127, 0.11)";
+  const scanShade =
+    options.terminalMode === "amber"
+      ? "rgba(255, 181, 59, 0.032)"
+      : options.terminalMode === "ice"
+        ? "rgba(98, 216, 255, 0.032)"
+        : "rgba(61, 255, 127, 0.032)";
+
+  // 1. Dark CRT terminal file window base
+  ctx.fillStyle = pal.cardBg || pal.panel;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle horizontal phosphor scanlines inside the electronic file window
+  ctx.fillStyle = scanShade;
+  for (let y = 0; y < height; y += 6) {
+    ctx.fillRect(0, y, width, 2);
+  }
+
+  // Subtle top-to-bottom CRT screen sheen
+  const vig = ctx.createLinearGradient(0, 0, 0, height);
+  vig.addColorStop(0, softWash);
+  vig.addColorStop(0.28, "rgba(0, 0, 0, 0)");
+  vig.addColorStop(1, "rgba(0, 0, 0, 0.28)");
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. Crisp DOS window double frame + corner brackets
+  ctx.save();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, width - 20, height - 20);
+  ctx.strokeStyle = pal.dim;
+  ctx.setLineDash([12, 8]);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(20, 20, width - 40, height - 40);
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 3. Inverted phosphor DOS window title bar (like a desktop file window!)
+  const barX = 12;
+  const barY = 12;
+  const barW = width - 24;
+  const barH = 58;
+  ctx.save();
+  ctx.fillStyle = accent;
+  ctx.fillRect(barX, barY, barW, barH);
+
+  const fileId = String(note.id ?? "0000").replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase() || "0001";
+  const headerTag = isSealedStub
+    ? `LOCKED // CLEARANCE_${fileId}.SEC`
+    : isUrgent
+      ? `! ALERT // PRIORITY_${fileId}.ERR`
+      : isDossier
+        ? `DOSSIER // CASE_${fileId}.LOG`
+        : isPolaroid
+          ? `CAM_FEED // IMG_${fileId}.RAW`
+          : isIdCard
+            ? `CREDENTIAL // ID_${fileId}.KEY`
+            : `FILE // NOTE_${fileId}.DAT`;
+
+  ctx.fillStyle = pal.bg;
+  ctx.font = `700 24px ${FONT_WENKAI_MONO}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(headerTag, barX + 20, barY + barH * 0.52);
+
+  // Center link-port node reticle (aligned with pinHitTest at top-center!)
+  if (!isIdCard) {
+    const portX = width * 0.5;
+    const portY = barY + barH * 0.52;
+    ctx.strokeStyle = pal.bg;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(portX, portY, 11, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = pal.bg;
+    ctx.beginPath();
+    ctx.arc(portX, portY, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Right-side classic DOS window chrome glyphs
+  ctx.textAlign = "right";
+  ctx.font = `700 22px ${FONT_WENKAI_MONO}`;
+  ctx.fillText("[_] [■] [×]", barX + barW - 18, barY + barH * 0.52);
+  ctx.restore();
+
+  const clockList = getClockStepUvRectsList(note);
+  const clockCap = clockList.items[0]?.cap ?? null;
+  const diceBtn = getDiceButtonUvRect(note);
+
+  let top = 122;
+
+  // 4. Photo telemetry bay (Polaroid or attached image) rendered as phosphor CRT feed
+  if (image || isPolaroid) {
+    const padX = isPolaroid ? Math.round(width * 0.068) : 44;
+    const padTop = isPolaroid ? 88 : 88;
+    const availW = width - padX * 2;
+    const photoH = isPolaroid ? Math.round(height * 0.6) : Math.round(height * 0.34);
+
+    ctx.save();
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(padX, padTop, availW, photoH);
+    if (image) {
+      const scale = Math.max(availW / image.width, photoH / image.height);
+      ctx.beginPath();
+      ctx.rect(padX, padTop, availW, photoH);
+      ctx.clip();
+      ctx.filter = "grayscale(100%) contrast(1.18) brightness(0.92)";
+      ctx.drawImage(
+        image,
+        padX + (availW - image.width * scale) / 2,
+        padTop + (photoH - image.height * scale) / 2,
+        image.width * scale,
+        image.height * scale,
+      );
+      ctx.filter = "none";
+      // Phosphor monochrome multiply tint + fine scanlines over telemetry photo
+      ctx.globalCompositeOperation = "multiply";
+      ctx.fillStyle = pal.ink;
+      ctx.fillRect(padX, padTop, availW, photoH);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+      for (let sy = padTop; sy < padTop + photoH; sy += 6) {
+        ctx.fillRect(padX, sy, availW, 2);
+      }
+    } else {
+      ctx.fillStyle = pal.dim;
+      ctx.font = `600 24px ${FONT_WENKAI_MONO}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("[ NO SIGNAL // CLICK TO UPLOAD ]", width / 2, padTop + photoH / 2);
+    }
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(padX, padTop, availW, photoH);
+    // Corner reticle brackets
+    const tick = 18;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = pal.bright;
+    ctx.beginPath();
+    ctx.moveTo(padX, padTop + tick); ctx.lineTo(padX, padTop); ctx.lineTo(padX + tick, padTop);
+    ctx.moveTo(padX + availW - tick, padTop); ctx.lineTo(padX + availW, padTop); ctx.lineTo(padX + availW, padTop + tick);
+    ctx.moveTo(padX, padTop + photoH - tick); ctx.lineTo(padX, padTop + photoH); ctx.lineTo(padX + tick, padTop + photoH);
+    ctx.moveTo(padX + availW - tick, padTop + photoH); ctx.lineTo(padX + availW, padTop + photoH); ctx.lineTo(padX + availW, padTop + photoH - tick);
+    ctx.stroke();
+    ctx.restore();
+    top = padTop + photoH + 54;
+  }
+
+  // 5. Sealed terminal stamp
+  if (isSealedStub) {
+    ctx.save();
+    ctx.strokeStyle = pal.danger;
+    ctx.lineWidth = 6;
+    ctx.setLineDash([14, 8]);
+    ctx.strokeRect(width * 0.16, height * 0.36, width * 0.68, 148);
+    ctx.setLineDash([]);
+    ctx.fillStyle = pal.danger;
+    ctx.font = `700 46px ${FONT_WENKAI_MONO}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ACCESS DENIED", width / 2, height * 0.36 + 56);
+    ctx.font = `600 22px ${FONT_WENKAI_MONO}`;
+    ctx.fillText("机密封条 · CLEARANCE REQUIRED", width / 2, height * 0.36 + 106);
+    ctx.restore();
+  }
+
+  // 6. Electronic file title + dashed rule + Markdown body
+  const bodyPalette = {
+    mono: true,
+    main: pal.ink,
+    strong: pal.bright,
+    muted: pal.dim,
+    highlightBg: softWash,
+    codeBg: softWash,
+    codeBorder: pal.dim,
+    hr: pal.dim,
+    quote: pal.ink,
+    checkBg: pal.bg,
+  };
+
+  ctx.save();
+  ctx.fillStyle = pal.bright;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 8;
+  if (isPolaroid) {
+    ctx.font = `700 42px ${FONT_WENKAI_MONO}`;
+    const titleLines = wrapText(ctx, `> ${note.title || "UNTITLED"}`, width - 104, 1);
+    titleLines.forEach((line, i) => ctx.fillText(line, 52, top + i * 50));
+    ctx.shadowBlur = 0;
+    if (note.body && !image) {
+      drawRichBody(ctx, note.body, {
+        x: 52,
+        y: top + 46,
+        maxW: width - 104,
+        maxLines: 1,
+        lineH: 48,
+        dark: true,
+        palette: bodyPalette,
+      });
+    }
+  } else {
+    ctx.font = `700 48px ${FONT_WENKAI_MONO}`;
+    const title = wrapText(ctx, `> ${note.title || "UNTITLED"}`, width - 96, 2);
+    title.forEach((line, i) => ctx.fillText(line, 44, top + i * 58));
+    ctx.shadowBlur = 0;
+
+    const ruleY = top + title.length * 58 - 10;
+    ctx.strokeStyle = pal.dim;
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(44, ruleY);
+    ctx.lineTo(width - 44, ruleY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    top = ruleY + 42;
+    const footerReserve =
+      clockList.items.length >= 2
+        ? 176
+        : clockCap || diceBtn
+          ? 110
+          : 44;
+    const maxLines = Math.max(
+      0,
+      Math.min(5, Math.floor((height - top - footerReserve) / 54)),
+    );
+    drawRichBody(ctx, note.body, {
+      x: 44,
+      y: top,
+      maxW: width - 92,
+      maxLines,
+      lineH: 54,
+      dark: true,
+      palette: bodyPalette,
+    });
+  }
+  ctx.restore();
+
+  // 7. Interactive segmented phosphor progress clocks (exact same UV rects!)
+  if (clockList.items.length > 0 && !isPolaroid) {
+    const activeCapId =
+      typeof options?.activeClockCapId === "string"
+        ? options.activeClockCapId
+        : options?.clockProjected
+          ? clockList.items[0]?.cap?.id ?? null
+          : null;
+
+    const drawStepBtn = (rect, glyph, disabled) => {
+      ctx.save();
+      ctx.globalAlpha = disabled ? 0.34 : 0.96;
+      ctx.fillStyle = softWash;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = accent;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.fillStyle = pal.bright;
+      ctx.font = `700 ${rect.h <= 44 ? 28 : 30}px ${FONT_WENKAI_MONO}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(glyph, rect.x + rect.w * 0.5, rect.y + rect.h * 0.52);
+      ctx.restore();
+    };
+
+    for (const clockLayout of clockList.items) {
+      const cap = clockLayout.cap;
+      const segs = Math.max(2, Math.min(24, Number(cap.data?.segments) || 6));
+      const val = Math.max(0, Math.min(segs, Number(cap.data?.value) || 0));
+      const barH = clockList.items.length >= 2 ? 15 : 18;
+      const by = clockLayout.btnY + clockLayout.btnSize - barH - 4;
+      const segGap = segs > 10 ? 3 : 5;
+      const sw = (clockLayout.barW - segGap * (segs - 1)) / segs;
+      const isProjected = Boolean(activeCapId && cap.id === activeCapId);
+      const barColor = val >= segs || segs - val === 1 ? pal.danger : accent;
+
+      ctx.save();
+      const clockLabel = String(cap.data?.name || "CLOCK").trim();
+      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px ${FONT_WENKAI_MONO}`;
+      ctx.fillStyle = isProjected ? pal.bright : pal.ink;
+      ctx.textBaseline = "bottom";
+      ctx.textAlign = "left";
+      const prefix = isProjected ? "[*] " : "> ";
+      let shownName = `${prefix}${clockLabel}`;
+      const maxNameW = clockLayout.barW - 58;
+      while (shownName.length > 4 && ctx.measureText(shownName).width > maxNameW) {
+        shownName = `${shownName.slice(0, -2)}…`;
+      }
+      ctx.fillText(shownName, clockLayout.barX, by - 5);
+      ctx.textAlign = "right";
+      ctx.fillStyle = barColor;
+      ctx.fillText(`[${val}/${segs}]`, clockLayout.barX + clockLayout.barW, by - 5);
+
+      for (let i = 0; i < segs; i++) {
+        const sx = clockLayout.barX + i * (sw + segGap);
+        if (i < val) {
+          ctx.fillStyle = barColor;
+          ctx.fillRect(sx, by, sw, barH);
+        } else {
+          ctx.strokeStyle = pal.dim;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 1, by + 1, sw - 2, barH - 2);
+        }
+      }
+      drawStepBtn(clockLayout.minus, "−", val <= 0);
+      drawStepBtn(clockLayout.plus, "+", val >= segs);
+      ctx.restore();
+    }
+  }
+
+  // 8. Interactive DOS dice command button (exact same UV rect!)
+  if (diceBtn) {
+    const notation = String(diceBtn.cap.data?.notation || "1d20").trim();
+    const label = String(diceBtn.cap.data?.label || "").trim();
+    const primaryText = label ? `${label} :: ${notation}` : `ROLL :: ${notation}`;
+    const last = diceBtn.cap.data?.last;
+    const pillText = last != null ? `[ ${primaryText} = ${last} ]` : `[ ${primaryText} ]`;
+
+    ctx.save();
+    ctx.font = `700 ${isPolaroid ? 21 : 23}px ${FONT_WENKAI_MONO}`;
+    const textW = ctx.measureText(pillText).width;
+    const drawnW = Math.min(diceBtn.w, Math.max(190, textW + 34));
+    ctx.fillStyle = softWash;
+    ctx.fillRect(diceBtn.x, diceBtn.y, drawnW, diceBtn.h);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(diceBtn.x, diceBtn.y, drawnW, diceBtn.h);
+    ctx.fillStyle = pal.bright;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pillText, diceBtn.x + 16, diceBtn.y + diceBtn.h * 0.52, drawnW - 30);
+    ctx.restore();
+  }
+}
+
 function drawNoteToCanvas(canvas, note, image = null, options = {}) {
+  if (options?.terminalMode) {
+    drawTerminalFileCardToCanvas(canvas, note, image, options);
+    return;
+  }
   if (note?.cardStyle === "id_card") {
     drawIdCardToCanvas(canvas, note, image);
     return;

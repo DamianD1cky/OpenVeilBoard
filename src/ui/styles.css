@@ -5735,6 +5735,156 @@ body:has(.note-lightbox-overlay) .corner-bar,
   text-shadow: var(--tray-halo);
 }
 
+/* ---------- Retro Sci-Fi CRT Terminal Theme Mode (Pure 3D Screen + DOS UI) ---------- */
+.surface-world-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.surface-world-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--tray-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--tray-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.surface-world-btn strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink);
+  text-shadow: var(--tray-halo);
+}
+.surface-world-btn small {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--tray-ink-muted);
+  text-shadow: var(--tray-halo);
+}
+.surface-world-btn:hover {
+  border-color: var(--tray-line-strong);
+  background: var(--tray-wash);
+}
+.surface-world-btn.active {
+  border-color: var(--tray-line-strong);
+  background: var(--tray-wash-active);
+}
+.surface-world-btn.active strong {
+  color: var(--tray-ink-strong);
+}
+
+.crt-prefs-row {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--tray-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.crt-prefs-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--tray-ink-muted);
+  text-shadow: var(--tray-halo);
+}
+
+:root[data-terminal-mode] {
+  --font-display: var(--font-mono);
+  --font-body: var(--font-mono);
+}
+:root[data-terminal-mode][data-crt-glow="off"] {
+  --tray-halo: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+:root[data-terminal-mode] .tray-overlay-head {
+  border-bottom: 1px dashed var(--tray-line-strong);
+}
+:root[data-terminal-mode] .tray-overlay-panel,
+:root[data-terminal-mode] .surface-world-btn,
+:root[data-terminal-mode] .tray-chip,
+:root[data-terminal-mode] .tray-primary-btn,
+:root[data-terminal-mode] .note-reader-edit-btn,
+:root[data-terminal-mode] .note-reader-action-btn,
+:root[data-terminal-mode] .music-loop-toggle,
+:root[data-terminal-mode] .music-upload-trigger,
+:root[data-terminal-mode] .music-dropzone {
+  border-radius: 0;
+}
+:root[data-terminal-mode] .surface-world-btn,
+:root[data-terminal-mode] .tray-chip,
+:root[data-terminal-mode] .note-reader-edit-btn,
+:root[data-terminal-mode] .music-loop-toggle,
+:root[data-terminal-mode] .music-upload-trigger {
+  border-style: dashed;
+}
+:root[data-terminal-mode] .surface-world-btn.active,
+:root[data-terminal-mode] .tray-chip[aria-pressed="true"],
+:root[data-terminal-mode] .tray-chip:hover:not(:disabled),
+:root[data-terminal-mode] .tray-primary-btn:hover:not(:disabled),
+:root[data-terminal-mode] .note-reader-edit-btn:hover,
+:root[data-terminal-mode] .music-loop-toggle:hover:not(:disabled),
+:root[data-terminal-mode] .music-upload-trigger:hover:not(:disabled) {
+  background: var(--term-ink, var(--tray-ink-strong));
+  color: var(--term-bg, #030a05);
+  border-color: var(--term-ink, var(--tray-ink-strong));
+  text-shadow: none;
+}
+:root[data-terminal-mode] .surface-world-btn.active strong,
+:root[data-terminal-mode] .surface-world-btn.active small {
+  color: var(--term-bg, #030a05);
+  text-shadow: none;
+}
+:root[data-terminal-mode] .surface-floating-row,
+:root[data-terminal-mode] .music-track-row,
+:root[data-terminal-mode] .music-track-item,
+:root[data-terminal-mode] .tray-room-menu-list button {
+  border-bottom-style: dashed;
+}
+:root[data-terminal-mode] .note-reader-photo {
+  border-color: var(--tray-line-strong);
+  border-radius: 0;
+}
+:root[data-terminal-mode] .note-reader-photo img {
+  filter: grayscale(100%) contrast(1.12);
+}
+:root[data-terminal-mode="green"] .note-reader-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(61, 255, 127, 0.2);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+:root[data-terminal-mode="amber"] .note-reader-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 181, 59, 0.22);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+:root[data-terminal-mode="ice"] .note-reader-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(98, 216, 255, 0.22);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+:root[data-terminal-mode] .tray-overlay-panel ::selection {
+  background: var(--term-ink, var(--tray-ink-strong));
+  color: var(--term-bg, #030a05);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *:before,

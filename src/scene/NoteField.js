@@ -195,6 +195,10 @@ export class NoteField {
       card.update(card.note, card.width);
     }
   }
+  refreshSurfaceTheme() {
+    this.refreshFonts();
+    this.ctx.app.invalidate?.();
+  }
   setArchiveView(active, visibleIds = null) {
     const next = Boolean(active);
     const wasActive = this.archiveMode;

@@ -16,6 +16,7 @@ import {
   loadLastSurfaceTheme,
 } from "./scene/surfacePresets.js";
 import { loadLastLighting } from "./scene/lightingPresets.js";
+import { applyCrtPrefs, loadCrtPrefs } from "./scene/crtPrefs.js";
 import {
   unlockAudio,
   setAmbientTrack,
@@ -176,8 +177,10 @@ function Application({
           session={session}
           scene={scene}
           demo={demo}
-          accountOpen={account}
-          onAccount={() => setAccount((prev) => !prev)}
+          accountOpen={!demo && account}
+          onAccount={() => {
+            if (!demo) setAccount((prev) => !prev);
+          }}
           onCloseAccount={() => setAccount(false)}
           onRooms={() => {
             if (demo) return;
@@ -212,6 +215,7 @@ function AuthApplication() {
   return <Application {...auth} />;
 }
 applyTrayInkTokens(loadLastSurfaceTheme(), loadLastLighting());
+applyCrtPrefs(loadCrtPrefs());
 createRoot(document.getElementById("ui-root")!).render(
   demo ? (
     <Application
