@@ -23,10 +23,13 @@ export async function rpc<T>(
 ): Promise<T> {
   const { data, error } = await requireSupabase().rpc(name, args);
   if (error) {
-    if (error.code === "PGRST202") {
-      throw new Error("服务器尚未部署此功能所需的数据库更新，请更新后重试。");
-    }
-    throw new Error(error.message);
+    const err = new Error(
+      error.code === "PGRST202"
+        ? "服务器尚未部署此功能所需的数据库更新，请更新后重试。"
+        : error.message,
+    ) as Error & { code?: string };
+    err.code = error.code;
+    throw err;
   }
   return data as T;
 }

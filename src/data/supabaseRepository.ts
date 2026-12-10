@@ -20,6 +20,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
   const extKey = `veilboard:note-ext:${campaignId}`;
   const musicFallbackKey = `veilboard:music-local:${campaignId}`;
   let supportsExtendedFields = true;
+  let musicBroadcastChannel: ReturnType<typeof client.channel> | null = null;
 
   function readLocalMusicFallback(): RoomMusicConfig | null {
     try {
@@ -281,14 +282,31 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         return hydrateMusic(saved);
       } catch (cause: any) {
         const msg = String(cause?.message ?? cause ?? "");
-        if (/PGRST202|update_campaign_music|does not exist/i.test(msg)) {
+        const isMissingRpc =
+          cause?.code === "PGRST202" ||
+          /PGRST202|update_campaign_music|does not exist|服务器尚未部署/i.test(
+            msg,
+          );
+        if (isMissingRpc) {
           if (payload.tracks.length > 0) {
             throw new Error(
               "远端数据库尚未执行房间音乐迁移（20261209000000_room_music.sql），暂无法全房同步自定义曲目。",
             );
           }
-          const local = normalizeRoomMusic(payload);
+          const local = normalizeRoomMusic({
+            ...payload,
+            updatedAt: new Date().toISOString(),
+          });
           writeLocalMusicFallback(local);
+          if (musicBroadcastChannel) {
+            void musicBroadcastChannel
+              .send({
+                type: "broadcast",
+                event: "room_music",
+                payload: serializeRoomMusic(local),
+              })
+              .catch(() => {});
+          }
           return local;
         }
         throw cause;
@@ -415,7 +433,22 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       channel.subscribe((status) => {
         if (status === "SUBSCRIBED") onChange();
       });
+      const musicChannel = client.channel(`veilboard-music:${campaignId}`, {
+        config: { broadcast: { self: false } },
+      });
+      musicChannel
+        .on("broadcast", { event: "room_music" }, (packet) => {
+          if (!packet?.payload) return;
+          writeLocalMusicFallback(normalizeRoomMusic(packet.payload));
+          onChange();
+        })
+        .subscribe();
+      musicBroadcastChannel = musicChannel;
       return () => {
+        if (musicBroadcastChannel === musicChannel) {
+          musicBroadcastChannel = null;
+        }
+        void client.removeChannel(musicChannel);
         void client.removeChannel(channel);
         urlCache.clear();
         audioUrlCache.clear();
