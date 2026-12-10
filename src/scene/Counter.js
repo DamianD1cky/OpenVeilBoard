@@ -322,6 +322,7 @@ export class Counter {
     this.well?.dispose();
     this.well = new ArchiveWell(this.ctx, this.floorSurface.material);
     this.well.setArchived(this.archivedNotes ?? []);
+    if (this.ctx.scene?.terminalOsMode) this.well.object.visible = false;
     this.object.add(this.well.object);
     this.slotModule?.dispose();
     this.slotModule = new CounterSlot(
@@ -330,6 +331,7 @@ export class Counter {
       this.floorSurface.material,
       this.ctx.surfaceInk?.slotBaseColor,
     );
+    if (this.ctx.scene?.terminalOsMode) this.slotModule.object.visible = false;
     this.object.add(this.slotModule.object);
   }
 

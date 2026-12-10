@@ -5,7 +5,7 @@ export function boardPlacement(
   scene: any,
   preferred = { x: 0, y: 0 },
 ) {
-  if (scene && !scene.disposed && !scene.suspended)
+  if (scene && !scene.disposed && !scene.terminalOsMode)
     return scene.field.freePosition(style, preferred);
   const table =
     document.querySelector<HTMLElement>(".term-os-world") ??

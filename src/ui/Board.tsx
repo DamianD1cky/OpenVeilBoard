@@ -165,11 +165,11 @@ export function Board({
     }
   }, [isTerminalMode, surfaceTheme]);
   useEffect(() => {
-    scene?.setSuspended?.(isTerminalMode);
+    scene?.setTerminalOsMode?.(isTerminalMode);
   }, [scene, isTerminalMode]);
   useEffect(() => {
     return () => {
-      scene?.setSuspended?.(false);
+      scene?.setTerminalOsMode?.(false);
     };
   }, [scene]);
   const activeIndentRect = isTerminalMode
@@ -1222,6 +1222,7 @@ export function Board({
           musicMuted={!audioPrefs.enabled || audioPrefs.musicVolume <= 0.001}
           frameId={resolvedSurface.frameId}
           terminalMode={terminalMode}
+          indentRect={indentRect}
           activeOverlay={overlay}
           roomMenuOpen={roomMenu}
           accountOpen={accountOpen}

@@ -72,6 +72,7 @@ interface TerminalDesktopProps {
   musicMuted: boolean;
   frameId: string;
   terminalMode: "green" | "amber" | "ice";
+  indentRect: IndentRect | null;
   activeOverlay: "clock" | "music" | "dice" | "surface" | null;
   roomMenuOpen: boolean;
   accountOpen: boolean;
@@ -131,6 +132,7 @@ export function TerminalDesktop({
   musicMuted,
   frameId,
   terminalMode,
+  indentRect,
   activeOverlay,
   roomMenuOpen,
   accountOpen,
@@ -708,18 +710,45 @@ export function TerminalDesktop({
     ? (activeNotes.find((n) => n.id === linkStart) ?? null)
     : null;
   const linkStartPos = linkStartNote ? getPortSvgCoords(linkStartNote) : null;
+  const isInlaid3D = Boolean(indentRect && indentRect.width > 160 && indentRect.height > 160);
+  const screenStyle: CSSProperties | undefined = isInlaid3D && indentRect
+    ? {
+        position: "fixed",
+        left: `${indentRect.left}px`,
+        top: `${indentRect.top}px`,
+        width: `${indentRect.width}px`,
+        height: `${indentRect.height}px`,
+        borderRadius: `${Math.max(6, indentRect.radius - 1)}px`,
+      }
+    : undefined;
+  const bottomLipHeight =
+    isInlaid3D && indentRect
+      ? Math.max(0, window.innerHeight - (indentRect.top + indentRect.height))
+      : 0;
+  const bezelFooterStyle: CSSProperties | undefined =
+    isInlaid3D && indentRect
+      ? {
+          position: "fixed",
+          left: `${indentRect.left}px`,
+          top: `${indentRect.top + indentRect.height}px`,
+          width: `${indentRect.width}px`,
+          height: `${Math.max(24, bottomLipHeight)}px`,
+        }
+      : undefined;
 
   return (
     <div
-      className="term-os-chassis"
+      className={`term-os-chassis ${isInlaid3D ? "inlaid-3d" : "standalone-2d"}`}
       style={
-        {
-          "--bezel-tex": `url(${frameTexUrl})`,
-        } as CSSProperties
+        isInlaid3D
+          ? undefined
+          : ({
+              "--bezel-tex": `url(${frameTexUrl})`,
+            } as CSSProperties)
       }
     >
       <div className="term-os-bezel-frame">
-        <div className="term-os-screen">
+        <div className="term-os-screen" style={screenStyle}>
           {/* Top Retro OS Menu Bar */}
           <header className="term-os-menubar" role="banner">
             <div className="term-os-menubar-left">
@@ -1331,8 +1360,11 @@ export function TerminalDesktop({
           </section>
         </div>
 
-        {/* Physical CRT Monitor Bezel Footer */}
-        <div className="term-os-bezel-footer">
+        {/* Physical CRT Monitor Bezel Footer (sits right on the 3D lower steel lip) */}
+        <div
+          className={`term-os-bezel-footer ${isInlaid3D ? "on-3d-lip" : ""}`}
+          style={bezelFooterStyle}
+        >
           <div className="term-os-bezel-badge">
             <span className="term-os-led on" title="POWER ON" />
             <span>PWR</span>

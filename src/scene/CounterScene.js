@@ -59,7 +59,9 @@ export class CounterScene {
     this.indentListeners = new Set();
     this.layoutCam = new PerspectiveCamera(32, 1, 0.1, 80);
     this.routeActive = false;
-    this.suspended = false;
+    this.terminalOsMode = false;
+    this.uiActive = false;
+    this.uiInspect = false;
     this.pendingSnapshot = null;
     this.baseExposure = app.renderer.exposure ?? 1;
     this.surfaceExposure = { scale: 1 };
@@ -212,7 +214,7 @@ export class CounterScene {
       }),
     );
     const visibility = () =>
-      app.setFrameloop(document.hidden || this.suspended ? "never" : "demand");
+      app.setFrameloop(document.hidden ? "never" : "demand");
     document.addEventListener("visibilitychange", visibility);
     const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
     this.motionPreference = motionPreference;
@@ -420,18 +422,43 @@ export class CounterScene {
     fn(this.getIndentRect());
     return () => this.indentListeners.delete(fn);
   }
-  setSuspended(suspended) {
-    const next = Boolean(suspended);
-    if (this.suspended === next) return;
-    this.suspended = next;
-    this.app.setFrameloop(document.hidden || next ? "never" : "demand");
+  setTerminalOsMode(active) {
+    const next = Boolean(active);
+    if (this.terminalOsMode === next) return;
+    this.terminalOsMode = next;
+    if (next) {
+      this.resetView();
+      this.viewCam.zoom = 1;
+      this.viewCam.targetZoom = 1;
+      this.viewCam.panX = 0;
+      this.viewCam.targetPanX = 0;
+      this.viewCam.panZ = 0;
+      this.viewCam.targetPanZ = 0;
+      applyCamera(this.app.camera, restPose(this.ctx.controls.camera));
+    }
+    if (this.field?.object) this.field.object.visible = !next;
+    if (this.pins?.object) this.pins.object.visible = !next;
+    if (this.rope?.object) this.rope.object.visible = !next;
+    if (this.clock?.object) this.clock.object.visible = !next;
+    if (this.surfaceMenu?.object) this.surfaceMenu.object.visible = !next;
+    if (this.eventClock?.object) this.eventClock.object.visible = !next;
+    if (this.dice?.object) this.dice.object.visible = !next;
+    if (this.projection?.object) this.projection.object.visible = !next;
+    if (this.counter?.well?.object) this.counter.well.object.visible = !next;
+    if (this.counter?.slotModule?.object) this.counter.slotModule.object.visible = !next;
+    if (this.field) {
+      this.field.enabled = this.uiActive && !this.uiInspect && !next;
+    }
     if (this.app.canvas) {
-      this.app.canvas.style.visibility = next ? "hidden" : "";
+      this.app.canvas.style.visibility = "";
       this.app.canvas.style.pointerEvents = next ? "none" : "";
     }
-    if (!next) {
-      this.app.invalidate();
-    }
+    this.app.setFrameloop(document.hidden ? "never" : "demand");
+    this.emitIndentRect();
+    this.app.invalidate();
+  }
+  setSuspended(suspended) {
+    this.setTerminalOsMode(suspended);
   }
   setNoteProjection(state) {
     this.projection?.setState(state);
@@ -1065,7 +1092,9 @@ export class CounterScene {
     this.app.invalidate();
   }
   setUI(active, inspect = false, blur = inspect) {
-    this.field.enabled = active && !inspect;
+    this.uiActive = Boolean(active);
+    this.uiInspect = Boolean(inspect);
+    this.field.enabled = this.uiActive && !this.uiInspect && !this.terminalOsMode;
     this.blurTarget = blur ? 0.45 : 0;
     this.app.invalidate();
   }
@@ -1078,6 +1107,20 @@ export class CounterScene {
     const reduced = this.motionPreference?.matches;
     const view = this.viewCam;
     const clock = this.eventClock;
+    if (this.terminalOsMode) {
+      return Boolean(
+        (this.ctx.post.ambientEligible && !this.ctx.post.ambientReady) ||
+          this.opening?.active ||
+          gsap.globalTimeline
+            .getChildren(false, true, true)
+            .some(
+              (animation) =>
+                !animation.paused() &&
+                animation.totalProgress() < 1 &&
+                animation.timeScale() !== 0,
+            ),
+      );
+    }
     if (!reduced && (this.dust?.object.visible || gobo.cloudsEnabled ||
       (gobo.controls?.enabled && gobo.pattern === "flora" && gobo.controls.sway > 0))) return true;
     if ((this.ctx.post.ambientEligible && !this.ctx.post.ambientReady) ||

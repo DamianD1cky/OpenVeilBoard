@@ -6021,6 +6021,11 @@ body:has(.note-lightbox-overlay) .corner-bar,
   font-family: var(--font-mono);
   user-select: none;
 }
+.term-os-chassis.inlaid-3d {
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
 .term-os-bezel-frame {
   flex: 1;
   min-width: 0;
@@ -6037,6 +6042,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  pointer-events: auto;
   background:
     radial-gradient(
       ellipse at 50% 42%,
@@ -6044,18 +6050,39 @@ body:has(.note-lightbox-overlay) .corner-bar,
       var(--term-bg, #030a05) 74%,
       #010302 100%
     );
-  border: 2px solid rgba(0, 0, 0, 0.88);
+  border: 1.5px solid rgba(0, 0, 0, 0.9);
   box-shadow:
     inset 0 0 0 1px var(--term-line, rgba(61, 255, 127, 0.34)),
     inset 0 0 42px rgba(0, 0, 0, 0.72),
     0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.term-os-chassis.inlaid-3d .term-os-screen {
+  border: 1.5px solid rgba(2, 5, 4, 0.94);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.72),
+    0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.term-os-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 108;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 22px 30px -10px rgba(0, 0, 0, 0.9),
+    inset 0 -14px 22px -8px rgba(0, 0, 0, 0.72),
+    inset 18px 0 26px -10px rgba(0, 0, 0, 0.78),
+    inset -18px 0 26px -10px rgba(0, 0, 0, 0.78),
+    inset 0 0 0 1px color-mix(in srgb, var(--term-ink, #3dff7f) 24%, rgba(0, 0, 0, 0.85));
 }
 .term-os-screen::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 95;
+  z-index: 107;
+  border-radius: inherit;
   background:
     repeating-linear-gradient(
       to bottom,
@@ -6815,6 +6842,11 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: rgba(214, 226, 238, 0.78);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   flex-shrink: 0;
+  pointer-events: auto;
+}
+.term-os-bezel-footer.on-3d-lip {
+  padding: 0 6px;
+  z-index: 12;
 }
 .term-os-bezel-badge {
   display: inline-flex;
