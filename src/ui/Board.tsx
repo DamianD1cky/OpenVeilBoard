@@ -26,6 +26,7 @@ import {
   type SurfaceDrawerTab,
 } from "./SurfaceThemeDrawer";
 import { TacticalMapView } from "./TacticalMapView";
+import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
@@ -144,6 +145,36 @@ export function Board({
     scene?.setLighting?.(lighting, { immediate });
   }, [scene, lighting]);
   const [indentRect, setIndentRect] = useState<IndentRect | null>(null);
+  const [terminalViewportRect, setTerminalViewportRect] =
+    useState<IndentRect | null>(null);
+  const lastPhysicalThemeRef = useRef<SurfaceTheme>({
+    presetId: "walnut_felt",
+    framePreset: "wood_walnut",
+    trayPreset: "green_baize_felt",
+  });
+  const resolvedSurface = resolveSurfaceTheme(surfaceTheme);
+  const terminalMode = (resolvedSurface.tray.terminalMode ?? null) as
+    | "green"
+    | "amber"
+    | "ice"
+    | null;
+  const isTerminalMode = Boolean(terminalMode);
+  useEffect(() => {
+    if (!isTerminalMode) {
+      lastPhysicalThemeRef.current = surfaceTheme;
+    }
+  }, [isTerminalMode, surfaceTheme]);
+  useEffect(() => {
+    scene?.setSuspended?.(isTerminalMode);
+  }, [scene, isTerminalMode]);
+  useEffect(() => {
+    return () => {
+      scene?.setSuspended?.(false);
+    };
+  }, [scene]);
+  const activeIndentRect = isTerminalMode
+    ? (terminalViewportRect ?? indentRect)
+    : indentRect;
   const [edge, setEdge] = useState<NoteEdge | null>(null),
     [quickEdge, setQuickEdge] = useState<NoteEdge | null>(null),
     [quickText, setQuickText] = useState(""),
@@ -284,7 +315,7 @@ export function Board({
     label = "",
     noteId?: string,
     fromCorner = false,
-  ) {
+  ): Promise<DiceRoll | null> {
     sourceNote.current = noteId;
     rollFromCorner.current = fromCorner;
     lastRollMeta.current = { notation, label };
@@ -305,9 +336,11 @@ export function Board({
             ),
           });
       }
+      return dice;
     } catch (cause) {
       rollFromCorner.current = false;
       setError(errorText(cause));
+      return null;
     } finally {
       setRolling(false);
     }
@@ -821,9 +854,9 @@ export function Board({
     };
     const fromCorner = rollFromCorner.current;
     rollFromCorner.current = false;
-    if (scene) scene.dice.throw(state.roll, material, { fromCorner });
+    if (scene && !isTerminalMode) scene.dice.throw(state.roll, material, { fromCorner });
     else setResult(state.roll);
-  }, [state.roll, scene, material]);
+  }, [state.roll, scene, material, isTerminalMode]);
   const hoverNote = state.notes.find((n) => n.id === hovered) ?? null;
   const pullNote = archivePullId
     ? (state.notes.find((n) => n.id === archivePullId) ?? null)
@@ -889,7 +922,6 @@ export function Board({
   const currentNote = selectedId
     ? (state.notes.find((n) => n.id === selectedId) ?? null)
     : null;
-  const resolvedSurface = resolveSurfaceTheme(surfaceTheme);
   const isDarkTray = Boolean(
     resolvedSurface.tray.isDark ||
       lighting.brightness < 0.86 ||
@@ -1019,7 +1051,7 @@ export function Board({
     });
   }, [scene, room.name, roomMenu, surfaceMenuItems]);
   useEffect(() => {
-    if (!scene || !showCornerBar || !activeModal) return;
+    if (!scene || !showCornerBar || !activeModal || isTerminalMode) return;
     const onMove = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && target.classList.contains("tray-overlay-stage")) {
@@ -1061,6 +1093,101 @@ export function Board({
       scene.hoverTopBarAtClient?.(-9999, -9999);
     };
   }, [scene, showCornerBar, activeModal, overlay, onCloseAccount]);
+  const handleSwitchTerminalPreset = (mode: "green" | "amber" | "ice") => {
+    const presetId =
+      mode === "amber"
+        ? "amber_terminal"
+        : mode === "ice"
+          ? "orbital_ice_crt"
+          : "nostromo_crt";
+    const trayPreset =
+      mode === "amber"
+        ? "crt_phosphor_amber"
+        : mode === "ice"
+          ? "crt_phosphor_ice"
+          : "crt_phosphor_green";
+    const next: SurfaceTheme = {
+      presetId,
+      framePreset: surfaceTheme.framePreset || "blue_metal_plate",
+      trayPreset,
+    };
+    setSurfaceTheme(next);
+    saveSurfaceTheme(room.campaignId, next);
+  };
+  const handleExitTerminal = () => {
+    const next = lastPhysicalThemeRef.current;
+    setSurfaceTheme(next);
+    saveSurfaceTheme(room.campaignId, next);
+  };
+  const handleQuickCreateNote = async (title: string, body: string) => {
+    try {
+      return await store.create({
+        title,
+        body,
+        cardStyle: "dossier",
+        capabilities: [],
+      });
+    } catch (cause) {
+      setError(errorText(cause));
+      return null;
+    }
+  };
+  const handleDosLink = async (
+    fromId: string,
+    toId: string,
+    label = "",
+  ): Promise<boolean> => {
+    try {
+      const created = await store.edge(fromId, toId);
+      if (!created) return false;
+      if (label.trim()) {
+        await store.updateEdge({ ...created, label: label.trim() });
+      }
+      return true;
+    } catch (cause) {
+      setError(errorText(cause));
+      return false;
+    }
+  };
+  const handleDosUnlink = async (
+    fromId: string,
+    toId: string,
+  ): Promise<boolean> => {
+    const target = state.edges.find(
+      (e) =>
+        (e.fromNoteId === fromId && e.toNoteId === toId) ||
+        (e.fromNoteId === toId && e.toNoteId === fromId),
+    );
+    if (!target) return false;
+    try {
+      await store.removeEdge(target.id);
+      return true;
+    } catch (cause) {
+      setError(errorText(cause));
+      return false;
+    }
+  };
+  const handleDosOpenOverlay = (
+    target:
+      | "clock"
+      | "music"
+      | "dice"
+      | "surface"
+      | "room"
+      | "account"
+      | "map"
+      | "archive",
+  ) => {
+    if (target === "clock") {
+      bridge.current.onClock();
+    } else if (target === "music") {
+      bridge.current.onMusic?.();
+    } else if (target === "archive") {
+      bridge.current.onOpenArchive();
+    } else {
+      handleSurfaceMenu(target);
+    }
+  };
   const cornerBarStyle = indentRect
     ? {
         left: `${indentRect.left + 28}px`,
@@ -1077,7 +1204,42 @@ export function Board({
     : undefined;
   return (
     <>
-      {!scene && (
+      {isTerminalMode && terminalMode && (
+        <TerminalDesktop
+          room={room}
+          session={session}
+          demo={demo}
+          notes={state.notes}
+          edges={state.edges}
+          clock={state.clock}
+          lastRoll={state.roll}
+          musicPlaying={Boolean(state.music.playing && state.music.activeTrackId)}
+          musicMuted={!audioPrefs.enabled || audioPrefs.musicVolume <= 0.001}
+          frameId={resolvedSurface.frameId}
+          terminalMode={terminalMode}
+          activeOverlay={overlay}
+          roomMenuOpen={roomMenu}
+          accountOpen={accountOpen}
+          activeModal={activeModal}
+          linkStart={linkStart}
+          quickEdgeId={quickEdge?.id ?? null}
+          activeFloorClock={activeFloorClock}
+          callbacks={bridge.current}
+          onViewportRect={setTerminalViewportRect}
+          onMenuAction={handleSurfaceMenu}
+          onQuickCreateNote={handleQuickCreateNote}
+          onDosRoll={(notation, label) => roll(notation, label)}
+          onDosLink={handleDosLink}
+          onDosUnlink={handleDosUnlink}
+          onDosDelete={(id) => safe(store.remove(id))}
+          onSwitchTerminalPreset={handleSwitchTerminalPreset}
+          onExitTerminal={handleExitTerminal}
+          onOpenOverlay={handleDosOpenOverlay}
+          onEditNote={(id) => inspect(id, false)}
+          onStepClock={stepEventClock}
+        />
+      )}
+      {!scene && !isTerminalMode && (
         <FallbackBoard2D
           notes={state.notes}
           edges={state.edges}
@@ -1089,7 +1251,7 @@ export function Board({
           avoidZone={activeAvoidZone}
         />
       )}
-      {showCornerBar && !scene && (
+      {showCornerBar && !scene && !isTerminalMode && (
         <div
           className={`corner-bar ${indentRect ? "in-tray" : ""} ${isDarkTray ? "on-dark" : "on-light"}`}
           style={cornerBarStyle}
@@ -1181,7 +1343,7 @@ export function Board({
           title={room.name}
           exiting={roomMenuPresence.state === "exiting"}
           onClose={() => setRoomMenu(false)}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
         >
           <div className="tray-room-menu-list" role="menu">
             <button
@@ -1230,7 +1392,7 @@ export function Board({
           </div>
         </TrayOverlay>
       )}
-      {scene && (
+      {scene && !isTerminalMode && (
         <div className="scene-accessibility">
           <button onClick={() => handleSurfaceMenu("room")}>{room.name}</button>
           {surfaceMenuItems.map((item) => (
@@ -1249,37 +1411,39 @@ export function Board({
             ))}
         </div>
       )}
-      <HoverDeck
-        note={hoverNote}
-        edges={
-          state.edges.filter(
-            (e) => e.fromNoteId === hovered || e.toNoteId === hovered,
-          ).length
-        }
-        userId={session.user.id}
-        role={room.role}
-        hidden={
-          activeModal ||
-          readerOpen ||
-          Boolean(quickEdge) ||
-          Boolean(result?.result) ||
-          (hoverBlocked && !pinHint)
-        }
-        pinHint={pinHint}
-        raised={diceDocked}
-        indentRect={indentRect}
-      />
+      {!isTerminalMode && (
+        <HoverDeck
+          note={hoverNote}
+          edges={
+            state.edges.filter(
+              (e) => e.fromNoteId === hovered || e.toNoteId === hovered,
+            ).length
+          }
+          userId={session.user.id}
+          role={room.role}
+          hidden={
+            activeModal ||
+            readerOpen ||
+            Boolean(quickEdge) ||
+            Boolean(result?.result) ||
+            (hoverBlocked && !pinHint)
+          }
+          pinHint={pinHint}
+          raised={diceDocked}
+          indentRect={indentRect}
+        />
+      )}
       {quickEdgePresence.mounted && quickEdgeShown && (
         <div
           className={`edge-quick-bar ${quickEdgePresence.state === "exiting" ? "exiting" : ""}`}
           role="region"
           aria-label="挂上关系纸签"
           style={
-            indentRect
+            activeIndentRect
               ? {
-                  left: `${indentRect.left + Math.round(indentRect.width * 0.14)}px`,
-                  width: `${Math.max(260, Math.round(indentRect.width * 0.72))}px`,
-                  bottom: `${Math.max(18, window.innerHeight - (indentRect.top + indentRect.height) + 18)}px`,
+                  left: `${activeIndentRect.left + Math.round(activeIndentRect.width * 0.14)}px`,
+                  width: `${Math.max(260, Math.round(activeIndentRect.width * 0.72))}px`,
+                  bottom: `${Math.max(18, window.innerHeight - (activeIndentRect.top + activeIndentRect.height) + 18)}px`,
                 }
               : undefined
           }
@@ -1353,7 +1517,7 @@ export function Board({
           </form>
         </div>
       )}
-      {dockHintPresence.mounted && dockHintShown && (
+      {!isTerminalMode && dockHintPresence.mounted && dockHintShown && (
         <div
           className={`dice-dock-hint ${dockHintPresence.state === "exiting" ? "exiting" : ""}`}
           style={dockHintStyle}
@@ -1394,7 +1558,9 @@ export function Board({
             setInspectorOpenTools(false);
             close(target);
           }}
-          onRoll={(notation, label, id) => roll(notation, label, id)}
+          onRoll={async (notation, label, id) => {
+            await roll(notation, label, id);
+          }}
           edges={state.edges.filter(
             (e) => e.fromNoteId === selectedId || e.toNoteId === selectedId,
           )}
@@ -1402,7 +1568,7 @@ export function Board({
             navigateBoard("/");
             setEdge(e);
           }}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
         />
       )}
       {route.kind === "note" && !currentNote && state.notes.length > 0 && (
@@ -1410,7 +1576,7 @@ export function Board({
           title="便签不存在"
           onClose={() => navigateBoard("/")}
           page
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
         >
           <p className="empty-box">这张便签可能已被移除或归属其他房间。</p>
         </PaperDialog>
@@ -1421,7 +1587,7 @@ export function Board({
           role={room.role}
           userName={session.user.displayName}
           notes={state.notes}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
           onClose={() => {
             setOverlay(null);
             navigateBoard("/");
@@ -1444,7 +1610,7 @@ export function Board({
           role={room.role}
           onClose={close}
           onInspect={openReader}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
           exiting={archivePresence.state === "exiting"}
         />
       )}
@@ -1456,7 +1622,7 @@ export function Board({
           userId={session.user.id}
           role={room.role}
           activeFloorClockKey={activeFloorClock?.key ?? null}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
           exiting={readerPresence.state === "exiting"}
           onClose={() => setReaderNoteId(null)}
           onEdit={(openTools = false) => inspect(readerShown.id, openTools)}
@@ -1487,7 +1653,7 @@ export function Board({
           }}
           onDelete={(id) => {
             setReaderNoteId(null);
-            if (scene?.burnNote && route.kind === "home") {
+            if (!isTerminalMode && scene?.burnNote && route.kind === "home") {
               setTimeout(() => {
                 scene.burnNote(id, () => safe(store.remove(id)));
               }, 220);
@@ -1497,7 +1663,7 @@ export function Board({
           }}
         />
       )}
-      {zoomPillPresence.mounted && (
+      {!isTerminalMode && zoomPillPresence.mounted && (
         <div
           className={`tray-zoom-pill ${zoomPillPresence.state === "exiting" ? "exiting" : ""}`}
           style={
@@ -1540,7 +1706,7 @@ export function Board({
           lighting={lighting}
           initialTab={surfaceTab}
           onTabChange={setSurfaceTab}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
           exiting={surfacePresence.state === "exiting"}
           onChange={(next) => {
             setSurfaceTheme(next);
@@ -1559,7 +1725,7 @@ export function Board({
           store={store}
           role={room.role}
           onClose={close}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
           exiting={clockPresence.state === "exiting"}
         />
       )}
@@ -1569,7 +1735,7 @@ export function Board({
           role={room.role}
           actorName={session.user.displayName}
           onClose={close}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
           exiting={musicPresence.state === "exiting"}
         />
       )}
@@ -1579,7 +1745,7 @@ export function Board({
           store={store}
           role={room.role}
           onClose={close}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
           exiting={edgePresence.state === "exiting"}
         />
       )}
@@ -1588,7 +1754,7 @@ export function Board({
           menu="dice"
           title="投掷骰子"
           onClose={close}
-          indentRect={indentRect}
+          indentRect={activeIndentRect}
           exiting={dicePresence.state === "exiting"}
         >
           <div className="dice-preset-grid">
@@ -1672,10 +1838,10 @@ export function Board({
           className={`dice-result ${resultPresence.state === "exiting" ? "exiting" : ""}`}
           role="status"
           style={
-            indentRect
+            activeIndentRect
               ? {
-                  left: `${indentRect.left + Math.round(indentRect.width * 0.5)}px`,
-                  bottom: `${Math.max(20, window.innerHeight - (indentRect.top + indentRect.height) + 22)}px`,
+                  left: `${activeIndentRect.left + Math.round(activeIndentRect.width * 0.5)}px`,
+                  bottom: `${Math.max(20, window.innerHeight - (activeIndentRect.top + activeIndentRect.height) + 18)}px`,
                 }
               : undefined
           }

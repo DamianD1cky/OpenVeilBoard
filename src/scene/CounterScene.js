@@ -59,6 +59,7 @@ export class CounterScene {
     this.indentListeners = new Set();
     this.layoutCam = new PerspectiveCamera(32, 1, 0.1, 80);
     this.routeActive = false;
+    this.suspended = false;
     this.pendingSnapshot = null;
     this.baseExposure = app.renderer.exposure ?? 1;
     this.surfaceExposure = { scale: 1 };
@@ -210,7 +211,8 @@ export class CounterScene {
         if (next != null) app.setDpr(next);
       }),
     );
-    const visibility = () => app.setFrameloop(document.hidden ? "never" : "demand");
+    const visibility = () =>
+      app.setFrameloop(document.hidden || this.suspended ? "never" : "demand");
     document.addEventListener("visibilitychange", visibility);
     const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
     this.motionPreference = motionPreference;
@@ -417,6 +419,19 @@ export class CounterScene {
     this.indentListeners.add(fn);
     fn(this.getIndentRect());
     return () => this.indentListeners.delete(fn);
+  }
+  setSuspended(suspended) {
+    const next = Boolean(suspended);
+    if (this.suspended === next) return;
+    this.suspended = next;
+    this.app.setFrameloop(document.hidden || next ? "never" : "demand");
+    if (this.app.canvas) {
+      this.app.canvas.style.visibility = next ? "hidden" : "";
+      this.app.canvas.style.pointerEvents = next ? "none" : "";
+    }
+    if (!next) {
+      this.app.invalidate();
+    }
   }
   setNoteProjection(state) {
     this.projection?.setState(state);

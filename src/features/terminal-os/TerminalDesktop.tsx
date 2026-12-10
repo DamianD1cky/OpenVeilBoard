@@ -1,0 +1,1364 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from "react";
+import type {
+  ActiveCampaignAccess,
+  AppSession,
+} from "../access/domain/types";
+import type { CampaignClockConfig } from "../campaign/domain/campaignClock";
+import type { DiceRoll } from "../dice/types";
+import type { Note, NoteEdge } from "../../domain/types";
+import { visibleEdges } from "../../domain/geometry.js";
+import { canReadNote } from "../../domain/capabilityRegistry";
+import { parseEdgeLabel } from "../../domain/edgeRelations";
+import type { BoardCallbacks } from "../../ui/FallbackBoard2D";
+import type { IndentRect } from "../../ui/PaperDialog";
+import { useClockText } from "../../ui/useClockText";
+import {
+  completeDosInput,
+  executeDosCommand,
+  formatDosFilename,
+  noteStyleExt,
+  nowStamp,
+  renderAsciiBar,
+  sortDesktopNotes,
+  type DosCommandContext,
+  type DosLogEntry,
+  type DosLogTone,
+} from "./dosCommands";
+
+const FRAME_BEZEL_TEXTURES: Record<string, string> = {
+  blue_metal_plate: "/textures/surfaces/blue_metal_plate/diff-1k.webp",
+  rusty_metal_04: "/textures/surfaces/rusty_metal_04/diff-1k.webp",
+  corrugated_iron: "/textures/surfaces/corrugated_iron/diff-1k.webp",
+  brushed_metal: "/textures/surfaces/brushed_metal/diff-1k.webp",
+  dark_steel: "/textures/surfaces/dark_steel/diff-1k.webp",
+  black_granite: "/textures/surfaces/black_granite/diff-1k.webp",
+  wood_walnut: "/textures/surfaces/wood_walnut/diff-1k.webp",
+};
+
+export interface ActiveFloorClockInfo {
+  key: string;
+  noteId: string;
+  capId: string;
+  noteTitle: string;
+  name: string;
+  segments: number;
+  value: number;
+  consequence: string;
+  primary: boolean;
+}
+
+interface TerminalDesktopProps {
+  room: ActiveCampaignAccess;
+  session: AppSession;
+  demo: boolean;
+  notes: Note[];
+  edges: NoteEdge[];
+  clock: CampaignClockConfig;
+  lastRoll: DiceRoll | null;
+  musicPlaying: boolean;
+  musicMuted: boolean;
+  frameId: string;
+  terminalMode: "green" | "amber" | "ice";
+  activeOverlay: "clock" | "music" | "dice" | "surface" | null;
+  roomMenuOpen: boolean;
+  accountOpen: boolean;
+  activeModal: boolean;
+  linkStart: string | null;
+  quickEdgeId: string | null;
+  activeFloorClock: ActiveFloorClockInfo | null;
+  callbacks: BoardCallbacks;
+  onViewportRect: (rect: IndentRect | null) => void;
+  onMenuAction: (id: string) => void;
+  onQuickCreateNote: (title: string, body: string) => Promise<Note | null>;
+  onDosRoll: (notation: string, label: string) => Promise<DiceRoll | null>;
+  onDosLink: (fromId: string, toId: string, label?: string) => Promise<boolean>;
+  onDosUnlink: (fromId: string, toId: string) => Promise<boolean>;
+  onDosDelete: (id: string) => void;
+  onSwitchTerminalPreset: (mode: "green" | "amber" | "ice") => void;
+  onExitTerminal: () => void;
+  onOpenOverlay: (
+    target:
+      | "clock"
+      | "music"
+      | "dice"
+      | "surface"
+      | "room"
+      | "account"
+      | "map"
+      | "archive",
+  ) => void;
+  onEditNote: (id: string) => void;
+  onStepClock: (noteId: string, capId: string, delta: number) => void;
+}
+
+function stripMarkdownPreview(raw: string): string {
+  return String(raw || "")
+    .replace(/```[\s\S]*?```/g, "[CODE]")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "[IMG]")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^[#>*\-\s]+/gm, "")
+    .replace(/[*_`~]/g, "")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+}
+
+export function TerminalDesktop({
+  room,
+  session,
+  demo,
+  notes,
+  edges,
+  clock,
+  lastRoll,
+  musicPlaying,
+  musicMuted,
+  frameId,
+  terminalMode,
+  activeOverlay,
+  roomMenuOpen,
+  accountOpen,
+  activeModal,
+  linkStart,
+  quickEdgeId,
+  activeFloorClock,
+  callbacks,
+  onViewportRect,
+  onMenuAction,
+  onQuickCreateNote,
+  onDosRoll,
+  onDosLink,
+  onDosUnlink,
+  onDosDelete,
+  onSwitchTerminalPreset,
+  onExitTerminal,
+  onOpenOverlay,
+  onEditNote,
+  onStepClock,
+}: TerminalDesktopProps) {
+  const clockLabel = useClockText(clock);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
+  const archiveRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const logEndRef = useRef<HTMLDivElement>(null);
+  const cardElsRef = useRef<Map<string, HTMLElement>>(new Map());
+  const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
+
+  const [consoleExpanded, setConsoleExpanded] = useState(false);
+  const [commandInput, setCommandInput] = useState("");
+  const [cmdHistory, setCmdHistory] = useState<string[]>([]);
+  const [historyCursor, setHistoryCursor] = useState(-1);
+  const [ioPulse, setIoPulse] = useState(false);
+  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [moving, setMoving] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [overArchive, setOverArchive] = useState(false);
+  const [linkCursor, setLinkCursor] = useState<{ x: number; y: number } | null>(null);
+  const [viewportSize, setViewportSize] = useState({ width: 1200, height: 640 });
+
+  const logCounter = useRef(0);
+  const makeEntry = useCallback(
+    (tone: DosLogTone, text: string): DosLogEntry => ({
+      id: `log-${++logCounter.current}`,
+      ts: nowStamp(),
+      tone,
+      text,
+    }),
+    [],
+  );
+
+  const [logs, setLogs] = useState<DosLogEntry[]>(() => [
+    makeEntry(
+      "ok",
+      `VEIL-OS v2.4 // TERMINAL SUBSYSTEM ONLINE (${terminalMode.toUpperCase()})`,
+    ),
+    makeEntry(
+      "sys",
+      `MOUNTED ROOM "${room.name}" · OPERATOR ${session.user.displayName} [${room.role.toUpperCase()}]`,
+    ),
+    makeEntry(
+      "dim",
+      `READY. 输入 help 查看命令（r 1d20 投骰 · ls 列表 · open 01 阅读 · / 聚焦输入框）`,
+    ),
+  ]);
+
+  const pushLogs = useCallback(
+    (entries: Array<{ tone: DosLogTone; text: string }>) => {
+      if (!entries.length) return;
+      setLogs((prev) => [
+        ...prev.slice(-110),
+        ...entries.map((e) => makeEntry(e.tone, e.text)),
+      ]);
+      setIoPulse(true);
+    },
+    [makeEntry],
+  );
+
+  useEffect(() => {
+    if (!ioPulse) return;
+    const t = window.setTimeout(() => setIoPulse(false), 260);
+    return () => window.clearTimeout(t);
+  }, [ioPulse]);
+
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ block: "end" });
+  }, [logs, consoleExpanded]);
+
+  const seenRollId = useRef<string | null>(lastRoll?.id ?? null);
+  const suppressNextRollSyncRef = useRef(false);
+  useEffect(() => {
+    if (!lastRoll?.result || lastRoll.id === seenRollId.current) return;
+    seenRollId.current = lastRoll.id;
+    if (suppressNextRollSyncRef.current) {
+      suppressNextRollSyncRef.current = false;
+      return;
+    }
+    pushLogs([
+      {
+        tone: "dice",
+        text: `ROLL_SYNC >> ${lastRoll.label ? `[${lastRoll.label}] ` : ""}${lastRoll.notation} => ${lastRoll.result.output} = ** ${lastRoll.result.total} **`,
+      },
+    ]);
+  }, [lastRoll, pushLogs]);
+
+  // Measure the CRT OS desktop viewport so every overlay (Reader, Inspector, Surface, Clock, Music, Edge, Map)
+  // opens cleanly inside the monitor screen between the menubar and DOS console.
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const emit = () => {
+      const r = el.getBoundingClientRect();
+      setViewportSize({
+        width: Math.max(320, Math.round(r.width)),
+        height: Math.max(240, Math.round(r.height)),
+      });
+      const wellEl = archiveRef.current?.getBoundingClientRect();
+      onViewportRect({
+        left: Math.round(r.left),
+        top: Math.round(r.top),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+        radius: 2,
+        well: wellEl
+          ? {
+              left: Math.round(wellEl.left),
+              top: Math.round(wellEl.top),
+              width: Math.round(wellEl.width),
+              height: Math.round(wellEl.height),
+            }
+          : null,
+      });
+    };
+    emit();
+    const ro = new ResizeObserver(emit);
+    ro.observe(el);
+    window.addEventListener("resize", emit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", emit);
+      onViewportRect(null);
+    };
+  }, [onViewportRect, consoleExpanded]);
+
+  // Global `/` or `` ` `` shortcut focuses the DOS command input when idle.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (activeModal) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "/" || e.key === "`") {
+        e.preventDefault();
+        inputRef.current?.focus();
+      } else if (e.key === "0" && (zoom !== 1 || pan.x !== 0 || pan.y !== 0)) {
+        e.preventDefault();
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeModal, zoom, pan]);
+
+  const activeNotes = useMemo(() => sortDesktopNotes(notes), [notes]);
+  const archivedCount = useMemo(
+    () => notes.filter((n) => Boolean(n.archivedAt)).length,
+    [notes],
+  );
+  const shownEdges = useMemo(
+    () => visibleEdges(notes, edges) as NoteEdge[],
+    [notes, edges],
+  );
+  const noteIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    activeNotes.forEach((n, i) => map.set(n.id, i + 1));
+    return map;
+  }, [activeNotes]);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      const next: Record<string, number> = {};
+      let changed = false;
+      for (const note of activeNotes) {
+        const el = cardElsRef.current.get(note.id);
+        if (!el) continue;
+        const h = Math.round(el.offsetHeight);
+        next[note.id] = h;
+        if (cardHeights[note.id] !== h) changed = true;
+      }
+      if (changed) setCardHeights(next);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeNotes, collapsedIds, viewportSize, cardHeights]);
+
+  const dragRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    moved: boolean;
+    shift: boolean;
+  } | null>(null);
+
+  const panDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origPanX: number;
+    origPanY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const isOverArchiveEl = (clientX: number, clientY: number) => {
+    const r = archiveRef.current?.getBoundingClientRect();
+    return Boolean(
+      r &&
+        clientX >= r.left &&
+        clientX <= r.right &&
+        clientY >= r.top &&
+        clientY <= r.bottom,
+    );
+  };
+
+  const getNoteCoord = useCallback(
+    (note: Note) => {
+      const p = moving?.id === note.id ? moving : note;
+      return {
+        x: Math.max(-0.46, Math.min(0.46, p.x)),
+        y: Math.max(-0.44, Math.min(0.44, p.y)),
+      };
+    },
+    [moving],
+  );
+
+  const getPortSvgCoords = useCallback(
+    (note: Note) => {
+      const p = getNoteCoord(note);
+      const px = (p.x + 0.5) * viewportSize.width;
+      const collapsed = Boolean(collapsedIds[note.id]);
+      const measured = cardHeights[note.id];
+      const cardH =
+        measured && measured > 24
+          ? measured
+          : collapsed
+            ? 52
+            : note.cardStyle === "polaroid"
+              ? 196
+              : 136;
+      const py = (p.y + 0.5) * viewportSize.height - cardH / 2 + 12;
+      return { x: px, y: py };
+    },
+    [getNoteCoord, viewportSize, collapsedIds, cardHeights],
+  );
+
+  const handleCardPointerDown = (e: ReactPointerEvent, note: Note) => {
+    if (activeModal || e.button !== 0) return;
+    if (
+      (e.target as HTMLElement)?.closest(
+        "button, input, a, .term-file-clock-btn, .term-file-dice-btn",
+      )
+    ) {
+      return;
+    }
+    e.stopPropagation();
+    callbacks.onPointerDown();
+    const coord = getNoteCoord(note);
+    dragRef.current = {
+      id: note.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: coord.x,
+      origY: coord.y,
+      moved: false,
+      shift: e.shiftKey,
+    };
+    if (e.shiftKey && (callbacks.canLink?.() ?? true)) {
+      callbacks.onLinkStart(note.id);
+    }
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  const handleCardPointerMove = (e: ReactPointerEvent, note: Note) => {
+    const d = dragRef.current;
+    if (!d || d.id !== note.id || activeModal) return;
+    d.moved ||= Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 5;
+    if (!d.moved) return;
+    if (d.shift) {
+      const world = worldRef.current?.getBoundingClientRect();
+      if (world) {
+        setLinkCursor({
+          x: (e.clientX - world.left) / zoom,
+          y: (e.clientY - world.top) / zoom,
+        });
+      }
+      return;
+    }
+    if (!callbacks.canEdit(note)) return;
+    const dx = (e.clientX - d.startX) / (viewportSize.width * zoom);
+    const dy = (e.clientY - d.startY) / (viewportSize.height * zoom);
+    setOverArchive(isOverArchiveEl(e.clientX, e.clientY));
+    setMoving({
+      id: note.id,
+      x: Math.max(-0.46, Math.min(0.46, d.origX + dx)),
+      y: Math.max(-0.44, Math.min(0.44, d.origY + dy)),
+    });
+  };
+
+  const handleCardPointerUp = (e: ReactPointerEvent, note: Note) => {
+    const d = dragRef.current;
+    if (!d || d.id !== note.id) return;
+    dragRef.current = null;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture already released
+    }
+    setLinkCursor(null);
+    if (d.shift && d.moved) {
+      const target = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .find(
+          (el) =>
+            el instanceof HTMLElement &&
+            el.dataset.noteId &&
+            el.dataset.noteId !== d.id,
+        ) as HTMLElement | undefined;
+      callbacks.onLinkEnd(target?.dataset.noteId ?? null);
+      if (target?.dataset.noteId) {
+        pushLogs([
+          {
+            tone: "ok",
+            text: `LINK // [${note.title}] -> TARGET :: OK`,
+          },
+        ]);
+      }
+    } else if (d.moved && moving && moving.id === note.id) {
+      if (isOverArchiveEl(e.clientX, e.clientY)) {
+        callbacks.onArchive(note.id);
+        pushLogs([
+          { tone: "ok", text: `ARCHIVE // "${note.title}" -> ARCHIVE.DIR` },
+        ]);
+      } else {
+        callbacks.onMove(note.id, { x: moving.x, y: moving.y });
+      }
+    } else if (!d.moved) {
+      if (linkStart) {
+        if (linkStart === note.id) {
+          callbacks.onLinkEnd(null);
+        } else {
+          callbacks.onLinkEnd(note.id);
+          pushLogs([
+            { tone: "ok", text: `LINK // CONNECTED TO "${note.title}"` },
+          ]);
+        }
+      } else {
+        callbacks.onSelect(note.id);
+        pushLogs([
+          {
+            tone: "sys",
+            text: `OPEN // ${formatDosFilename(note, noteIndexMap.get(note.id) ?? 1)} ("${note.title}")`,
+          },
+        ]);
+      }
+    }
+    setMoving(null);
+    setOverArchive(false);
+  };
+
+  const handleViewportPointerDown = (e: ReactPointerEvent) => {
+    if (activeModal || e.button !== 0) return;
+    if (linkStart) {
+      callbacks.onBlank();
+      return;
+    }
+    panDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origPanX: pan.x,
+      origPanY: pan.y,
+      moved: false,
+    };
+  };
+
+  const handleViewportPointerMove = (e: ReactPointerEvent) => {
+    if (linkStart) {
+      const world = worldRef.current?.getBoundingClientRect();
+      if (world) {
+        setLinkCursor({
+          x: (e.clientX - world.left) / zoom,
+          y: (e.clientY - world.top) / zoom,
+        });
+      }
+    }
+    const p = panDragRef.current;
+    if (!p) return;
+    p.moved ||= Math.hypot(e.clientX - p.startX, e.clientY - p.startY) >= 4;
+    if (!p.moved) return;
+    if (zoom <= 1.01) return;
+    const maxPanX = (viewportSize.width * (zoom - 1)) / 2;
+    const maxPanY = (viewportSize.height * (zoom - 1)) / 2;
+    setPan({
+      x: Math.max(-maxPanX, Math.min(maxPanX, p.origPanX + (e.clientX - p.startX))),
+      y: Math.max(-maxPanY, Math.min(maxPanY, p.origPanY + (e.clientY - p.startY))),
+    });
+  };
+
+  const handleViewportPointerUp = () => {
+    const p = panDragRef.current;
+    panDragRef.current = null;
+    if (p && !p.moved) {
+      callbacks.onBlank();
+    }
+  };
+
+  const handleWheel = (e: ReactWheelEvent) => {
+    if (activeModal) return;
+    if ((e.target as HTMLElement)?.closest(".term-os-console")) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    setZoom((prev) => {
+      const next = Math.max(0.8, Math.min(2.2, Number((prev * factor).toFixed(3))));
+      if (next <= 1.01) {
+        setPan({ x: 0, y: 0 });
+      }
+      return next;
+    });
+  };
+
+  const autocompleteHint = useMemo(
+    () => completeDosInput(commandInput, notes),
+    [commandInput, notes],
+  );
+
+  const runDosString = useCallback(
+    async (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      setCmdHistory((prev) =>
+        prev[0] === trimmed ? prev : [trimmed, ...prev.slice(0, 49)],
+      );
+      setHistoryCursor(-1);
+      setCommandInput("");
+      pushLogs([{ tone: "cmd", text: `C:\\VEILBOARD> ${trimmed}` }]);
+      const ctx: DosCommandContext = {
+        notes,
+        edges,
+        roomName: room.name,
+        joinCode: room.joinCode,
+        role: room.role,
+        userId: session.user.id,
+        userName: session.user.displayName,
+        clockText: clockLabel,
+        musicPlaying,
+        canEditNote: callbacks.canEdit,
+        onOpenNote: callbacks.onSelect,
+        onEditNote,
+        onOpenNewNote: () => onMenuAction("new"),
+        onQuickCreateNote,
+        onRoll: async (notation, label) => {
+          suppressNextRollSyncRef.current = true;
+          try {
+            const rolled = await onDosRoll(notation, label);
+            if (rolled?.id) seenRollId.current = rolled.id;
+            return rolled;
+          } finally {
+            suppressNextRollSyncRef.current = false;
+          }
+        },
+        onLinkNotes: onDosLink,
+        onUnlinkNotes: onDosUnlink,
+        onStepClock,
+        onArchiveNote: (id, archive) => {
+          if (archive) callbacks.onArchive(id);
+          else callbacks.onRestore?.(id);
+        },
+        onDeleteNote: onDosDelete,
+        onSwitchTerminalPreset,
+        onExitTerminal,
+        onOpenOverlay,
+      };
+      const result = await executeDosCommand(trimmed, ctx);
+      if (result.clear) {
+        setLogs([
+          makeEntry("dim", "SCREEN CLEARED. 输入 help 查看命令列表。"),
+        ]);
+      } else if (result.lines.length) {
+        pushLogs(result.lines);
+      }
+      if (result.lines.length > 3) {
+        setConsoleExpanded(true);
+      }
+    },
+    [
+      notes,
+      edges,
+      room,
+      session,
+      clockLabel,
+      musicPlaying,
+      callbacks,
+      onEditNote,
+      onMenuAction,
+      onQuickCreateNote,
+      onDosRoll,
+      onDosLink,
+      onDosUnlink,
+      onStepClock,
+      onDosDelete,
+      onSwitchTerminalPreset,
+      onExitTerminal,
+      onOpenOverlay,
+      pushLogs,
+      makeEntry,
+    ],
+  );
+
+  const handleInputKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void runDosString(commandInput);
+      return;
+    }
+    if (e.key === "Tab") {
+      if (autocompleteHint) {
+        e.preventDefault();
+        setCommandInput(autocompleteHint);
+      }
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!cmdHistory.length) return;
+      const nextIdx = Math.min(cmdHistory.length - 1, historyCursor + 1);
+      setHistoryCursor(nextIdx);
+      setCommandInput(cmdHistory[nextIdx]);
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (historyCursor <= 0) {
+        setHistoryCursor(-1);
+        setCommandInput("");
+      } else {
+        const nextIdx = historyCursor - 1;
+        setHistoryCursor(nextIdx);
+        setCommandInput(cmdHistory[nextIdx]);
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setCommandInput("");
+      inputRef.current?.blur();
+    }
+  };
+
+  const frameTexUrl =
+    FRAME_BEZEL_TEXTURES[frameId] ?? FRAME_BEZEL_TEXTURES.blue_metal_plate;
+  const linkStartNote = linkStart
+    ? (activeNotes.find((n) => n.id === linkStart) ?? null)
+    : null;
+  const linkStartPos = linkStartNote ? getPortSvgCoords(linkStartNote) : null;
+
+  return (
+    <div
+      className="term-os-chassis"
+      style={
+        {
+          "--bezel-tex": `url(${frameTexUrl})`,
+        } as CSSProperties
+      }
+    >
+      <div className="term-os-bezel-frame">
+        <div className="term-os-screen">
+          {/* Top Retro OS Menu Bar */}
+          <header className="term-os-menubar" role="banner">
+            <div className="term-os-menubar-left">
+              <button
+                type="button"
+                className={`term-os-brand-btn ${roomMenuOpen ? "active" : ""}`}
+                onClick={() => onMenuAction("room")}
+                title="房间与系统菜单"
+              >
+                <span className="term-os-logo-glyph" aria-hidden="true">
+                  ■
+                </span>
+                <strong>VEIL-OS</strong>
+                <span className="term-os-room-sep">//</span>
+                <span className="term-os-room-title">{room.name}</span>
+              </button>
+              <span className="term-os-role-tag">
+                {room.role.toUpperCase()}
+              </span>
+              <nav className="term-os-nav" aria-label="终端桌面菜单">
+                {room.role !== "observer" && (
+                  <>
+                    <button
+                      type="button"
+                      className="term-os-nav-btn"
+                      onClick={() => onMenuAction("new")}
+                    >
+                      + 新建
+                    </button>
+                    <button
+                      type="button"
+                      className={`term-os-nav-btn ${activeOverlay === "dice" ? "active" : ""}`}
+                      onClick={() => onMenuAction("dice")}
+                    >
+                      投骰
+                    </button>
+                    <button
+                      type="button"
+                      className="term-os-nav-btn"
+                      onClick={() => onMenuAction("map")}
+                    >
+                      地图
+                    </button>
+                    <button
+                      type="button"
+                      className={`term-os-nav-btn ${activeOverlay === "surface" ? "active" : ""}`}
+                      onClick={() => onMenuAction("surface")}
+                    >
+                      台面
+                    </button>
+                  </>
+                )}
+                {!demo && (
+                  <button
+                    type="button"
+                    className={`term-os-nav-btn ${accountOpen ? "active" : ""}`}
+                    onClick={() => onMenuAction("account")}
+                  >
+                    账号
+                  </button>
+                )}
+              </nav>
+            </div>
+            <div className="term-os-menubar-right">
+              {activeFloorClock && (
+                <div className="term-os-status-clock" title={activeFloorClock.consequence || activeFloorClock.name}>
+                  <button
+                    type="button"
+                    className="term-os-clock-link"
+                    onClick={() => callbacks.onSelect(activeFloorClock.noteId)}
+                  >
+                    <span>{activeFloorClock.name}</span>
+                    <code>
+                      {renderAsciiBar(
+                        activeFloorClock.value,
+                        activeFloorClock.segments,
+                      )}
+                    </code>
+                  </button>
+                  {room.role !== "observer" && (
+                    <span className="term-os-clock-steppers">
+                      <button
+                        type="button"
+                        aria-label="回退事件钟"
+                        onClick={() =>
+                          onStepClock(
+                            activeFloorClock.noteId,
+                            activeFloorClock.capId,
+                            -1,
+                          )
+                        }
+                      >
+                        -
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="推进事件钟"
+                        onClick={() =>
+                          onStepClock(
+                            activeFloorClock.noteId,
+                            activeFloorClock.capId,
+                            1,
+                          )
+                        }
+                      >
+                        +
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                className={`term-os-sys-pill ${activeOverlay === "music" ? "active" : ""}`}
+                onClick={() => callbacks.onMusic?.()}
+                title="背景音乐设置"
+              >
+                {musicPlaying && !musicMuted ? "♪ ON" : "♪ OFF"}
+              </button>
+              <button
+                type="button"
+                className={`term-os-sys-pill ${activeOverlay === "clock" ? "active" : ""}`}
+                onClick={() => callbacks.onClock()}
+                title="战役时钟"
+              >
+                {clockLabel}
+              </button>
+            </div>
+          </header>
+
+          {/* Center OS Graphic Desktop Viewport */}
+          <main
+            ref={viewportRef}
+            className={`term-os-viewport ${linkStart ? "linking" : ""}`}
+            onPointerDown={handleViewportPointerDown}
+            onPointerMove={handleViewportPointerMove}
+            onPointerUp={handleViewportPointerUp}
+            onWheel={handleWheel}
+          >
+            {linkStartNote && (
+              <div className="term-os-link-banner" role="status">
+                <span>
+                  LINK_MODE // SOURCE: [
+                  {String(noteIndexMap.get(linkStartNote.id) ?? 1).padStart(
+                    2,
+                    "0",
+                  )}{" "}
+                  {linkStartNote.title}] · 点击目标档案或端口 ◉ 建立连线 · ESC 取消
+                </span>
+                <button type="button" onClick={() => callbacks.onBlank()}>
+                  [CANCEL]
+                </button>
+              </div>
+            )}
+
+            <div
+              ref={worldRef}
+              className="term-os-world"
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+              }}
+            >
+              {/* Glowing Vector Data Link Layer */}
+              <svg
+                className="term-os-links"
+                width={viewportSize.width}
+                height={viewportSize.height}
+                viewBox={`0 0 ${viewportSize.width} ${viewportSize.height}`}
+              >
+                <defs>
+                  <marker
+                    id="term-arrow"
+                    viewBox="0 0 10 10"
+                    refX="8"
+                    refY="5"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="currentColor" />
+                  </marker>
+                </defs>
+                {shownEdges.map((edge) => {
+                  const a = activeNotes.find((n) => n.id === edge.fromNoteId);
+                  const b = activeNotes.find((n) => n.id === edge.toNoteId);
+                  if (!a || !b) return null;
+                  const p1 = getPortSvgCoords(a);
+                  const p2 = getPortSvgCoords(b);
+                  const midX = (p1.x + p2.x) / 2;
+                  const midY = (p1.y + p2.y) / 2;
+                  const parsed = parseEdgeLabel(edge.label);
+                  const isHighlighted = quickEdgeId === edge.id;
+                  const dash =
+                    edge.style === "twine"
+                      ? "7 4"
+                      : edge.style === "muted"
+                        ? "3 4"
+                        : undefined;
+                  return (
+                    <g
+                      key={edge.id}
+                      className={`term-os-link-group style-${edge.style} ${isHighlighted ? "highlighted" : ""}`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        callbacks.onEdge?.(edge);
+                      }}
+                    >
+                      <line
+                        x1={p1.x}
+                        y1={p1.y}
+                        x2={p2.x}
+                        y2={p2.y}
+                        className="term-os-link-hit"
+                      />
+                      <line
+                        x1={p1.x}
+                        y1={p1.y}
+                        x2={p2.x}
+                        y2={p2.y}
+                        className="term-os-link-line"
+                        strokeDasharray={dash}
+                        markerEnd={
+                          parsed.direction === "forward" ||
+                          parsed.direction === "both"
+                            ? "url(#term-arrow)"
+                            : undefined
+                        }
+                        markerStart={
+                          parsed.direction === "both"
+                            ? "url(#term-arrow)"
+                            : undefined
+                        }
+                      />
+                      <circle cx={p1.x} cy={p1.y} r="3" className="term-os-link-node" />
+                      <circle cx={p2.x} cy={p2.y} r="3" className="term-os-link-node" />
+                      {parsed.text && (
+                        <foreignObject
+                          x={midX - 76}
+                          y={midY - 14}
+                          width="152"
+                          height="28"
+                          className="term-os-link-tag-fo"
+                        >
+                          <div className="term-os-link-tag-wrap">
+                            <span className="term-os-link-tag">
+                              [ {parsed.text} ]
+                            </span>
+                          </div>
+                        </foreignObject>
+                      )}
+                    </g>
+                  );
+                })}
+                {linkStartPos && linkCursor && (
+                  <line
+                    x1={linkStartPos.x}
+                    y1={linkStartPos.y}
+                    x2={linkCursor.x}
+                    y2={linkCursor.y}
+                    className="term-os-link-draft"
+                    strokeDasharray="6 4"
+                  />
+                )}
+              </svg>
+
+              {/* Desktop Electronic File Windows */}
+              {activeNotes.map((note, idx) => {
+                const index1 = idx + 1;
+                const coord = getNoteCoord(note);
+                const readable = canReadNote(note, session.user.id, room.role);
+                const editable = callbacks.canEdit(note);
+                const { code } = noteStyleExt(note);
+                const isCollapsed = Boolean(collapsedIds[note.id]);
+                const isMoving = moving?.id === note.id;
+                const isLinkSource = linkStart === note.id;
+                const clocks = readable
+                  ? note.capabilities
+                      .filter((c) => c.enabled && c.type === "event_clock")
+                      .slice(0, 2)
+                  : [];
+                const diceCap = readable
+                  ? note.capabilities.find(
+                      (c) => c.enabled && c.type === "dice_action",
+                    )
+                  : null;
+                const previewText = readable
+                  ? stripMarkdownPreview(note.body)
+                  : "CLEARANCE REQUIRED // 加密档案，需持有权限解锁";
+
+                return (
+                  <article
+                    key={note.id}
+                    ref={(el) => {
+                      if (el) cardElsRef.current.set(note.id, el);
+                      else cardElsRef.current.delete(note.id);
+                    }}
+                    data-note-id={note.id}
+                    className={`term-os-file style-${note.cardStyle} ${!readable ? "locked" : ""} ${isCollapsed ? "collapsed" : ""} ${isMoving ? "dragging" : ""} ${isLinkSource ? "link-source" : ""}`}
+                    style={{
+                      left: `${(coord.x + 0.5) * 100}%`,
+                      top: `${(coord.y + 0.5) * 100}%`,
+                      zIndex: isMoving ? 80 : 10 + index1,
+                    }}
+                    onPointerDown={(e) => handleCardPointerDown(e, note)}
+                    onPointerMove={(e) => handleCardPointerMove(e, note)}
+                    onPointerUp={(e) => handleCardPointerUp(e, note)}
+                  >
+                    <div className="term-file-titlebar">
+                      <span className="term-file-id">
+                        [{String(index1).padStart(2, "0")}] {!readable ? "LOCKED" : code}
+                      </span>
+                      {room.role !== "observer" && (
+                        <button
+                          type="button"
+                          className={`term-file-port ${isLinkSource ? "active" : ""}`}
+                          title="点击连接另一份电子档案"
+                          aria-label={`连接 ${note.title}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            callbacks.onPinClick?.(note.id);
+                          }}
+                        >
+                          ◉
+                        </button>
+                      )}
+                      <div className="term-file-chrome">
+                        <button
+                          type="button"
+                          title={isCollapsed ? "展开档案窗" : "折叠档案窗"}
+                          aria-label={isCollapsed ? "展开" : "折叠"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCollapsedIds((prev) => ({
+                              ...prev,
+                              [note.id]: !prev[note.id],
+                            }));
+                          }}
+                        >
+                          {isCollapsed ? "+" : "_"}
+                        </button>
+                        <button
+                          type="button"
+                          title="打开阅读"
+                          aria-label={`打开 ${note.title}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            callbacks.onSelect(note.id);
+                          }}
+                        >
+                          ↗
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="term-file-body">
+                      <h3 className="term-file-heading">
+                        {note.title || "(UNTITLED)"}
+                      </h3>
+                      {!isCollapsed && (
+                        <>
+                          {readable && note.imageUrl && (
+                            <div className="term-file-thumb">
+                              <img src={note.imageUrl} alt={note.title} draggable={false} />
+                            </div>
+                          )}
+                          {previewText && (
+                            <p className="term-file-snippet">{previewText}</p>
+                          )}
+                          {clocks.length > 0 && (
+                            <div className="term-file-clocks">
+                              {clocks.map((c) => {
+                                const segs = Math.max(
+                                  2,
+                                  Math.min(24, Number(c.data?.segments) || 6),
+                                );
+                                const val = Math.max(
+                                  0,
+                                  Math.min(segs, Number(c.data?.value) || 0),
+                                );
+                                const cname = String(c.data?.name || "进度钟");
+                                return (
+                                  <div key={c.id} className="term-file-clock-row">
+                                    <span className="term-file-clock-name">
+                                      {cname}
+                                    </span>
+                                    <code className="term-file-clock-bar">
+                                      {renderAsciiBar(val, segs)}
+                                    </code>
+                                    {editable && (
+                                      <span className="term-file-clock-btns">
+                                        <button
+                                          type="button"
+                                          className="term-file-clock-btn"
+                                          aria-label={`回退 ${cname}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onStepClock(note.id, c.id, -1);
+                                          }}
+                                        >
+                                          -
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="term-file-clock-btn"
+                                          aria-label={`推进 ${cname}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onStepClock(note.id, c.id, 1);
+                                          }}
+                                        >
+                                          +
+                                        </button>
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {diceCap && room.role !== "observer" && (
+                            <button
+                              type="button"
+                              className="term-file-dice-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                callbacks.onCardRoll?.(note.id);
+                              }}
+                            >
+                              [ ROLL :: {diceCap.data?.label ? `${diceCap.data.label} ` : ""}
+                              {diceCap.data?.notation || "1d20"} ]
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Bottom-Left Zoom Readout (only when zoomed/panned) */}
+            {(Math.abs(zoom - 1) > 0.02 || pan.x !== 0 || pan.y !== 0) && (
+              <div
+                className="term-os-zoom-pill"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.8, Number((z - 0.2).toFixed(2))))}
+                >
+                  -
+                </button>
+                <span>{Math.round(zoom * 100)}%</span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(2))))}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1);
+                    setPan({ x: 0, y: 0 });
+                  }}
+                >
+                  1:1
+                </button>
+              </div>
+            )}
+
+            {/* Bottom-Right Retro Archive Directory Folder */}
+            <button
+              ref={archiveRef}
+              type="button"
+              className={`term-os-archive-dir ${overArchive ? "drop-hot" : ""}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => callbacks.onOpenArchive()}
+              title="查看归档目录（或将桌面档案拖入此处归档）"
+            >
+              <span className="term-os-archive-icon" aria-hidden="true">
+                {overArchive ? "[>>]" : "[::]"}
+              </span>
+              <span className="term-os-archive-label">
+                {overArchive
+                  ? "DROP TO ARCHIVE"
+                  : `ARCHIVE.DIR (${String(archivedCount).padStart(2, "0")})`}
+              </span>
+            </button>
+          </main>
+
+          {/* Bottom Docked DOS Command Console */}
+          <section
+            className={`term-os-console ${consoleExpanded ? "expanded" : "compact"}`}
+            aria-label="DOS 命令行终端"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <div className="term-os-console-bar">
+              <div className="term-os-console-meta">
+                <span>VEIL-DOS&gt;</span>
+                <span>
+                  {activeNotes.length} FILES · {shownEdges.length} LINKS
+                </span>
+              </div>
+              <div className="term-os-quick-cmds">
+                <button type="button" onClick={() => void runDosString("help")}>
+                  help
+                </button>
+                <button type="button" onClick={() => void runDosString("ls")}>
+                  ls
+                </button>
+                {room.role !== "observer" && (
+                  <button
+                    type="button"
+                    onClick={() => void runDosString("r 1d20")}
+                  >
+                    r 1d20
+                  </button>
+                )}
+                <button type="button" onClick={() => void runDosString("clock")}>
+                  clock
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLogs([
+                      makeEntry("dim", "SCREEN CLEARED. 输入 help 查看命令列表。"),
+                    ])
+                  }
+                >
+                  cls
+                </button>
+                <button
+                  type="button"
+                  className="term-os-expand-btn"
+                  onClick={() => setConsoleExpanded((v) => !v)}
+                >
+                  {consoleExpanded ? "▼ 收起" : "▲ 展开"}
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="term-os-log"
+              role="log"
+              aria-live="polite"
+              onClick={() => inputRef.current?.focus()}
+            >
+              {(consoleExpanded ? logs : logs.slice(-3)).map((entry) => (
+                <div key={entry.id} className={`term-log-line tone-${entry.tone}`}>
+                  <span className="term-log-ts">[{entry.ts}]</span>
+                  <span className="term-log-text">{entry.text}</span>
+                </div>
+              ))}
+              <div ref={logEndRef} />
+            </div>
+
+            <div className="term-os-input-row">
+              <label className="term-os-prompt-label" htmlFor="veil-dos-input">
+                C:\VEILBOARD&gt;
+              </label>
+              <div className="term-os-input-wrap">
+                <input
+                  ref={inputRef}
+                  id="veil-dos-input"
+                  className="term-os-input"
+                  type="text"
+                  value={commandInput}
+                  onChange={(e) => {
+                    setCommandInput(e.target.value);
+                    setHistoryCursor(-1);
+                  }}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder="输入命令：r 1d100 侦查 / ls / open 01 / new 标题 / link 01 02 / help"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+                {autocompleteHint &&
+                  autocompleteHint.toLowerCase().startsWith(commandInput.toLowerCase()) && (
+                    <span className="term-os-ghost" aria-hidden="true">
+                      <span className="term-os-ghost-typed">{commandInput}</span>
+                      <span className="term-os-ghost-rest">
+                        {autocompleteHint.slice(commandInput.length)}
+                      </span>
+                      <span className="term-os-ghost-key"> [TAB]</span>
+                    </span>
+                  )}
+              </div>
+              <button
+                type="button"
+                className="term-os-exec-btn"
+                onClick={() => void runDosString(commandInput)}
+              >
+                EXEC ↵
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Physical CRT Monitor Bezel Footer */}
+        <div className="term-os-bezel-footer">
+          <div className="term-os-bezel-badge">
+            <span className="term-os-led on" title="POWER ON" />
+            <span>PWR</span>
+            <span className={`term-os-led io ${ioPulse ? "pulse" : ""}`} title="I/O ACTIVITY" />
+            <span>I/O</span>
+            <span className="term-os-model-plate">
+              VEIL-CRT // MODEL-6000
+            </span>
+          </div>
+          <div className="term-os-bezel-controls">
+            <button
+              type="button"
+              className={terminalMode === "green" ? "active" : ""}
+              onClick={() => onSwitchTerminalPreset("green")}
+              title="P31 荧光绿"
+            >
+              P31 绿
+            </button>
+            <button
+              type="button"
+              className={terminalMode === "amber" ? "active" : ""}
+              onClick={() => onSwitchTerminalPreset("amber")}
+              title="P3 琥珀金"
+            >
+              P3 琥珀
+            </button>
+            <button
+              type="button"
+              className={terminalMode === "ice" ? "active" : ""}
+              onClick={() => onSwitchTerminalPreset("ice")}
+              title="轨道雷达冰蓝"
+            >
+              ICE 冰蓝
+            </button>
+            <button
+              type="button"
+              className="term-os-exit-hw"
+              onClick={onExitTerminal}
+              title="切换回 3D 真实台面"
+            >
+              切回真实台面
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
