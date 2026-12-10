@@ -180,6 +180,13 @@ import {
   loadSavedTerminalTheme,
   loadSavedViewMode,
 } from "../src/scene/surfacePresets.js";
+import {
+  createTerminalChatMessage,
+  formatChatPromptLabel,
+  formatTerminalChatLine,
+  parseTerminalChatInput,
+  sanitizeTerminalChatMessage,
+} from "../src/features/terminal-os/terminalChat.ts";
 
 test("asciiDiceEngine builds 3D polyhedron meshes and settles thrown dice within bounds", () => {
   assert.equal(meshForSides(4).faces.length, 4);
@@ -622,4 +629,76 @@ test("P2: independent physical and terminal surface preferences survive reload",
   } finally {
     globalThis.localStorage = prevLocalStorage;
   }
+});
+
+test("terminal chat formats distinct GM/PL/OBS prefixes and parses CMD/CHAT input", () => {
+  assert.equal(formatChatPromptLabel("gm", "cmd"), "C:\\VEILBOARD>");
+  assert.equal(formatChatPromptLabel("gm", "chat"), "[GM::COMMS]»");
+  assert.equal(formatChatPromptLabel("player", "chat"), "[PL::COMMS]>");
+  assert.equal(formatChatPromptLabel("observer", "chat"), "[OBS::COMMS]·");
+
+  const gmMsg = createTerminalChatMessage({
+    campaignId: "c-1",
+    senderId: "u-gm",
+    senderName: "守秘人",
+    role: "gm",
+    text: "铁门后传来潮水声。",
+    id: "m-gm",
+    now: new Date("2026-12-10T21:00:05"),
+  });
+  const plMsg = createTerminalChatMessage({
+    campaignId: "c-1",
+    senderId: "u-pl",
+    senderName: "林医生",
+    role: "player",
+    text: "我举起手电照向门缝。",
+    id: "m-pl",
+    now: new Date("2026-12-10T21:00:12"),
+  });
+
+  const gmFormatted = formatTerminalChatLine(gmMsg);
+  const plFormatted = formatTerminalChatLine(plMsg);
+  assert.equal(gmFormatted.tone, "chat_gm");
+  assert.equal(gmFormatted.badge, "GM // 守秘人");
+  assert.equal(gmFormatted.text, "» 铁门后传来潮水声。");
+  assert.equal(plFormatted.tone, "chat_pl");
+  assert.equal(plFormatted.badge, "PL // 林医生");
+  assert.equal(plFormatted.text, "> 我举起手电照向门缝。");
+  assert.notEqual(gmFormatted.badge, plFormatted.badge);
+
+  assert.deepEqual(parseTerminalChatInput("我推开门看看", "cmd"), {
+    kind: "chat",
+    text: "我推开门看看",
+  });
+  assert.deepEqual(parseTerminalChatInput("say hello team", "cmd"), {
+    kind: "chat",
+    text: "hello team",
+  });
+  assert.deepEqual(parseTerminalChatInput(":check the door", "cmd"), {
+    kind: "chat",
+    text: "check the door",
+  });
+  assert.deepEqual(parseTerminalChatInput("chat", "cmd"), {
+    kind: "toggle_mode",
+    mode: "chat",
+  });
+  assert.deepEqual(parseTerminalChatInput("r 1d20 侦查", "cmd"), {
+    kind: "command",
+    command: "r 1d20 侦查",
+  });
+  assert.deepEqual(parseTerminalChatInput("hello in comms", "chat"), {
+    kind: "chat",
+    text: "hello in comms",
+  });
+  assert.deepEqual(parseTerminalChatInput("/ls -a", "chat"), {
+    kind: "command",
+    command: "ls -a",
+  });
+  assert.deepEqual(parseTerminalChatInput("/cmd", "chat"), {
+    kind: "toggle_mode",
+    mode: "cmd",
+  });
+
+  assert.equal(sanitizeTerminalChatMessage(gmMsg, "other-room"), null);
+  assert.equal(sanitizeTerminalChatMessage(gmMsg, "c-1")?.id, "m-gm");
 });

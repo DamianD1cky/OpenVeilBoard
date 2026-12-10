@@ -36,6 +36,14 @@ import {
   type DosLogTone,
   type DosWriteOutcome,
 } from "./dosCommands";
+import {
+  formatChatBadge,
+  formatChatPromptLabel,
+  formatTerminalChatLine,
+  parseTerminalChatInput,
+  type TerminalChatMessage,
+  type TerminalInputMode,
+} from "./terminalChat";
 
 const FRAME_BEZEL_TEXTURES: Record<string, string> = {
   blue_metal_plate: "/textures/surfaces/blue_metal_plate/diff-1k.webp",
@@ -68,6 +76,7 @@ interface TerminalDesktopProps {
   clock: CampaignClockConfig;
   lastRoll: DiceRoll | null;
   recentRolls: DiceRoll[];
+  chatMessages?: TerminalChatMessage[];
   activeDiceRoll: DiceRoll | null;
   savingRollNote: boolean;
   musicPlaying: boolean;
@@ -125,6 +134,9 @@ interface TerminalDesktopProps {
   ) => Promise<DosWriteOutcome | boolean | void> | void;
   onSaveRollNote: (roll: DiceRoll) => void;
   onClearDiceRoll: () => void;
+  onSendTerminalChat?: (
+    text: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
 }
 
 function stripMarkdownPreview(raw: string): string {
@@ -147,6 +159,7 @@ export function TerminalDesktop({
   clock,
   lastRoll,
   recentRolls,
+  chatMessages = [],
   activeDiceRoll,
   savingRollNote,
   musicPlaying,
@@ -179,6 +192,7 @@ export function TerminalDesktop({
   onStepClock,
   onSaveRollNote,
   onClearDiceRoll,
+  onSendTerminalChat,
 }: TerminalDesktopProps) {
   const clockLabel = useClockText(clock);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -191,9 +205,9 @@ export function TerminalDesktop({
 
   const [consoleExpanded, setConsoleExpanded] = useState(false);
   const [commandInput, setCommandInput] = useState("");
+  const [inputMode, setInputMode] = useState<TerminalInputMode>("cmd");
   const [cmdHistory, setCmdHistory] = useState<string[]>([]);
   const [historyCursor, setHistoryCursor] = useState(-1);
-  const [ioPulse, setIoPulse] = useState(false);
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -204,11 +218,16 @@ export function TerminalDesktop({
 
   const logCounter = useRef(0);
   const makeEntry = useCallback(
-    (tone: DosLogTone, text: string): DosLogEntry => ({
-      id: `log-${++logCounter.current}`,
-      ts: nowStamp(),
+    (
+      tone: DosLogTone,
+      text: string,
+      opts?: { badge?: string; ts?: string; id?: string },
+    ): DosLogEntry => ({
+      id: opts?.id ?? `log-${++logCounter.current}`,
+      ts: opts?.ts ?? nowStamp(),
       tone,
       text,
+      ...(opts?.badge ? { badge: opts.badge } : {}),
     }),
     [],
   );
@@ -224,27 +243,30 @@ export function TerminalDesktop({
     ),
     makeEntry(
       "dim",
-      `READY. 输入 help 查看命令（find 检索 · links 查关联 · r 1d20 投骰 · / 聚焦命令 · ⌘/Ctrl+K 检索）`,
+      `READY. 输入 help 查看命令，或直接输入中文/点击左侧提示符切至房间频道发言（GM/PL 自动区分前缀）`,
     ),
   ]);
 
   const pushLogs = useCallback(
-    (entries: Array<{ tone: DosLogTone; text: string }>) => {
+    (
+      entries: Array<{
+        tone: DosLogTone;
+        text: string;
+        badge?: string;
+        ts?: string;
+        id?: string;
+      }>,
+    ) => {
       if (!entries.length) return;
       setLogs((prev) => [
         ...prev.slice(-110),
-        ...entries.map((e) => makeEntry(e.tone, e.text)),
+        ...entries.map((e) =>
+          makeEntry(e.tone, e.text, { badge: e.badge, ts: e.ts, id: e.id }),
+        ),
       ]);
-      setIoPulse(true);
     },
     [makeEntry],
   );
-
-  useEffect(() => {
-    if (!ioPulse) return;
-    const t = window.setTimeout(() => setIoPulse(false), 260);
-    return () => window.clearTimeout(t);
-  }, [ioPulse]);
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ block: "end" });
@@ -266,6 +288,31 @@ export function TerminalDesktop({
       },
     ]);
   }, [lastRoll, pushLogs]);
+
+  const seenChatIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!chatMessages.length) {
+      return;
+    }
+    const incoming = chatMessages.filter(
+      (item) => !seenChatIdsRef.current.has(item.id),
+    );
+    if (!incoming.length) {
+      return;
+    }
+    for (const item of incoming) {
+      seenChatIdsRef.current.add(item.id);
+    }
+    const entries = incoming.map((item) => {
+      const formatted = formatTerminalChatLine(item);
+      return makeEntry(formatted.tone, formatted.text, {
+        badge: formatted.badge,
+        ts: item.ts,
+        id: `chat-${item.id}`,
+      });
+    });
+    setLogs((prev) => [...prev.slice(-110), ...entries]);
+  }, [chatMessages, makeEntry]);
 
   // Measure the CRT OS desktop viewport so every overlay (Reader, Inspector, Surface, Clock, Music, Edge, Map)
   // opens cleanly inside the monitor screen between the menubar and DOS console.
@@ -633,17 +680,46 @@ export function TerminalDesktop({
     });
   };
 
-  const autocompleteHint = useMemo(
-    () =>
-      completeDosInput(commandInput, notes, {
+  const autocompleteHint = useMemo(() => {
+    if (inputMode === "chat") {
+      if (!commandInput.startsWith("/")) return null;
+      const inner = completeDosInput(commandInput.slice(1), notes, {
         userId: session.user.id,
         role: room.role,
-      }),
-    [commandInput, notes, session.user.id, room.role],
+      });
+      return inner ? `/${inner}` : null;
+    }
+    return completeDosInput(commandInput, notes, {
+      userId: session.user.id,
+      role: room.role,
+    });
+  }, [commandInput, inputMode, notes, session.user.id, room.role]);
+
+  const toggleInputMode = useCallback(
+    (nextMode?: TerminalInputMode, announce = false) => {
+      setInputMode((prev) => {
+        const target = nextMode ?? (prev === "cmd" ? "chat" : "cmd");
+        if (announce && target !== prev) {
+          pushLogs([
+            target === "chat"
+              ? {
+                  tone: "sys",
+                  text: `COMMS // 已切换至房间聊天频道 [${formatChatBadge(room.role, session.user.displayName)}] · 直接回车发送，/命令 可执行指令`,
+                }
+              : {
+                  tone: "sys",
+                  text: "DOS // 已切换回命令行模式 · 输入 help 查看命令，或直接输入中文发言",
+                },
+          ]);
+        }
+        return target;
+      });
+    },
+    [pushLogs, room.role, session.user.displayName],
   );
 
   const runDosString = useCallback(
-    async (raw: string) => {
+    async (raw: string, forceCommand = false) => {
       const trimmed = raw.trim();
       if (!trimmed) return;
       setCmdHistory((prev) =>
@@ -651,8 +727,35 @@ export function TerminalDesktop({
       );
       setHistoryCursor(-1);
       setCommandInput("");
-      pushLogs([{ tone: "cmd", text: `C:\\VEILBOARD> ${trimmed}` }]);
-      const headCmd = trimmed.split(/\s+/)[0]?.toLowerCase() ?? "";
+      const parsed = forceCommand
+        ? ({ kind: "command", command: trimmed } as const)
+        : parseTerminalChatInput(trimmed, inputMode);
+      if (parsed.kind === "empty") return;
+      if (parsed.kind === "toggle_mode") {
+        toggleInputMode(parsed.mode, true);
+        return;
+      }
+      if (parsed.kind === "chat") {
+        if (!onSendTerminalChat) {
+          pushLogs([
+            { tone: "warn", text: "COMMS // 当前未连接到房间聊天通道。" },
+          ]);
+          return;
+        }
+        const sent = await onSendTerminalChat(parsed.text);
+        if (!sent.ok) {
+          pushLogs([
+            {
+              tone: "error",
+              text: `ERR // 频道发言失败：${sent.error || "请检查网络连接后重试"}`,
+            },
+          ]);
+        }
+        return;
+      }
+      const commandText = parsed.command;
+      pushLogs([{ tone: "cmd", text: `C:\\VEILBOARD> ${commandText}` }]);
+      const headCmd = commandText.split(/\s+/)[0]?.toLowerCase() ?? "";
       const maybeAsyncWrite = [
         "new",
         "touch",
@@ -707,7 +810,7 @@ export function TerminalDesktop({
         onExitTerminal,
         onOpenOverlay,
       };
-      const result = await executeDosCommand(trimmed, ctx);
+      const result = await executeDosCommand(commandText, ctx);
       if (result.clear) {
         setLogs([
           makeEntry("dim", "SCREEN CLEARED. 输入 help 查看命令列表。"),
@@ -720,7 +823,6 @@ export function TerminalDesktop({
           ...prev.filter((item) => item.id !== pendingId).slice(-110),
           ...nextEntries,
         ]);
-        setIoPulse(true);
       } else if (result.lines.length) {
         pushLogs(result.lines);
       }
@@ -732,6 +834,9 @@ export function TerminalDesktop({
       notes,
       edges,
       recentRolls,
+      inputMode,
+      toggleInputMode,
+      onSendTerminalChat,
       room,
       session,
       clockLabel,
@@ -765,6 +870,9 @@ export function TerminalDesktop({
       if (autocompleteHint) {
         e.preventDefault();
         setCommandInput(autocompleteHint);
+      } else if (!commandInput.trim()) {
+        e.preventDefault();
+        toggleInputMode(undefined, true);
       }
       return;
     }
@@ -812,20 +920,6 @@ export function TerminalDesktop({
         borderRadius: `${Math.max(6, indentRect.radius - 1)}px`,
       }
     : undefined;
-  const bottomLipHeight =
-    isInlaid3D && indentRect
-      ? Math.max(0, window.innerHeight - (indentRect.top + indentRect.height))
-      : 0;
-  const bezelFooterStyle: CSSProperties | undefined =
-    isInlaid3D && indentRect
-      ? {
-          position: "fixed",
-          left: `${indentRect.left}px`,
-          top: `${indentRect.top + indentRect.height}px`,
-          width: `${indentRect.width}px`,
-          height: `${Math.max(24, bottomLipHeight)}px`,
-        }
-      : undefined;
 
   return (
     <div
@@ -1371,16 +1465,27 @@ export function TerminalDesktop({
           >
             <div className="term-os-console-bar">
               <div className="term-os-console-meta">
-                <span>VEIL-DOS&gt;</span>
+                <span>{inputMode === "chat" ? "VEIL-COMMS»" : "VEIL-DOS>"}</span>
                 <span>
                   {activeNotes.length} FILES · {shownEdges.length} LINKS
                 </span>
               </div>
               <div className="term-os-quick-cmds">
-                <button type="button" onClick={() => void runDosString("help")}>
+                <button
+                  type="button"
+                  className={inputMode === "chat" ? "active" : ""}
+                  onClick={() => {
+                    toggleInputMode(undefined, true);
+                    inputRef.current?.focus();
+                  }}
+                  title="切换 DOS 命令模式 / 房间聊天模式（空输入按 Tab 亦可切换）"
+                >
+                  {inputMode === "chat" ? "COMMS:ON" : "chat"}
+                </button>
+                <button type="button" onClick={() => void runDosString("help", true)}>
                   help
                 </button>
-                <button type="button" onClick={() => void runDosString("ls")}>
+                <button type="button" onClick={() => void runDosString("ls", true)}>
                   ls
                 </button>
                 <button type="button" onClick={() => onMenuAction("search")}>
@@ -1389,15 +1494,15 @@ export function TerminalDesktop({
                 {room.role !== "observer" && (
                   <button
                     type="button"
-                    onClick={() => void runDosString("r 1d20")}
+                    onClick={() => void runDosString("r 1d20", true)}
                   >
                     r 1d20
                   </button>
                 )}
-                <button type="button" onClick={() => void runDosString("rolls")}>
+                <button type="button" onClick={() => void runDosString("rolls", true)}>
                   rolls
                 </button>
-                <button type="button" onClick={() => void runDosString("clock")}>
+                <button type="button" onClick={() => void runDosString("clock", true)}>
                   clock
                 </button>
                 <button
@@ -1429,16 +1534,31 @@ export function TerminalDesktop({
               {(consoleExpanded ? logs : logs.slice(-3)).map((entry) => (
                 <div key={entry.id} className={`term-log-line tone-${entry.tone}`}>
                   <span className="term-log-ts">[{entry.ts}]</span>
+                  {entry.badge && (
+                    <span className={`term-chat-badge tone-${entry.tone}`}>
+                      {entry.badge}
+                    </span>
+                  )}
                   <span className="term-log-text">{entry.text}</span>
                 </div>
               ))}
               <div ref={logEndRef} />
             </div>
 
-            <div className="term-os-input-row">
-              <label className="term-os-prompt-label" htmlFor="veil-dos-input">
-                C:\VEILBOARD&gt;
-              </label>
+            <div
+              className={`term-os-input-row mode-${inputMode} role-${room.role}`}
+            >
+              <button
+                type="button"
+                className={`term-os-prompt-btn mode-${inputMode} role-${room.role}`}
+                onClick={() => {
+                  toggleInputMode(undefined, true);
+                  inputRef.current?.focus();
+                }}
+                title="点击切换 DOS 命令模式 / 房间聊天模式"
+              >
+                {formatChatPromptLabel(room.role, inputMode)}
+              </button>
               <div className="term-os-input-wrap">
                 <input
                   ref={inputRef}
@@ -1451,7 +1571,13 @@ export function TerminalDesktop({
                     setHistoryCursor(-1);
                   }}
                   onKeyDown={handleInputKeyDown}
-                  placeholder="输入命令：r 1d100 侦查 / ls / open 01 / new 标题 / link 01 02 / help"
+                  placeholder={
+                    inputMode === "chat"
+                      ? room.role === "gm"
+                        ? "GM 频道发言：直接输入叙事或对话回车发送（/ls、/r 1d20 可直接执行命令）"
+                        : "PL 频道发言：直接输入文字回车发送（/ls、/r 1d20 可直接执行命令）"
+                      : "命令 (r 1d20 / ls / find / help) 或直接输中文发言 · say 内容 · 空按 Tab 切频道"
+                  }
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
@@ -1472,60 +1598,10 @@ export function TerminalDesktop({
                 className="term-os-exec-btn"
                 onClick={() => void runDosString(commandInput)}
               >
-                EXEC ↵
+                {inputMode === "chat" ? "SEND ↵" : "EXEC ↵"}
               </button>
             </div>
           </section>
-        </div>
-
-        {/* Physical CRT Monitor Bezel Footer (sits right on the 3D lower steel lip) */}
-        <div
-          className={`term-os-bezel-footer ${isInlaid3D ? "on-3d-lip" : ""}`}
-          style={bezelFooterStyle}
-        >
-          <div className="term-os-bezel-badge">
-            <span className="term-os-led on" title="POWER ON" />
-            <span>PWR</span>
-            <span className={`term-os-led io ${ioPulse ? "pulse" : ""}`} title="I/O ACTIVITY" />
-            <span>I/O</span>
-            <span className="term-os-model-plate">
-              VEIL-CRT // MODEL-6000
-            </span>
-          </div>
-          <div className="term-os-bezel-controls">
-            <button
-              type="button"
-              className={terminalMode === "green" ? "active" : ""}
-              onClick={() => onSwitchTerminalPreset("green")}
-              title="P31 荧光绿"
-            >
-              P31 绿
-            </button>
-            <button
-              type="button"
-              className={terminalMode === "amber" ? "active" : ""}
-              onClick={() => onSwitchTerminalPreset("amber")}
-              title="P3 琥珀金"
-            >
-              P3 琥珀
-            </button>
-            <button
-              type="button"
-              className={terminalMode === "ice" ? "active" : ""}
-              onClick={() => onSwitchTerminalPreset("ice")}
-              title="轨道雷达冰蓝"
-            >
-              ICE 冰蓝
-            </button>
-            <button
-              type="button"
-              className="term-os-exit-hw"
-              onClick={onExitTerminal}
-              title="切换回 3D 真实台面"
-            >
-              切回真实台面
-            </button>
-          </div>
         </div>
       </div>
     </div>

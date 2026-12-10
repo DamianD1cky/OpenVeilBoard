@@ -29,6 +29,15 @@ import {
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
 import type { DosWriteOutcome } from "../features/terminal-os/dosCommands";
+import {
+  createTerminalChatMessage,
+  type TerminalChatMessage,
+} from "../features/terminal-os/terminalChat";
+import {
+  createTerminalChatChannel,
+  loadCachedTerminalChat,
+  type TerminalChatChannelHandle,
+} from "../features/terminal-os/terminalChatChannel";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
@@ -197,6 +206,9 @@ export function Board({
     [result, setResult] = useState<DiceRoll | null>(null),
     [rollHistory, setRollHistory] = useState<DiceRoll[]>([]),
     [diceHistoryQuery, setDiceHistoryQuery] = useState(""),
+    [terminalChatMessages, setTerminalChatMessages] = useState<
+      TerminalChatMessage[]
+    >(() => loadCachedTerminalChat(room.campaignId)),
     [rolling, setRolling] = useState(false),
     [savingRollNote, setSavingRollNote] = useState(false),
     [diceDocked, setDiceDocked] = useState(false),
@@ -285,6 +297,28 @@ export function Board({
     setFocusedNoteId(null);
     lastRoll.current = null;
   }, [room.campaignId]);
+  const terminalChatChannelRef = useRef<TerminalChatChannelHandle | null>(null);
+  useEffect(() => {
+    setTerminalChatMessages(loadCachedTerminalChat(room.campaignId));
+    const channel = createTerminalChatChannel({
+      campaignId: room.campaignId,
+      demo,
+      onMessage: (message) => {
+        setTerminalChatMessages((prev) =>
+          prev.some((item) => item.id === message.id)
+            ? prev
+            : [...prev, message].slice(-60),
+        );
+      },
+    });
+    terminalChatChannelRef.current = channel;
+    return () => {
+      channel.dispose();
+      if (terminalChatChannelRef.current === channel) {
+        terminalChatChannelRef.current = null;
+      }
+    };
+  }, [room.campaignId, demo]);
   useEffect(() => {
     if (!focusedNoteId) return;
     const timer = window.setTimeout(() => {
@@ -1303,6 +1337,26 @@ export function Board({
       return { ok: false, conflict: isConflictError(cause), error: msg };
     }
   };
+  const handleSendTerminalChat = async (
+    text: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const message = createTerminalChatMessage({
+      campaignId: room.campaignId,
+      senderId: session.user.id,
+      senderName: session.user.displayName,
+      role: room.role,
+      text,
+    });
+    if (!message.text) {
+      return { ok: false, error: "发言内容不能为空。" };
+    }
+    const channel = terminalChatChannelRef.current;
+    if (!channel) {
+      setTerminalChatMessages((prev) => [...prev, message].slice(-60));
+      return { ok: true };
+    }
+    return channel.send(message);
+  };
   const handleDosOpenOverlay = (
     target:
       | "clock"
@@ -1376,6 +1430,7 @@ export function Board({
           clock={state.clock}
           lastRoll={state.roll}
           recentRolls={rollHistory}
+          chatMessages={terminalChatMessages}
           activeDiceRoll={result?.result && !activeModal && !isArchiveView ? result : null}
           savingRollNote={savingRollNote}
           musicPlaying={Boolean(state.music.playing && state.music.activeTrackId)}
@@ -1408,6 +1463,7 @@ export function Board({
           onStepClock={stepEventClock}
           onSaveRollNote={(record) => void saveRollAsPolaroid(record)}
           onClearDiceRoll={() => setResult(null)}
+          onSendTerminalChat={handleSendTerminalChat}
         />
       )}
       {!scene && !isTerminalMode && (

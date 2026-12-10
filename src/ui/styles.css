@@ -6702,6 +6702,12 @@ body:has(.note-lightbox-overlay) .corner-bar,
   background: var(--term-ink, #3dff7f);
   color: var(--term-bg, #030a05);
 }
+.term-os-quick-cmds button.active {
+  background: var(--term-ink, #3dff7f);
+  color: var(--term-bg, #030a05);
+  border-color: var(--term-ink, #3dff7f);
+  font-weight: 700;
+}
 .term-os-log {
   flex: 1;
   min-height: 0;
@@ -6745,6 +6751,77 @@ body:has(.note-lightbox-overlay) .corner-bar,
 }
 .term-log-line.tone-dim .term-log-text {
   color: color-mix(in srgb, var(--term-ink, #3dff7f) 68%, transparent);
+}
+.term-log-line.tone-chat_gm,
+.term-log-line.tone-chat_pl,
+.term-log-line.tone-chat_obs {
+  align-items: baseline;
+}
+.term-chat-badge {
+  display: inline-block;
+  flex-shrink: 0;
+  padding: 0 5px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+}
+.term-chat-badge.tone-chat_gm {
+  background: var(--term-ink, #3dff7f);
+  color: var(--term-bg, #030a05);
+  border: 1px solid var(--term-ink, #3dff7f);
+  font-weight: 700;
+}
+.term-chat-badge.tone-chat_pl {
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 14%, transparent);
+  color: var(--term-ink, #3dff7f);
+  border: 1px solid var(--term-ink, #3dff7f);
+  font-weight: 700;
+}
+.term-chat-badge.tone-chat_obs {
+  background: transparent;
+  color: color-mix(in srgb, var(--term-ink, #3dff7f) 74%, transparent);
+  border: 1px dashed var(--term-line, rgba(61, 255, 127, 0.4));
+}
+.term-log-line.tone-chat_gm .term-log-text {
+  color: var(--term-ink, #3dff7f);
+  font-weight: 600;
+  text-shadow: 0 0 8px var(--term-glow, rgba(61, 255, 127, 0.3));
+}
+.term-log-line.tone-chat_pl .term-log-text {
+  color: color-mix(in srgb, var(--term-ink, #3dff7f) 92%, #ffffff 8%);
+}
+.term-log-line.tone-chat_obs .term-log-text {
+  color: color-mix(in srgb, var(--term-ink, #3dff7f) 72%, transparent);
+}
+.term-os-prompt-btn {
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--term-ink, #3dff7f);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.term-os-prompt-btn:hover {
+  border-color: var(--term-line, rgba(61, 255, 127, 0.45));
+}
+.term-os-prompt-btn.mode-chat.role-gm {
+  background: var(--term-ink, #3dff7f);
+  color: var(--term-bg, #030a05);
+  border-color: var(--term-ink, #3dff7f);
+}
+.term-os-prompt-btn.mode-chat.role-pl,
+.term-os-prompt-btn.mode-chat.role-player {
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 14%, transparent);
+  color: var(--term-ink, #3dff7f);
+  border-color: var(--term-ink, #3dff7f);
+}
+.term-os-prompt-btn.mode-chat.role-observer {
+  border: 1px dashed var(--term-line, rgba(61, 255, 127, 0.45));
 }
 .term-os-input-row {
   display: flex;
@@ -6830,90 +6907,10 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: var(--term-ink, #3dff7f);
 }
 
-/* Physical CRT Hardware Bezel Footer */
-.term-os-bezel-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 6px 0;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  color: rgba(214, 226, 238, 0.78);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-  flex-shrink: 0;
-  pointer-events: auto;
-}
-.term-os-bezel-footer.on-3d-lip {
-  padding: 0 6px;
-  z-index: 12;
-}
-.term-os-bezel-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.term-os-led {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #293238;
-  border: 1px solid rgba(0, 0, 0, 0.8);
-}
-.term-os-led.on {
-  background: var(--term-ink, #3dff7f);
-  box-shadow: 0 0 8px var(--term-ink, #3dff7f);
-}
-.term-os-led.io.pulse {
-  background: #ffb84d;
-  box-shadow: 0 0 8px #ffb84d;
-}
-.term-os-model-plate {
-  margin-left: 8px;
-  padding: 1px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(8, 12, 16, 0.55);
-  color: rgba(220, 232, 242, 0.76);
-  font-weight: 600;
-}
-.term-os-bezel-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.term-os-bezel-controls button {
-  padding: 2px 8px;
-  border: 1px solid rgba(214, 226, 238, 0.28);
-  border-radius: 1px;
-  background: rgba(8, 14, 20, 0.62);
-  color: rgba(222, 234, 244, 0.82);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-}
-.term-os-bezel-controls button:hover,
-.term-os-bezel-controls button.active {
-  border-color: var(--term-ink, #3dff7f);
-  color: var(--term-ink, #3dff7f);
-  background: rgba(4, 12, 8, 0.86);
-}
-.term-os-bezel-controls .term-os-exit-hw {
-  margin-left: 4px;
-  border-color: rgba(255, 205, 130, 0.42);
-  color: #f3d7a6;
-}
-.term-os-bezel-controls .term-os-exit-hw:hover {
-  border-color: #f3d7a6;
-  background: rgba(42, 30, 16, 0.88);
-  color: #fff2d6;
-}
-
 @media (max-width: 780px) {
   .term-os-chassis {
     padding: 6px;
   }
-  .term-os-model-plate,
   .term-os-status-clock,
   .term-os-quick-cmds {
     display: none;

@@ -8,13 +8,24 @@ import {
   type SearchScope,
 } from "../../domain/noteSearch.ts";
 
-export type DosLogTone = "sys" | "cmd" | "ok" | "warn" | "error" | "dice" | "dim";
+export type DosLogTone =
+  | "sys"
+  | "cmd"
+  | "ok"
+  | "warn"
+  | "error"
+  | "dice"
+  | "dim"
+  | "chat_gm"
+  | "chat_pl"
+  | "chat_obs";
 
 export interface DosLogEntry {
   id: string;
   ts: string;
   tone: DosLogTone;
   text: string;
+  badge?: string;
 }
 
 export interface DosWriteOutcome {
@@ -113,6 +124,8 @@ export interface DosCommandResult {
 
 export const DOS_COMMANDS = [
   "help",
+  "say",
+  "chat",
   "ls",
   "dir",
   "find",
@@ -523,6 +536,7 @@ export async function executeDosCommand(
     return {
       lines: [
         { tone: "ok", text: "=== VEIL-OS DOS COMMAND REFERENCE ===" },
+        { tone: "sys", text: "  say <内容> / chat        房间终端发言（GM/PL 自动区分前缀，也可直接输中文）" },
         { tone: "sys", text: "  ls [-a]                  列出桌面电子档案（-a 含归档）" },
         { tone: "sys", text: "  find [关键词] [-a]       检索标题、正文与关系标签（无参打开检索窗）" },
         { tone: "sys", text: "  links [档案]             查看指定档案的关联关系或全桌连线" },
