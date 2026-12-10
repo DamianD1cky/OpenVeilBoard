@@ -34,6 +34,7 @@ import {
   type DosCommandContext,
   type DosLogEntry,
   type DosLogTone,
+  type DosWriteOutcome,
 } from "./dosCommands";
 
 const FRAME_BEZEL_TEXTURES: Record<string, string> = {
@@ -66,6 +67,7 @@ interface TerminalDesktopProps {
   edges: NoteEdge[];
   clock: CampaignClockConfig;
   lastRoll: DiceRoll | null;
+  recentRolls: DiceRoll[];
   activeDiceRoll: DiceRoll | null;
   savingRollNote: boolean;
   musicPlaying: boolean;
@@ -73,21 +75,34 @@ interface TerminalDesktopProps {
   frameId: string;
   terminalMode: "green" | "amber" | "ice";
   indentRect: IndentRect | null;
-  activeOverlay: "clock" | "music" | "dice" | "surface" | null;
+  activeOverlay: "clock" | "music" | "dice" | "surface" | "search" | null;
   roomMenuOpen: boolean;
   accountOpen: boolean;
   activeModal: boolean;
   linkStart: string | null;
   quickEdgeId: string | null;
+  focusedNoteId?: string | null;
   activeFloorClock: ActiveFloorClockInfo | null;
+  floorClockCount?: number;
   callbacks: BoardCallbacks;
   onViewportRect: (rect: IndentRect | null) => void;
   onMenuAction: (id: string) => void;
   onQuickCreateNote: (title: string, body: string) => Promise<Note | null>;
   onDosRoll: (notation: string, label: string) => Promise<DiceRoll | null>;
-  onDosLink: (fromId: string, toId: string, label?: string) => Promise<boolean>;
-  onDosUnlink: (fromId: string, toId: string) => Promise<boolean>;
-  onDosDelete: (id: string) => void;
+  onDosLink: (
+    fromId: string,
+    toId: string,
+    label?: string,
+  ) => Promise<DosWriteOutcome | boolean>;
+  onDosUnlink: (
+    fromId: string,
+    toId: string,
+  ) => Promise<DosWriteOutcome | boolean>;
+  onDosArchive: (
+    id: string,
+    archive: boolean,
+  ) => Promise<DosWriteOutcome | boolean>;
+  onDosDelete: (id: string) => Promise<DosWriteOutcome | boolean>;
   onSwitchTerminalPreset: (mode: "green" | "amber" | "ice") => void;
   onExitTerminal: () => void;
   onOpenOverlay: (
@@ -99,10 +114,15 @@ interface TerminalDesktopProps {
       | "room"
       | "account"
       | "map"
-      | "archive",
+      | "archive"
+      | "search",
   ) => void;
   onEditNote: (id: string) => void;
-  onStepClock: (noteId: string, capId: string, delta: number) => void;
+  onStepClock: (
+    noteId: string,
+    capId: string,
+    delta: number,
+  ) => Promise<DosWriteOutcome | boolean | void> | void;
   onSaveRollNote: (roll: DiceRoll) => void;
   onClearDiceRoll: () => void;
 }
@@ -126,6 +146,7 @@ export function TerminalDesktop({
   edges,
   clock,
   lastRoll,
+  recentRolls,
   activeDiceRoll,
   savingRollNote,
   musicPlaying,
@@ -139,7 +160,9 @@ export function TerminalDesktop({
   activeModal,
   linkStart,
   quickEdgeId,
+  focusedNoteId = null,
   activeFloorClock,
+  floorClockCount = 0,
   callbacks,
   onViewportRect,
   onMenuAction,
@@ -147,6 +170,7 @@ export function TerminalDesktop({
   onDosRoll,
   onDosLink,
   onDosUnlink,
+  onDosArchive,
   onDosDelete,
   onSwitchTerminalPreset,
   onExitTerminal,
@@ -200,7 +224,7 @@ export function TerminalDesktop({
     ),
     makeEntry(
       "dim",
-      `READY. 输入 help 查看命令（r 1d20 投骰 · ls 列表 · open 01 阅读 · / 聚焦输入框）`,
+      `READY. 输入 help 查看命令（find 检索 · links 查关联 · r 1d20 投骰 · / 聚焦命令 · ⌘/Ctrl+K 检索）`,
     ),
   ]);
 
@@ -311,6 +335,16 @@ export function TerminalDesktop({
   }, [activeModal, zoom, pan]);
 
   const activeNotes = useMemo(() => sortDesktopNotes(notes), [notes]);
+  const activeFloorClockNote = useMemo(
+    () =>
+      activeFloorClock
+        ? (activeNotes.find((n) => n.id === activeFloorClock.noteId) ?? null)
+        : null,
+    [activeFloorClock, activeNotes],
+  );
+  const canEditFloorClock = Boolean(
+    activeFloorClockNote && callbacks.canEdit(activeFloorClockNote),
+  );
   const archivedCount = useMemo(
     () => notes.filter((n) => Boolean(n.archivedAt)).length,
     [notes],
@@ -484,10 +518,27 @@ export function TerminalDesktop({
       }
     } else if (d.moved && moving && moving.id === note.id) {
       if (isOverArchiveEl(e.clientX, e.clientY)) {
-        callbacks.onArchive(note.id);
-        pushLogs([
-          { tone: "ok", text: `ARCHIVE // "${note.title}" -> ARCHIVE.DIR` },
-        ]);
+        const readable = canReadNote(note, session.user.id, room.role);
+        const label = readable ? note.title || "(无标题)" : "机密档案";
+        const linkedCount = edges.filter(
+          (edge) => edge.fromNoteId === note.id || edge.toNoteId === note.id,
+        ).length;
+        void onDosArchive(note.id, true).then((outcome) => {
+          const ok = typeof outcome === "boolean" ? outcome : outcome.ok;
+          if (ok) {
+            pushLogs([
+              {
+                tone: "ok",
+                text: `ARCHIVE // "${label}" -> ARCHIVE.DIR :: SAVED${linkedCount ? `（已清除 ${linkedCount} 条旧连线）` : ""}`,
+              },
+            ]);
+          } else {
+            const errMsg = typeof outcome === "boolean" ? "请重试" : outcome.error || "请重试";
+            pushLogs([
+              { tone: "error", text: `ERR // 归档「${label}」失败：${errMsg}` },
+            ]);
+          }
+        });
       } else {
         callbacks.onMove(note.id, { x: moving.x, y: moving.y });
       }
@@ -497,16 +548,23 @@ export function TerminalDesktop({
           callbacks.onLinkEnd(null);
         } else {
           callbacks.onLinkEnd(note.id);
+          const readable = canReadNote(note, session.user.id, room.role);
           pushLogs([
-            { tone: "ok", text: `LINK // CONNECTED TO "${note.title}"` },
+            {
+              tone: "sys",
+              text: `LINK // SUBMITTING -> "${readable ? note.title : "机密档案"}"…`,
+            },
           ]);
         }
       } else {
+        const readable = canReadNote(note, session.user.id, room.role);
         callbacks.onSelect(note.id);
         pushLogs([
           {
-            tone: "sys",
-            text: `OPEN // ${formatDosFilename(note, noteIndexMap.get(note.id) ?? 1)} ("${note.title}")`,
+            tone: readable ? "sys" : "warn",
+            text: readable
+              ? `OPEN // ${formatDosFilename(note, noteIndexMap.get(note.id) ?? 1)} ("${note.title}")`
+              : `LOCKED // 机密档案 :: CLEARANCE REQUIRED`,
           },
         ]);
       }
@@ -576,8 +634,12 @@ export function TerminalDesktop({
   };
 
   const autocompleteHint = useMemo(
-    () => completeDosInput(commandInput, notes),
-    [commandInput, notes],
+    () =>
+      completeDosInput(commandInput, notes, {
+        userId: session.user.id,
+        role: room.role,
+      }),
+    [commandInput, notes, session.user.id, room.role],
   );
 
   const runDosString = useCallback(
@@ -590,9 +652,30 @@ export function TerminalDesktop({
       setHistoryCursor(-1);
       setCommandInput("");
       pushLogs([{ tone: "cmd", text: `C:\\VEILBOARD> ${trimmed}` }]);
+      const headCmd = trimmed.split(/\s+/)[0]?.toLowerCase() ?? "";
+      const maybeAsyncWrite = [
+        "new",
+        "touch",
+        "r",
+        "roll",
+        "link",
+        "unlink",
+        "clock",
+        "archive",
+        "restore",
+        "rm",
+        "del",
+      ].includes(headCmd);
+      let pendingId: string | null = null;
+      if (maybeAsyncWrite) {
+        const pendingEntry = makeEntry("dim", "SYNCING // 正在提交并等待房间确认…");
+        pendingId = pendingEntry.id;
+        setLogs((prev) => [...prev.slice(-110), pendingEntry]);
+      }
       const ctx: DosCommandContext = {
         notes,
         edges,
+        recentRolls,
         roomName: room.name,
         joinCode: room.joinCode,
         role: room.role,
@@ -618,10 +701,7 @@ export function TerminalDesktop({
         onLinkNotes: onDosLink,
         onUnlinkNotes: onDosUnlink,
         onStepClock,
-        onArchiveNote: (id, archive) => {
-          if (archive) callbacks.onArchive(id);
-          else callbacks.onRestore?.(id);
-        },
+        onArchiveNote: onDosArchive,
         onDeleteNote: onDosDelete,
         onSwitchTerminalPreset,
         onExitTerminal,
@@ -632,6 +712,15 @@ export function TerminalDesktop({
         setLogs([
           makeEntry("dim", "SCREEN CLEARED. 输入 help 查看命令列表。"),
         ]);
+      } else if (pendingId) {
+        const nextEntries = result.lines.map((entry) =>
+          makeEntry(entry.tone, entry.text),
+        );
+        setLogs((prev) => [
+          ...prev.filter((item) => item.id !== pendingId).slice(-110),
+          ...nextEntries,
+        ]);
+        setIoPulse(true);
       } else if (result.lines.length) {
         pushLogs(result.lines);
       }
@@ -642,6 +731,7 @@ export function TerminalDesktop({
     [
       notes,
       edges,
+      recentRolls,
       room,
       session,
       clockLabel,
@@ -653,6 +743,7 @@ export function TerminalDesktop({
       onDosRoll,
       onDosLink,
       onDosUnlink,
+      onDosArchive,
       onStepClock,
       onDosDelete,
       onSwitchTerminalPreset,
@@ -769,7 +860,7 @@ export function TerminalDesktop({
                 {room.role.toUpperCase()}
               </span>
               <nav className="term-os-nav" aria-label="终端桌面菜单">
-                {room.role !== "observer" && (
+                {room.role !== "observer" ? (
                   <>
                     <button
                       type="button"
@@ -785,22 +876,38 @@ export function TerminalDesktop({
                     >
                       投骰
                     </button>
-                    <button
-                      type="button"
-                      className="term-os-nav-btn"
-                      onClick={() => onMenuAction("map")}
-                    >
-                      地图
-                    </button>
-                    <button
-                      type="button"
-                      className={`term-os-nav-btn ${activeOverlay === "surface" ? "active" : ""}`}
-                      onClick={() => onMenuAction("surface")}
-                    >
-                      台面
-                    </button>
                   </>
+                ) : (
+                  <button
+                    type="button"
+                    className={`term-os-nav-btn ${activeOverlay === "dice" ? "active" : ""}`}
+                    onClick={() => onMenuAction("dice")}
+                  >
+                    骰录
+                  </button>
                 )}
+                <button
+                  type="button"
+                  className={`term-os-nav-btn ${activeOverlay === "search" ? "active" : ""}`}
+                  onClick={() => onMenuAction("search")}
+                  title="检索标题、正文与关系标签 (Ctrl/⌘+K)"
+                >
+                  检索
+                </button>
+                <button
+                  type="button"
+                  className="term-os-nav-btn"
+                  onClick={() => onMenuAction("map")}
+                >
+                  地图
+                </button>
+                <button
+                  type="button"
+                  className={`term-os-nav-btn ${activeOverlay === "surface" ? "active" : ""}`}
+                  onClick={() => onMenuAction("surface")}
+                >
+                  外观
+                </button>
                 {!demo && (
                   <button
                     type="button"
@@ -827,14 +934,19 @@ export function TerminalDesktop({
                         activeFloorClock.segments,
                       )}
                     </code>
+                    {floorClockCount > 1 && (
+                      <small className="term-os-clock-more">
+                        +{floorClockCount - 1}
+                      </small>
+                    )}
                   </button>
-                  {room.role !== "observer" && (
+                  {canEditFloorClock && (
                     <span className="term-os-clock-steppers">
                       <button
                         type="button"
                         aria-label="回退事件钟"
                         onClick={() =>
-                          onStepClock(
+                          void onStepClock(
                             activeFloorClock.noteId,
                             activeFloorClock.capId,
                             -1,
@@ -847,7 +959,7 @@ export function TerminalDesktop({
                         type="button"
                         aria-label="推进事件钟"
                         onClick={() =>
-                          onStepClock(
+                          void onStepClock(
                             activeFloorClock.noteId,
                             activeFloorClock.capId,
                             1,
@@ -1047,7 +1159,7 @@ export function TerminalDesktop({
                       else cardElsRef.current.delete(note.id);
                     }}
                     data-note-id={note.id}
-                    className={`term-os-file style-${note.cardStyle} ${!readable ? "locked" : ""} ${isCollapsed ? "collapsed" : ""} ${isMoving ? "dragging" : ""} ${isLinkSource ? "link-source" : ""}`}
+                    className={`term-os-file style-${note.cardStyle} ${!readable ? "locked" : ""} ${isCollapsed ? "collapsed" : ""} ${isMoving ? "dragging" : ""} ${isLinkSource ? "link-source" : ""} ${focusedNoteId === note.id ? "focused" : ""}`}
                     style={{
                       left: `${(coord.x + 0.5) * 100}%`,
                       top: `${(coord.y + 0.5) * 100}%`,
@@ -1061,7 +1173,7 @@ export function TerminalDesktop({
                       <span className="term-file-id">
                         [{String(index1).padStart(2, "0")}] {!readable ? "LOCKED" : code}
                       </span>
-                      {room.role !== "observer" && (
+                      {room.role !== "observer" && readable && (
                         <button
                           type="button"
                           className={`term-file-port ${isLinkSource ? "active" : ""}`}
@@ -1093,7 +1205,7 @@ export function TerminalDesktop({
                         <button
                           type="button"
                           title="打开阅读"
-                          aria-label={`打开 ${note.title}`}
+                          aria-label={`打开 ${readable ? note.title : "机密档案"}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             callbacks.onSelect(note.id);
@@ -1106,7 +1218,7 @@ export function TerminalDesktop({
 
                     <div className="term-file-body">
                       <h3 className="term-file-heading">
-                        {note.title || "(UNTITLED)"}
+                        {readable ? note.title || "(UNTITLED)" : "机密档案 [SEALED]"}
                       </h3>
                       {!isCollapsed && (
                         <>
@@ -1271,6 +1383,9 @@ export function TerminalDesktop({
                 <button type="button" onClick={() => void runDosString("ls")}>
                   ls
                 </button>
+                <button type="button" onClick={() => onMenuAction("search")}>
+                  find
+                </button>
                 {room.role !== "observer" && (
                   <button
                     type="button"
@@ -1279,6 +1394,9 @@ export function TerminalDesktop({
                     r 1d20
                   </button>
                 )}
+                <button type="button" onClick={() => void runDosString("rolls")}>
+                  rolls
+                </button>
                 <button type="button" onClick={() => void runDosString("clock")}>
                   clock
                 </button>

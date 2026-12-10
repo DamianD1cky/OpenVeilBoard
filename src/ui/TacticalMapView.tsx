@@ -7,6 +7,8 @@ import {
   type CSSProperties,
 } from "react";
 import type { Note } from "../domain/types";
+import { canReadNote } from "../domain/capabilityRegistry";
+import { formatShortNoteId, stripNotePreview } from "../domain/noteSearch";
 import type { IndentRect } from "./PaperDialog";
 import { MapCanvasEngine } from "../features/map/MapCanvasEngine";
 import {
@@ -50,21 +52,25 @@ const QUICK_CONDITIONS = ["高地", "掩体", "倒地", "过热", "锁定", "隐
 export function TacticalMapView({
   campaignId,
   role,
+  userId,
   userName,
   notes,
   indentRect,
   onClose,
   onOpenNote,
   onOpenDice,
+  onCreateNote,
 }: {
   campaignId: string;
   role: "gm" | "player" | "observer";
+  userId: string;
   userName: string;
   notes: Note[];
   indentRect: IndentRect | null;
   onClose: () => void;
   onOpenNote: (noteId: string) => void;
   onOpenDice: () => void;
+  onCreateNote?: (title: string, body: string) => Promise<Note | null>;
 }) {
   const isGm = role === "gm";
   const canInteract = role !== "observer";
@@ -132,11 +138,47 @@ export function TacticalMapView({
   const [newTokColor, setNewTokColor] = useState("#2b7a9b");
   const [newTokHp, setNewTokHp] = useState(16);
   const [newTokHidden, setNewTokHidden] = useState(false);
+  const [cluePanelOpen, setCluePanelOpen] = useState(true);
+  const [clueQuery, setClueQuery] = useState("");
+  const [creatingClue, setCreatingClue] = useState(false);
+  const [newClueTitle, setNewClueTitle] = useState("");
+  const [newClueBody, setNewClueBody] = useState("");
+  const [newCluePinHidden, setNewCluePinHidden] = useState(false);
+  const [savingClue, setSavingClue] = useState(false);
+  const [clueNotice, setClueNotice] = useState<string | null>(null);
+  const [dragOverCanvas, setDragOverCanvas] = useState(false);
 
   const activeNotes = useMemo(
-    () => notes.filter((n) => !n.archivedAt),
-    [notes],
+    () =>
+      notes.filter(
+        (n) => !n.archivedAt && canReadNote(n, userId, role),
+      ),
+    [notes, userId, role],
   );
+  const activeNoteMap = useMemo(
+    () => new Map(activeNotes.map((n) => [n.id, n])),
+    [activeNotes],
+  );
+  const visibleScenePinsByNote = useMemo(() => {
+    const map = new Map<string, PinItem[]>();
+    const hideGmOnly = !isGm || playerPreview;
+    for (const item of scene.items) {
+      if (item.kind !== "pin" || !item.noteId) continue;
+      if (hideGmOnly && item.hidden) continue;
+      const list = map.get(item.noteId);
+      if (list) list.push(item);
+      else map.set(item.noteId, [item]);
+    }
+    return map;
+  }, [scene.items, isGm, playerPreview]);
+  const filteredClues = useMemo(() => {
+    const q = clueQuery.trim().toLowerCase();
+    if (!q) return activeNotes;
+    return activeNotes.filter((n) => {
+      const hay = `${n.title} ${stripNotePreview(n.body)} ${n.id}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [activeNotes, clueQuery]);
 
   // Group scenes by campaign folder
   const groupedScenes = useMemo(() => {
@@ -155,8 +197,9 @@ export function TacticalMapView({
     userName,
     drawColor,
     store,
+    activeNoteMap,
   });
-  cbRef.current = { onOpenNote, userName, drawColor, store };
+  cbRef.current = { onOpenNote, userName, drawColor, store, activeNoteMap };
 
   useEffect(() => {
     if (isDiorama) return;
@@ -224,7 +267,7 @@ export function TacticalMapView({
         if (pin.targetMapId) {
           cbRef.current.store.setActiveScene(pin.targetMapId);
           setSelectedIds([]);
-        } else if (pin.noteId) {
+        } else if (pin.noteId && cbRef.current.activeNoteMap.has(pin.noteId)) {
           cbRef.current.onOpenNote(pin.noteId);
         }
       },
@@ -277,7 +320,7 @@ export function TacticalMapView({
         if (pin.targetMapId) {
           cbRef.current.store.setActiveScene(pin.targetMapId);
           setSelectedIds([]);
-        } else if (pin.noteId) {
+        } else if (pin.noteId && cbRef.current.activeNoteMap.has(pin.noteId)) {
           cbRef.current.onOpenNote(pin.noteId);
         }
       },
@@ -469,6 +512,65 @@ export function TacticalMapView({
     setTool("select");
   };
 
+  const placeNotePinAt = (
+    note: Note,
+    worldPos?: { x: number; y: number },
+    hidden = false,
+  ) => {
+    if (!canInteract) return;
+    const pos =
+      worldPos ??
+      engineRef.current?.getViewportCenterWorld() ?? {
+        x: scene.width * 0.5,
+        y: scene.height * 0.5,
+      };
+    const pin: PinItem = {
+      id: `pin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: "pin",
+      layer: "NOTE",
+      label: note.title || "线索图钉",
+      color: drawColor,
+      x: Math.round(pos.x),
+      y: Math.round(pos.y),
+      noteId: note.id,
+      hidden: isGm ? hidden : false,
+    };
+    store.addItem(pin);
+    setSelectedIds([pin.id]);
+    engineRef.current?.focusWorldPoint(pin.x, pin.y, 0.8);
+    setClueNotice(`已插钉「${note.title || "线索"}」`);
+  };
+
+  const focusPinnedNote = (noteId: string) => {
+    const pins = visibleScenePinsByNote.get(noteId);
+    if (!pins || !pins.length) return;
+    const first = pins[0];
+    setSelectedIds([first.id]);
+    engineRef.current?.focusWorldPoint(first.x, first.y, 0.9);
+  };
+
+  const handleCreateClueAndPin = async () => {
+    const title = newClueTitle.trim();
+    if (!title || !onCreateNote || savingClue || !canInteract) return;
+    setSavingClue(true);
+    setClueNotice(null);
+    try {
+      const created = await onCreateNote(title, newClueBody.trim());
+      if (!created) {
+        setClueNotice("新建线索失败，请重试");
+        return;
+      }
+      placeNotePinAt(created, undefined, newCluePinHidden);
+      setNewClueTitle("");
+      setNewClueBody("");
+      setNewCluePinHidden(false);
+      setCreatingClue(false);
+      setClueNotice(`已写入线索板并插钉「${created.title}」`);
+    } finally {
+      setSavingClue(false);
+    }
+  };
+
   const handleImportSubmit = async () => {
     if (!pendingPlayerFile) return;
     const created = await store.importLocalMap(
@@ -578,7 +680,30 @@ export function TacticalMapView({
       {isDiorama ? (
         <canvas ref={dioramaCanvasRef} className="tmap-canvas" />
       ) : (
-        <canvas ref={canvasRef} className="tmap-canvas" />
+        <canvas
+          ref={canvasRef}
+          className={`tmap-canvas ${dragOverCanvas ? "drop-hot" : ""}`}
+          onDragOver={(e) => {
+            if (!canInteract) return;
+            if (e.dataTransfer.types.includes("application/x-veilboard-note")) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              setDragOverCanvas(true);
+            }
+          }}
+          onDragLeave={() => setDragOverCanvas(false)}
+          onDrop={(e) => {
+            setDragOverCanvas(false);
+            if (!canInteract) return;
+            const noteId = e.dataTransfer.getData("application/x-veilboard-note");
+            if (!noteId) return;
+            e.preventDefault();
+            const note = activeNoteMap.get(noteId);
+            if (!note) return;
+            const pos = engineRef.current?.clientToWorld(e.clientX, e.clientY);
+            placeNotePinAt(note, pos);
+          }}
+        />
       )}
 
       {isDiorama && dioramaData && (
@@ -733,6 +858,14 @@ export function TacticalMapView({
 
           <button type="button" className="tmap-pill" onClick={onOpenDice}>
             投骰
+          </button>
+          <button
+            type="button"
+            className={`tmap-pill ${cluePanelOpen ? "active" : ""}`}
+            onClick={() => setCluePanelOpen((v) => !v)}
+            title="显示或收起线索板关联列表"
+          >
+            线索 ({activeNotes.length})
           </button>
 
           {indentRect && (
@@ -1287,6 +1420,161 @@ export function TacticalMapView({
         </aside>
       )}
 
+      {/* Right Persistent Clue-Board Bridge Drawer */}
+      {cluePanelOpen && !libraryOpen && (
+        <aside className="tmap-clue-rail" aria-label="可见线索与地图图钉">
+          <div className="tmap-clue-head">
+            <div>
+              <strong>房间线索 ({activeNotes.length})</strong>
+              <small>
+                {canInteract && !isDiorama
+                  ? "拖拽到地图插钉 · 点击已插钉项定位"
+                  : "点击定位图钉或跳回档案阅读"}
+              </small>
+            </div>
+            {canInteract && onCreateNote && (
+              <button
+                type="button"
+                className={`tmap-mini-btn ${creatingClue ? "active" : "primary"}`}
+                onClick={() => {
+                  setCreatingClue((v) => !v);
+                  setClueNotice(null);
+                }}
+              >
+                {creatingClue ? "取消" : "+ 新线索"}
+              </button>
+            )}
+          </div>
+
+          {creatingClue && canInteract && onCreateNote && (
+            <form
+              className="tmap-clue-create"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleCreateClueAndPin();
+              }}
+            >
+              <input
+                value={newClueTitle}
+                onChange={(e) => setNewClueTitle(e.target.value)}
+                placeholder="新线索标题（写入线索板并插钉）"
+                maxLength={80}
+                required
+              />
+              <textarea
+                value={newClueBody}
+                onChange={(e) => setNewClueBody(e.target.value)}
+                placeholder="补充正文说明（可选）…"
+                rows={2}
+                maxLength={600}
+              />
+              {isGm && (
+                <label className="tmap-check">
+                  <input
+                    type="checkbox"
+                    checked={newCluePinHidden}
+                    onChange={(e) => setNewCluePinHidden(e.target.checked)}
+                  />
+                  <span>图钉仅 GM 可见（私有伏笔）</span>
+                </label>
+              )}
+              <button
+                type="submit"
+                className="tmap-mini-btn primary"
+                disabled={savingClue || !newClueTitle.trim()}
+              >
+                {savingClue ? "写入中…" : "新建并插到地图中心"}
+              </button>
+            </form>
+          )}
+
+          <input
+            type="search"
+            className="tmap-clue-search"
+            value={clueQuery}
+            onChange={(e) => setClueQuery(e.target.value)}
+            placeholder="筛选可见线索…"
+            aria-label="筛选可见线索"
+          />
+
+          {clueNotice && (
+            <p className="tmap-clue-notice" role="status">
+              {clueNotice}
+            </p>
+          )}
+
+          <div className="tmap-clue-list">
+            {filteredClues.length === 0 ? (
+              <p className="tmap-clue-empty">
+                {clueQuery.trim() ? "无匹配线索" : "暂无活跃线索"}
+              </p>
+            ) : (
+              filteredClues.map((note) => {
+                const pins = visibleScenePinsByNote.get(note.id) ?? [];
+                const hasPin = pins.length > 0;
+                const isSelectedPin = pins.some((p) => selectedIds.includes(p.id));
+                return (
+                  <div
+                    key={note.id}
+                    className={`tmap-clue-item ${hasPin ? "pinned" : ""} ${isSelectedPin ? "selected" : ""}`}
+                    draggable={canInteract && !isDiorama}
+                    onDragStart={(e) => {
+                      if (!canInteract || isDiorama) return;
+                      e.dataTransfer.setData("application/x-veilboard-note", note.id);
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="tmap-clue-main"
+                      onClick={() => {
+                        if (hasPin) focusPinnedNote(note.id);
+                        else onOpenNote(note.id);
+                      }}
+                      title={
+                        hasPin
+                          ? `定位到地图图钉（共 ${pins.length} 枚）`
+                          : "打开阅读这份线索"
+                      }
+                    >
+                      <span className="tmap-clue-title-row">
+                        <strong>{note.title || "(无标题)"}</strong>
+                        <code className="tmap-clue-id">
+                          #{formatShortNoteId(note.id)}
+                        </code>
+                      </span>
+                      <span className="tmap-clue-meta">
+                        {hasPin ? `📍 已标 ${pins.length} 处` : "未在本地图标注"}
+                      </span>
+                    </button>
+                    <div className="tmap-clue-btns">
+                      {canInteract && (
+                        <button
+                          type="button"
+                          className="tmap-mini-btn"
+                          title="在当前视口中心为该线索放置图钉"
+                          onClick={() => placeNotePinAt(note)}
+                        >
+                          +钉
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="tmap-mini-btn"
+                        title="跳回线索板阅读该档案"
+                        onClick={() => onOpenNote(note.id)}
+                      >
+                        ↗
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+      )}
+
       {/* Contextual Selection Inspector (Token / Pin / Drawing) */}
       {selectedItem && tool !== "grid-calibrate" && (
         <aside className="tmap-inspector" aria-label="选中对象属性">
@@ -1524,7 +1812,7 @@ export function TacticalMapView({
                       </option>
                     ))}
                   </select>
-                  {selectedItem.noteId && (
+                  {selectedItem.noteId && activeNoteMap.has(selectedItem.noteId) && (
                     <button
                       type="button"
                       className="tmap-mini-btn primary"
@@ -1535,6 +1823,20 @@ export function TacticalMapView({
                   )}
                 </div>
               </label>
+              {isGm && (
+                <label className="tmap-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedItem.hidden)}
+                    onChange={(e) =>
+                      store.updateItem(selectedItem.id, {
+                        hidden: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>仅 GM 可见（私有伏笔）</span>
+                </label>
+              )}
             </>
           )}
 

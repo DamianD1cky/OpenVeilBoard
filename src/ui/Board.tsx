@@ -20,6 +20,7 @@ import { HoverDeck } from "./HoverDeck";
 import { ClockDialog } from "./ClockDialog";
 import { MusicDialog } from "./MusicDialog";
 import { EdgeDialog } from "./EdgeDialog";
+import { ClueSearchOverlay } from "./ClueSearchOverlay";
 import { PaperDialog, type IndentRect } from "./PaperDialog";
 import {
   SurfaceThemeDrawer,
@@ -27,6 +28,7 @@ import {
 } from "./SurfaceThemeDrawer";
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
+import type { DosWriteOutcome } from "../features/terminal-os/dosCommands";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import { usePresence, usePreservedValue } from "./usePresence";
 import { canReadNote } from "../domain/capabilityRegistry";
@@ -38,6 +40,7 @@ import {
 } from "../features/audio/audioPreferences.js";
 import {
   applyTrayInkTokens,
+  loadSavedPhysicalTheme,
   loadSavedSurfaceTheme,
   resolveSurfaceTheme,
   saveSurfaceTheme,
@@ -120,7 +123,7 @@ export function Board({
   );
   const route = useSyncExternalStore(subscribeBoardRoute, getBoardRoute);
   const [overlay, setOverlay] = useState<
-    "clock" | "music" | "dice" | "surface" | null
+    "clock" | "music" | "dice" | "surface" | "search" | null
   >(null);
   const [surfaceTab, setSurfaceTab] = useState<SurfaceDrawerTab>("surface");
   const [surfaceTheme, setSurfaceTheme] = useState<SurfaceTheme>(() =>
@@ -147,11 +150,6 @@ export function Board({
   const [indentRect, setIndentRect] = useState<IndentRect | null>(null);
   const [terminalViewportRect, setTerminalViewportRect] =
     useState<IndentRect | null>(null);
-  const lastPhysicalThemeRef = useRef<SurfaceTheme>({
-    presetId: "walnut_felt",
-    framePreset: "wood_walnut",
-    trayPreset: "green_baize_felt",
-  });
   const resolvedSurface = resolveSurfaceTheme(surfaceTheme);
   const terminalMode = (resolvedSurface.tray.terminalMode ?? null) as
     | "green"
@@ -159,11 +157,6 @@ export function Board({
     | "ice"
     | null;
   const isTerminalMode = Boolean(terminalMode);
-  useEffect(() => {
-    if (!isTerminalMode) {
-      lastPhysicalThemeRef.current = surfaceTheme;
-    }
-  }, [isTerminalMode, surfaceTheme]);
   useEffect(() => {
     scene?.setTerminalOsMode?.(isTerminalMode);
   }, [scene, isTerminalMode]);
@@ -194,6 +187,7 @@ export function Board({
     [archivePullId, setArchivePullId] = useState<string | null>(null),
     [linkStart, setLinkStart] = useState<string | null>(null),
     [readerNoteId, setReaderNoteId] = useState<string | null>(null),
+    [focusedNoteId, setFocusedNoteId] = useState<string | null>(null),
     [inspectorOpenTools, setInspectorOpenTools] = useState(false),
     [zoomLevel, setZoomLevel] = useState(1);
   const [error, setError] = useState(""),
@@ -201,6 +195,8 @@ export function Board({
     [diceLabel, setDiceLabel] = useState(""),
     [material, setMaterial] = useState("ivory"),
     [result, setResult] = useState<DiceRoll | null>(null),
+    [rollHistory, setRollHistory] = useState<DiceRoll[]>([]),
+    [diceHistoryQuery, setDiceHistoryQuery] = useState(""),
     [rolling, setRolling] = useState(false),
     [savingRollNote, setSavingRollNote] = useState(false),
     [diceDocked, setDiceDocked] = useState(false),
@@ -250,6 +246,19 @@ export function Board({
   }, [overlay, edge, roomMenu]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        e.key.toLowerCase() === "k"
+      ) {
+        e.preventDefault();
+        onCloseAccount?.();
+        setRoomMenu(false);
+        setEdge(null);
+        setReaderNoteId(null);
+        setOverlay((prev) => (prev === "search" ? null : "search"));
+        return;
+      }
       if (e.key !== "0" || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (
@@ -268,7 +277,21 @@ export function Board({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [scene, route.kind, readerNoteId, zoomLevel]);
+  }, [scene, route.kind, readerNoteId, zoomLevel, onCloseAccount]);
+  useEffect(() => {
+    setRollHistory([]);
+    setDiceHistoryQuery("");
+    setResult(null);
+    setFocusedNoteId(null);
+    lastRoll.current = null;
+  }, [room.campaignId]);
+  useEffect(() => {
+    if (!focusedNoteId) return;
+    const timer = window.setTimeout(() => {
+      setFocusedNoteId((prev) => (prev === focusedNoteId ? null : prev));
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [focusedNoteId]);
   const lastRoll = useRef<string | null>(null),
     lastRollMeta = useRef<{ notation: string; label: string } | null>(null),
     rollFromCorner = useRef(false),
@@ -276,6 +299,10 @@ export function Board({
     bridge = useRef<BoardCallbacks>(null!);
   const safe = (operation: Promise<unknown>) =>
     void operation.catch((cause) => setError(errorText(cause)));
+  const isConflictError = (cause: unknown) =>
+    /NOTE_CONFLICT/.test(
+      cause instanceof Error ? cause.message : String(cause ?? ""),
+    );
   const close = (target?: "/" | "/archive") => {
     setOverlay(null);
     setEdge(null);
@@ -300,6 +327,7 @@ export function Board({
     setRoomMenu(false);
     setHovered(null);
     setQuickEdge(null);
+    setFocusedNoteId(id);
     setReaderNoteId(id);
   };
   const inspect = (id: string, openTools = false) => {
@@ -450,25 +478,52 @@ export function Board({
     }
     connect(id);
   };
-  const stepEventClock = (noteId: string, capId: string, delta: number) => {
+  const stepEventClock = async (
+    noteId: string,
+    capId: string,
+    delta: number,
+  ): Promise<DosWriteOutcome> => {
     const note = store.getSnapshot().notes.find((n) => n.id === noteId);
-    if (!note) return;
+    if (!note) {
+      return { ok: false, error: "目标档案已不存在。" };
+    }
+    if (!bridge.current.canEdit(note)) {
+      return { ok: false, error: "当前角色无权调整该档案的事件钟。" };
+    }
     let changed = false;
+    let currentValue = 0;
+    let currentSegments = 6;
     const nextCaps = note.capabilities.map((c) => {
       if (c.id !== capId || c.type !== "event_clock") return c;
       const segs = Math.max(2, Math.min(24, Number(c.data?.segments) || 6));
       const cur = Math.max(0, Math.min(segs, Number(c.data?.value) || 0));
       const nextVal = Math.max(0, Math.min(segs, cur + delta));
+      currentSegments = segs;
+      currentValue = nextVal;
       if (nextVal === cur) return c;
       changed = true;
       return { ...c, data: { ...c.data, value: nextVal } };
     });
-    if (!changed) return;
+    if (!changed) {
+      return {
+        ok: true,
+        unchanged: true,
+        value: currentValue,
+        segments: currentSegments,
+      };
+    }
     playSound("polaroid.dock", {
       volume: 0.28,
       rate: delta > 0 ? 1.45 : 1.05,
     });
-    safe(store.patch(noteId, { capabilities: nextCaps }));
+    try {
+      await store.patch(noteId, { capabilities: nextCaps });
+      return { ok: true, value: currentValue, segments: currentSegments };
+    } catch (cause) {
+      const msg = errorText(cause);
+      setError(msg);
+      return { ok: false, conflict: isConflictError(cause), error: msg };
+    }
   };
   const floorClockItems = useMemo(() => {
     const items: Array<{
@@ -609,7 +664,7 @@ export function Board({
             (c) => c.enabled && c.type === "event_clock",
           );
       if (!clockCap) return;
-      stepEventClock(target.id, clockCap.id, delta);
+      void stepEventClock(target.id, clockCap.id, delta);
     },
     onCardToggleClockBackdrop: (id, capId) => {
       toggleCardClockBackdrop(id, capId);
@@ -798,6 +853,7 @@ export function Board({
     if (overlay === "surface") return TRAY_MENU_ZONES.surface;
     if (overlay === "clock") return TRAY_MENU_ZONES.clock;
     if (overlay === "music") return TRAY_MENU_ZONES.music;
+    if (overlay === "search") return TRAY_MENU_ZONES.search;
     if (edge) return TRAY_MENU_ZONES.edge;
     if (roomMenu) return TRAY_MENU_ZONES.roomMenu;
     return null;
@@ -855,6 +911,10 @@ export function Board({
       notation: state.roll.notation,
       label: state.roll.label || "",
     };
+    const incoming = state.roll;
+    setRollHistory((prev) =>
+      [incoming, ...prev.filter((item) => item.id !== incoming.id)].slice(0, 40),
+    );
     const fromCorner = rollFromCorner.current;
     rollFromCorner.current = false;
     if (scene && !isTerminalMode) scene.dice.throw(state.roll, material, { fromCorner });
@@ -937,6 +997,7 @@ export function Board({
   const clockPresence = usePresence(overlay === "clock", 185);
   const musicPresence = usePresence(overlay === "music", 185);
   const dicePresence = usePresence(overlay === "dice", 185);
+  const searchPresence = usePresence(overlay === "search", 185);
   const edgePresence = usePresence(Boolean(edge), 185);
   const edgeShown = usePreservedValue(edge, Boolean(edge));
   const archivePresence = usePresence(
@@ -967,6 +1028,7 @@ export function Board({
         overlay === "music" ||
         overlay === "surface" ||
         overlay === "dice" ||
+        overlay === "search" ||
         edge ||
         roomMenu ||
         accountOpen ||
@@ -975,6 +1037,20 @@ export function Board({
   useEffect(() => {
     scene?.setEventClock?.(floorClockHidden ? null : activeFloorClock);
   }, [scene, floorClockHidden, activeFloorClock]);
+  const prevTerminalModeRef = useRef(isTerminalMode);
+  useEffect(() => {
+    const wasTerminal = prevTerminalModeRef.current;
+    prevTerminalModeRef.current = isTerminalMode;
+    if (wasTerminal && !isTerminalMode && scene) {
+      const targetId = readerNoteId ?? focusedNoteId;
+      if (targetId) {
+        const note = store.getSnapshot().notes.find((n) => n.id === targetId);
+        if (note && !note.archivedAt) {
+          window.requestAnimationFrame(() => scene.focusNote?.(targetId));
+        }
+      }
+    }
+  }, [isTerminalMode, scene, readerNoteId, focusedNoteId, store]);
   const handleSurfaceMenu = (id: string) => {
     if (id === "room") {
       const next = !roomMenu;
@@ -1002,6 +1078,14 @@ export function Board({
       setEdge(null);
       setReaderNoteId(null);
       setOverlay(overlay === "dice" ? null : "dice");
+      return;
+    }
+    if (id === "search") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setEdge(null);
+      setReaderNoteId(null);
+      setOverlay(overlay === "search" ? null : "search");
       return;
     }
     if (id === "map") {
@@ -1037,15 +1121,20 @@ export function Board({
       list.push(
         { id: "new", label: "＋ 便签", active: false },
         { id: "dice", label: "投骰", active: overlay === "dice" },
-        { id: "map", label: "地图", active: false },
-        { id: "surface", label: "台面", active: overlay === "surface" },
       );
+    } else {
+      list.push({ id: "dice", label: "骰录", active: overlay === "dice" });
     }
+    list.push(
+      { id: "search", label: "检索", active: overlay === "search" },
+      { id: "map", label: "地图", active: false },
+      { id: "surface", label: "台面", active: overlay === "surface" },
+    );
     if (!demo) {
       list.push({ id: "account", label: "账号", active: accountOpen });
     }
     return list;
-  }, [room.role, overlay, accountOpen]);
+  }, [room.role, overlay, accountOpen, demo]);
   useEffect(() => {
     scene?.setSurfaceMenu?.({
       roomName: room.name,
@@ -1118,7 +1207,7 @@ export function Board({
     saveSurfaceTheme(room.campaignId, next);
   };
   const handleExitTerminal = () => {
-    const next = lastPhysicalThemeRef.current;
+    const next = loadSavedPhysicalTheme(room.campaignId);
     setSurfaceTheme(next);
     saveSurfaceTheme(room.campaignId, next);
   };
@@ -1139,35 +1228,79 @@ export function Board({
     fromId: string,
     toId: string,
     label = "",
-  ): Promise<boolean> => {
+  ): Promise<DosWriteOutcome> => {
+    let created: NoteEdge | null = null;
     try {
-      const created = await store.edge(fromId, toId);
-      if (!created) return false;
-      if (label.trim()) {
-        await store.updateEdge({ ...created, label: label.trim() });
-      }
-      return true;
+      created = await store.edge(fromId, toId);
     } catch (cause) {
-      setError(errorText(cause));
-      return false;
+      const msg = errorText(cause);
+      setError(msg);
+      return { ok: false, conflict: isConflictError(cause), error: msg };
     }
+    if (!created) {
+      return { ok: false, error: "未能建立连线（可能已存在或目标无效）。" };
+    }
+    if (label.trim()) {
+      try {
+        await store.updateEdge({ ...created, label: label.trim() });
+      } catch (cause) {
+        const msg = errorText(cause);
+        setError(msg);
+        return {
+          ok: false,
+          edgeCreated: true,
+          edgeId: created.id,
+          conflict: isConflictError(cause),
+          error: msg,
+        };
+      }
+    }
+    return { ok: true, edgeId: created.id };
   };
   const handleDosUnlink = async (
     fromId: string,
     toId: string,
-  ): Promise<boolean> => {
-    const target = state.edges.find(
-      (e) =>
-        (e.fromNoteId === fromId && e.toNoteId === toId) ||
-        (e.fromNoteId === toId && e.toNoteId === fromId),
-    );
-    if (!target) return false;
+  ): Promise<DosWriteOutcome> => {
+    const target = store
+      .getSnapshot()
+      .edges.find(
+        (e) =>
+          (e.fromNoteId === fromId && e.toNoteId === toId) ||
+          (e.fromNoteId === toId && e.toNoteId === fromId),
+      );
+    if (!target) return { ok: false };
     try {
       await store.removeEdge(target.id);
-      return true;
+      return { ok: true };
     } catch (cause) {
-      setError(errorText(cause));
-      return false;
+      const msg = errorText(cause);
+      setError(msg);
+      return { ok: false, conflict: isConflictError(cause), error: msg };
+    }
+  };
+  const handleDosArchive = async (
+    id: string,
+    archive: boolean,
+  ): Promise<DosWriteOutcome> => {
+    try {
+      await store.patch(id, {
+        archivedAt: archive ? new Date().toISOString() : null,
+      });
+      return { ok: true };
+    } catch (cause) {
+      const msg = errorText(cause);
+      setError(msg);
+      return { ok: false, conflict: isConflictError(cause), error: msg };
+    }
+  };
+  const handleDosDelete = async (id: string): Promise<DosWriteOutcome> => {
+    try {
+      await store.remove(id);
+      return { ok: true };
+    } catch (cause) {
+      const msg = errorText(cause);
+      setError(msg);
+      return { ok: false, conflict: isConflictError(cause), error: msg };
     }
   };
   const handleDosOpenOverlay = (
@@ -1179,7 +1312,8 @@ export function Board({
       | "room"
       | "account"
       | "map"
-      | "archive",
+      | "archive"
+      | "search",
   ) => {
     if (target === "clock") {
       bridge.current.onClock();
@@ -1191,6 +1325,31 @@ export function Board({
       handleSurfaceMenu(target);
     }
   };
+  const filteredRollHistory = useMemo(() => {
+    const visible = rollHistory.filter((item) => {
+      if (item.revealed_at || item.visibility === "public") return true;
+      if (item.visibility === "blind") return room.role === "gm";
+      if (item.visibility === "gm") {
+        return room.role === "gm" || item.actor_id === session.user.id;
+      }
+      if (item.visibility === "self") return item.actor_id === session.user.id;
+      return false;
+    });
+    const q = diceHistoryQuery.trim().toLowerCase();
+    if (!q) return visible;
+    return visible.filter((item) =>
+      [
+        item.actor_name,
+        item.label,
+        item.notation,
+        item.result?.output ?? "",
+        item.result ? String(item.result.total) : "",
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [rollHistory, diceHistoryQuery, room.role, session.user.id]);
   const cornerBarStyle = indentRect
     ? {
         left: `${indentRect.left + 28}px`,
@@ -1216,6 +1375,7 @@ export function Board({
           edges={state.edges}
           clock={state.clock}
           lastRoll={state.roll}
+          recentRolls={rollHistory}
           activeDiceRoll={result?.result && !activeModal && !isArchiveView ? result : null}
           savingRollNote={savingRollNote}
           musicPlaying={Boolean(state.music.playing && state.music.activeTrackId)}
@@ -1229,7 +1389,9 @@ export function Board({
           activeModal={activeModal}
           linkStart={linkStart}
           quickEdgeId={quickEdge?.id ?? null}
+          focusedNoteId={focusedNoteId}
           activeFloorClock={activeFloorClock}
+          floorClockCount={floorClockItems.length}
           callbacks={bridge.current}
           onViewportRect={setTerminalViewportRect}
           onMenuAction={handleSurfaceMenu}
@@ -1237,7 +1399,8 @@ export function Board({
           onDosRoll={(notation, label) => roll(notation, label)}
           onDosLink={handleDosLink}
           onDosUnlink={handleDosUnlink}
-          onDosDelete={(id) => safe(store.remove(id))}
+          onDosArchive={handleDosArchive}
+          onDosDelete={handleDosDelete}
           onSwitchTerminalPreset={handleSwitchTerminalPreset}
           onExitTerminal={handleExitTerminal}
           onOpenOverlay={handleDosOpenOverlay}
@@ -1282,7 +1445,7 @@ export function Board({
             </button>
           </div>
           <div className="corner-actions">
-            {room.role !== "observer" && (
+            {room.role !== "observer" ? (
               <>
                 <button
                   onClick={() => {
@@ -1306,30 +1469,49 @@ export function Board({
                 >
                   投骰
                 </button>
-                <button
-                  onClick={() => {
-                    onCloseAccount?.();
-                    setRoomMenu(false);
-                    setOverlay(null);
-                    setEdge(null);
-                    navigateBoard("/map");
-                  }}
-                >
-                  地图
-                </button>
-                <button
-                  aria-pressed={overlay === "surface"}
-                  onClick={() => {
-                    onCloseAccount?.();
-                    setRoomMenu(false);
-                    setEdge(null);
-                    setOverlay(overlay === "surface" ? null : "surface");
-                  }}
-                >
-                  台面
-                </button>
               </>
+            ) : (
+              <button
+                aria-pressed={overlay === "dice"}
+                onClick={() => {
+                  onCloseAccount?.();
+                  setRoomMenu(false);
+                  setEdge(null);
+                  setOverlay(overlay === "dice" ? null : "dice");
+                }}
+              >
+                骰录
+              </button>
             )}
+            <button
+              aria-pressed={overlay === "search"}
+              onClick={() => handleSurfaceMenu("search")}
+              title="检索线索 (Ctrl/⌘+K)"
+            >
+              检索
+            </button>
+            <button
+              onClick={() => {
+                onCloseAccount?.();
+                setRoomMenu(false);
+                setOverlay(null);
+                setEdge(null);
+                navigateBoard("/map");
+              }}
+            >
+              地图
+            </button>
+            <button
+              aria-pressed={overlay === "surface"}
+              onClick={() => {
+                onCloseAccount?.();
+                setRoomMenu(false);
+                setEdge(null);
+                setOverlay(overlay === "surface" ? null : "surface");
+              }}
+            >
+              台面
+            </button>
             <button
               aria-pressed={accountOpen}
               onClick={() => {
@@ -1416,7 +1598,7 @@ export function Board({
             .filter((n) => !n.archivedAt)
             .map((n) => (
               <button key={n.id} onClick={() => openReader(n.id)}>
-                {n.title}
+                {canReadNote(n, session.user.id, room.role) ? n.title : "机密档案"}
               </button>
             ))}
         </div>
@@ -1595,6 +1777,7 @@ export function Board({
         <TacticalMapView
           campaignId={room.campaignId}
           role={room.role}
+          userId={session.user.id}
           userName={session.user.displayName}
           notes={state.notes}
           indentRect={activeIndentRect}
@@ -1604,11 +1787,19 @@ export function Board({
           }}
           onOpenNote={(noteId) => {
             setOverlay(null);
-            inspect(noteId);
+            const target = store.getSnapshot().notes.find((n) => n.id === noteId);
+            navigateBoard(target?.archivedAt ? "/archive" : "/");
+            openReader(noteId);
+            if (!isTerminalMode && target && !target.archivedAt) {
+              scene?.focusNote?.(noteId);
+            }
           }}
           onOpenDice={() => {
             setOverlay(overlay === "dice" ? null : "dice");
           }}
+          onCreateNote={
+            room.role !== "observer" ? handleQuickCreateNote : undefined
+          }
         />
       )}
       {archivePresence.mounted && (
@@ -1712,6 +1903,7 @@ export function Board({
       )}
       {surfacePresence.mounted && (
         <SurfaceThemeDrawer
+          campaignId={room.campaignId}
           theme={surfaceTheme}
           lighting={lighting}
           initialTab={surfaceTab}
@@ -1734,9 +1926,63 @@ export function Board({
         <ClockDialog
           store={store}
           role={room.role}
+          eventClocks={floorClockItems}
+          activeFloorClockKey={activeFloorClock?.key ?? null}
+          canEditNoteId={(noteId) => {
+            const target = state.notes.find((n) => n.id === noteId);
+            return Boolean(target && bridge.current.canEdit(target));
+          }}
+          onStepEventClock={(noteId, capId, delta) => {
+            void stepEventClock(noteId, capId, delta);
+          }}
+          onToggleEventClockBackdrop={toggleCardClockBackdrop}
+          onOpenClockNote={(noteId) => {
+            setOverlay(null);
+            openReader(noteId);
+          }}
           onClose={close}
           indentRect={activeIndentRect}
           exiting={clockPresence.state === "exiting"}
+        />
+      )}
+      {searchPresence.mounted && (
+        <ClueSearchOverlay
+          notes={state.notes}
+          edges={state.edges}
+          userId={session.user.id}
+          role={room.role}
+          isTerminalMode={isTerminalMode}
+          indentRect={activeIndentRect}
+          exiting={searchPresence.state === "exiting"}
+          onClose={() => setOverlay(null)}
+          onFocusNote={(noteId) => {
+            setOverlay(null);
+            setFocusedNoteId(noteId);
+            const target = store.getSnapshot().notes.find((n) => n.id === noteId);
+            if (target?.archivedAt) {
+              navigateBoard("/archive");
+              openReader(noteId);
+              return;
+            }
+            if (route.kind !== "home") navigateBoard("/");
+            if (!isTerminalMode) {
+              scene?.focusNote?.(noteId);
+            }
+          }}
+          onOpenNote={(noteId) => {
+            setOverlay(null);
+            setFocusedNoteId(noteId);
+            const target = store.getSnapshot().notes.find((n) => n.id === noteId);
+            if (target?.archivedAt) {
+              navigateBoard("/archive");
+            } else if (route.kind !== "home") {
+              navigateBoard("/");
+            }
+            openReader(noteId);
+            if (!isTerminalMode && target && !target.archivedAt) {
+              scene?.focusNote?.(noteId);
+            }
+          }}
         />
       )}
       {musicPresence.mounted && (
@@ -1754,6 +2000,7 @@ export function Board({
           edge={edgeShown}
           store={store}
           role={room.role}
+          isTerminalMode={isTerminalMode}
           onClose={close}
           indentRect={activeIndentRect}
           exiting={edgePresence.state === "exiting"}
@@ -1762,103 +2009,195 @@ export function Board({
       {dicePresence.mounted && (
         <TrayOverlay
           menu="dice"
-          title={isTerminalMode ? "RNG_SIM // 终端模拟骰子" : "投掷骰子"}
+          title={
+            room.role === "observer"
+              ? isTerminalMode
+                ? "RNG_LOG // 投骰记录"
+                : "近期投骰记录"
+              : isTerminalMode
+                ? "RNG_SIM // 终端模拟骰子"
+                : "投掷骰子"
+          }
           onClose={close}
           indentRect={activeIndentRect}
           exiting={dicePresence.state === "exiting"}
         >
-          <div className="dice-preset-grid">
-            {DICE_PRESETS.map((notation) => (
-              <button
-                key={notation}
-                type="button"
-                className="tray-chip"
-                onClick={() => setFormula(notation)}
-                aria-pressed={formula === notation}
-              >
-                {notation}
-              </button>
-            ))}
-          </div>
-          <form
-            className="tray-overlay-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void roll(formula, isTerminalMode ? diceLabel.trim() : "");
-            }}
-          >
-            <label className="tray-form-field">
-              <span>骰子公式</span>
-              <input
-                value={formula}
-                onChange={(e) => setFormula(e.target.value)}
-                placeholder="例如 1d20、1d12+2、1d100"
-                required
-                maxLength={160}
-              />
-            </label>
-            {isTerminalMode ? (
-              <label className="tray-form-field">
-                <span>检定标签（可选）</span>
-                <input
-                  value={diceLabel}
-                  onChange={(e) => setDiceLabel(e.target.value)}
-                  placeholder="例如 侦查、理智检定、伤害（也可在下方 DOS 敲 r 1d20）"
-                  maxLength={48}
-                />
-              </label>
-            ) : (
-              <div className="tray-form-field">
-                <span>材质</span>
-                <div className="dice-material-pills">
-                  {DICE_MATERIALS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="tray-chip"
-                      aria-pressed={material === item.id}
-                      onClick={() => setMaterial(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
+          {room.role !== "observer" ? (
+            <>
+              <div className="dice-preset-grid">
+                {DICE_PRESETS.map((notation) => (
+                  <button
+                    key={notation}
+                    type="button"
+                    className="tray-chip"
+                    onClick={() => setFormula(notation)}
+                    aria-pressed={formula === notation}
+                  >
+                    {notation}
+                  </button>
+                ))}
               </div>
-            )}
-            {error && (
-              <p className="tray-inline-error" role="alert">
-                {error}
-              </p>
-            )}
-            <div className="tray-overlay-footer">
-              {!isTerminalMode && diceDocked && (
-                <button
-                  type="button"
-                  className="tray-ghost-btn"
-                  onClick={() => {
-                    scene?.dice?.clear(false);
-                    setDiceDocked(false);
-                    setHoveredDice(null);
-                  }}
-                >
-                  清空桌面骰子
-                </button>
-              )}
-              <button
-                type="submit"
-                className="tray-primary-btn"
-                disabled={rolling}
+              <form
+                className="tray-overlay-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void roll(formula, diceLabel.trim());
+                }}
               >
-                {rolling
-                  ? isTerminalMode
-                    ? "采样中…"
-                    : "投掷中…"
-                  : isTerminalMode
-                    ? "执行模拟投掷"
-                    : "投掷"}
-              </button>
+                <label className="tray-form-field">
+                  <span>骰子公式</span>
+                  <input
+                    value={formula}
+                    onChange={(e) => setFormula(e.target.value)}
+                    placeholder="例如 1d20、1d12+2、1d100"
+                    required
+                    maxLength={160}
+                  />
+                </label>
+                <label className="tray-form-field">
+                  <span>检定原因（可选）</span>
+                  <input
+                    value={diceLabel}
+                    onChange={(e) => setDiceLabel(e.target.value)}
+                    placeholder={
+                      isTerminalMode
+                        ? "例如 侦查、理智检定、伤害（也可在下方 DOS 敲 r 1d20）"
+                        : "例如 侦查、理智检定、伤害"
+                    }
+                    maxLength={48}
+                  />
+                </label>
+                {!isTerminalMode && (
+                  <div className="tray-form-field">
+                    <span>材质</span>
+                    <div className="dice-material-pills">
+                      {DICE_MATERIALS.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="tray-chip"
+                          aria-pressed={material === item.id}
+                          onClick={() => setMaterial(item.id)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {error && (
+                  <p className="tray-inline-error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <div className="tray-overlay-footer">
+                  {!isTerminalMode && diceDocked && (
+                    <button
+                      type="button"
+                      className="tray-ghost-btn"
+                      onClick={() => {
+                        scene?.dice?.clear(false);
+                        setDiceDocked(false);
+                        setHoveredDice(null);
+                      }}
+                    >
+                      清空桌面骰子
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="tray-primary-btn"
+                    disabled={rolling}
+                  >
+                    {rolling
+                      ? isTerminalMode
+                        ? "采样中…"
+                        : "投掷中…"
+                      : isTerminalMode
+                        ? "执行模拟投掷"
+                        : "投掷"}
+                  </button>
+                </div>
+              </form>
+            </>
+          ) : (
+            <p className="dice-history-readonly">
+              当前为观察者视图，可查看本次会话的房间投骰结果。
+            </p>
+          )}
+          <section className="dice-history-section" aria-label="本次会话投骰记录">
+            <div className="dice-history-head">
+              <strong>本次会话记录</strong>
+              <span>{rollHistory.length} 条</span>
             </div>
-          </form>
+            {rollHistory.length > 0 && (
+              <input
+                className="dice-history-filter"
+                type="search"
+                value={diceHistoryQuery}
+                onChange={(e) => setDiceHistoryQuery(e.target.value)}
+                placeholder="筛选操作者、原因或公式…"
+                aria-label="筛选投骰记录"
+              />
+            )}
+            {filteredRollHistory.length === 0 ? (
+              <p className="dice-history-empty">
+                {rollHistory.length === 0
+                  ? "本次会话尚无投骰记录。"
+                  : "没有匹配的投骰记录。"}
+              </p>
+            ) : (
+              <ul className="dice-history-list">
+                {filteredRollHistory.map((item) => (
+                  <li key={item.id} className="dice-history-item">
+                    <div className="dice-history-main">
+                      <div className="dice-history-meta">
+                        <span className="dice-history-actor">
+                          {item.actor_name || "成员"}
+                        </span>
+                        <span className="dice-history-label">
+                          {item.label || "常规检定"}
+                        </span>
+                      </div>
+                      <div className="dice-history-detail">
+                        <code>{item.notation}</code>
+                        {item.result && (
+                          <>
+                            <span className="dice-history-output">
+                              {item.result.output}
+                            </span>
+                            <strong className="dice-history-total">
+                              = {item.result.total}
+                            </strong>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {room.role !== "observer" && item.result && (
+                      <div className="dice-history-actions">
+                        <button
+                          type="button"
+                          className="tray-chip"
+                          disabled={rolling}
+                          onClick={() => void roll(item.notation, item.label || "")}
+                        >
+                          重投
+                        </button>
+                        <button
+                          type="button"
+                          className="tray-chip"
+                          disabled={savingRollNote}
+                          onClick={() => void saveRollAsPolaroid(item)}
+                        >
+                          {isTerminalMode ? "贴成档案" : "贴成便签"}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </TrayOverlay>
       )}
       {resultPresence.mounted && resultShown?.result && !isTerminalMode && (

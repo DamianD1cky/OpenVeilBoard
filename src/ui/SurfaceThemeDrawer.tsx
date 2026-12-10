@@ -7,6 +7,8 @@ import {
   TERMINAL_FRAME_MATERIAL_IDS,
   TERMINAL_THEME_PRESETS,
   TERMINAL_TRAY_MATERIAL_IDS,
+  loadSavedPhysicalTheme,
+  loadSavedTerminalTheme,
   resolveSurfaceTheme,
 } from "../scene/surfacePresets.js";
 import {
@@ -166,6 +168,7 @@ function LightDomeCompass({
 }
 
 export function SurfaceThemeDrawer({
+  campaignId,
   theme,
   lighting,
   initialTab = "surface",
@@ -176,6 +179,7 @@ export function SurfaceThemeDrawer({
   indentRect = null,
   exiting = false,
 }: {
+  campaignId?: string;
   theme: SurfaceTheme;
   lighting: LightingState;
   initialTab?: SurfaceDrawerTab;
@@ -194,12 +198,17 @@ export function SurfaceThemeDrawer({
   );
   const resolvedTheme = resolveSurfaceTheme(theme);
   const isTerminalTray = Boolean(resolvedTheme.tray.terminalMode);
-  const lastPhysicalRef = useRef<SurfaceTheme>({ ...DEFAULT_SURFACE_THEME });
-  const lastTerminalRef = useRef<SurfaceTheme>({
-    presetId: TERMINAL_THEME_PRESETS[0].id,
-    framePreset: TERMINAL_THEME_PRESETS[0].frameId,
-    trayPreset: TERMINAL_THEME_PRESETS[0].trayId,
-  });
+  const lastPhysicalRef = useRef<SurfaceTheme>(
+    loadSavedPhysicalTheme(campaignId) ?? { ...DEFAULT_SURFACE_THEME },
+  );
+  const lastTerminalRef = useRef<SurfaceTheme>(
+    loadSavedTerminalTheme(campaignId),
+  );
+  useEffect(() => {
+    lastPhysicalRef.current =
+      loadSavedPhysicalTheme(campaignId) ?? { ...DEFAULT_SURFACE_THEME };
+    lastTerminalRef.current = loadSavedTerminalTheme(campaignId);
+  }, [campaignId]);
   useEffect(() => {
     if (isTerminalTray) {
       lastTerminalRef.current = {
@@ -217,9 +226,9 @@ export function SurfaceThemeDrawer({
   }, [isTerminalTray, resolvedTheme.presetId, resolvedTheme.frameId, resolvedTheme.trayId]);
   const switchThemeWorld = (world: "physical" | "terminal") => {
     if (world === "terminal" && !isTerminalTray) {
-      onChange({ ...lastTerminalRef.current });
+      onChange({ ...loadSavedTerminalTheme(campaignId) });
     } else if (world === "physical" && isTerminalTray) {
-      onChange({ ...lastPhysicalRef.current });
+      onChange({ ...loadSavedPhysicalTheme(campaignId) });
     }
   };
   const visiblePresets = isTerminalTray

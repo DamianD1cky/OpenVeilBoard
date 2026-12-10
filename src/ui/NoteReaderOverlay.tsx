@@ -230,6 +230,7 @@ export function NoteReaderOverlay({
 }) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [confirmBurn, setConfirmBurn] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   const sealed = !canReadNote(note, userId, role);
   const canEdit =
@@ -279,6 +280,7 @@ export function NoteReaderOverlay({
   useEffect(() => {
     setLightboxIdx(null);
     setConfirmBurn(false);
+    setConfirmArchive(false);
   }, [note.id]);
 
   // Keyboard shortcut: E opens Edit Mode for editors (Esc is handled via TrayOverlay / handleOverlayClose)
@@ -354,13 +356,50 @@ export function NoteReaderOverlay({
           </div>
           <div className="note-reader-head-actions">
             {canEdit && !sealed && onArchiveToggle && (
-              <button
-                type="button"
-                className="note-reader-action-btn"
-                onClick={() => onArchiveToggle(note.id, !note.archivedAt)}
-              >
-                {note.archivedAt ? "放回台面" : "归档"}
-              </button>
+              !note.archivedAt && relatedEdges.length > 0 && confirmArchive ? (
+                <>
+                  <button
+                    type="button"
+                    className="note-reader-action-btn danger"
+                    title="归档会清除该线索当前所有关联连线，放回台面时不会恢复旧连线"
+                    onClick={() => {
+                      setConfirmArchive(false);
+                      onArchiveToggle(note.id, true);
+                    }}
+                  >
+                    归档（清 {relatedEdges.length} 连线）
+                  </button>
+                  <button
+                    type="button"
+                    className="note-reader-action-btn"
+                    onClick={() => setConfirmArchive(false)}
+                  >
+                    取消
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="note-reader-action-btn"
+                  title={
+                    note.archivedAt
+                      ? "放回台面（归档时清除的旧连线不会自动恢复）"
+                      : relatedEdges.length > 0
+                        ? `归档会清除 ${relatedEdges.length} 条关联连线，且恢复时不还原`
+                        : "归档到便签盒"
+                  }
+                  onClick={() => {
+                    if (!note.archivedAt && relatedEdges.length > 0) {
+                      setConfirmBurn(false);
+                      setConfirmArchive(true);
+                    } else {
+                      onArchiveToggle(note.id, !note.archivedAt);
+                    }
+                  }}
+                >
+                  {note.archivedAt ? "放回台面" : "归档"}
+                </button>
+              )
             )}
             {canEdit && !sealed && onDelete && (
               confirmBurn ? (
@@ -368,6 +407,7 @@ export function NoteReaderOverlay({
                   <button
                     type="button"
                     className="note-reader-action-btn danger"
+                    title={`永久删除「${note.title || "(无标题)"}」，此操作不可撤销`}
                     onClick={() => onDelete(note.id)}
                   >
                     确认焚毁
@@ -384,7 +424,10 @@ export function NoteReaderOverlay({
                 <button
                   type="button"
                   className="note-reader-action-btn"
-                  onClick={() => setConfirmBurn(true)}
+                  onClick={() => {
+                    setConfirmArchive(false);
+                    setConfirmBurn(true);
+                  }}
                 >
                   焚毁
                 </button>

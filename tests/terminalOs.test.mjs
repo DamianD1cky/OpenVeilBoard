@@ -166,7 +166,20 @@ import {
   meshForSides,
   spawnAsciiDiceBodies,
   stepAsciiDiceBodies,
+  settleAsciiDiceBodiesNow,
 } from "../src/features/terminal-os/asciiDiceEngine.ts";
+import {
+  searchNotes,
+  listNoteRelations,
+  formatShortNoteId,
+} from "../src/domain/noteSearch.ts";
+import {
+  saveSurfaceTheme,
+  loadSavedSurfaceTheme,
+  loadSavedPhysicalTheme,
+  loadSavedTerminalTheme,
+  loadSavedViewMode,
+} from "../src/scene/surfacePresets.js";
 
 test("asciiDiceEngine builds 3D polyhedron meshes and settles thrown dice within bounds", () => {
   assert.equal(meshForSides(4).faces.length, 4);
@@ -202,5 +215,411 @@ test("asciiDiceEngine builds 3D polyhedron meshes and settles thrown dice within
     assert.equal(b.settled, true);
     assert.ok(b.x >= b.radius && b.x <= 1200 - b.radius);
     assert.ok(b.y >= b.radius && b.y <= 620 - b.radius);
+  }
+});
+
+test("settleAsciiDiceBodiesNow skips rolling immediately with zero velocity", () => {
+  const bodies = spawnAsciiDiceBodies(
+    [
+      { value: 12, sides: 20, kept: true, flags: "" },
+      { value: 4, sides: 6, kept: true, flags: "" },
+    ],
+    900,
+    520,
+    "skip-test",
+  );
+  settleAsciiDiceBodiesNow(bodies, 900, 520);
+  for (const body of bodies) {
+    assert.equal(body.settled, true);
+    assert.equal(body.z, 0);
+    assert.equal(body.vx, 0);
+    assert.equal(body.vy, 0);
+    assert.equal(body.wx, 0);
+    assert.equal(body.wy, 0);
+    assert.equal(body.wz, 0);
+    assert.ok(body.x >= body.radius && body.x <= 900 - body.radius);
+    assert.ok(body.y >= body.radius && body.y <= 520 - body.radius);
+  }
+});
+
+function makeRichNotes() {
+  return [
+    {
+      ...sampleNotes[0],
+      id: "aaaa1111-0000-0000-0000-000000000001",
+      title: "第一线索：码头清单",
+      body: "货船在雾夜停靠三号码头",
+      capabilities: [
+        {
+          id: "clk-1",
+          type: "event_clock",
+          enabled: true,
+          data: { name: "船体失压", segments: 6, value: 2 },
+        },
+      ],
+    },
+    {
+      ...sampleNotes[1],
+      id: "bbbb2222-0000-0000-0000-000000000002",
+      title: "第一线索：仓库证词",
+      body: "守夜人听见铁门异响",
+      capabilities: [
+        {
+          id: "clk-2",
+          type: "event_clock",
+          enabled: true,
+          data: { name: "追兵逼近", segments: 4, value: 1 },
+        },
+      ],
+    },
+    {
+      ...sampleNotes[1],
+      id: "cccc3333-0000-0000-0000-000000000003",
+      title: "教会黑账",
+      body: "只有 GM 与作者可见的秘密账本",
+      capabilities: [
+        {
+          id: "sec-1",
+          type: "secret",
+          enabled: true,
+          data: { visibleTo: ["u-gm"] },
+        },
+        {
+          id: "clk-secret",
+          type: "event_clock",
+          enabled: true,
+          data: { name: "仪式倒计时", segments: 8, value: 3 },
+        },
+      ],
+      authorId: "u-gm",
+      authorName: "GM",
+    },
+    {
+      ...sampleNotes[1],
+      id: "dddd4444-0000-0000-0000-000000000004",
+      title: "旧港区地图残页",
+      body: "已归档的早期草图",
+      archivedAt: "2026-01-02T00:00:00Z",
+    },
+  ];
+}
+
+const sampleEdges = [
+  {
+    id: "e-1",
+    campaignId: "c-1",
+    fromNoteId: "aaaa1111-0000-0000-0000-000000000001",
+    toNoteId: "bbbb2222-0000-0000-0000-000000000002",
+    label: "指向同一嫌疑人 ->",
+    style: "red_yarn",
+    color: "#c83e3b",
+  },
+  {
+    id: "e-2",
+    campaignId: "c-1",
+    fromNoteId: "aaaa1111-0000-0000-0000-000000000001",
+    toNoteId: "cccc3333-0000-0000-0000-000000000003",
+    label: "暗线资金",
+    style: "red_yarn",
+    color: "#c83e3b",
+  },
+];
+
+function makeCtx(overrides = {}) {
+  const calls = [];
+  const notes = overrides.notes ?? makeRichNotes();
+  const ctx = {
+    notes,
+    edges: overrides.edges ?? sampleEdges,
+    recentRolls: overrides.recentRolls ?? [],
+    roomName: "诺斯特罗莫号",
+    joinCode: "NOST-01",
+    role: "gm",
+    userId: "u-gm",
+    userName: "GM",
+    clockText: "AD 2122 · 04:12",
+    musicPlaying: true,
+    canEditNote: () => true,
+    onOpenNote: (id) => calls.push(["open", id]),
+    onEditNote: (id) => calls.push(["edit", id]),
+    onOpenNewNote: () => calls.push(["new-modal"]),
+    onQuickCreateNote: async (title, body) => {
+      calls.push(["create", title, body]);
+      return { ...notes[0], id: "new-1", title, body };
+    },
+    onRoll: async (notation, label) => {
+      calls.push(["roll", notation, label]);
+      return {
+        id: "roll-1",
+        campaign_id: "c-1",
+        actor_id: "u-gm",
+        actor_name: "GM",
+        notation,
+        label,
+        visibility: "public",
+        status: "complete",
+        result: { total: 14, output: "1d20: [14]", dice: [], detail: [] },
+        parent_id: null,
+        check_id: null,
+        revealed_at: null,
+        created_at: "2026-01-01T00:00:00Z",
+      };
+    },
+    onLinkNotes: async (a, b, label) => {
+      calls.push(["link", a, b, label]);
+      return { ok: true };
+    },
+    onUnlinkNotes: async (a, b) => {
+      calls.push(["unlink", a, b]);
+      return { ok: true };
+    },
+    onStepClock: async (noteId, capId, delta) => {
+      calls.push(["clock", noteId, capId, delta]);
+      return { ok: true };
+    },
+    onArchiveNote: async (id, archive) => {
+      calls.push(["archive", id, archive]);
+      return { ok: true };
+    },
+    onDeleteNote: async (id) => {
+      calls.push(["delete", id]);
+      return { ok: true };
+    },
+    onSwitchTerminalPreset: (mode) => calls.push(["theme", mode]),
+    onExitTerminal: () => calls.push(["exit"]),
+    onOpenOverlay: (target) => calls.push(["overlay", target]),
+    ...overrides,
+  };
+  return { ctx, calls };
+}
+
+test("P0: invalid or ambiguous write targets perform zero writes", async () => {
+  const { ctx, calls } = makeCtx();
+
+  const outOfRangeClock = await executeDosCommand("clock C99 +1", ctx);
+  assert.equal(outOfRangeClock.lines[0].tone, "error");
+
+  const ambiguousClock = await executeDosCommand("clock +1", ctx);
+  assert.equal(ambiguousClock.lines[0].tone, "warn");
+  assert.match(ambiguousClock.lines[0].text, /AMBIGUOUS/);
+
+  const ambiguousRm = await executeDosCommand("rm 第一线索 -y", ctx);
+  assert.equal(ambiguousRm.lines[0].tone, "warn");
+  assert.match(ambiguousRm.lines[0].text, /AMBIGUOUS/);
+
+  const ambiguousArchive = await executeDosCommand("archive 第一线索 -y", ctx);
+  assert.equal(ambiguousArchive.lines[0].tone, "warn");
+  assert.match(ambiguousArchive.lines[0].text, /AMBIGUOUS/);
+
+  assert.equal(calls.length, 0);
+
+  const shortId = formatShortNoteId("aaaa1111-0000-0000-0000-000000000001");
+  const confirmRm = await executeDosCommand(`rm id:${shortId}`, ctx);
+  assert.equal(confirmRm.lines[0].tone, "warn");
+  assert.match(confirmRm.lines[0].text, /第一线索：码头清单/);
+  assert.match(confirmRm.lines[0].text, new RegExp(`rm id:${shortId} -y`));
+  assert.equal(calls.length, 0);
+
+  const confirmArchive = await executeDosCommand(`archive id:${shortId}`, ctx);
+  assert.equal(confirmArchive.lines[0].tone, "warn");
+  assert.match(confirmArchive.lines[0].text, /2 条关联连线/);
+  assert.equal(calls.length, 0);
+
+  const execArchive = await executeDosCommand(`archive id:${shortId} -y`, ctx);
+  assert.equal(execArchive.lines[0].tone, "ok");
+  assert.deepEqual(calls, [["archive", "aaaa1111-0000-0000-0000-000000000001", true]]);
+});
+
+test("P0: async write failures, conflicts, and link partial failure never print success", async () => {
+  const { ctx } = makeCtx({
+    onStepClock: async () => ({
+      ok: false,
+      conflict: true,
+      error: "远端版本已变化",
+    }),
+    onDeleteNote: async () => ({
+      ok: false,
+      error: "网络超时",
+    }),
+    onLinkNotes: async () => ({
+      ok: false,
+      edgeCreated: true,
+      edgeId: "e-new",
+      error: "标签保存超时",
+    }),
+  });
+
+  const clockConflict = await executeDosCommand("clock C1 +1", ctx);
+  assert.equal(clockConflict.lines[0].tone, "warn");
+  assert.match(clockConflict.lines[0].text, /CONFLICT/);
+
+  const deleteErr = await executeDosCommand("rm id:bbbb22 -y", ctx);
+  assert.equal(deleteErr.lines[0].tone, "error");
+  assert.match(deleteErr.lines[0].text, /ERR/);
+
+  const linkPartial = await executeDosCommand('link id:aaaa11 id:bbbb22 "同谋"', ctx);
+  assert.equal(linkPartial.lines[0].tone, "warn");
+  assert.match(linkPartial.lines[0].text, /PARTIAL/);
+  assert.match(linkPartial.lines[0].text, /连线已建立/);
+});
+
+test("P0: role permissions and canReadNote are enforced across commands and completion", async () => {
+  const { ctx: playerCtx, calls: playerCalls } = makeCtx({
+    role: "player",
+    userId: "u-player",
+    userName: "调查员",
+    canEditNote: (n) => n.authorId === "u-player",
+  });
+
+  const lsRes = await executeDosCommand("ls", playerCtx);
+  const lsText = lsRes.lines.map((l) => l.text).join("\n");
+  assert.doesNotMatch(lsText, /教会黑账/);
+  assert.match(lsText, /机密档案/);
+
+  const openSecret = await executeDosCommand("open id:cccc33", playerCtx);
+  assert.equal(openSecret.lines[0].tone, "warn");
+  assert.match(openSecret.lines[0].text, /LOCKED/);
+  assert.doesNotMatch(openSecret.lines.map((l) => l.text).join("\n"), /教会黑账|秘密账本/);
+
+  const linkSecret = await executeDosCommand("link id:aaaa11 id:cccc33", playerCtx);
+  assert.equal(linkSecret.lines[0].tone, "error");
+  assert.match(linkSecret.lines[0].text, /DENIED/);
+  assert.equal(playerCalls.some((c) => c[0] === "link"), false);
+
+  const findSecret = await executeDosCommand("find 黑账", playerCtx);
+  assert.match(findSecret.lines[0].text, /未找到/);
+
+  const clocksRes = await executeDosCommand("clock", playerCtx);
+  const clocksText = clocksRes.lines.map((l) => l.text).join("\n");
+  assert.doesNotMatch(clocksText, /仪式倒计时/);
+
+  const linksRes = await executeDosCommand("links id:aaaa11", playerCtx);
+  const linksText = linksRes.lines.map((l) => l.text).join("\n");
+  assert.doesNotMatch(linksText, /教会黑账/);
+  assert.match(linksText, /机密档案/);
+
+  const { ctx: obsCtx, calls: obsCalls } = makeCtx({
+    role: "observer",
+    userId: "u-obs",
+    userName: "旁观者",
+    canEditNote: () => false,
+  });
+  assert.equal(
+    completeDosInput("arc", obsCtx.notes, { userId: "u-obs", role: "observer" }),
+    null,
+  );
+  const obsRoll = await executeDosCommand("r 1d20", obsCtx);
+  assert.equal(obsRoll.lines[0].tone, "error");
+  assert.equal(obsCalls.length, 0);
+});
+
+test("P1: searchNotes, listNoteRelations, and rolls visibility filter accurately", async () => {
+  const notes = makeRichNotes();
+  const gmHits = searchNotes(notes, sampleEdges, "嫌疑人", { userId: "u-gm", role: "gm" }, "active");
+  assert.equal(gmHits.length, 2);
+  assert.ok(gmHits[0].reasons.includes("edge"));
+
+  const archivedHits = searchNotes(notes, sampleEdges, "残页", { userId: "u-player", role: "player" }, "archived");
+  assert.equal(archivedHits.length, 1);
+  assert.equal(archivedHits[0].note.id, "dddd4444-0000-0000-0000-000000000004");
+
+  const playerSecretHits = searchNotes(notes, sampleEdges, "黑账", { userId: "u-player", role: "player" }, "all");
+  assert.equal(playerSecretHits.length, 0);
+
+  const rels = listNoteRelations(
+    "aaaa1111-0000-0000-0000-000000000001",
+    notes,
+    sampleEdges,
+    "u-player",
+    "player",
+  );
+  assert.equal(rels.length, 2);
+  const sealedRel = rels.find((r) => r.otherId === "cccc3333-0000-0000-0000-000000000003");
+  assert.equal(sealedRel?.otherReadable, false);
+  assert.equal(sealedRel?.otherTitle, "机密档案");
+
+  const rolls = [
+    {
+      id: "r-pub",
+      campaign_id: "c-1",
+      actor_id: "u-player",
+      actor_name: "林医生",
+      notation: "1d100",
+      label: "侦查",
+      visibility: "public",
+      status: "complete",
+      result: { total: 22, output: "1d100: [22]", dice: [], detail: [] },
+      parent_id: null,
+      check_id: null,
+      revealed_at: null,
+      created_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "r-blind",
+      campaign_id: "c-1",
+      actor_id: "u-player",
+      actor_name: "林医生",
+      notation: "1d20",
+      label: "暗骰感知",
+      visibility: "blind",
+      status: "complete",
+      result: { total: 3, output: "1d20: [3]", dice: [], detail: [] },
+      parent_id: null,
+      check_id: null,
+      revealed_at: null,
+      created_at: "2026-01-01T00:01:00Z",
+    },
+  ];
+
+  const { ctx: playerRollCtx } = makeCtx({
+    role: "player",
+    userId: "u-player",
+    recentRolls: rolls,
+  });
+  const playerRollsOut = await executeDosCommand("rolls", playerRollCtx);
+  const playerRollsText = playerRollsOut.lines.map((l) => l.text).join("\n");
+  assert.match(playerRollsText, /侦查/);
+  assert.doesNotMatch(playerRollsText, /暗骰感知/);
+
+  const { ctx: gmRollCtx } = makeCtx({
+    role: "gm",
+    userId: "u-gm",
+    recentRolls: rolls,
+  });
+  const gmRollsOut = await executeDosCommand("rolls 暗骰", gmRollCtx);
+  assert.match(gmRollsOut.lines.map((l) => l.text).join("\n"), /暗骰感知/);
+});
+
+test("P2: independent physical and terminal surface preferences survive reload", () => {
+  const store = new Map();
+  const prevLocalStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => void store.set(k, String(v)),
+    removeItem: (k) => void store.delete(k),
+  };
+  try {
+    const campaignId = "camp-p2-test";
+    const customPhysical = {
+      presetId: "custom",
+      framePreset: "aged_brass",
+      trayPreset: "rough_linen",
+    };
+    saveSurfaceTheme(campaignId, customPhysical);
+    assert.equal(loadSavedViewMode(campaignId), "physical");
+
+    const terminalAmber = {
+      presetId: "amber_terminal",
+      framePreset: "blue_metal_plate",
+      trayPreset: "crt_phosphor_amber",
+    };
+    saveSurfaceTheme(campaignId, terminalAmber);
+
+    assert.equal(loadSavedViewMode(campaignId), "terminal");
+    assert.deepEqual(loadSavedSurfaceTheme(campaignId), terminalAmber);
+    assert.deepEqual(loadSavedTerminalTheme(campaignId), terminalAmber);
+    assert.deepEqual(loadSavedPhysicalTheme(campaignId), customPhysical);
+  } finally {
+    globalThis.localStorage = prevLocalStorage;
   }
 });

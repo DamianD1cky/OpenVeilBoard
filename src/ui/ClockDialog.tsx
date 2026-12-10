@@ -10,15 +10,29 @@ import {
 import { useClockText } from "./useClockText";
 import { errorText, type BoardStore } from "../domain/boardStore";
 
+import type { ActiveFloorClockInfo } from "../features/terminal-os/TerminalDesktop";
+
 export function ClockDialog({
   store,
   role,
+  eventClocks = [],
+  activeFloorClockKey = null,
+  canEditNoteId,
+  onStepEventClock,
+  onToggleEventClockBackdrop,
+  onOpenClockNote,
   onClose,
   indentRect = null,
   exiting = false,
 }: {
   store: BoardStore;
   role: string;
+  eventClocks?: ActiveFloorClockInfo[];
+  activeFloorClockKey?: string | null;
+  canEditNoteId?: (noteId: string) => boolean;
+  onStepEventClock?: (noteId: string, capId: string, delta: number) => void;
+  onToggleEventClockBackdrop?: (noteId: string, capId: string) => void;
+  onOpenClockNote?: (noteId: string) => void;
   onClose: () => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
@@ -170,6 +184,88 @@ export function ClockDialog({
           >
             保存时钟
           </button>
+        </div>
+      )}
+      {eventClocks.length > 0 && (
+        <div className="tray-event-clocks">
+          <div className="tray-event-clocks-head">
+            <span>重点事件钟 ({eventClocks.length})</span>
+          </div>
+          <div className="tray-event-clocks-list">
+            {eventClocks.map((item) => {
+              const editable = canEditNoteId ? canEditNoteId(item.noteId) : false;
+              const isActive = activeFloorClockKey === item.key;
+              const pct = Math.round((item.value / Math.max(1, item.segments)) * 100);
+              return (
+                <div
+                  key={item.key}
+                  className={`tray-event-clock-row ${isActive ? "primary" : ""} ${item.value >= item.segments ? "full" : ""}`}
+                >
+                  <div className="tray-event-clock-main">
+                    <button
+                      type="button"
+                      className="tray-event-clock-title"
+                      onClick={() => onOpenClockNote?.(item.noteId)}
+                      title={`打开来源档案「${item.noteTitle}」`}
+                    >
+                      <strong>{item.name}</strong>
+                      <small>{item.noteTitle}</small>
+                    </button>
+                    <div className="tray-event-clock-progress" aria-hidden="true">
+                      <span style={{ width: `${pct}%` }} />
+                    </div>
+                    {item.consequence && (
+                      <p className="tray-event-clock-note">{item.consequence}</p>
+                    )}
+                  </div>
+                  <div className="tray-event-clock-actions">
+                    <code className="tray-event-clock-val">
+                      {item.value}/{item.segments}
+                    </code>
+                    {editable && onStepEventClock && (
+                      <span className="tray-event-clock-steppers">
+                        <button
+                          type="button"
+                          className="tray-chip"
+                          aria-label={`回退 ${item.name}`}
+                          disabled={item.value <= 0}
+                          onClick={() =>
+                            onStepEventClock(item.noteId, item.capId, -1)
+                          }
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          className="tray-chip"
+                          aria-label={`推进 ${item.name}`}
+                          disabled={item.value >= item.segments}
+                          onClick={() =>
+                            onStepEventClock(item.noteId, item.capId, 1)
+                          }
+                        >
+                          ＋
+                        </button>
+                      </span>
+                    )}
+                    {onToggleEventClockBackdrop && (
+                      <button
+                        type="button"
+                        className="tray-chip"
+                        aria-pressed={isActive}
+                        title={isActive ? "取消设为重点事件钟" : "设为重点事件钟"}
+                        onClick={() =>
+                          onToggleEventClockBackdrop(item.noteId, item.capId)
+                        }
+                      >
+                        {isActive ? "重点" : "置顶"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </TrayOverlay>

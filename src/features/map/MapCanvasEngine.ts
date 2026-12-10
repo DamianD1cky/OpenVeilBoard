@@ -291,6 +291,20 @@ export class MapCanvasEngine {
     return this.screenToWorld(this.cssW * 0.5, this.cssH * 0.5);
   }
 
+  public clientToWorld(clientX: number, clientY: number): Point2D {
+    const scr = this.eventToScreen({ clientX, clientY });
+    return this.screenToWorld(scr.x, scr.y);
+  }
+
+  public focusWorldPoint(x: number, y: number, minScale = 0.75) {
+    const targetScale = Math.max(this.scale, Math.min(2.2, minScale));
+    this.scale = targetScale;
+    this.tx = this.cssW * 0.5 - x * this.scale;
+    this.ty = this.cssH * 0.5 - y * this.scale;
+    this.callbacks.onZoomChange(Math.round(this.scale * 100));
+    this.dirty = true;
+  }
+
   private screenToWorld(sx: number, sy: number): Point2D {
     return {
       x: (sx - this.tx) / this.scale,

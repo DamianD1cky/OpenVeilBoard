@@ -757,6 +757,67 @@ export function loadLastSurfaceTheme() {
   return { ...DEFAULT_SURFACE_THEME };
 }
 
+const ROOM_PHYSICAL_SURFACE_PREFIX = "veilboard:surface:physical:";
+const LAST_PHYSICAL_SURFACE_KEY = "veilboard:surface:physical:last";
+const ROOM_TERMINAL_SURFACE_PREFIX = "veilboard:surface:terminal:";
+const LAST_TERMINAL_SURFACE_KEY = "veilboard:surface:terminal:last";
+const ROOM_VIEW_MODE_PREFIX = "veilboard:view-mode:";
+const LAST_VIEW_MODE_KEY = "veilboard:view-mode:last";
+
+export const DEFAULT_TERMINAL_THEME = Object.freeze({
+  presetId: TERMINAL_THEME_PRESETS[0].id,
+  framePreset: TERMINAL_THEME_PRESETS[0].frameId,
+  trayPreset: TERMINAL_THEME_PRESETS[0].trayId,
+});
+
+export function isTerminalSurfaceTheme(theme) {
+  return Boolean(resolveSurfaceTheme(theme).tray.terminalMode);
+}
+
+export function loadSavedPhysicalTheme(campaignId) {
+  const candidates = [
+    campaignId ? `${ROOM_PHYSICAL_SURFACE_PREFIX}${campaignId}` : null,
+    LAST_PHYSICAL_SURFACE_KEY,
+    campaignId ? `${ROOM_SURFACE_PREFIX}${campaignId}` : null,
+    LAST_SURFACE_KEY,
+  ].filter(Boolean);
+  for (const key of candidates) {
+    const found = readStoredSurfaceTheme(key);
+    if (found && !isTerminalSurfaceTheme(found)) return found;
+  }
+  return { ...DEFAULT_SURFACE_THEME };
+}
+
+export function loadSavedTerminalTheme(campaignId) {
+  const candidates = [
+    campaignId ? `${ROOM_TERMINAL_SURFACE_PREFIX}${campaignId}` : null,
+    LAST_TERMINAL_SURFACE_KEY,
+    campaignId ? `${ROOM_SURFACE_PREFIX}${campaignId}` : null,
+    LAST_SURFACE_KEY,
+  ].filter(Boolean);
+  for (const key of candidates) {
+    const found = readStoredSurfaceTheme(key);
+    if (found && isTerminalSurfaceTheme(found)) return found;
+  }
+  return { ...DEFAULT_TERMINAL_THEME };
+}
+
+export function loadSavedViewMode(campaignId) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const roomMode = campaignId
+        ? localStorage.getItem(`${ROOM_VIEW_MODE_PREFIX}${campaignId}`)
+        : null;
+      if (roomMode === "terminal" || roomMode === "physical") return roomMode;
+      const lastMode = localStorage.getItem(LAST_VIEW_MODE_KEY);
+      if (lastMode === "terminal" || lastMode === "physical") return lastMode;
+    }
+  } catch {}
+  return isTerminalSurfaceTheme(loadSavedSurfaceTheme(campaignId))
+    ? "terminal"
+    : "physical";
+}
+
 export function loadSavedSurfaceTheme(campaignId) {
   if (campaignId) {
     const saved = readStoredSurfaceTheme(`${ROOM_SURFACE_PREFIX}${campaignId}`);
@@ -771,11 +832,26 @@ export function loadSavedSurfaceTheme(campaignId) {
 export function saveSurfaceTheme(campaignId, theme) {
   try {
     if (typeof localStorage === "undefined") return;
-    const encoded = JSON.stringify(normalizeSurfaceTheme(theme));
+    const normalized = normalizeSurfaceTheme(theme);
+    const encoded = JSON.stringify(normalized);
     if (campaignId) {
       localStorage.setItem(`${ROOM_SURFACE_PREFIX}${campaignId}`, encoded);
     }
     localStorage.setItem(LAST_SURFACE_KEY, encoded);
+    const terminal = isTerminalSurfaceTheme(normalized);
+    const mode = terminal ? "terminal" : "physical";
+    if (campaignId) {
+      localStorage.setItem(`${ROOM_VIEW_MODE_PREFIX}${campaignId}`, mode);
+      localStorage.setItem(
+        `${terminal ? ROOM_TERMINAL_SURFACE_PREFIX : ROOM_PHYSICAL_SURFACE_PREFIX}${campaignId}`,
+        encoded,
+      );
+    }
+    localStorage.setItem(LAST_VIEW_MODE_KEY, mode);
+    localStorage.setItem(
+      terminal ? LAST_TERMINAL_SURFACE_KEY : LAST_PHYSICAL_SURFACE_KEY,
+      encoded,
+    );
   } catch {}
 }
 

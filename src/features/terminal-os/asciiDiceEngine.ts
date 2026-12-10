@@ -543,6 +543,34 @@ export function stepAsciiDiceBodies(
   return { allSettled };
 }
 
+export function settleAsciiDiceBodiesNow(
+  bodies: AsciiDieBody[],
+  width: number,
+  height: number,
+): void {
+  const safeW = Math.max(300, width || 900);
+  const safeH = Math.max(200, height || 520);
+  for (let i = 0; i < 240; i += 1) {
+    const res = stepAsciiDiceBodies(bodies, 0.025, safeW, safeH);
+    if (res.allSettled) break;
+  }
+  for (const body of bodies) {
+    body.settled = true;
+    body.z = 0;
+    body.vx = 0;
+    body.vy = 0;
+    body.vz = 0;
+    body.wx = 0;
+    body.wy = 0;
+    body.wz = 0;
+    body.impactFlash = 0;
+    body.trail = [];
+    body.x = Math.max(body.radius, Math.min(safeW - body.radius, body.x));
+    body.y = Math.max(body.radius, Math.min(safeH - body.radius, body.y));
+    body.scrambleVal = formatAsciiDieValue(body.sides, body.value);
+  }
+}
+
 export function rotatePoint3D(p: Vec3, rx: number, ry: number, rz: number): Vec3 {
   // X rotation
   const cx = Math.cos(rx);

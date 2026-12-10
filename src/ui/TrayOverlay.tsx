@@ -10,7 +10,8 @@ export type TrayMenuKey =
   | "music"
   | "edge"
   | "account"
-  | "reader";
+  | "reader"
+  | "search";
 
 export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
   roomMenu: {
@@ -67,6 +68,13 @@ export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
     right: 0.25,
     top: -0.38,
     bottom: 0.38,
+    preferDir: "left",
+  },
+  search: {
+    left: -0.29,
+    right: 0.29,
+    top: -0.41,
+    bottom: 0.41,
     preferDir: "left",
   },
 };

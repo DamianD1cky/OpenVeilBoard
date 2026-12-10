@@ -21,6 +21,7 @@ export function EdgeDialog({
   edge,
   store,
   role,
+  isTerminalMode = false,
   onClose,
   indentRect = null,
   exiting = false,
@@ -28,6 +29,7 @@ export function EdgeDialog({
   edge: NoteEdge;
   store: BoardStore;
   role: string;
+  isTerminalMode?: boolean;
   onClose: () => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
@@ -43,7 +45,7 @@ export function EdgeDialog({
   return (
     <TrayOverlay
       menu="edge"
-      title="关系纸签"
+      title={isTerminalMode ? "关系标签" : "关系纸签"}
       onClose={onClose}
       exiting={exiting}
       indentRect={indentRect}
@@ -72,7 +74,7 @@ export function EdgeDialog({
         </div>
       )}
       <label className="tray-form-field">
-        <span>纸签文字</span>
+        <span>{isTerminalMode ? "关系标签" : "纸签文字"}</span>
         <input
           value={text}
           maxLength={100}
@@ -98,23 +100,25 @@ export function EdgeDialog({
           ))}
         </div>
       </div>
-      <label className="tray-form-field">
-        <span>线材</span>
-        <select
-          value={style}
-          disabled={readonly}
-          onChange={(e) => {
-            const nextStyle = e.target.value as NoteEdge["style"];
-            setStyle(nextStyle);
-            setColor(EDGE_STYLE_COLORS[nextStyle]);
-          }}
-        >
-          <option value="rope">红线</option>
-          <option value="gold">金线</option>
-          <option value="twine">麻绳</option>
-          <option value="muted">暗灰线</option>
-        </select>
-      </label>
+      {!isTerminalMode && (
+        <label className="tray-form-field">
+          <span>线材</span>
+          <select
+            value={style}
+            disabled={readonly}
+            onChange={(e) => {
+              const nextStyle = e.target.value as NoteEdge["style"];
+              setStyle(nextStyle);
+              setColor(EDGE_STYLE_COLORS[nextStyle]);
+            }}
+          >
+            <option value="rope">红线</option>
+            <option value="gold">金线</option>
+            <option value="twine">麻绳</option>
+            <option value="muted">暗灰线</option>
+          </select>
+        </label>
+      )}
       {error && (
         <p role="alert" className="tray-inline-error">
           {error}
@@ -153,7 +157,7 @@ export function EdgeDialog({
               }
             }}
           >
-            挂上纸签
+            {isTerminalMode ? "保存标签" : "挂上纸签"}
           </button>
         </div>
       )}

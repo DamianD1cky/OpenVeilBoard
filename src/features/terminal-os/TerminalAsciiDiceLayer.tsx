@@ -9,6 +9,7 @@ import { playSound } from "../audio/audioEngine.js";
 import {
   formatAsciiDieValue,
   rotatePoint3D,
+  settleAsciiDiceBodiesNow,
   spawnAsciiDiceBodies,
   stepAsciiDiceBodies,
   type AsciiDieBody,
@@ -411,15 +412,7 @@ export function TerminalAsciiDiceLayer({
       roll.result.total,
     );
     if (prefersReducedMotion()) {
-      for (let i = 0; i < 180; i += 1) {
-        const res = stepAsciiDiceBodies(bodies, 0.025, w, h);
-        if (res.allSettled) break;
-      }
-      for (const b of bodies) {
-        b.settled = true;
-        b.z = 0;
-        b.scrambleVal = formatAsciiDieValue(b.sides, b.value);
-      }
+      settleAsciiDiceBodiesNow(bodies, w, h);
       setSettled(true);
       setHitTargets(bodies.map((b) => ({ id: b.id, x: b.x, y: b.y, r: b.radius })));
     } else {
@@ -533,6 +526,39 @@ export function TerminalAsciiDiceLayer({
     dissolveRef.current.active = true;
   };
 
+  const skipAnimation = () => {
+    const bodies = bodiesRef.current;
+    if (!bodies.length || settled) return;
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const w = rect?.width || window.innerWidth * 0.9;
+    const h = rect?.height || window.innerHeight * 0.65;
+    settleAsciiDiceBodiesNow(bodies, w, h);
+    setSettled(true);
+    setHitTargets(bodies.map((b) => ({ id: b.id, x: b.x, y: b.y, r: b.radius })));
+  };
+
+  useEffect(() => {
+    if (!roll?.result || settled) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        skipAnimation();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [roll, settled]);
+
   if (!roll?.result) return null;
 
   return (
@@ -540,6 +566,7 @@ export function TerminalAsciiDiceLayer({
       <canvas
         ref={canvasRef}
         className={`term-ascii-dice-canvas ${settled ? "settled" : "rolling"}`}
+        onClick={!settled ? skipAnimation : undefined}
       />
 
       {settled &&
@@ -564,41 +591,44 @@ export function TerminalAsciiDiceLayer({
           />
         ))}
 
-      {settled && (
-        <div
-          className="term-ascii-dice-bar"
-          role="status"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <span className="term-ascii-dice-readout">
-            <em>{roll.label ? `[${roll.label}] ` : ""}</em>
-            <span>{roll.notation}</span>
-            <span> = </span>
-            <strong>{roll.result.total}</strong>
-            <small> ({roll.result.output})</small>
-          </span>
-          <div className="term-ascii-dice-actions">
+      <div
+        className={`term-ascii-dice-bar ${settled ? "settled" : "rolling"}`}
+        role="status"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <span className="term-ascii-dice-readout">
+          <em>{roll.label ? `[${roll.label}] ` : ""}</em>
+          <span>{roll.notation}</span>
+          <span> = </span>
+          <strong>{roll.result.total}</strong>
+          <small> ({roll.result.output})</small>
+        </span>
+        <div className="term-ascii-dice-actions">
+          {!settled && (
+            <button type="button" onClick={skipAnimation}>
+              [ 跳过动画 ]
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onReroll(roll.notation, roll.label || "")}
+          >
+            [ 重投 ]
+          </button>
+          {canSave && (
             <button
               type="button"
-              onClick={() => onReroll(roll.notation, roll.label || "")}
+              disabled={saving}
+              onClick={() => onSaveNote(roll)}
             >
-              [ 重投 ]
+              {saving ? "[ 写入中… ]" : "[ 贴成档案 ]"}
             </button>
-            {canSave && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => onSaveNote(roll)}
-              >
-                {saving ? "[ 写入中… ]" : "[ 贴成档案 ]"}
-              </button>
-            )}
-            <button type="button" onClick={triggerClear}>
-              [ 清除 ]
-            </button>
-          </div>
+          )}
+          <button type="button" onClick={triggerClear}>
+            [ 清除 ]
+          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -327,6 +327,11 @@ export class CounterScene {
     app.scene.environmentIntensity = ctx.controls.environment.intensity;
   }
   sync(snapshot) {
+    if (this.terminalOsMode) {
+      this._deferredSnapshot = snapshot;
+      return;
+    }
+    this._deferredSnapshot = null;
     this.app.invalidate();
     this.field.sync(snapshot.notes);
     this.rope.sync(snapshot.notes, snapshot.edges);
@@ -455,6 +460,12 @@ export class CounterScene {
     }
     this.app.setFrameloop(document.hidden ? "never" : "demand");
     this.emitIndentRect();
+    if (!next && this._deferredSnapshot) {
+      const pending = this._deferredSnapshot;
+      this._deferredSnapshot = null;
+      this.sync(pending);
+      return;
+    }
     this.app.invalidate();
   }
   setSuspended(suspended) {

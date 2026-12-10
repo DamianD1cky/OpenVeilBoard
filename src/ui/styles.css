@@ -7960,3 +7960,681 @@ body:has(.note-lightbox-overlay) .corner-bar,
     display: none;
   }
 }
+
+/* ==========================================================================
+   Shared Clue Search, Session Roll History, Event Clocks & Map Clue Bridge
+   ========================================================================== */
+.clue-search-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clue-search-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--tray-line-strong);
+  border-radius: 6px;
+  background: var(--tray-surface, rgba(255, 250, 240, 0.08));
+  color: var(--tray-ink-strong);
+  font-family: var(--font-body);
+  font-size: 13px;
+  outline: none;
+}
+.clue-search-input:focus {
+  border-color: var(--tray-ink-strong);
+}
+.clue-search-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.clue-search-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 230px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.clue-search-row {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--tray-line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tray-ink);
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+.clue-search-row:hover,
+.clue-search-row.selected {
+  border-color: var(--tray-line-strong);
+  background: color-mix(in srgb, var(--tray-ink-strong) 10%, transparent);
+}
+.clue-search-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.clue-search-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tray-ink-strong);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clue-search-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.clue-search-tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--tray-line);
+  border-radius: 999px;
+  color: var(--tray-ink-muted);
+}
+.clue-search-tag.archived {
+  border-style: dashed;
+}
+.clue-search-id {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--tray-ink-muted);
+}
+.clue-search-snippet {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--tray-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.clue-search-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--tray-ink-muted);
+}
+.clue-search-empty {
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--tray-ink-muted);
+  text-align: center;
+}
+.clue-search-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tray-line);
+}
+.clue-search-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.clue-search-detail-head strong {
+  font-size: 13px;
+  color: var(--tray-ink-strong);
+}
+.clue-search-detail-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.clue-search-relations {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.clue-search-relations > span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-muted);
+}
+.clue-search-rel-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.clue-search-rel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--tray-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tray-ink);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.clue-search-rel-chip:hover {
+  border-color: var(--tray-ink-strong);
+  color: var(--tray-ink-strong);
+}
+.clue-search-rel-arrow {
+  font-family: var(--font-mono);
+  opacity: 0.72;
+}
+.clue-search-rel-label {
+  color: var(--tray-ink-muted);
+  font-size: 10.5px;
+}
+.clue-search-rel-empty {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--tray-ink-muted);
+}
+.clue-search-kbd-hint {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--tray-ink-muted);
+  opacity: 0.85;
+}
+
+/* Session Dice History inside Dice Overlay */
+.dice-history-readonly {
+  margin: 0;
+  font-size: 12px;
+  color: var(--tray-ink-muted);
+}
+.dice-history-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tray-line);
+}
+.dice-history-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dice-history-head strong {
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: var(--tray-ink-strong);
+}
+.dice-history-head span {
+  font-size: 11px;
+  color: var(--tray-ink-muted);
+}
+.dice-history-filter {
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--tray-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font-family: var(--font-body);
+  font-size: 12px;
+  outline: none;
+}
+.dice-history-filter:focus {
+  border-color: var(--tray-ink-strong);
+}
+.dice-history-empty {
+  margin: 2px 0;
+  font-size: 12px;
+  color: var(--tray-ink-muted);
+}
+.dice-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.dice-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--tray-line);
+  border-radius: 7px;
+}
+.dice-history-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.dice-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--tray-ink-muted);
+}
+.dice-history-actor {
+  font-weight: 600;
+  color: var(--tray-ink);
+}
+.dice-history-detail {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+.dice-history-detail code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--tray-ink-strong);
+}
+.dice-history-output {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--tray-ink-muted);
+  word-break: break-all;
+}
+.dice-history-total {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--tray-ink-strong);
+}
+.dice-history-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.dice-history-actions .tray-chip {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
+/* Shared Event Clocks inside ClockDialog */
+.tray-event-clocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tray-line);
+}
+.tray-event-clocks-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tray-event-clocks-head strong {
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: var(--tray-ink-strong);
+}
+.tray-event-clocks-head span {
+  font-size: 11px;
+  color: var(--tray-ink-muted);
+}
+.tray-event-clocks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.tray-event-clock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 1px solid var(--tray-line);
+  border-radius: 7px;
+}
+.tray-event-clock-row.primary {
+  border-color: var(--tray-line-strong);
+  background: color-mix(in srgb, var(--tray-ink-strong) 8%, transparent);
+}
+.tray-event-clock-row.full .tray-event-clock-val {
+  font-weight: 700;
+}
+.tray-event-clock-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.tray-event-clock-title {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tray-ink-strong);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tray-event-clock-title:hover {
+  text-decoration: underline;
+}
+.tray-event-clock-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--tray-line);
+  overflow: hidden;
+}
+.tray-event-clock-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--tray-ink-strong);
+  transition: width 0.2s ease;
+}
+.tray-event-clock-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--tray-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tray-event-clock-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.tray-event-clock-val {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--tray-ink-strong);
+}
+.tray-event-clock-steppers {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.tray-event-clock-steppers .tray-chip,
+.tray-event-clock-actions > .tray-chip {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+/* Archive Drawer edge hint */
+.archive-bar-hint {
+  font-size: 11.5px;
+  color: var(--tray-ink-muted);
+  opacity: 0.9;
+}
+
+/* Terminal OS Focus Pulse, Clock Count & Rolling Dice Bar */
+.term-os-file.focused {
+  border-color: var(--term-ink, #3dff7f);
+  box-shadow:
+    0 0 0 2px var(--term-ink, #3dff7f),
+    0 0 22px var(--term-glow),
+    4px 4px 0 rgba(0, 0, 0, 0.72);
+}
+.term-os-clock-more {
+  margin-left: 3px;
+  padding: 0 4px;
+  border: 1px dashed var(--term-line);
+  font-size: 10px;
+  opacity: 0.85;
+}
+.term-ascii-dice-bar.rolling {
+  border-style: dashed;
+}
+
+/* Terminal Mode Overrides for New Shared Overlays */
+:root[data-terminal-mode] .clue-search-input,
+:root[data-terminal-mode] .clue-search-row,
+:root[data-terminal-mode] .clue-search-tag,
+:root[data-terminal-mode] .clue-search-rel-chip,
+:root[data-terminal-mode] .dice-history-filter,
+:root[data-terminal-mode] .dice-history-item,
+:root[data-terminal-mode] .tray-event-clock-row,
+:root[data-terminal-mode] .tray-event-clock-progress {
+  border-radius: 0;
+}
+:root[data-terminal-mode] .clue-search-detail,
+:root[data-terminal-mode] .dice-history-section,
+:root[data-terminal-mode] .tray-event-clocks {
+  border-top-style: dashed;
+}
+:root[data-terminal-mode] .clue-search-row.selected,
+:root[data-terminal-mode] .clue-search-rel-chip:hover {
+  background: var(--term-ink, var(--tray-ink-strong));
+  color: var(--term-bg, #030a05);
+  border-color: var(--term-ink, var(--tray-ink-strong));
+}
+:root[data-terminal-mode] .clue-search-row.selected .clue-search-title,
+:root[data-terminal-mode] .clue-search-row.selected .clue-search-snippet,
+:root[data-terminal-mode] .clue-search-row.selected .clue-search-id,
+:root[data-terminal-mode] .clue-search-row.selected .clue-search-tag,
+:root[data-terminal-mode] .clue-search-row.selected .clue-search-reasons,
+:root[data-terminal-mode] .clue-search-rel-chip:hover .clue-search-rel-label {
+  color: var(--term-bg, #030a05);
+  border-color: var(--term-bg, #030a05);
+  text-shadow: none;
+}
+
+/* Tactical Map Persistent Clue-Board Bridge Drawer */
+.tmap-canvas.drop-hot {
+  outline: 2px dashed rgba(230, 184, 92, 0.85);
+  outline-offset: -4px;
+}
+.tmap-clue-rail {
+  position: absolute;
+  top: 62px;
+  right: 16px;
+  width: 268px;
+  max-height: calc(100% - 144px);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(21, 23, 29, 0.92);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 245, 224, 0.14);
+  color: #f0e8d8;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  transition: right 0.18s ease;
+}
+.tmap-inspector ~ .tmap-clue-rail,
+.tmap-clue-rail:has(~ .tmap-inspector) {
+  right: 304px;
+}
+.tmap-clue-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tmap-clue-head strong {
+  display: block;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+}
+.tmap-clue-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  opacity: 0.72;
+}
+.tmap-clue-create {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 245, 224, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+.tmap-clue-create input,
+.tmap-clue-create textarea,
+.tmap-clue-search {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 245, 224, 0.16);
+  background: rgba(0, 0, 0, 0.24);
+  color: inherit;
+  font-family: var(--font-body);
+  font-size: 12px;
+  outline: none;
+}
+.tmap-clue-create textarea {
+  resize: vertical;
+  min-height: 46px;
+}
+.tmap-clue-notice {
+  margin: 0;
+  font-size: 11px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(230, 184, 92, 0.16);
+  color: #f4d68c;
+}
+.tmap-clue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.tmap-clue-empty {
+  margin: 6px 0;
+  font-size: 11.5px;
+  opacity: 0.72;
+  text-align: center;
+}
+.tmap-clue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 245, 224, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+}
+.tmap-clue-item.pinned {
+  border-color: rgba(230, 184, 92, 0.36);
+}
+.tmap-clue-item.selected {
+  border-color: rgba(230, 184, 92, 0.85);
+  background: rgba(230, 184, 92, 0.14);
+}
+.tmap-clue-main {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tmap-clue-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.tmap-clue-title-row strong {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tmap-clue-id {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.tmap-clue-meta {
+  font-size: 10.5px;
+  opacity: 0.72;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tmap-clue-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tmap-stage.tmap-diorama .tmap-clue-rail {
+  background: var(--d-panel);
+  border-color: var(--d-rule);
+  color: var(--d-ink);
+  box-shadow: 0 3px 0 rgba(85, 100, 67, 0.08), 0 8px 22px rgba(45, 52, 38, 0.14);
+}
+.tmap-stage.tmap-diorama .tmap-clue-search,
+.tmap-stage.tmap-diorama .tmap-clue-create input,
+.tmap-stage.tmap-diorama .tmap-clue-create textarea,
+.tmap-stage.tmap-diorama .tmap-clue-item,
+.tmap-stage.tmap-diorama .tmap-clue-create {
+  border-color: var(--d-rule);
+  background: rgba(164, 174, 148, 0.1);
+}
+.tmap-stage.tmap-diorama .tmap-clue-notice {
+  background: rgba(54, 89, 75, 0.14);
+  color: var(--d-accent);
+}
+:root[data-terminal-mode] .tmap-clue-rail {
+  border-radius: 0;
+  background: var(--term-bg, #030a05);
+  border: 1.5px solid var(--term-ink, #3dff7f);
+  color: var(--term-ink, #3dff7f);
+  box-shadow: 0 0 18px var(--term-glow);
+}
+:root[data-terminal-mode] .tmap-clue-search,
+:root[data-terminal-mode] .tmap-clue-create,
+:root[data-terminal-mode] .tmap-clue-create input,
+:root[data-terminal-mode] .tmap-clue-create textarea,
+:root[data-terminal-mode] .tmap-clue-item,
+:root[data-terminal-mode] .tmap-clue-notice {
+  border-radius: 0;
+  border-color: var(--term-line);
+  background: transparent;
+  color: var(--term-ink, #3dff7f);
+}
+@media (max-width: 960px) {
+  .tmap-inspector ~ .tmap-clue-rail,
+  .tmap-clue-rail:has(~ .tmap-inspector) {
+    right: 16px;
+  }
+  .tmap-clue-rail {
+    width: min(260px, calc(100% - 32px));
+  }
+}

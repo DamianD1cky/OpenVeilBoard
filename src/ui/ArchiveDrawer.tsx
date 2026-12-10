@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { IndentRect } from "./PaperDialog";
 import type { Note } from "../domain/types";
 import { errorText, type BoardStore } from "../domain/boardStore";
-import { capabilityRegistry } from "../domain/capabilityRegistry";
+import { canReadNote, capabilityRegistry } from "../domain/capabilityRegistry";
 import { darkPaper } from "../domain/paperColors.js";
 import { renderNotePreviewDataUrl } from "../features/polaroids/noteTexture.js";
 
@@ -44,9 +44,14 @@ export function ArchiveDrawer({
     return notes
       .filter((n) => {
         if (!n.archivedAt) return false;
-        if (filter && !n.capabilities.some((c) => c.enabled && c.type === filter))
+        const readable = canReadNote(n, userId, role);
+        if (
+          filter &&
+          (!readable || !n.capabilities.some((c) => c.enabled && c.type === filter))
+        )
           return false;
         if (!q) return true;
+        if (!readable) return false;
         const text = `${n.title} ${n.body}`.toLowerCase();
         return text.includes(q);
       })
@@ -55,7 +60,7 @@ export function ArchiveDrawer({
           new Date(b.archivedAt || 0).getTime() -
           new Date(a.archivedAt || 0).getTime(),
       );
-  }, [notes, query, filter]);
+  }, [notes, query, filter, userId, role]);
 
   const pageCount = Math.max(1, Math.ceil(archived.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -145,6 +150,12 @@ export function ArchiveDrawer({
         <div className="archive-bar-center">
           <span className="archive-bar-title">
             便签盒 · {String(totalArchived).padStart(2, "0")}
+          </span>
+          <span
+            className="archive-bar-hint"
+            title="归档时会清除关联连线；恢复后便签回到台面，旧连线需按需重建"
+          >
+            恢复不还原旧连线
           </span>
           {totalArchived > 0 && (
             <div className="archive-bar-filters">
@@ -238,9 +249,12 @@ export function ArchiveDrawer({
           {pageItems.map((note, idx) => {
             const canRestore =
               role !== "observer" && (note.authorId === userId || role === "gm");
-            const clockCap = note.capabilities.find(
-              (c) => c.enabled && c.type === "event_clock",
-            );
+            const readable = canReadNote(note, userId, role);
+            const clockCap = readable
+              ? note.capabilities.find(
+                  (c) => c.enabled && c.type === "event_clock",
+                )
+              : null;
             const rot = (idx % 2 === 0 ? 1 : -1) * (0.6 + (idx % 3) * 0.35);
             return (
               <article
@@ -267,7 +281,7 @@ export function ArchiveDrawer({
                   }
                 }}
               >
-                {note.cardStyle === "id_card" ? (
+                {note.cardStyle === "id_card" && readable ? (
                   <img
                     className="id-card-surface"
                     src={renderNotePreviewDataUrl(note)}
@@ -282,11 +296,15 @@ export function ArchiveDrawer({
                         档案 / {note.id.slice(-6).toUpperCase()}
                       </small>
                     )}
-                    {note.imageUrl && (
+                    {readable && note.imageUrl && (
                       <img src={note.imageUrl} alt="" draggable={false} />
                     )}
-                    <h3>{note.title}</h3>
-                    <p>{note.body.replace(/[#*`>]/g, "")}</p>
+                    <h3>{readable ? note.title : "机密便签"}</h3>
+                    <p>
+                      {readable
+                        ? note.body.replace(/[#*`>]/g, "")
+                        : "该档案已加封，需持有权限方可阅读"}
+                    </p>
                   </>
                 )}
                 {clockCap && (
