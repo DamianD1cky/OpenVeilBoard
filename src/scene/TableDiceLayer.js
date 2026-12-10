@@ -9,7 +9,11 @@ import {
   Vector3,
 } from "../engine/index.js";
 import { buildDieGeometry } from "../features/dice/proceduralGeometry.ts";
-import { getDieShape } from "../features/dice/diceShapes.ts";
+import {
+  faceCorrection,
+  getDieShape,
+  readDieFace,
+} from "../features/dice/diceShapes.ts";
 import { gsap, whenMotion } from "../shared/motion.js";
 import { panForClientX, playSound } from "../features/audio/audioEngine.js";
 
@@ -26,6 +30,21 @@ const materialPresets = {
 };
 
 const UP = new Vector3(0, 1, 0);
+const IDENTITY_QUAT = new Quaternion();
+const SIM_DT = 1 / 120;
+const SAMPLE_STRIDE = 2;
+const SAMPLE_DT = SIM_DT * SAMPLE_STRIDE; // 60Hz recorded trajectory, interpolated smoothly at any display Hz
+const MAX_SIM_TIME = 5.5;
+const STRIDE_FLOATS = 8; // px, py, pz, qx, qy, qz, qw, speed
+
+function resolveTargetFaceValue(die, landedValue) {
+  if (die.result.sides === "F") {
+    if (die.result.value < 0) return landedValue === 2 ? 2 : 1;
+    if (die.result.value > 0) return landedValue === 6 ? 6 : 5;
+    return landedValue === 4 ? 4 : 3;
+  }
+  return die.result.value;
+}
 
 function releaseDie(d) {
   gsap.killTweensOf(d.group.position);
@@ -62,6 +81,11 @@ export class TableDiceLayer {
       }
     });
     this.stats = { stepping: false, bodies: 0, state: "idle" };
+    this.playback = null;
+    this._q0 = new Quaternion();
+    this._q1 = new Quaternion();
+    this._tmpQuat = new Quaternion();
+    this._tmpVec = new Vector3();
   }
 
   setState(next) {
@@ -119,7 +143,7 @@ export class TableDiceLayer {
     return { world, halfWidth, halfHeight };
   }
 
-  createDieBody(shape, scale, layout, random) {
+  createDieBody(shape, scale, layout, random, onImpact = null) {
     const hull = new CANNON.ConvexPolyhedron({
       vertices: shape.vertices.map(
         (p) => new CANNON.Vec3(p.x * scale, p.y * scale, p.z * scale),
@@ -138,17 +162,243 @@ export class TableDiceLayer {
       const impulse = Math.abs(
         event.contact?.getImpactVelocityAlongNormal?.() ?? 0,
       );
-      if (impulse > 0.15)
-        playSound("polaroid.dock", {
+      if (impulse > 0.15) {
+        const sound = {
           volume: Math.min(0.8, impulse / 5),
           rate: 1.3 + random() * 0.35,
           pan: panForClientX(
             (body.position.x / layout.indentWidth + 0.5) *
               this.ctx.app.size.width,
           ),
-        });
+        };
+        if (onImpact) {
+          onImpact(sound);
+        } else {
+          playSound("polaroid.dock", sound);
+        }
+      }
     });
     return body;
+  }
+
+  /**
+   * Run the cannon-es roll synchronously offscreen, record 60Hz keyframes &
+   * impact sounds, then bake each die's exact polyhedral symmetry remap
+   * (`q_render = q_body * faceCorrection`) into every frame so the die lands
+   * naturally on its predetermined target value with zero post-settle spin.
+   */
+  simulateRoll(world, dice, random, soundEvents, simTimeRef) {
+    const n = dice.length;
+    const frames = [];
+    const recordFrame = () => {
+      const buf = new Float32Array(n * STRIDE_FLOATS);
+      for (let i = 0; i < n; i++) {
+        const b = dice[i].body;
+        const off = i * STRIDE_FLOATS;
+        buf[off] = b.position.x;
+        buf[off + 1] = b.position.y;
+        buf[off + 2] = b.position.z;
+        buf[off + 3] = b.quaternion.x;
+        buf[off + 4] = b.quaternion.y;
+        buf[off + 5] = b.quaternion.z;
+        buf[off + 6] = b.quaternion.w;
+        buf[off + 7] = b.velocity.length();
+      }
+      frames.push(buf);
+    };
+
+    const isCocked = (die) => {
+      const b = die.body;
+      const q = new Quaternion(
+        b.quaternion.x,
+        b.quaternion.y,
+        b.quaternion.z,
+        b.quaternion.w,
+      ).normalize();
+      const landed = readDieFace(die.shape, q);
+      const worldUp = landed.readNormal.clone().applyQuaternion(q);
+      return worldUp.dot(UP) < 0.985;
+    };
+
+    recordFrame();
+    let step = 0;
+    let simTime = 0;
+    let nudges = 0;
+    let maxTime = MAX_SIM_TIME;
+
+    while (simTime < maxTime) {
+      world.step(SIM_DT);
+      step++;
+      simTime = step * SIM_DT;
+      simTimeRef.value = simTime;
+      if (step % SAMPLE_STRIDE === 0) {
+        recordFrame();
+      }
+      if (
+        simTime > 0.6 &&
+        dice.every((d) => !d.body || d.body.sleepState === CANNON.Body.SLEEPING)
+      ) {
+        const cocked = dice.filter((d) => d.body && isCocked(d));
+        if (cocked.length > 0 && nudges < 2) {
+          nudges++;
+          maxTime = Math.min(MAX_SIM_TIME + 2.4, simTime + 1.8);
+          for (const d of cocked) {
+            d.body.wakeUp();
+            d.body.velocity.set(
+              (random() - 0.5) * 0.55,
+              0.24 + random() * 0.12,
+              (random() - 0.5) * 0.55,
+            );
+            d.body.angularVelocity.set(
+              (random() - 0.5) * 6,
+              (random() - 0.5) * 6,
+              (random() - 0.5) * 6,
+            );
+          }
+          continue;
+        }
+        break;
+      }
+    }
+
+    if (step % SAMPLE_STRIDE !== 0) {
+      recordFrame();
+    }
+
+    const numFrames = frames.length;
+    const lastBuf = frames[numFrames - 1];
+    const qBody = new Quaternion();
+    const qRender = new Quaternion();
+    const qLevel = new Quaternion();
+    const qLevelStep = new Quaternion();
+    const startVisualQuats = [];
+
+    // Bake exact symmetry remap & any tiny residual floor-leveling into recorded keyframes
+    for (let i = 0; i < n; i++) {
+      const die = dice[i];
+      const off = i * STRIDE_FLOATS;
+      const finalBodyQuat = new Quaternion(
+        lastBuf[off + 3],
+        lastBuf[off + 4],
+        lastBuf[off + 5],
+        lastBuf[off + 6],
+      ).normalize();
+      const landed = readDieFace(die.shape, finalBodyQuat);
+      const targetVal = resolveTargetFaceValue(die, landed.value);
+      const corr = faceCorrection(die.shape, finalBodyQuat, targetVal);
+
+      // Pure tilt leveling (zero yaw twist) if sleep stopped slightly off-level
+      const targetFace =
+        die.shape.faces.find((f) => f.value === targetVal) ??
+        die.shape.faces[0];
+      const finalVisualQuat = finalBodyQuat.clone().multiply(corr).normalize();
+      const actualUp = targetFace.readNormal
+        .clone()
+        .applyQuaternion(finalVisualQuat)
+        .normalize();
+      const needsLevel = actualUp.dot(UP) < 0.9999;
+      if (needsLevel) {
+        qLevel.setFromUnitVectors(actualUp, UP);
+      }
+
+      const levelWindow = Math.min(8, Math.max(1, numFrames - 1));
+      const levelStart = numFrames - 1 - levelWindow;
+
+      for (let f = 0; f < numFrames; f++) {
+        const buf = frames[f];
+        qBody.set(buf[off + 3], buf[off + 4], buf[off + 5], buf[off + 6]);
+        qRender.copy(qBody).multiply(corr).normalize();
+        if (needsLevel && f > levelStart) {
+          const blend = (f - levelStart) / levelWindow;
+          const eased = blend * blend * (3 - 2 * blend);
+          qLevelStep.slerpQuaternions(IDENTITY_QUAT, qLevel, eased);
+          qRender.premultiply(qLevelStep).normalize();
+        }
+        buf[off + 3] = qRender.x;
+        buf[off + 4] = qRender.y;
+        buf[off + 5] = qRender.z;
+        buf[off + 6] = qRender.w;
+      }
+
+      startVisualQuats.push(
+        new Quaternion(
+          frames[0][off + 3],
+          frames[0][off + 4],
+          frames[0][off + 5],
+          frames[0][off + 6],
+        ),
+      );
+      die.body = null;
+    }
+
+    soundEvents.sort((a, b) => a.time - b.time);
+
+    return {
+      frames,
+      duration: Math.max(SAMPLE_DT, (numFrames - 1) * SAMPLE_DT),
+      soundEvents,
+      soundCursor: 0,
+      startVisualQuats,
+    };
+  }
+
+  applyPlaybackSample(playback, sampleFloat, pulseCards = false) {
+    const { frames } = playback;
+    const maxIdx = frames.length - 1;
+    const clamped = Math.max(0, Math.min(maxIdx, sampleFloat));
+    const i0 = Math.floor(clamped);
+    const i1 = Math.min(maxIdx, i0 + 1);
+    const alpha = clamped - i0;
+    const f0 = frames[i0];
+    const f1 = frames[i1];
+    const q0 = this._q0;
+    const q1 = this._q1;
+
+    for (let i = 0; i < this.dice.length; i++) {
+      const die = this.dice[i];
+      const off = i * STRIDE_FLOATS;
+      const px = f0[off] + (f1[off] - f0[off]) * alpha;
+      const py = f0[off + 1] + (f1[off + 1] - f0[off + 1]) * alpha;
+      const pz = f0[off + 2] + (f1[off + 2] - f0[off + 2]) * alpha;
+      die.group.position.set(px, py, pz);
+      q0.set(f0[off + 3], f0[off + 4], f0[off + 5], f0[off + 6]);
+      if (i0 === i1 || alpha <= 1e-4) {
+        die.group.quaternion.copy(q0);
+      } else {
+        q1.set(f1[off + 3], f1[off + 4], f1[off + 5], f1[off + 6]);
+        die.group.quaternion.slerpQuaternions(q0, q1, alpha);
+      }
+      if (pulseCards) {
+        const speed = f0[off + 7] + (f1[off + 7] - f0[off + 7]) * alpha;
+        if (speed > 0.9) {
+          for (const card of this.field.cards.values()) {
+            if (
+              Math.hypot(
+                card.object.position.x - px,
+                card.object.position.z - pz,
+              ) < 0.35
+            ) {
+              card.pulse();
+            }
+          }
+        }
+      }
+    }
+  }
+
+  finishPlayback(playback) {
+    this.applyPlaybackSample(playback, playback.frames.length - 1, false);
+    this.settled = true;
+    this.stats.stepping = false;
+    this.playback = null;
+    this.world = null;
+    for (const die of this.dice) {
+      die.restY = die.group.position.y;
+      die.settledPos.copy(die.group.position);
+      die.readQuaternion.copy(die.group.quaternion);
+    }
+    this.setState("settled");
+    this.resultTimer = setTimeout(() => this.onSettled(this.roll), 60);
   }
 
   createDieEntry(result, config, scale, floorY, random) {
@@ -262,9 +512,9 @@ export class TableDiceLayer {
         this.sweepBatchOut(unmatchedOld, false);
       }
       this.world = null;
+      this.playback = null;
       this.settled = false;
       this.stats.stepping = false;
-      this.dice = matched.map((m) => m.die);
       this.setState("rolling");
 
       const halfWidth = layout.indentWidth / 2 - 0.03;
@@ -299,104 +549,11 @@ export class TableDiceLayer {
         pan: fromDocked ? -0.45 : 0,
       });
 
-      let launched = false;
-      const startPhysics = () => {
-        if (launched || this.disposed || token !== this.throwToken) return;
-        launched = true;
-        const {
-          world,
-          halfWidth: hw,
-          halfHeight: hh,
-        } = this.createWorld(layout, floorY, zone);
-        this.world = world;
-        const allDice = [];
-
-        // Hand off scooped dice seamlessly to physics at their exact world pose
-        matched.forEach(({ die, result }, i) => {
-          die.result = result;
-          die.baseScale = scale;
-          die.randomYaw = random() * 6.28;
-          die.group.scale.setScalar(scale);
-          const body = this.createDieBody(die.shape, scale, layout, random);
-          body.position.set(
-            die.group.position.x,
-            die.group.position.y,
-            die.group.position.z,
-          );
-          body.quaternion.set(
-            die.group.quaternion.x,
-            die.group.quaternion.y,
-            die.group.quaternion.z,
-            die.group.quaternion.w,
-          );
-          if (fromDocked) {
-            body.velocity.set(
-              1.45 + random() * 1.15,
-              0.42 + random() * 0.5,
-              -1.15 - random() * 0.85,
-            );
-          } else {
-            // Toss briskly toward the opposite side of center so dice tumble cleanly
-            const dirX =
-              anchorX > 0.15
-                ? -(0.9 + random() * 1.1)
-                : anchorX < -0.15
-                  ? 0.9 + random() * 1.1
-                  : (random() - 0.5) * 2.1;
-            const dirZ =
-              anchorZ > 0.15
-                ? -(0.75 + random() * 0.95)
-                : anchorZ < -0.15
-                  ? 0.75 + random() * 0.95
-                  : (random() - 0.5) * 1.8;
-            body.velocity.set(dirX, 0.55 + random() * 0.55, dirZ);
-          }
-          body.angularVelocity.set(
-            (random() - 0.5) * 22,
-            (random() - 0.5) * 22,
-            (random() - 0.5) * 22,
-          );
-          world.addBody(body);
-          die.body = body;
-          allDice.push(die);
-        });
-
-        // Join any newly added dice smoothly from the left in the same throw
-        unmatchedNew.forEach((result, idx) => {
-          const die = this.createDieEntry(result, config, scale, floorY, random);
-          const body = this.createDieBody(die.shape, scale, layout, random);
-          body.position.set(
-            -hw * 0.72 + random() * 0.14,
-            floorY + 0.42 + idx * 0.015,
-            (fromDocked ? hh * 0.45 : (random() - 0.5) * hh * 0.65) +
-              (random() - 0.5) * 0.12,
-          );
-          body.velocity.set(
-            1.25 + random() * 1.2,
-            0.3 + random() * 0.6,
-            fromDocked ? -0.95 - random() * 0.7 : (random() - 0.5) * 1.2,
-          );
-          body.angularVelocity.set(
-            random() * 20 - 10,
-            random() * 20 - 10,
-            random() * 20 - 10,
-          );
-          body.quaternion.setFromEuler(random() * 6, random() * 6, random() * 6);
-          world.addBody(body);
-          die.body = body;
-          allDice.push(die);
-        });
-
-        this.dice = allDice;
-        this.elapsed = 0;
-        this.settled = false;
-        this.stats.bodies = this.dice.length;
-        this.stats.stepping = this.dice.length > 0;
-      };
-
-      // Scoop animation for reused dice
+      // Compute scoop targets deterministically first so we can pre-simulate
+      // the full physics roll right away and hand off seamlessly into the
+      // symmetry-remapped start pose with zero visual pop.
       const cols = Math.max(2, Math.ceil(Math.sqrt(matched.length)));
-      matched.forEach(({ die }, i) => {
+      const scoopPlans = matched.map(({ die, result }, i) => {
         gsap.killTweensOf(die.group.position);
         gsap.killTweensOf(die.group.scale);
         gsap.killTweensOf(die.group.quaternion);
@@ -411,7 +568,10 @@ export class TableDiceLayer {
           random() - 0.5,
         ).normalize();
         const spinAngle = 1.6 + random() * 1.4;
-        const spinQ = new Quaternion();
+        const endBodyQuat = new Quaternion()
+          .setFromAxisAngle(spinAxis, spinAngle)
+          .multiply(startQuat)
+          .normalize();
 
         const col = i % cols;
         const row = Math.floor(i / cols);
@@ -432,13 +592,149 @@ export class TableDiceLayer {
         );
         const ty = floorY + 0.34 + i * 0.018;
 
-        if (scoopDur <= 0.005) {
-          die.group.position.set(tx, ty, tz);
-          die.group.scale.setScalar(scale);
-          if (i === matched.length - 1) startPhysics();
+        die.result = result;
+        die.baseScale = scale;
+        die.randomYaw = random() * 6.28;
+
+        return {
+          die,
+          startPos,
+          startScale,
+          startQuat,
+          tx,
+          ty,
+          tz,
+          endBodyQuat,
+        };
+      });
+
+      // Build and run offline physics simulation from exact post-scoop poses
+      const {
+        world,
+        halfWidth: hw,
+        halfHeight: hh,
+      } = this.createWorld(layout, floorY, zone);
+      const soundEvents = [];
+      const simTimeRef = { value: 0 };
+      const allDice = [];
+      const newDice = [];
+
+      scoopPlans.forEach(({ die, tx, ty, tz, endBodyQuat }) => {
+        let lastSound = -1;
+        const body = this.createDieBody(die.shape, scale, layout, random, (s) => {
+          if (soundEvents.length < 48 && simTimeRef.value - lastSound >= 0.025) {
+            lastSound = simTimeRef.value;
+            soundEvents.push({ time: simTimeRef.value, ...s });
+          }
+        });
+        body.position.set(tx, ty, tz);
+        body.quaternion.set(
+          endBodyQuat.x,
+          endBodyQuat.y,
+          endBodyQuat.z,
+          endBodyQuat.w,
+        );
+        if (fromDocked) {
+          body.velocity.set(
+            1.45 + random() * 1.15,
+            0.42 + random() * 0.5,
+            -1.15 - random() * 0.85,
+          );
+        } else {
+          // Toss briskly toward the opposite side of center so dice tumble cleanly
+          const dirX =
+            anchorX > 0.15
+              ? -(0.9 + random() * 1.1)
+              : anchorX < -0.15
+                ? 0.9 + random() * 1.1
+                : (random() - 0.5) * 2.1;
+          const dirZ =
+            anchorZ > 0.15
+              ? -(0.75 + random() * 0.95)
+              : anchorZ < -0.15
+                ? 0.75 + random() * 0.95
+                : (random() - 0.5) * 1.8;
+          body.velocity.set(dirX, 0.55 + random() * 0.55, dirZ);
+        }
+        body.angularVelocity.set(
+          (random() - 0.5) * 22,
+          (random() - 0.5) * 22,
+          (random() - 0.5) * 22,
+        );
+        world.addBody(body);
+        die.body = body;
+        allDice.push(die);
+      });
+
+      unmatchedNew.forEach((result, idx) => {
+        const die = this.createDieEntry(result, config, scale, floorY, random);
+        if (scoopDur > 0.005) die.group.visible = false;
+        let lastSound = -1;
+        const body = this.createDieBody(die.shape, scale, layout, random, (s) => {
+          if (soundEvents.length < 48 && simTimeRef.value - lastSound >= 0.025) {
+            lastSound = simTimeRef.value;
+            soundEvents.push({ time: simTimeRef.value, ...s });
+          }
+        });
+        body.position.set(
+          -hw * 0.72 + random() * 0.14,
+          floorY + 0.42 + idx * 0.015,
+          (fromDocked ? hh * 0.45 : (random() - 0.5) * hh * 0.65) +
+            (random() - 0.5) * 0.12,
+        );
+        body.velocity.set(
+          1.25 + random() * 1.2,
+          0.3 + random() * 0.6,
+          fromDocked ? -0.95 - random() * 0.7 : (random() - 0.5) * 1.2,
+        );
+        body.angularVelocity.set(
+          random() * 20 - 10,
+          random() * 20 - 10,
+          random() * 20 - 10,
+        );
+        body.quaternion.setFromEuler(random() * 6, random() * 6, random() * 6);
+        world.addBody(body);
+        die.body = body;
+        allDice.push(die);
+        newDice.push(die);
+      });
+
+      const playback = this.simulateRoll(
+        world,
+        allDice,
+        random,
+        soundEvents,
+        simTimeRef,
+      );
+      this.dice = allDice;
+      this.stats.bodies = this.dice.length;
+
+      let launched = false;
+      const startPlayback = () => {
+        if (launched || this.disposed || token !== this.throwToken) return;
+        launched = true;
+        for (const d of newDice) d.group.visible = true;
+        for (const d of allDice) d.group.scale.setScalar(scale);
+        if (whenMotion(1) <= 0.005) {
+          this.finishPlayback(playback);
           return;
         }
+        this.playback = playback;
+        this.elapsed = 0;
+        this.settled = false;
+        this.stats.stepping = this.dice.length > 0;
+        this.applyPlaybackSample(playback, 0, false);
+      };
 
+      if (scoopDur <= 0.005) {
+        startPlayback();
+        return;
+      }
+
+      // Scoop animation smoothly tumbles each reused die directly into its
+      // exact symmetry-remapped frame-0 pose (`playback.startVisualQuats[i]`)
+      scoopPlans.forEach(({ die, startPos, startScale, startQuat, tx, ty, tz }, i) => {
+        const targetQuat = playback.startVisualQuats[i];
         const travel = { t: 0 };
         die.tweenObj = travel;
         gsap.to(travel, {
@@ -453,11 +749,10 @@ export class TableDiceLayer {
               startPos.z + (tz - startPos.z) * t,
             );
             die.group.scale.setScalar(startScale + (scale - startScale) * t);
-            spinQ.setFromAxisAngle(spinAxis, spinAngle * t);
-            die.group.quaternion.copy(startQuat).premultiply(spinQ);
+            die.group.quaternion.slerpQuaternions(startQuat, targetQuat, t);
           },
           onComplete: () => {
-            if (i === matched.length - 1) startPhysics();
+            if (i === scoopPlans.length - 1) startPlayback();
           },
         });
       });
@@ -477,11 +772,20 @@ export class TableDiceLayer {
         halfWidth,
         halfHeight,
       } = this.createWorld(layout, floorY, zone);
-      this.world = world;
+      const soundEvents = [];
+      const simTimeRef = { value: 0 };
+      this.world = null;
+      this.playback = null;
       this.dice = [];
       for (const [i, result] of results.entries()) {
         const die = this.createDieEntry(result, config, scale, floorY, random);
-        const body = this.createDieBody(die.shape, scale, layout, random);
+        let lastSound = -1;
+        const body = this.createDieBody(die.shape, scale, layout, random, (s) => {
+          if (soundEvents.length < 48 && simTimeRef.value - lastSound >= 0.025) {
+            lastSound = simTimeRef.value;
+            soundEvents.push({ time: simTimeRef.value, ...s });
+          }
+        });
         if (fromCorner) {
           body.position.set(
             -halfWidth * 0.72 + (i % 4) * 0.06 + random() * 0.05,
@@ -515,10 +819,24 @@ export class TableDiceLayer {
         die.body = body;
         this.dice.push(die);
       }
+
+      const playback = this.simulateRoll(
+        world,
+        this.dice,
+        random,
+        soundEvents,
+        simTimeRef,
+      );
+      this.stats.bodies = this.dice.length;
+      if (whenMotion(1) <= 0.005) {
+        this.finishPlayback(playback);
+        return;
+      }
+      this.playback = playback;
       this.elapsed = 0;
       this.settled = false;
-      this.stats.bodies = this.dice.length;
       this.stats.stepping = this.dice.length > 0;
+      this.applyPlaybackSample(playback, 0, false);
       this.setState("rolling");
     };
 
@@ -531,68 +849,28 @@ export class TableDiceLayer {
   }
 
   frame(dt) {
-    if (!this.world || this.settled || !this.dice.length) return;
+    const playback = this.playback;
+    if (!playback || this.settled || !this.dice.length) return;
     this.elapsed += Math.min(dt, 0.05);
-    this.world.step(1 / 120, Math.min(dt, 0.05), 6);
-    for (const die of this.dice) {
-      if (!die.body) continue;
-      die.group.position.copy(die.body.position);
-      die.group.quaternion.copy(die.body.quaternion);
-      if (die.body.velocity.length() > 0.9)
-        for (const card of this.field.cards.values()) {
-          if (
-            Math.hypot(
-              card.object.position.x - die.body.position.x,
-              card.object.position.z - die.body.position.z,
-            ) < 0.35
-          )
-            card.pulse();
-        }
-    }
-    if (
-      this.elapsed > 5 ||
-      (this.elapsed > 0.6 &&
-        this.dice.every(
-          (d) => !d.body || d.body.sleepState === CANNON.Body.SLEEPING,
-        ))
+
+    while (
+      playback.soundCursor < playback.soundEvents.length &&
+      playback.soundEvents[playback.soundCursor].time <= this.elapsed
     ) {
-      this.settled = true;
-      this.stats.stepping = false;
-      this.world = null;
-      for (const die of this.dice) {
-        if (die.body) {
-          die.body.velocity.setZero();
-          die.body.angularVelocity.setZero();
-          die.body.sleep();
-        }
-        die.restY = die.group.position.y;
-        die.settledPos.copy(die.group.position);
-        const value =
-          die.result.sides === "F"
-            ? die.result.value < 0
-              ? 1
-              : die.result.value > 0
-                ? 5
-                : 3
-            : die.result.value;
-        const face =
-          die.shape.faces.find((f) => f.value === value) ?? die.shape.faces[0];
-        const q = new Quaternion().setFromUnitVectors(face.readNormal, UP);
-        q.premultiply(new Quaternion().setFromAxisAngle(UP, die.randomYaw));
-        die.readQuaternion.copy(q);
-        const from = die.group.quaternion.clone(),
-          progress = { t: 0 };
-        die.tweenObj = progress;
-        gsap.to(progress, {
-          t: 1,
-          duration: whenMotion(0.3),
-          onUpdate: () =>
-            die.group.quaternion.slerpQuaternions(from, q, progress.t),
-        });
-      }
-      this.setState("settled");
-      this.resultTimer = setTimeout(() => this.onSettled(this.roll), 320);
+      const ev = playback.soundEvents[playback.soundCursor++];
+      playSound("polaroid.dock", {
+        volume: ev.volume,
+        rate: ev.rate,
+        pan: ev.pan,
+      });
     }
+
+    if (this.elapsed >= playback.duration) {
+      this.finishPlayback(playback);
+      return;
+    }
+
+    this.applyPlaybackSample(playback, this.elapsed / SAMPLE_DT, true);
   }
 
   /**
@@ -867,6 +1145,7 @@ export class TableDiceLayer {
     const batch = this.dice;
     this.dice = [];
     this.world = null;
+    this.playback = null;
     this.settled = true;
     this.stats.stepping = false;
     this.stats.bodies = 0;
@@ -930,7 +1209,7 @@ export class TableDiceLayer {
       (a, b) => a.group.position.x - b.group.position.x,
     );
     sorted.forEach((d, i) => {
-      if (immediate) {
+      if (immediate || !d.group.visible) {
         releaseDie(d);
         return;
       }
@@ -988,6 +1267,7 @@ export class TableDiceLayer {
     const dice = this.dice;
     this.dice = [];
     this.world = null;
+    this.playback = null;
     this.stats.bodies = 0;
     this.dockBounds = null;
     this.dockHovered = false;
