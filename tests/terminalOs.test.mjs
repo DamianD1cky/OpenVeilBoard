@@ -710,7 +710,7 @@ test("terminal chat formats distinct GM/PL/OBS prefixes and parses CMD/CHAT inpu
   assert.equal(sanitizeTerminalChatMessage(gmMsg, "c-1")?.id, "m-gm");
 });
 
-test("terminalClockFx resolves 4 severity tiers and honors per-clock glitch toggle", () => {
+test("terminalClockFx escalates from segment 1 through full trigger and honors per-clock glitch toggle", () => {
   const baseClock = {
     key: "n-1:clk-1",
     noteId: "n-1",
@@ -718,7 +718,7 @@ test("terminalClockFx resolves 4 severity tiers and honors per-clock glitch togg
     noteTitle: "停泊舱日志",
     name: "船体失压",
     segments: 6,
-    value: 2,
+    value: 0,
     consequence: "舱室全面真空化",
     primary: true,
   };
@@ -728,17 +728,27 @@ test("terminalClockFx resolves 4 severity tiers and honors per-clock glitch togg
   const nominal = resolveClockSeverity(baseClock);
   assert.equal(nominal.severity, "nominal");
   assert.equal(nominal.glitchActive, false);
+  assert.equal(nominal.intensity, 0);
   assert.equal(nominal.pulseIntervalRangeMs, null);
+
+  const seg1 = resolveClockSeverity({ ...baseClock, value: 1 });
+  const seg2 = resolveClockSeverity({ ...baseClock, value: 2 });
+  assert.equal(seg1.severity, "ripple");
+  assert.equal(seg1.glitchActive, true);
+  assert.ok(seg1.stepImpulseMs > 0);
+  assert.ok(seg2.intensity > seg1.intensity, "each step increases glitch intensity");
 
   const drift = resolveClockSeverity({ ...baseClock, value: 3 });
   assert.equal(drift.severity, "drift");
   assert.equal(drift.glitchActive, true);
+  assert.ok(drift.intensity > seg2.intensity);
   assert.ok(Array.isArray(drift.pulseIntervalRangeMs));
 
   const critical = resolveClockSeverity({ ...baseClock, value: 5 });
   assert.equal(critical.severity, "critical");
   assert.equal(critical.remaining, 1);
   assert.equal(critical.glitchActive, true);
+  assert.ok(critical.intensity > drift.intensity);
   assert.ok(
     critical.pulseIntervalRangeMs[0] < drift.pulseIntervalRangeMs[0],
     "critical tier pulses more frequently than drift tier",
@@ -746,6 +756,7 @@ test("terminalClockFx resolves 4 severity tiers and honors per-clock glitch togg
 
   const triggered = resolveClockSeverity({ ...baseClock, value: 6 });
   assert.equal(triggered.severity, "triggered");
+  assert.equal(triggered.intensity, 1);
   assert.equal(triggered.glitchActive, true);
 
   const calmClock = resolveClockSeverity({
@@ -762,11 +773,16 @@ test("terminalClockFx resolves 4 severity tiers and honors per-clock glitch togg
 
 test("terminalClockFx generates deterministic glitch slices, scrambled text, and CLOCKD logs", () => {
   assert.deepEqual(generateGlitchSlices("nominal", 1), []);
-  const criticalSlices = generateGlitchSlices("critical", 42, false);
-  const burstSlices = generateGlitchSlices("triggered", 42, true);
-  assert.equal(criticalSlices.length, 3);
-  assert.equal(burstSlices.length, 5);
-  assert.deepEqual(criticalSlices, generateGlitchSlices("critical", 42, false));
+  const rippleSlices = generateGlitchSlices("ripple", 42, false, 0.35);
+  const criticalSlices = generateGlitchSlices("critical", 42, false, 0.88);
+  const burstSlices = generateGlitchSlices("triggered", 42, true, 1);
+  assert.equal(rippleSlices.length, 2);
+  assert.equal(criticalSlices.length, 5);
+  assert.equal(burstSlices.length, 7);
+  assert.deepEqual(
+    criticalSlices,
+    generateGlitchSlices("critical", 42, false, 0.88),
+  );
 
   const scrambled = scrambleGlitchText("船体失压 · 停泊舱", 7, 0.5);
   assert.equal(Array.from(scrambled).length, Array.from("船体失压 · 停泊舱").length);

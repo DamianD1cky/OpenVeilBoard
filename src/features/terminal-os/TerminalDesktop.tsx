@@ -23,7 +23,13 @@ import type { BoardCallbacks } from "../../ui/FallbackBoard2D";
 import type { IndentRect } from "../../ui/PaperDialog";
 import { useClockText } from "../../ui/useClockText";
 import { TerminalAsciiDiceLayer } from "./TerminalAsciiDiceLayer";
-import { TerminalClockBackdrop } from "./TerminalClockBackdrop";
+import {
+  CALM_SCREEN_FX,
+  TerminalClockBackdrop,
+  TerminalClockInterruptModal,
+  type TerminalInterruptPayload,
+  type TerminalScreenGlitchState,
+} from "./TerminalClockBackdrop";
 import {
   formatClockTransitionLog,
   resolveClockSeverity,
@@ -215,6 +221,11 @@ export function TerminalDesktop({
 
   const [consoleExpanded, setConsoleExpanded] = useState(false);
   const [clockMenuOpen, setClockMenuOpen] = useState(false);
+  const [screenFx, setScreenFx] =
+    useState<TerminalScreenGlitchState>(CALM_SCREEN_FX);
+  const [interruptAlert, setInterruptAlert] =
+    useState<TerminalInterruptPayload | null>(null);
+  const dismissInterruptRef = useRef<() => void>(() => {});
   const [commandInput, setCommandInput] = useState("");
   const [inputMode, setInputMode] = useState<TerminalInputMode>("cmd");
   const [cmdHistory, setCmdHistory] = useState<string[]>([]);
@@ -999,7 +1010,18 @@ export function TerminalDesktop({
     >
       <div className="term-os-bezel-frame">
         <div className="term-os-screen" style={screenStyle}>
-          {/* Top Retro OS Menu Bar */}
+          <div
+            className={`term-os-screen-inner fx-${screenFx.phase}`}
+            style={
+              {
+                "--screen-shake-x": `${screenFx.shakeX}px`,
+                "--screen-shake-y": `${screenFx.shakeY}px`,
+                "--screen-skew": `${screenFx.skewDeg}deg`,
+                "--screen-glitch-intensity": screenFx.intensity,
+              } as CSSProperties
+            }
+          >
+            {/* Top Retro OS Menu Bar */}
           <header className="term-os-menubar" role="banner">
             <div className="term-os-menubar-left">
               <button
@@ -1292,8 +1314,13 @@ export function TerminalDesktop({
           >
             <TerminalClockBackdrop
               clock={activeFloorClock}
+              terminalMode={terminalMode}
               activeModal={activeModal}
-              onOpenNote={callbacks.onSelect}
+              onScreenFxChange={setScreenFx}
+              onInterruptChange={(payload, resolveInterrupt) => {
+                setInterruptAlert(payload);
+                dismissInterruptRef.current = resolveInterrupt;
+              }}
             />
             {linkStartNote && (
               <div className="term-os-link-banner" role="status">
@@ -1803,6 +1830,12 @@ export function TerminalDesktop({
               </button>
             </div>
           </section>
+          </div>
+          <TerminalClockInterruptModal
+            alert={interruptAlert}
+            onDismiss={() => dismissInterruptRef.current()}
+            onOpenNote={callbacks.onSelect}
+          />
         </div>
       </div>
     </div>
