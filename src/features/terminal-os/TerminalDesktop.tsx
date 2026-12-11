@@ -77,6 +77,7 @@ export interface ActiveFloorClockInfo {
   consequence: string;
   primary: boolean;
   glitch?: boolean;
+  atmosphere?: string;
 }
 
 interface TerminalDesktopProps {

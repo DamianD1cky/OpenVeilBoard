@@ -1,9 +1,11 @@
 const CRT_PREFS_KEY = "veilboard:crt:prefs";
 const CRT_EVENT = "veilboard:crt-change";
+const PHYSICAL_PRESETS = new Set(["auto", "storm", "ember", "void", "quake"]);
 
 export const DEFAULT_CRT_PREFS = Object.freeze({
   glow: true,
   glitch: true,
+  physicalPreset: "auto",
 });
 
 function normalizeCrtPrefs(raw) {
@@ -11,6 +13,9 @@ function normalizeCrtPrefs(raw) {
     glow: typeof raw?.glow === "boolean" ? raw.glow : DEFAULT_CRT_PREFS.glow,
     glitch:
       typeof raw?.glitch === "boolean" ? raw.glitch : DEFAULT_CRT_PREFS.glitch,
+    physicalPreset: PHYSICAL_PRESETS.has(raw?.physicalPreset)
+      ? raw.physicalPreset
+      : DEFAULT_CRT_PREFS.physicalPreset,
   });
 }
 

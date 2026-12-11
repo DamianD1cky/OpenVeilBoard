@@ -1,10 +1,15 @@
 import type { CapabilityPanelProps } from "./types";
+import {
+  PHYSICAL_CLOCK_PRESETS,
+  normalizePhysicalPreset,
+} from "../../scene/physicalClockFx";
 export function EventClockPanel({
   data,
   readonly,
   onChange,
 }: CapabilityPanelProps) {
   const segments = Math.max(2, Math.min(24, Number(data.segments) || 6));
+  const activeAtmosphere = normalizePhysicalPreset(data.atmosphere);
   return (
     <div className="event-clock-panel">
       <input
@@ -125,15 +130,48 @@ export function EventClockPanel({
             type="button"
             disabled={readonly}
             aria-pressed={data.glitch !== false}
-            title="控制终端模式下逼近满格时是否触发故障艺术效果"
+            title="控制物理3D与终端模式下，事件钟逼近满格或触发时的危机视效"
             onClick={() =>
               onChange({ ...data, glitch: data.glitch === false })
             }
           >
-            {data.glitch === false ? "静默进度钟" : "⚡ 终端故障效"}
+            {data.glitch === false ? "静默进度钟" : "⚡ 危机视效"}
           </button>
         )}
       </div>
+      {data.pinned !== false && data.glitch !== false && (
+        <div className="clock-atmosphere-picker">
+          <span className="clock-atmosphere-label">物理桌面氛围预设</span>
+          <div
+            className="clock-atmosphere-chips"
+            role="group"
+            aria-label="物理桌面氛围预设"
+          >
+            {PHYSICAL_CLOCK_PRESETS.map((preset) => {
+              const selected = activeAtmosphere === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  disabled={readonly}
+                  aria-pressed={selected}
+                  className={`clock-atmosphere-chip ${selected ? "active" : ""}`}
+                  title={preset.subtitle}
+                  onClick={() =>
+                    onChange({ ...data, atmosphere: preset.id })
+                  }
+                >
+                  <span className="clock-atmosphere-dot" aria-hidden="true">
+                    <i style={{ background: preset.swatches[0] }} />
+                    <i style={{ background: preset.swatches[1] }} />
+                  </span>
+                  <span>{preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

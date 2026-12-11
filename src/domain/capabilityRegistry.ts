@@ -37,6 +37,7 @@ register(
     pinned: true,
     primary: false,
     glitch: true,
+    atmosphere: "storm",
   }),
   (d) => ({
     label: d.name || "事件钟",

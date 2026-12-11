@@ -35,6 +35,7 @@ import { RopeLinkLayer } from "./RopeLinkLayer.js";
 import { SurfaceClock3D } from "./SurfaceClock3D.js";
 import { SurfaceMenu3D } from "./SurfaceMenu3D.js";
 import { SurfaceEventClock3D } from "./SurfaceEventClock3D.js";
+import { ClockAtmosphere3D } from "./ClockAtmosphere3D.js";
 import { TableDiceLayer } from "./TableDiceLayer.js";
 import { NoteProjection } from "./NoteProjection.js";
 import { Opening } from "./Opening.js";
@@ -66,6 +67,16 @@ export class CounterScene {
     this.baseExposure = app.renderer.exposure ?? 1;
     this.surfaceExposure = { scale: 1 };
     this.surfaceSwitchToken = 0;
+    this.baseLightingRig = null;
+    this._camCrisisOffset = {
+      active: false,
+      offsetX: 0,
+      offsetY: 0,
+      offsetZ: 0,
+      lookOffsetX: 0,
+      lookOffsetZ: 0,
+    };
+    this._hadCamCrisisOffset = false;
     this.viewCam = {
       zoom: 1,
       panX: 0,
@@ -168,6 +179,7 @@ export class CounterScene {
     app.scene.add(this.surfaceMenu.object);
     this.eventClock = ctx.eventClock = new SurfaceEventClock3D(ctx);
     app.scene.add(this.eventClock.object);
+    this.clockAtmosphere = ctx.clockAtmosphere = new ClockAtmosphere3D(ctx);
     this.projection = ctx.projection = new NoteProjection(ctx);
     app.scene.add(this.projection.object);
     this.dice = ctx.dice = new TableDiceLayer(ctx, this.field, (roll) =>
@@ -223,6 +235,9 @@ export class CounterScene {
       document.removeEventListener("visibilitychange", visibility),
     );
     this.cleanups.push(() => motionPreference.removeEventListener("change", input));
+    this.cleanups.push(
+      app.onFrame((_, dt) => this.clockAtmosphere?.frame(dt), -0.95),
+    );
     this.cleanups.push(
       app.onFrame((_, dt) => this.updateViewCamera(dt), -0.9),
     );
@@ -543,6 +558,7 @@ export class CounterScene {
   applyLightingRig(rig) {
     const { app, ctx } = this;
     const c = ctx.controls;
+    this.baseLightingRig = rig;
     if (this.keyLight) {
       this.keyLight.position.set(rig.key.x, rig.key.y, rig.key.z);
       this.keyLight.color.set(rig.key.color);
@@ -590,6 +606,9 @@ export class CounterScene {
       ctx.gobo.configure(c, app.size);
     }
     this.dust?.setOptions(isTerminal ? { ...rig.dust, enabled: false } : rig.dust);
+    if (!isTerminal) {
+      this.clockAtmosphere?.applyLightingToScene?.();
+    }
     app.invalidate();
   }
   setLighting(nextLighting, { immediate = false } = {}) {
@@ -929,6 +948,10 @@ export class CounterScene {
     }
     this.app.invalidate();
   }
+  setClockAtmosphere(config) {
+    this.clockAtmosphere?.setState(config);
+    this.app.invalidate();
+  }
   clampViewPan(panX, panZ, zoom, extraMargin = 0) {
     const { layout } = this.ctx.counter.get();
     if (!layout || zoom <= 1.001) return { x: 0, z: 0 };
@@ -1047,36 +1070,46 @@ export class CounterScene {
       Math.abs(vc.panZ) > 1e-4 ||
       Math.abs(vc.targetPanX) > 1e-4 ||
       Math.abs(vc.targetPanZ) > 1e-4;
+    const camOffset = this.clockAtmosphere?.getCameraOffset?.(this._camCrisisOffset);
+    const hasCamOffset = Boolean(camOffset?.active);
     this.ctx.viewCameraActive = active;
-    if (!active) return;
+    if (!active && !hasCamOffset && !this._hadCamCrisisOffset) return;
+    this._hadCamCrisisOffset = hasCamOffset;
 
-    const k = whenMotion(1) > 0 ? 1 - Math.exp(-11 * Math.min(dt || 0.016, 0.05)) : 1;
-    vc.zoom += (vc.targetZoom - vc.zoom) * k;
-    vc.panX += (vc.targetPanX - vc.panX) * k;
-    vc.panZ += (vc.targetPanZ - vc.panZ) * k;
-    if (
-      Math.abs(vc.targetZoom - vc.zoom) < 0.0005 &&
-      Math.abs(vc.targetPanX - vc.panX) < 0.0005 &&
-      Math.abs(vc.targetPanZ - vc.panZ) < 0.0005
-    ) {
-      vc.zoom = vc.targetZoom;
-      vc.panX = vc.targetPanX;
-      vc.panZ = vc.targetPanZ;
+    if (active) {
+      const k = whenMotion(1) > 0 ? 1 - Math.exp(-11 * Math.min(dt || 0.016, 0.05)) : 1;
+      vc.zoom += (vc.targetZoom - vc.zoom) * k;
+      vc.panX += (vc.targetPanX - vc.panX) * k;
+      vc.panZ += (vc.targetPanZ - vc.panZ) * k;
+      if (
+        Math.abs(vc.targetZoom - vc.zoom) < 0.0005 &&
+        Math.abs(vc.targetPanX - vc.panX) < 0.0005 &&
+        Math.abs(vc.targetPanZ - vc.panZ) < 0.0005
+      ) {
+        vc.zoom = vc.targetZoom;
+        vc.panX = vc.targetPanX;
+        vc.panZ = vc.targetPanZ;
+      }
     }
 
     const rest = restPose(this.ctx.controls.camera);
     const fy = floorY ?? -0.02;
+    const ox = hasCamOffset ? camOffset.offsetX : 0;
+    const oy = hasCamOffset ? camOffset.offsetY : 0;
+    const oz = hasCamOffset ? camOffset.offsetZ : 0;
+    const lx = hasCamOffset ? camOffset.lookOffsetX : 0;
+    const lz = hasCamOffset ? camOffset.lookOffsetZ : 0;
     const pose = {
       ...rest,
       position: {
-        x: vc.panX + (rest.position.x - rest.lookAt.x) / vc.zoom,
-        y: fy + (rest.position.y - fy) / vc.zoom,
-        z: vc.panZ + (rest.position.z - rest.lookAt.z) / vc.zoom,
+        x: vc.panX + (rest.position.x - rest.lookAt.x) / vc.zoom + ox,
+        y: fy + (rest.position.y - fy) / vc.zoom + oy,
+        z: vc.panZ + (rest.position.z - rest.lookAt.z) / vc.zoom + oz,
       },
       lookAt: {
-        x: vc.panX,
+        x: vc.panX + lx,
         y: rest.lookAt.y,
-        z: vc.panZ,
+        z: vc.panZ + lz,
       },
     };
     applyCamera(this.app.camera, pose);
@@ -1133,7 +1166,8 @@ export class CounterScene {
       );
     }
     if (!reduced && (this.dust?.object.visible || gobo.cloudsEnabled ||
-      (gobo.controls?.enabled && gobo.pattern === "flora" && gobo.controls.sway > 0))) return true;
+      (gobo.controls?.enabled && gobo.pattern === "flora" && gobo.controls.sway > 0) ||
+      this.clockAtmosphere?.isAnimating?.())) return true;
     if ((this.ctx.post.ambientEligible && !this.ctx.post.ambientReady) ||
       Math.abs(gobo.cloudStrength - Number(gobo.cloudsEnabled)) > 0.002 ||
       this.blur.value !== this.blurTarget || this.opening?.active || this.pendingSnapshot ||
@@ -1156,6 +1190,7 @@ export class CounterScene {
     return !this.opening.active && !this.field.downState && !this.lightingTween &&
       !this.projection.object.visible && !this.rope.active.size && !this.rope.snapping.size &&
       this.dice.state !== "rolling" && !this.dice.exiting.size &&
+      !this.clockAtmosphere?.isAnimating?.() &&
       view.zoom === view.targetZoom && view.panX === view.targetPanX && view.panZ === view.targetPanZ;
   }
   canRedrawInteraction() {
@@ -1202,6 +1237,7 @@ export class CounterScene {
             segments: this.eventClock.clock.segments,
           }
         : null,
+      clockAtmosphere: this.clockAtmosphere?.diagnostics?.() ?? null,
       lighting: {
         ...(this.lightingState ?? {}),
         goboPatternActual: this.ctx.gobo?.pattern ?? null,
@@ -1264,6 +1300,7 @@ export class CounterScene {
     this.clock?.dispose();
     this.surfaceMenu?.dispose();
     this.eventClock?.dispose();
+    this.clockAtmosphere?.dispose();
     this.opening?.dispose();
     this.dust?.dispose();
     this.counter?.dispose();

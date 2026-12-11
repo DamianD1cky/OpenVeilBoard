@@ -309,6 +309,11 @@ export class Gobo {
     this.span = 6.58;
     this.map = null;
     this.patternCache = new Map();
+    this.crisisMod = null;
+    this.baseOpacity = 0;
+    this.baseOpacity2 = 0;
+    this.baseEnabled = 0;
+    this.baseCloudDepth = 0.52;
     this.layout = renderer.device.createBindGroupLayout({
       label: `gobo`,
       entries: [
@@ -390,10 +395,31 @@ export class Gobo {
     const next = Boolean(enabled);
     const turnedOn = next && !this.cloudsEnabled;
     this.cloudsEnabled = next;
-    this.cloudDepth = Math.max(0.15, Math.min(0.88, depth));
+    this.baseCloudDepth = Math.max(0.15, Math.min(0.88, depth));
+    this.cloudDepth = this.baseCloudDepth;
     if (turnedOn) {
       // Trigger a gentle opening cloud pass shortly after enabling so the effect is visible right away.
       this.cloudClock = 0.8;
+    }
+  }
+
+  setCrisisModifier(mod) {
+    const prevBoost = this.crisisMod?.cloudBoost ?? 0;
+    this.crisisMod = mod ?? null;
+    const nextBoost = this.crisisMod?.cloudBoost ?? 0;
+    if (prevBoost <= 0.01 && nextBoost > 0.01 && this.cloudStrength < 0.05) {
+      this.cloudClock = 1.6;
+    }
+    if (this.controls) {
+      const opacityAdd = this.crisisMod?.opacityAdd ?? 0;
+      const hasMask = this.baseOpacity > 0.001;
+      this.opacity = hasMask ? Math.min(0.98, this.baseOpacity + opacityAdd) : 0;
+      this.opacity2 =
+        this.baseOpacity2 > 0.001
+          ? Math.min(0.92, this.baseOpacity2 + opacityAdd * 0.7)
+          : 0;
+      this.enabled =
+        this.baseEnabled || this.cloudsEnabled || nextBoost > 0.005 ? 1 : 0;
     }
   }
 
@@ -409,10 +435,18 @@ export class Gobo {
     const wantsMask = !isNone && Boolean(gobo.enabled);
 
     this.color.set(gobo.color);
-    this.opacity = wantsMask ? gobo.opacity : 0;
-    this.opacity2 = wantsMask && isFlora ? gobo.downOpacity : 0;
+    this.baseOpacity = wantsMask ? gobo.opacity : 0;
+    this.baseOpacity2 = wantsMask && isFlora ? gobo.downOpacity : 0;
+    this.baseEnabled = wantsMask ? 1 : 0;
+    const opacityAdd = this.crisisMod?.opacityAdd ?? 0;
+    const crisisClouds = (this.crisisMod?.cloudBoost ?? 0) > 0.005;
+    this.opacity = wantsMask ? Math.min(0.98, this.baseOpacity + opacityAdd) : 0;
+    this.opacity2 =
+      wantsMask && isFlora
+        ? Math.min(0.92, this.baseOpacity2 + opacityAdd * 0.7)
+        : 0;
     // Keep gobo.enabled = 1 when clouds are active so the shader's cloud shade still applies.
-    this.enabled = wantsMask || this.cloudsEnabled ? 1 : 0;
+    this.enabled = wantsMask || this.cloudsEnabled || crisisClouds ? 1 : 0;
     this.enabled2 = wantsMask && isFlora && gobo.down ? 1 : 0;
 
     const baseSoft = Math.max(0, Math.min(4.5, gobo.soft ?? 0));
@@ -436,7 +470,7 @@ export class Gobo {
     }
 
     if (this.pattern === `flora`) {
-      const wind = gobo.sway;
+      const wind = Math.max(0, gobo.sway + (this.crisisMod?.swayAdd ?? 0));
       const shadowScale = this.shadowScale;
       const driftX = Math.sin(time * 0.7) * wind * 0.08 * shadowScale;
       const driftZ = Math.sin(time * 0.43) * wind * 0.05 * shadowScale;
@@ -517,26 +551,39 @@ export class Gobo {
   frame(delta, reducedMotion) {
     const dt = Math.min(delta, 0.05);
     const gobo = this.controls;
+    const crisisSwayAdd = this.crisisMod?.swayAdd ?? 0;
+    const crisisSpeedMult = this.crisisMod?.speedMult ?? 1;
+    const effectiveSway = gobo ? gobo.sway + crisisSwayAdd : 0;
     if (
       gobo &&
       gobo.enabled &&
       this.pattern === `flora` &&
       !reducedMotion &&
-      gobo.sway > 0
+      effectiveSway > 0
     ) {
-      this.windTime += dt * gobo.speed * 2.4;
+      const baseSpeed = gobo.speed > 0 ? gobo.speed : 0.12;
+      this.windTime += dt * baseSpeed * crisisSpeedMult * 2.4;
       this.updateProjectors(this.windTime);
     }
 
     // Smooth cloud-band passing animation (uses built-in GOBO_WGSL cloud uniforms)
-    const targetStrength = this.cloudsEnabled ? 1 : 0;
+    const crisisCloudBoost = Math.max(0, Math.min(1, this.crisisMod?.cloudBoost ?? 0));
+    const targetStrength = Math.max(this.cloudsEnabled ? 1 : 0, crisisCloudBoost);
+    const targetDepth =
+      crisisCloudBoost > 0.01
+        ? Math.max(this.baseCloudDepth, this.crisisMod?.cloudDepth ?? this.baseCloudDepth)
+        : this.baseCloudDepth;
+    this.cloudDepth += (targetDepth - this.cloudDepth) * (1 - Math.exp(-3.5 * dt));
     this.cloudStrength +=
       (targetStrength - this.cloudStrength) * (1 - Math.exp(-3.5 * dt));
+    this.enabled =
+      this.baseEnabled || this.cloudsEnabled || this.cloudStrength > 0.002 ? 1 : 0;
 
     if (this.cloudStrength > 0.002) {
       if (!reducedMotion) {
-        this.cloudClock += dt;
-        this.cloudPhase += dt * 0.28;
+        const cloudSpeed = Math.max(0.25, this.crisisMod?.cloudSpeedMult ?? 1);
+        this.cloudClock += dt * cloudSpeed;
+        this.cloudPhase += dt * 0.28 * Math.min(2.2, cloudSpeed);
       }
       const cycle = 22.0;
       const t = (this.cloudClock % cycle) / cycle; // 0..1

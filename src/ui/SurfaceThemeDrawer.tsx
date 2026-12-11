@@ -24,6 +24,10 @@ import {
   kelvinToKeyHex,
   normalizeAzimuth,
 } from "../scene/lightingPresets.js";
+import {
+  PHYSICAL_CLOCK_PRESETS,
+  normalizePhysicalOverridePreset,
+} from "../scene/physicalClockFx";
 import type { GoboPattern, LightingState, SurfaceTheme } from "../domain/types";
 import type { IndentRect } from "./PaperDialog";
 import { TrayOverlay } from "./TrayOverlay";
@@ -284,6 +288,9 @@ export function SurfaceThemeDrawer({
 
   const isFlora = lighting.goboPattern === "flora";
   const hasGobo = lighting.goboPattern !== "none";
+  const activePhysicalCrisisPreset = normalizePhysicalOverridePreset(
+    crtPrefs.physicalPreset,
+  );
 
   const headerTabs = isTerminalTray ? undefined : (
     <div className="tray-tabs" role="tablist" aria-label="台面与光影">
@@ -646,6 +653,15 @@ export function SurfaceThemeDrawer({
               >
                 云影掠过
               </button>
+              <button
+                type="button"
+                className="tray-chip"
+                aria-pressed={crtPrefs.glitch}
+                title="控制事件钟逼近满格或触发时的物理与终端危机氛围视效"
+                onClick={() => saveCrtPrefs({ glitch: !crtPrefs.glitch })}
+              >
+                危机视效 · {crtPrefs.glitch ? "开" : "关"}
+              </button>
             </div>
             <button
               type="button"
@@ -659,6 +675,54 @@ export function SurfaceThemeDrawer({
             >
               恢复默认
             </button>
+          </div>
+
+          <div className="lighting-section lighting-crisis-section">
+            <div className="lighting-section-head">
+              <span>事件钟危机氛围</span>
+              <small>
+                {activePhysicalCrisisPreset === "auto"
+                  ? "自动跟随当前重点事件钟预设"
+                  : PHYSICAL_CLOCK_PRESETS.find(
+                      (p) => p.id === activePhysicalCrisisPreset,
+                    )?.subtitle}
+              </small>
+            </div>
+            <div
+              className="lighting-crisis-row"
+              role="group"
+              aria-label="物理事件钟危机氛围预设"
+            >
+              <button
+                type="button"
+                className="tray-chip"
+                aria-pressed={activePhysicalCrisisPreset === "auto"}
+                disabled={!crtPrefs.glitch}
+                onClick={() => saveCrtPrefs({ physicalPreset: "auto" })}
+              >
+                跟随事件钟
+              </button>
+              {PHYSICAL_CLOCK_PRESETS.map((preset) => {
+                const selected = activePhysicalCrisisPreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="tray-chip crisis-preset-chip"
+                    aria-pressed={selected}
+                    disabled={!crtPrefs.glitch}
+                    title={preset.subtitle}
+                    onClick={() => saveCrtPrefs({ physicalPreset: preset.id })}
+                  >
+                    <span className="crisis-preset-dot" aria-hidden="true">
+                      <i style={{ background: preset.swatches[0] }} />
+                      <i style={{ background: preset.swatches[1] }} />
+                    </span>
+                    <span>{preset.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

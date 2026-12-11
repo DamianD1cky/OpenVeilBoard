@@ -58,6 +58,15 @@ export class NoteCard {
     this._pinWorld = new Vector3();
     this.aim = { x: 0, z: 0, lift: 0, tilt: 0, scale: 1, yaw: 0 };
     this.avoid = { x: 0, z: 0, yaw: 0 };
+    this._crisisMotion = {
+      active: false,
+      dx: 0,
+      dy: 0,
+      dz: 0,
+      tiltX: 0,
+      tiltZ: 0,
+      dyaw: 0,
+    };
     this.overridePose = null;
     this.pulseUntil = 0;
     this.archiving = false;
@@ -454,26 +463,53 @@ export class NoteCard {
       return current + (target - current) * blend;
     };
     if (!this.printing && !this.swept) {
-      const targetX = this.aim.x + (this.dragging ? 0 : this.avoid.x);
-      const targetZ = this.aim.z + (this.dragging ? 0 : this.avoid.z);
-      const targetYaw = this.aim.yaw + (this.dragging ? 0 : this.avoid.yaw);
+      const allowCrisis =
+        !this.dragging &&
+        !this.archiving &&
+        !this.burningAway &&
+        !this.overridePose;
+      const crisis = allowCrisis
+        ? this.ctx.clockAtmosphere?.sampleCardMotion?.(this, this._crisisMotion)
+        : null;
+      const crisisActive = Boolean(crisis?.active);
+      const targetX =
+        this.aim.x +
+        (this.dragging ? 0 : this.avoid.x) +
+        (crisisActive ? crisis.dx : 0);
+      const targetZ =
+        this.aim.z +
+        (this.dragging ? 0 : this.avoid.z) +
+        (crisisActive ? crisis.dz : 0);
+      const targetYaw =
+        this.aim.yaw +
+        (this.dragging ? 0 : this.avoid.yaw) +
+        (crisisActive ? crisis.dyaw : 0);
+      const targetTiltX = this.aim.tilt + (crisisActive ? crisis.tiltX : 0);
+      const targetTiltZ = crisisActive ? crisis.tiltZ : 0;
       const movedX = Math.abs(targetX - this.object.position.x);
       const movedZ = Math.abs(targetZ - this.object.position.z);
       this.object.position.x = approach(this.object.position.x, targetX, k);
       this.object.position.z = approach(this.object.position.z, targetZ, k);
-      this.object.rotation.x = approach(this.object.rotation.x, this.aim.tilt, k);
+      this.object.rotation.x = approach(this.object.rotation.x, targetTiltX, k);
+      this.object.rotation.z = approach(this.object.rotation.z, targetTiltZ, k);
       this.object.rotation.y = approach(this.object.rotation.y, targetYaw, k);
-      if (movedX + movedZ > 0.002) this.wakeLinks();
+      if (movedX + movedZ > 0.002 || (crisisActive && crisis.dy > 0.004)) {
+        this.wakeLinks();
+      }
       const nextScale = approach(this.object.scale.x, this.aim.scale, k);
       this.object.scale.setScalar(nextScale);
       const tiltClearance =
-        Math.abs(Math.sin(this.object.rotation.x)) * this.height * 0.52;
+        Math.abs(Math.sin(this.object.rotation.x)) * this.height * 0.52 +
+        Math.abs(Math.sin(this.object.rotation.z)) * this.width * 0.52;
       const lift =
-        Math.max(this.aim.lift, tiltClearance) +
+        Math.max(this.aim.lift + (crisisActive ? crisis.dy : 0), tiltClearance) +
         (now < this.pulseUntil
           ? Math.sin((this.pulseUntil - now) * 0.03) * 0.0025
           : 0);
       this.object.position.y = approach(this.object.position.y, this.floor + lift, k);
+      if (crisisActive) {
+        settling = true;
+      }
     }
     const targetPinY = this.pinSelected
       ? 0.036

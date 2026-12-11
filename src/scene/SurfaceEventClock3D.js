@@ -321,15 +321,18 @@ export class SurfaceEventClock3D {
     this.object.position.set(0, floorY + 0.0022, 0.015);
 
     // Gentle ominous pulse when critical (1 segment left)
-    if (
-      this.clock &&
-      !this.routeHidden &&
-      this.clock.segments - this.clock.value === 1 &&
-      this.clock.value < this.clock.segments
-    ) {
-      this.pulsePhase += Math.min(dt || 0.016, 0.05) * 2.4;
-      const pulse = 0.86 + Math.sin(this.pulsePhase) * 0.14;
-      this.material.opacity = this.baseOpacity * pulse;
+    const inkPulse = this.ctx.clockAtmosphere?.getClockInkPulse?.() ?? 0;
+    if (this.clock && !this.routeHidden) {
+      const isCritical =
+        this.clock.segments - this.clock.value === 1 &&
+        this.clock.value < this.clock.segments;
+      if (inkPulse > 0.02 || isCritical) {
+        const speed = 2.4 + inkPulse * 3.2;
+        this.pulsePhase += Math.min(dt || 0.016, 0.05) * speed;
+        const amp = isCritical ? 0.14 : Math.min(0.18, inkPulse * 0.16);
+        const pulse = 1 - amp * 0.5 + Math.sin(this.pulsePhase) * amp;
+        this.material.opacity = Math.min(1, this.baseOpacity * pulse);
+      }
     }
   }
 

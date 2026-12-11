@@ -28,6 +28,11 @@ import {
 } from "./SurfaceThemeDrawer";
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
+import { PhysicalClockFxOverlay } from "./PhysicalClockFxOverlay";
+import {
+  normalizePhysicalPreset,
+  type PhysicalClockPresetId,
+} from "../scene/physicalClockFx";
 import type { DosWriteOutcome } from "../features/terminal-os/dosCommands";
 import {
   createTerminalChatMessage,
@@ -575,6 +580,7 @@ export function Board({
       consequence: string;
       primary: boolean;
       glitch: boolean;
+      atmosphere: PhysicalClockPresetId;
     }> = [];
     for (const note of state.notes) {
       if (note.archivedAt) continue;
@@ -595,11 +601,33 @@ export function Board({
           consequence: String(cap.data?.consequence || "").trim(),
           primary: Boolean(cap.data?.primary),
           glitch: cap.data?.glitch !== false,
+          atmosphere: normalizePhysicalPreset(cap.data?.atmosphere),
         });
       }
     }
     return items;
   }, [state.notes, session.user.id, room.role]);
+  const updateEventClockAtmosphere = async (
+    noteId: string,
+    capId: string,
+    atmosphere: PhysicalClockPresetId,
+  ) => {
+    const target = store
+      .getSnapshot()
+      .notes.find((n) => n.id === noteId && !n.archivedAt);
+    if (!target || !bridge.current.canEdit(target)) return;
+    const nextCaps = target.capabilities.map((c) =>
+      c.id === capId && c.type === "event_clock"
+        ? { ...c, data: { ...c.data, atmosphere } }
+        : c,
+    );
+    playSound("ui.select", { volume: 0.24 });
+    try {
+      await store.patch(noteId, { capabilities: nextCaps });
+    } catch (cause) {
+      setError(errorText(cause));
+    }
+  };
   const syncedPrimaryClock = useMemo(() => {
     if (!floorClockItems.length) return null;
     return (
@@ -1486,6 +1514,20 @@ export function Board({
           avoidZone={activeAvoidZone}
         />
       )}
+      {!isTerminalMode && (
+        <PhysicalClockFxOverlay
+          clock={activeFloorClock}
+          scene={scene}
+          hidden={route.kind !== "home"}
+          isDarkTray={isDarkTray}
+          indentRect={indentRect}
+          onOpenNote={(noteId) => {
+            setOverlay(null);
+            setFocusedNoteId(noteId);
+            openReader(noteId);
+          }}
+        />
+      )}
       {showCornerBar && !scene && !isTerminalMode && (
         <div
           className={`corner-bar ${indentRect ? "in-tray" : ""} ${isDarkTray ? "on-dark" : "on-light"}`}
@@ -2013,6 +2055,9 @@ export function Board({
           }}
           onStepEventClock={(noteId, capId, delta) => {
             void stepEventClock(noteId, capId, delta);
+          }}
+          onChangeEventClockAtmosphere={(noteId, capId, atmosphere) => {
+            void updateEventClockAtmosphere(noteId, capId, atmosphere);
           }}
           onToggleEventClockBackdrop={toggleCardClockBackdrop}
           onOpenClockNote={(noteId) => {

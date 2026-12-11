@@ -9,6 +9,12 @@ import {
 } from "../features/campaign/domain/campaignClock";
 import { useClockText } from "./useClockText";
 import { errorText, type BoardStore } from "../domain/boardStore";
+import {
+  PHYSICAL_CLOCK_PRESETS,
+  getPhysicalPresetMeta,
+  normalizePhysicalPreset,
+  type PhysicalClockPresetId,
+} from "../scene/physicalClockFx";
 
 import type { ActiveFloorClockInfo } from "../features/terminal-os/TerminalDesktop";
 
@@ -19,6 +25,7 @@ export function ClockDialog({
   activeFloorClockKey = null,
   canEditNoteId,
   onStepEventClock,
+  onChangeEventClockAtmosphere,
   onToggleEventClockBackdrop,
   onOpenClockNote,
   onClose,
@@ -31,6 +38,11 @@ export function ClockDialog({
   activeFloorClockKey?: string | null;
   canEditNoteId?: (noteId: string) => boolean;
   onStepEventClock?: (noteId: string, capId: string, delta: number) => void;
+  onChangeEventClockAtmosphere?: (
+    noteId: string,
+    capId: string,
+    atmosphere: PhysicalClockPresetId,
+  ) => void;
   onToggleEventClockBackdrop?: (noteId: string, capId: string) => void;
   onOpenClockNote?: (noteId: string) => void;
   onClose: () => void;
@@ -196,6 +208,13 @@ export function ClockDialog({
               const editable = canEditNoteId ? canEditNoteId(item.noteId) : false;
               const isActive = activeFloorClockKey === item.key;
               const pct = Math.round((item.value / Math.max(1, item.segments)) * 100);
+              const presetId = normalizePhysicalPreset(item.atmosphere);
+              const presetMeta = getPhysicalPresetMeta(presetId);
+              const nextPreset =
+                PHYSICAL_CLOCK_PRESETS[
+                  (PHYSICAL_CLOCK_PRESETS.findIndex((p) => p.id === presetId) + 1) %
+                    PHYSICAL_CLOCK_PRESETS.length
+                ];
               return (
                 <div
                   key={item.key}
@@ -222,6 +241,27 @@ export function ClockDialog({
                     <code className="tray-event-clock-val">
                       {item.value}/{item.segments}
                     </code>
+                    {item.glitch !== false && (
+                      <button
+                        type="button"
+                        className="tray-chip tray-clock-preset-chip"
+                        disabled={!editable || !onChangeEventClockAtmosphere}
+                        title={
+                          editable
+                            ? `物理氛围：${presetMeta.label}（点击切换为「${nextPreset.label}」）`
+                            : `物理氛围：${presetMeta.label}`
+                        }
+                        onClick={() =>
+                          onChangeEventClockAtmosphere?.(
+                            item.noteId,
+                            item.capId,
+                            nextPreset.id,
+                          )
+                        }
+                      >
+                        {presetMeta.shortLabel}
+                      </button>
+                    )}
                     {editable && onStepEventClock && (
                       <span className="tray-event-clock-steppers">
                         <button

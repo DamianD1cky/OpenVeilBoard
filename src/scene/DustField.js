@@ -136,22 +136,72 @@ export class DustField {
     mesh.raycast = noRaycast;
     mesh.visible = Boolean(dust.enabled && dust.opacity > 0.002);
     this.object = mesh;
+    this.baseState = {
+      enabled: Boolean(dust.enabled),
+      opacity: dust.opacity,
+      color: new Color(dust.color),
+      speed: dust.speed,
+      drift: dust.drift,
+      rise: dust.rise,
+      size: dust.size,
+      twinkle: dust.twinkle,
+    };
+    this.crisisMod = null;
+    this._tintTarget = new Color();
   }
   setOptions({ enabled, opacity, color, speed } = {}) {
+    if (enabled !== undefined) {
+      this.baseState.enabled = Boolean(enabled);
+    }
     if (opacity !== undefined) {
-      this.uniforms.dustOpacity.value = Math.max(0, Math.min(1, opacity));
+      this.baseState.opacity = Math.max(0, Math.min(1, opacity));
     }
     if (color !== undefined) {
-      this.material.color.set(color);
+      this.baseState.color.set(color);
     }
-    if (speed !== undefined && !this.reduceMotion) {
-      this.uniforms.dustSpeed.value = Math.max(0, speed);
+    if (speed !== undefined) {
+      this.baseState.speed = Math.max(0, speed);
     }
+    this.applyEffectiveOptions();
+  }
+  setCrisisModifier(mod) {
+    this.crisisMod = mod ?? null;
+    this.applyEffectiveOptions();
+  }
+  applyEffectiveOptions() {
+    const base = this.baseState;
+    const mod = this.crisisMod;
+    const hasMod = Boolean(mod && (mod.opacityAdd > 0.001 || mod.colorMix > 0.001 || mod.riseMix > 0.001));
+    const opacity = Math.max(
+      0,
+      Math.min(0.95, base.opacity + (hasMod ? mod.opacityAdd : 0)),
+    );
+    this.uniforms.dustOpacity.value = opacity;
+    this.material.color.copy(base.color);
+    if (hasMod && mod.colorMix > 0.001 && mod.colorHex) {
+      this._tintTarget.set(mod.colorHex);
+      this.material.color.lerp(this._tintTarget, Math.min(1, mod.colorMix));
+    }
+    if (!this.reduceMotion) {
+      const speedMult = hasMod ? Math.max(0.2, mod.speedMult ?? 1) : 1;
+      this.uniforms.dustSpeed.value = Math.max(0, base.speed * speedMult);
+      const nextDrift = Math.max(0, base.drift + (hasMod ? mod.driftAdd ?? 0 : 0));
+      this.uniforms.dustDrift.value = nextDrift;
+      const riseMix = hasMod ? Math.max(0, Math.min(1, mod.riseMix ?? 0)) : 0;
+      this.uniforms.dustRise.value =
+        base.rise + ((hasMod ? mod.riseTarget ?? base.rise : base.rise) - base.rise) * riseMix;
+      this.uniforms.dustTwinkle.value = Math.max(
+        0,
+        base.twinkle + (hasMod ? mod.twinkleAdd ?? 0 : 0),
+      );
+    }
+    this.uniforms.dustSize.value = Math.max(
+      0.002,
+      base.size * (hasMod ? mod.sizeMult ?? 1 : 1),
+    );
     if (this.object) {
-      const nextEnabled =
-        enabled !== undefined ? Boolean(enabled) : this.object.visible;
-      this.object.visible =
-        nextEnabled && this.uniforms.dustOpacity.value > 0.002;
+      const enabled = base.enabled || Boolean(hasMod && mod.forceEnable);
+      this.object.visible = enabled && opacity > 0.002;
     }
   }
   dispose() {
