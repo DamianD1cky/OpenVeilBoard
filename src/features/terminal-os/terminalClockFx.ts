@@ -44,7 +44,83 @@ export interface GlitchSliceSpec {
   tone: "primary" | "alert" | "invert";
 }
 
+export interface VramCorruptionSpec {
+  id: number;
+  topPct: number;
+  leftPct: number;
+  widthPct: number;
+  mode: "invert" | "hex" | "block";
+  text: string;
+  opacity: number;
+}
+
+export interface GhostErrorWindowSpec {
+  id: number;
+  offsetX: number;
+  offsetY: number;
+  code: string;
+  title: string;
+  detail: string;
+}
+
+export interface BeamFilterParams {
+  active: boolean;
+  seed: number;
+  freqX: number;
+  freqY: number;
+  displacementScale: number;
+  chromaticPx: number;
+}
+
 const GLITCH_GLYPHS = "█▓▒░#@$%&/\\=?*+01X<>";
+
+const VRAM_SIGNATURES = [
+  "SEGFAULT // IRQ_0E",
+  "MEM_PARITY_ERR",
+  "DMA_BUS_LOCK",
+  "VRAM_PAGE_CORRUPT",
+  "CLOCKD_OVERFLOW",
+  "SYNC_VECTOR_LOST",
+  "STACK_SMASH_0xFF",
+  "TTY0_FRAME_DROP",
+];
+
+const GHOST_ERR_TEMPLATES: Array<{
+  code: string;
+  title: string;
+  detail: string;
+}> = [
+  {
+    code: "ERR_0x0E",
+    title: "KERNEL_TRAP // VRAM_DESYNC",
+    detail: "0x7FF0:4A1C ▓▒░ FRAMEBUFFER WRITE FAULT",
+  },
+  {
+    code: "ERR_0x1B",
+    title: "CLOCKD // THRESHOLD_BREACH",
+    detail: "WATCHDOG TIMEOUT · H-SYNC LOST (48.2kHz)",
+  },
+  {
+    code: "ERR_0x3F",
+    title: "BUS_PANIC // DMA_OVERRUN",
+    detail: "READ PTR 0xDEAD >> CORRUPTED SECTOR [██░░]",
+  },
+  {
+    code: "ERR_0x7A",
+    title: "TTY_DAEMON // SIGNAL_INTRUSION",
+    detail: "UNEXPECTED INTERRUPT VECTOR AT 0x00F4",
+  },
+  {
+    code: "ERR_0x9C",
+    title: "DISPLAY_DRV // BEAM_COLLAPSE",
+    detail: "DEFLECTION COIL OVERLOAD · RETRY FAILED",
+  },
+  {
+    code: "ERR_0xFF",
+    title: "VEIL-OS // CRITICAL_HALT",
+    detail: "AWAITING OPERATOR OVERRIDE TO RE-SYNC",
+  },
+];
 
 export function isClockGlitchEnabled(
   clock: Pick<TerminalClockInput, "glitch"> | null | undefined,
@@ -278,6 +354,172 @@ export function generateGlitchSlices(
     });
   }
   return slices;
+}
+
+export function generateVramCorruptions(
+  severity: TerminalClockSeverity,
+  seed: number,
+  burst = false,
+  intensity = 0.5,
+): VramCorruptionSpec[] {
+  if (severity === "idle" || severity === "nominal") return [];
+  const clamped = Math.max(0.2, Math.min(1, intensity));
+  const count = burst
+    ? 7
+    : severity === "critical"
+      ? 5
+      : severity === "drift"
+        ? Math.max(2, Math.round(2 + clamped * 2))
+        : severity === "triggered"
+          ? 3
+          : 2;
+
+  const modes: VramCorruptionSpec["mode"][] = ["hex", "block", "invert"];
+  const items: VramCorruptionSpec[] = [];
+  let state = (seed * 2246822519 + 3266489917) >>> 0;
+
+  for (let idx = 0; idx < count; idx++) {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const rTop = nextPseudoRandom(state);
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const rLeft = nextPseudoRandom(state);
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const rWidth = nextPseudoRandom(state);
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const rMode = nextPseudoRandom(state);
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const rAddr = state >>> 16;
+    const addrHex = `0x${rAddr.toString(16).toUpperCase().padStart(4, "0")}`;
+    const sig = VRAM_SIGNATURES[(state >>> 4) % VRAM_SIGNATURES.length];
+
+    const mode = burst
+      ? modes[(idx + (state & 3)) % modes.length]
+      : rMode > 0.72 && clamped > 0.52
+        ? "invert"
+        : rMode > 0.36
+          ? "block"
+          : "hex";
+
+    const rawBlock =
+      mode === "block"
+        ? `${addrHex} ▓▒░╠═╬╣░▒▓ ${sig} ▓▓░`
+        : mode === "invert"
+          ? `!! ${addrHex} :: ${sig} :: 0x${((rAddr ^ 0x5a5a) & 0xffff).toString(16).toUpperCase().padStart(4, "0")}`
+          : `VRAM[${addrHex}] ${((rAddr * 17) & 0xff).toString(16).toUpperCase().padStart(2, "0")} ${((rAddr * 31) & 0xff).toString(16).toUpperCase().padStart(2, "0")} FF 00 :: ${sig}`;
+
+    const widthPct = Math.round(24 + rWidth * (burst ? 52 : 34 + clamped * 16));
+    const leftPct = Math.round(rLeft * Math.max(4, 96 - widthPct));
+    const topPct = Math.round(5 + rTop * 86);
+    const opacity = Number(
+      Math.min(
+        0.96,
+        (burst ? 0.66 : 0.36 + clamped * 0.42) + rMode * 0.14,
+      ).toFixed(2),
+    );
+
+    items.push({
+      id: idx,
+      topPct,
+      leftPct,
+      widthPct,
+      mode,
+      text: scrambleGlitchText(rawBlock, seed + idx * 13, burst ? 0.18 : 0.08),
+      opacity,
+    });
+  }
+
+  return items;
+}
+
+export function generateGhostErrorWindows(
+  seed: number,
+  visibleCount: number,
+): GhostErrorWindowSpec[] {
+  const count = Math.max(0, Math.min(GHOST_ERR_TEMPLATES.length, visibleCount));
+  if (count === 0) return [];
+  const list: GhostErrorWindowSpec[] = [];
+  const offsets = [
+    { x: -168, y: -112 },
+    { x: 162, y: -96 },
+    { x: -132, y: 102 },
+    { x: 146, y: 94 },
+    { x: -64, y: -58 },
+    { x: 74, y: 54 },
+  ];
+  for (let idx = 0; idx < count; idx++) {
+    const tpl = GHOST_ERR_TEMPLATES[(idx + seed) % GHOST_ERR_TEMPLATES.length];
+    const jitterX = (((seed * 19 + idx * 37) % 15) - 7) * 2;
+    const jitterY = (((seed * 29 + idx * 17) % 13) - 6) * 2;
+    list.push({
+      id: idx,
+      offsetX: offsets[idx].x + jitterX,
+      offsetY: offsets[idx].y + jitterY,
+      code: tpl.code,
+      title: tpl.title,
+      detail: tpl.detail,
+    });
+  }
+  return list;
+}
+
+export function generateOscilloscopePath(
+  intensity: number,
+  seed: number,
+  panic = false,
+  samples = 44,
+): string {
+  const clamped = Math.max(0, Math.min(1, intensity));
+  const points: string[] = [];
+  let state = (seed * 1103515245 + 12345) >>> 0;
+  for (let i = 0; i < samples; i++) {
+    const x = Number(((i / Math.max(1, samples - 1)) * 220).toFixed(1));
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const rand = nextPseudoRandom(state) * 2 - 1;
+    const wave = Math.sin(i * 0.55 + seed * 0.9) * (3 + clamped * 5);
+    const spikeChance = panic ? 0.34 : 0.1 + clamped * 0.18;
+    const isSpike = Math.abs(rand) > 1 - spikeChance;
+    const spikeAmp = isSpike
+      ? rand * (panic ? 20 : 6 + clamped * 13)
+      : rand * (1.2 + clamped * 4.5);
+    const y = Math.max(2, Math.min(38, 20 + wave + spikeAmp));
+    points.push(`${x},${y.toFixed(1)}`);
+  }
+  return points.join(" ");
+}
+
+export function computeBeamFilterParams(
+  intensity: number,
+  panic: boolean,
+  seed: number,
+): BeamFilterParams {
+  const clamped = Math.max(0, Math.min(1, intensity));
+  if (clamped <= 0.02) {
+    return {
+      active: false,
+      seed: 1,
+      freqX: 0.002,
+      freqY: 0.12,
+      displacementScale: 0,
+      chromaticPx: 0,
+    };
+  }
+  const freqY = Number(
+    (0.08 + clamped * 0.18 + ((seed % 5) * 0.018)).toFixed(3),
+  );
+  const displacementScale = panic
+    ? Math.round(28 + (seed % 4) * 5)
+    : Math.round(6 + clamped * 24);
+  const chromaticPx = panic
+    ? Number((3.4 + (seed % 3) * 0.8).toFixed(1))
+    : Number((0.9 + clamped * 2.6).toFixed(1));
+  return {
+    active: true,
+    seed: (Math.abs(seed) % 97) + 1,
+    freqX: 0.002,
+    freqY,
+    displacementScale,
+    chromaticPx,
+  };
 }
 
 export function formatClockTransitionLog(

@@ -8,8 +8,12 @@ import {
   renderAsciiBar,
 } from "../src/features/terminal-os/dosCommands.ts";
 import {
+  computeBeamFilterParams,
   formatClockTransitionLog,
+  generateGhostErrorWindows,
   generateGlitchSlices,
+  generateOscilloscopePath,
+  generateVramCorruptions,
   isClockGlitchEnabled,
   resolveClockSeverity,
   scrambleGlitchText,
@@ -806,4 +810,31 @@ test("terminalClockFx generates deterministic glitch slices, scrambled text, and
   assert.equal(triggerLog.badge, "CLOCKD");
   assert.match(triggerLog.text, /EVENT TRIGGERED/);
   assert.match(triggerLog.text, /舱室全面真空化/);
+});
+
+test("terminalClockFx builds VRAM corruptions, cascading ghost errors, oscilloscope path, and SVG beam filter params", () => {
+  assert.deepEqual(generateVramCorruptions("nominal", 1), []);
+  const vramCritical = generateVramCorruptions("critical", 11, false, 0.85);
+  const vramBurst = generateVramCorruptions("triggered", 11, true, 1);
+  assert.equal(vramCritical.length, 5);
+  assert.equal(vramBurst.length, 7);
+  assert.ok(vramBurst.every((item) => item.text.length > 8));
+
+  assert.deepEqual(generateGhostErrorWindows(1, 0), []);
+  const ghosts = generateGhostErrorWindows(3, 6);
+  assert.equal(ghosts.length, 6);
+  assert.equal(generateGhostErrorWindows(3, 2).length, 2);
+
+  const wave = generateOscilloscopePath(0.8, 5, true, 32);
+  assert.equal(wave.split(" ").length, 32);
+
+  const idleBeam = computeBeamFilterParams(0, false, 1);
+  assert.equal(idleBeam.active, false);
+  assert.equal(idleBeam.displacementScale, 0);
+
+  const panicBeam = computeBeamFilterParams(1, true, 9);
+  const driftBeam = computeBeamFilterParams(0.45, false, 9);
+  assert.equal(panicBeam.active, true);
+  assert.ok(panicBeam.displacementScale > driftBeam.displacementScale);
+  assert.ok(panicBeam.chromaticPx > driftBeam.chromaticPx);
 });

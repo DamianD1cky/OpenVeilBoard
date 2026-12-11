@@ -9,12 +9,19 @@ import {
 import { loadCrtPrefs, subscribeCrtPrefs } from "../../scene/crtPrefs.js";
 import { prefersReducedMotion } from "../../shared/motion.js";
 import {
+  computeBeamFilterParams,
+  generateGhostErrorWindows,
   generateGlitchSlices,
+  generateOscilloscopePath,
+  generateVramCorruptions,
   resolveClockSeverity,
   scrambleGlitchText,
+  type BeamFilterParams,
   type GlitchSliceSpec,
   type TerminalClockInput,
+  type VramCorruptionSpec,
 } from "./terminalClockFx";
+import { renderAsciiBar } from "./dosCommands";
 
 export interface TerminalScreenGlitchState {
   phase: "calm" | "pulse" | "panic" | "calming";
@@ -23,6 +30,8 @@ export interface TerminalScreenGlitchState {
   shakeY: number;
   skewDeg: number;
   calmingPct: number;
+  beam: BeamFilterParams;
+  collapseFlash: boolean;
 }
 
 export interface TerminalInterruptPayload {
@@ -34,6 +43,15 @@ export interface TerminalInterruptPayload {
   segments: number;
 }
 
+const IDLE_BEAM: BeamFilterParams = Object.freeze({
+  active: false,
+  seed: 1,
+  freqX: 0.002,
+  freqY: 0.12,
+  displacementScale: 0,
+  chromaticPx: 0,
+});
+
 export const CALM_SCREEN_FX: TerminalScreenGlitchState = Object.freeze({
   phase: "calm",
   intensity: 0,
@@ -41,11 +59,12 @@ export const CALM_SCREEN_FX: TerminalScreenGlitchState = Object.freeze({
   shakeY: 0,
   skewDeg: 0,
   calmingPct: 0,
+  beam: IDLE_BEAM,
+  collapseFlash: false,
 });
 
 interface TerminalClockBackdropProps {
   clock: TerminalClockInput | null;
-  terminalMode: "green" | "amber" | "ice";
   activeModal: boolean;
   onScreenFxChange?: (fx: TerminalScreenGlitchState) => void;
   onInterruptChange?: (
@@ -59,6 +78,8 @@ interface ActivePulse {
   burst: boolean;
   intensity: number;
   slices: GlitchSliceSpec[];
+  vram: VramCorruptionSpec[];
+  collapseFlash: boolean;
 }
 
 type PanicPhase = "none" | "panicking" | "calming";
@@ -79,9 +100,9 @@ function computeShake(
   const r1 = (s1 - Math.floor(s1)) * 2 - 1;
   const r2 = (s2 - Math.floor(s2)) * 2 - 1;
   const r3 = (s3 - Math.floor(s3)) * 2 - 1;
-  const maxX = panic ? 10 : 1.8 + intensity * 6.8;
-  const maxY = panic ? 4.8 : 0.8 + intensity * 3.1;
-  const maxSkew = panic ? 1.9 : 0.25 + intensity * 1.15;
+  const maxX = panic ? 8.5 : 1.5 + intensity * 5.6;
+  const maxY = panic ? 3.8 : 0.6 + intensity * 2.4;
+  const maxSkew = panic ? 1.55 : 0.2 + intensity * 0.95;
   return {
     shakeX: Number((r1 * maxX * intensity).toFixed(2)),
     shakeY: Number((r2 * maxY * intensity).toFixed(2)),
@@ -89,130 +110,8 @@ function computeShake(
   };
 }
 
-const MODE_PALETTE: Record<
-  "green" | "amber" | "ice",
-  { ink: [number, number, number]; alert: [number, number, number] }
-> = {
-  green: { ink: [61, 255, 127], alert: [255, 92, 84] },
-  amber: { ink: [255, 181, 59], alert: [255, 232, 184] },
-  ice: { ink: [98, 216, 255], alert: [255, 98, 120] },
-};
-
-function TvStaticCanvas({
-  active,
-  intensity,
-  panic,
-  terminalMode,
-}: {
-  active: boolean;
-  intensity: number;
-  panic: boolean;
-  terminalMode: "green" | "amber" | "ice";
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rollYRef = useRef(0);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const width = 240;
-    const height = 135;
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
-
-    if (!active || intensity <= 0.02) {
-      ctx.clearRect(0, 0, width, height);
-      return;
-    }
-
-    const palette = MODE_PALETTE[terminalMode] ?? MODE_PALETTE.green;
-    const imageData = ctx.createImageData(width, height);
-    const data = imageData.data;
-
-    const drawFrame = () => {
-      const grainChance = Math.min(0.68, 0.09 + intensity * (panic ? 0.56 : 0.36));
-      const baseAlpha = Math.min(190, Math.round(34 + intensity * (panic ? 140 : 98)));
-
-      for (let i = 0; i < data.length; i += 4) {
-        const roll = Math.random();
-        if (roll < grainChance) {
-          const bright = Math.random();
-          const isAlertSpeck = bright > 0.88 && intensity > 0.52;
-          const isWhiteSpeck = bright > 0.7;
-          const rgb = isAlertSpeck
-            ? palette.alert
-            : isWhiteSpeck
-              ? [235, 245, 238]
-              : palette.ink;
-          const lum = 0.45 + bright * 0.55;
-          data[i] = Math.round(rgb[0] * lum);
-          data[i + 1] = Math.round(rgb[1] * lum);
-          data[i + 2] = Math.round(rgb[2] * lum);
-          data[i + 3] = Math.round(baseAlpha * (0.35 + bright * 0.65));
-        } else {
-          data[i + 3] = 0;
-        }
-      }
-      ctx.putImageData(imageData, 0, 0);
-
-      const streakCount = Math.max(
-        2,
-        Math.round((panic ? 11 : 5) * intensity + Math.random() * 4),
-      );
-      for (let s = 0; s < streakCount; s++) {
-        const y = Math.floor(Math.random() * height);
-        const h = panic
-          ? 1 + Math.floor(Math.random() * 3)
-          : 1 + (Math.random() > 0.68 ? 1 : 0);
-        const x = Math.floor(Math.random() * width * 0.35);
-        const w = Math.floor(width * (0.38 + Math.random() * 0.62));
-        const useAlert = Math.random() > 0.5 && intensity > 0.42;
-        const c = useAlert ? palette.alert : palette.ink;
-        const a = Math.min(0.78, 0.16 + intensity * (panic ? 0.54 : 0.36));
-        ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(2)})`;
-        ctx.fillRect(x, y, w, h);
-      }
-
-      const speed = panic ? 7.8 : 2.8 + intensity * 4.6;
-      rollYRef.current = (rollYRef.current + speed) % (height + 34);
-      const barY = rollYRef.current - 17;
-      const barH = panic ? 18 : Math.round(8 + intensity * 10);
-      const grad = ctx.createLinearGradient(0, barY, 0, barY + barH);
-      grad.addColorStop(0, "rgba(0,0,0,0)");
-      grad.addColorStop(
-        0.26,
-        `rgba(${palette.ink[0]},${palette.ink[1]},${palette.ink[2]},${(0.16 + intensity * 0.26).toFixed(2)})`,
-      );
-      grad.addColorStop(
-        0.52,
-        `rgba(0,0,0,${(0.34 + intensity * 0.38).toFixed(2)})`,
-      );
-      grad.addColorStop(
-        0.8,
-        `rgba(${palette.alert[0]},${palette.alert[1]},${palette.alert[2]},${(0.14 + intensity * 0.28).toFixed(2)})`,
-      );
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, barY, width, barH);
-    };
-
-    drawFrame();
-    const intervalMs = panic ? 46 : Math.max(52, Math.round(90 - intensity * 35));
-    const timer = window.setInterval(drawFrame, intervalMs);
-    return () => {
-      window.clearInterval(timer);
-      ctx.clearRect(0, 0, width, height);
-    };
-  }, [active, intensity, panic, terminalMode]);
-
-  return <canvas ref={canvasRef} className="term-tv-static-canvas" aria-hidden="true" />;
-}
-
 export function TerminalClockBackdrop({
   clock,
-  terminalMode,
   activeModal,
   onScreenFxChange,
   onInterruptChange,
@@ -228,6 +127,7 @@ export function TerminalClockBackdrop({
   const [pulse, setPulse] = useState<ActivePulse | null>(null);
   const [panicPhase, setPanicPhase] = useState<PanicPhase>("none");
   const [calmLevel, setCalmLevel] = useState(0);
+  const [scopeTick, setScopeTick] = useState(1);
   const [interruptAlert, setInterruptAlert] =
     useState<TerminalInterruptPayload | null>(null);
 
@@ -298,14 +198,14 @@ export function TerminalClockBackdrop({
     }
     setPanicPhase("calming");
     const steps = [
-      { delay: 0, level: 0.9 },
-      { delay: 340, level: 0.74 },
-      { delay: 720, level: 0.58 },
-      { delay: 1120, level: 0.42 },
-      { delay: 1560, level: 0.28 },
-      { delay: 2020, level: 0.15 },
-      { delay: 2460, level: 0.06 },
-      { delay: 2860, level: 0 },
+      { delay: 0, level: 0.92 },
+      { delay: 380, level: 0.76 },
+      { delay: 780, level: 0.6 },
+      { delay: 1200, level: 0.45 },
+      { delay: 1640, level: 0.3 },
+      { delay: 2100, level: 0.17 },
+      { delay: 2560, level: 0.07 },
+      { delay: 3000, level: 0 },
     ];
     for (const step of steps) {
       const timer = window.setTimeout(() => {
@@ -316,16 +216,15 @@ export function TerminalClockBackdrop({
         } else {
           const seed = ++pulseSeedRef.current;
           setCalmLevel(step.level);
+          const sev = step.level >= 0.55 ? "critical" : "drift";
+          const isBurst = step.level >= 0.72;
           setPulse({
             seed,
-            burst: step.level >= 0.55,
+            burst: isBurst,
             intensity: step.level,
-            slices: generateGlitchSlices(
-              step.level >= 0.55 ? "critical" : "drift",
-              seed,
-              step.level >= 0.7,
-              step.level,
-            ),
+            slices: generateGlitchSlices(sev, seed, isBurst, step.level),
+            vram: generateVramCorruptions(sev, seed, isBurst, step.level),
+            collapseFlash: false,
           });
         }
       }, step.delay);
@@ -394,21 +293,21 @@ export function TerminalClockBackdrop({
           burst: true,
           intensity: 1,
           slices: generateGlitchSlices("triggered", seed, true, 1),
+          vram: generateVramCorruptions("triggered", seed, true, 1),
+          collapseFlash: true,
         });
       }
     } else if (advancedNonFull && fx.glitchActive && motionAllowed) {
       const seed = ++pulseSeedRef.current;
       const kickIntensity = Math.min(1, fx.intensity + 0.14);
+      const isCrit = fx.severity === "critical";
       setPulse({
         seed,
-        burst: fx.severity === "critical",
+        burst: isCrit,
         intensity: kickIntensity,
-        slices: generateGlitchSlices(
-          fx.severity,
-          seed,
-          fx.severity === "critical",
-          kickIntensity,
-        ),
+        slices: generateGlitchSlices(fx.severity, seed, isCrit, kickIntensity),
+        vram: generateVramCorruptions(fx.severity, seed, isCrit, kickIntensity),
+        collapseFlash: isCrit,
       });
       if (impulseTimerRef.current) window.clearTimeout(impulseTimerRef.current);
       impulseTimerRef.current = window.setTimeout(() => {
@@ -449,10 +348,36 @@ export function TerminalClockBackdrop({
         burst: true,
         intensity: 1,
         slices: generateGlitchSlices("triggered", seed, true, 1),
+        vram: generateVramCorruptions("triggered", seed, true, 1),
+        collapseFlash: seed % 5 === 0,
       });
-    }, 175);
+    }, 190);
     return () => window.clearInterval(timer);
   }, [panicPhase, motionAllowed, fx.glitchEnabled]);
+
+  // Lightweight oscilloscope waveform ticker (only active from drift tier onward)
+  const showOscilloscope = Boolean(
+    clock &&
+      fx.glitchActive &&
+      motionAllowed &&
+      (panicPhase !== "none" ||
+        fx.severity === "drift" ||
+        fx.severity === "critical" ||
+        fx.severity === "triggered"),
+  );
+  useEffect(() => {
+    if (!showOscilloscope || (activeModal && panicPhase === "none")) return;
+    const intervalMs =
+      panicPhase === "panicking"
+        ? 95
+        : fx.severity === "critical"
+          ? 140
+          : 220;
+    const timer = window.setInterval(() => {
+      setScopeTick((t) => (t + 1) % 9999);
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [showOscilloscope, activeModal, panicPhase, fx.severity]);
 
   useEffect(() => {
     return () => {
@@ -489,6 +414,8 @@ export function TerminalClockBackdrop({
             burst: isHeavy,
             intensity: fx.intensity,
             slices: generateGlitchSlices(fx.severity, seed, isHeavy, fx.intensity),
+            vram: generateVramCorruptions(fx.severity, seed, isHeavy, fx.intensity),
+            collapseFlash: isHeavy && Math.random() > 0.5,
           });
           const duration = pickRange(minDur, maxDur);
           endTimer = window.setTimeout(() => {
@@ -538,22 +465,28 @@ export function TerminalClockBackdrop({
       return;
     }
     if (panicPhase === "panicking") {
-      const shake = computeShake(1, pulse?.seed ?? 1, true);
+      const seed = pulse?.seed ?? 1;
+      const shake = computeShake(1, seed, true);
       onScreenFxChangeRef.current?.({
         phase: "panic",
         intensity: 1,
         ...shake,
         calmingPct: 0,
+        beam: computeBeamFilterParams(1, true, seed),
+        collapseFlash: Boolean(pulse?.collapseFlash),
       });
       return;
     }
     if (panicPhase === "calming") {
-      const shake = computeShake(calmLevel, pulse?.seed ?? 1, calmLevel > 0.5);
+      const seed = pulse?.seed ?? 1;
+      const shake = computeShake(calmLevel, seed, calmLevel > 0.55);
       onScreenFxChangeRef.current?.({
         phase: "calming",
         intensity: calmLevel,
         ...shake,
         calmingPct: Math.round((1 - calmLevel) * 100),
+        beam: computeBeamFilterParams(calmLevel, calmLevel > 0.65, seed),
+        collapseFlash: false,
       });
       return;
     }
@@ -564,6 +497,8 @@ export function TerminalClockBackdrop({
         intensity: pulse.intensity,
         ...shake,
         calmingPct: 0,
+        beam: computeBeamFilterParams(pulse.intensity, pulse.burst, pulse.seed),
+        collapseFlash: pulse.collapseFlash,
       });
       return;
     }
@@ -605,24 +540,46 @@ export function TerminalClockBackdrop({
             : "is-pulsing"
           : "";
 
-  const ambientNoiseIntensity =
+  const calmingPct = panicPhase === "calming" ? Math.round((1 - calmLevel) * 100) : 0;
+  const ghostCount =
     panicPhase === "panicking"
-      ? 1
+      ? 6
       : panicPhase === "calming"
-        ? calmLevel
-        : pulse
-          ? pulse.intensity
-          : fx.severity === "critical" &&
-              fx.glitchActive &&
-              motionAllowed &&
-              !activeModal
-            ? 0.24
-            : fx.severity === "drift" &&
-                fx.glitchActive &&
-                motionAllowed &&
-                !activeModal
-              ? 0.09
-              : 0;
+        ? Math.max(0, Math.ceil(calmLevel * 6))
+        : 0;
+  const ghostWindows = useMemo(
+    () => generateGhostErrorWindows(pulse?.seed ?? 1, ghostCount),
+    [pulse?.seed, ghostCount],
+  );
+  const visibleVram = useMemo(() => {
+    if (!pulse?.vram?.length) return [];
+    if (panicPhase !== "calming") return pulse.vram;
+    // Framebuffer rebuild sweep erases corrupted lines from top to bottom!
+    return pulse.vram.filter((entry) => entry.topPct >= calmingPct - 4);
+  }, [pulse?.vram, panicPhase, calmingPct]);
+  const scopePoints = useMemo(() => {
+    if (!showOscilloscope) return "";
+    const scopeInt =
+      panicPhase === "panicking"
+        ? 1
+        : panicPhase === "calming"
+          ? calmLevel
+          : pulse
+            ? pulse.intensity
+            : fx.intensity * 0.55;
+    return generateOscilloscopePath(
+      scopeInt,
+      scopeTick + (pulse?.seed ?? 0),
+      panicPhase === "panicking" || Boolean(pulse?.burst),
+    );
+  }, [
+    showOscilloscope,
+    panicPhase,
+    calmLevel,
+    pulse,
+    fx.intensity,
+    scopeTick,
+  ]);
 
   return (
     <>
@@ -698,18 +655,11 @@ export function TerminalClockBackdrop({
           }
           aria-hidden="true"
         >
-          <TvStaticCanvas
-            active={Boolean(motionAllowed && ambientNoiseIntensity > 0.02)}
-            intensity={ambientNoiseIntensity}
-            panic={panicPhase === "panicking"}
-            terminalMode={terminalMode}
-          />
           <div className="term-glitch-vignette" />
           <div className="term-glitch-scan-sweep" />
-          <div className="term-glitch-vhold-bar" />
+          {pulse?.collapseFlash && <div className="term-beam-collapse-line" />}
           {pulse && (
             <>
-              <div className="term-glitch-noise" />
               {pulse.slices.map((slice) => (
                 <div
                   key={slice.id}
@@ -724,13 +674,67 @@ export function TerminalClockBackdrop({
                   }
                 />
               ))}
+              {visibleVram.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={`term-vram-corrupt mode-${entry.mode}`}
+                  style={{
+                    top: `${entry.topPct}%`,
+                    left: `${entry.leftPct}%`,
+                    width: `${entry.widthPct}%`,
+                    opacity: entry.opacity,
+                  }}
+                >
+                  {entry.text}
+                </div>
+              ))}
             </>
           )}
-          {panicPhase === "calming" && (
-            <div className="term-glitch-resync-banner">
-              RE-SYNCING V-HOLD // 终端信号正在恢复同步 (
-              {Math.round((1 - calmLevel) * 100)}%)
+          {ghostWindows.map((win) => (
+            <div
+              key={win.id}
+              className={`term-ghost-err-win ${panicPhase === "calming" ? "killing" : ""}`}
+              style={{
+                transform: `translate(calc(-50% + ${win.offsetX}px), calc(-50% + ${win.offsetY}px))`,
+              }}
+            >
+              <div className="term-ghost-err-bar">
+                <span>{win.code} // {win.title}</span>
+                <span>{panicPhase === "calming" ? "[KILL -9]" : "[!!]"}</span>
+              </div>
+              <div className="term-ghost-err-body">{win.detail}</div>
             </div>
+          ))}
+          {showOscilloscope && scopePoints && (
+            <div className="term-oscilloscope">
+              <div className="term-oscilloscope-meta">
+                <span>SIG_WAVE</span>
+                <span>
+                  {panicPhase === "panicking"
+                    ? "SYNC_LOST"
+                    : panicPhase === "calming"
+                      ? "RE_LOCK"
+                      : `${Math.round((activeIntensity || fx.intensity) * 100)}%`}
+                </span>
+              </div>
+              <svg viewBox="0 0 220 40" preserveAspectRatio="none">
+                <line x1="0" y1="20" x2="220" y2="20" className="term-oscilloscope-axis" />
+                <polyline points={scopePoints} className="term-oscilloscope-line" />
+              </svg>
+            </div>
+          )}
+          {panicPhase === "calming" && (
+            <>
+              <div
+                className="term-vram-rebuild-sweep"
+                style={{ top: `${calmingPct}%` }}
+              />
+              <div className="term-glitch-resync-banner">
+                REBUILDING VRAM FRAMEBUFFER //{" "}
+                {renderAsciiBar(Math.round(calmingPct / 10), 10)} {calmingPct}% ·
+                CLEARING FAULTS
+              </div>
+            </>
           )}
         </div>
       )}

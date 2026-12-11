@@ -1010,8 +1010,72 @@ export function TerminalDesktop({
     >
       <div className="term-os-bezel-frame">
         <div className="term-os-screen" style={screenStyle}>
+          <svg
+            className="term-glitch-svg-defs"
+            width="0"
+            height="0"
+            aria-hidden="true"
+          >
+            <defs>
+              <filter
+                id="term-crt-beam-glitch"
+                x="-8%"
+                y="-4%"
+                width="116%"
+                height="108%"
+                colorInterpolationFilters="sRGB"
+              >
+                <feTurbulence
+                  type="fractalNoise"
+                  baseFrequency={`${screenFx.beam.freqX} ${screenFx.beam.freqY}`}
+                  numOctaves="1"
+                  seed={screenFx.beam.seed}
+                  result="scanNoise"
+                />
+                <feColorMatrix
+                  in="scanNoise"
+                  type="matrix"
+                  values="1 0 0 0 0  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 1 0"
+                  result="horizNoise"
+                />
+                <feDisplacementMap
+                  in="SourceGraphic"
+                  in2="horizNoise"
+                  scale={screenFx.beam.displacementScale}
+                  xChannelSelector="R"
+                  yChannelSelector="G"
+                  result="sheared"
+                />
+                <feColorMatrix
+                  in="sheared"
+                  type="matrix"
+                  values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"
+                  result="redCh"
+                />
+                <feOffset
+                  in="redCh"
+                  dx={-screenFx.beam.chromaticPx}
+                  dy="0"
+                  result="redShift"
+                />
+                <feColorMatrix
+                  in="sheared"
+                  type="matrix"
+                  values="0 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"
+                  result="cyanCh"
+                />
+                <feOffset
+                  in="cyanCh"
+                  dx={screenFx.beam.chromaticPx}
+                  dy="0"
+                  result="cyanShift"
+                />
+                <feBlend in="redShift" in2="cyanShift" mode="screen" />
+              </filter>
+            </defs>
+          </svg>
           <div
-            className={`term-os-screen-inner fx-${screenFx.phase}`}
+            className={`term-os-screen-inner fx-${screenFx.phase} ${screenFx.beam.active ? "beam-active" : ""} ${screenFx.collapseFlash ? "beam-collapse" : ""}`}
             style={
               {
                 "--screen-shake-x": `${screenFx.shakeX}px`,
@@ -1314,7 +1378,6 @@ export function TerminalDesktop({
           >
             <TerminalClockBackdrop
               clock={activeFloorClock}
-              terminalMode={terminalMode}
               activeModal={activeModal}
               onScreenFxChange={setScreenFx}
               onInterruptChange={(payload, resolveInterrupt) => {

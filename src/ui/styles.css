@@ -9240,28 +9240,34 @@ body:has(.note-lightbox-overlay) .corner-bar,
   will-change: transform, filter;
   transition: transform 95ms steps(2, end), filter 120ms ease-out;
 }
+.term-glitch-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.term-os-screen-inner.beam-active {
+  filter: url(#term-crt-beam-glitch)
+    contrast(calc(1.06 + var(--screen-glitch-intensity, 0.3) * 0.16))
+    brightness(calc(1.02 + var(--screen-glitch-intensity, 0.3) * 0.08));
+}
 .term-os-screen-inner.fx-pulse {
   transform: translate3d(var(--screen-shake-x, 0px), var(--screen-shake-y, 0px), 0)
     skewX(var(--screen-skew, 0deg));
-  filter: contrast(calc(1 + var(--screen-glitch-intensity, 0.3) * 0.24))
-    brightness(calc(1 + var(--screen-glitch-intensity, 0.3) * 0.1))
-    drop-shadow(calc(var(--screen-shake-x, 2px) * -0.45) 0 0 color-mix(in srgb, var(--term-glitch-b) 55%, transparent));
 }
 .term-os-screen-inner.fx-panic {
   transform: translate3d(var(--screen-shake-x, 0px), var(--screen-shake-y, 0px), 0)
     skewX(var(--screen-skew, 0deg));
   animation: term-screen-panic-jitter 140ms steps(2, end) infinite;
-  filter: contrast(1.28) brightness(1.1) saturate(1.22)
-    drop-shadow(-3px 0 0 color-mix(in srgb, var(--term-glitch-a) 72%, transparent))
-    drop-shadow(3px 0 0 color-mix(in srgb, var(--term-glitch-b) 72%, transparent));
 }
 .term-os-screen-inner.fx-calming {
   transition: transform 240ms ease-out, filter 280ms ease-out;
   transform: translate3d(var(--screen-shake-x, 0px), var(--screen-shake-y, 0px), 0)
     skewX(var(--screen-skew, 0deg));
-  filter: contrast(calc(1 + var(--screen-glitch-intensity, 0.3) * 0.22))
-    brightness(calc(1 + var(--screen-glitch-intensity, 0.3) * 0.08))
-    drop-shadow(calc(var(--screen-shake-x, 2px) * -0.35) 0 0 color-mix(in srgb, var(--term-glitch-b) 45%, transparent));
+}
+.term-os-screen-inner.beam-collapse {
+  animation: term-crt-collapse-snap 160ms steps(2, end) 1;
 }
 .term-os-status-clock.severity-ripple {
   border-color: color-mix(in srgb, var(--term-ink, #3dff7f) 68%, var(--term-alert) 32%);
@@ -9635,60 +9641,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
   overflow: hidden;
   transition: opacity 220ms ease;
 }
-.term-tv-static-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-  mix-blend-mode: screen;
-  opacity: 0.88;
-}
-.term-glitch-overlay.is-panicking .term-tv-static-canvas {
-  opacity: 1;
-}
-.term-glitch-vhold-bar {
-  position: absolute;
-  left: -4%;
-  right: -4%;
-  height: 12%;
-  top: -18%;
-  opacity: 0;
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    color-mix(in srgb, var(--term-glitch-a) 22%, transparent) 24%,
-    rgba(0, 0, 0, 0.52) 52%,
-    color-mix(in srgb, var(--term-alert-accent) 28%, transparent) 78%,
-    transparent 100%
-  );
-  backdrop-filter: contrast(1.25) brightness(0.86);
-}
-.term-glitch-overlay.severity-ripple.is-pulsing .term-glitch-vhold-bar {
-  opacity: 0.52;
-  animation: term-vhold-roll 1.8s linear infinite;
-}
-.term-glitch-overlay.severity-drift .term-glitch-vhold-bar {
-  opacity: 0.45;
-  animation: term-vhold-roll 4.2s linear infinite;
-}
-.term-glitch-overlay.severity-drift.is-pulsing .term-glitch-vhold-bar {
-  opacity: 0.78;
-  animation: term-vhold-roll 1.25s linear infinite;
-}
-.term-glitch-overlay.severity-critical .term-glitch-vhold-bar {
-  opacity: 0.72;
-  animation: term-vhold-roll 2.4s linear infinite;
-}
-.term-glitch-overlay.is-panicking .term-glitch-vhold-bar {
-  opacity: 0.96;
-  height: 18%;
-  animation: term-vhold-roll 0.72s linear infinite;
-}
-.term-glitch-overlay.is-calming .term-glitch-vhold-bar {
-  opacity: calc(0.2 + var(--fx-intensity, 0.4) * 0.7);
-  animation: term-vhold-roll 1.6s linear infinite;
-}
 .term-glitch-resync-banner {
   position: absolute;
   top: 10px;
@@ -9703,6 +9655,149 @@ body:has(.note-lightbox-overlay) .corner-bar,
   letter-spacing: 0.08em;
   white-space: nowrap;
   box-shadow: 0 0 14px var(--term-glow);
+  z-index: 6;
+}
+.term-vram-rebuild-sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 5;
+  background: var(--term-ink, #3dff7f);
+  box-shadow:
+    0 0 14px var(--term-ink, #3dff7f),
+    0 -24px 30px color-mix(in srgb, var(--term-ink, #3dff7f) 22%, transparent);
+  transition: top 340ms linear;
+}
+.term-beam-collapse-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  z-index: 5;
+  background: #f4fff8;
+  box-shadow:
+    0 0 14px var(--term-glitch-a),
+    0 0 32px var(--term-alert),
+    0 0 60px var(--term-glitch-a);
+  animation: term-beam-collapse-flash 180ms ease-out forwards;
+}
+.term-vram-corrupt {
+  position: absolute;
+  z-index: 3;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.term-vram-corrupt.mode-hex {
+  background: color-mix(in srgb, var(--term-bg, #030a05) 86%, transparent);
+  color: var(--term-ink, #3dff7f);
+  border: 1px dashed color-mix(in srgb, var(--term-ink, #3dff7f) 62%, transparent);
+  text-shadow: 0 0 8px var(--term-glow);
+}
+.term-vram-corrupt.mode-block {
+  background: color-mix(in srgb, var(--term-bg, #030a05) 90%, var(--term-alert-accent) 10%);
+  color: var(--term-alert);
+  border-left: 3px solid var(--term-alert);
+  border-right: 1px solid color-mix(in srgb, var(--term-alert) 55%, transparent);
+}
+.term-vram-corrupt.mode-invert {
+  background: var(--term-alert);
+  color: var(--term-bg, #030a05);
+  font-weight: 800;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--term-alert-accent) 44%, transparent);
+}
+.term-ghost-err-win {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  width: min(310px, 68vw);
+  background: color-mix(in srgb, var(--term-bg, #030a05) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--term-alert) 74%, transparent);
+  color: var(--term-alert);
+  font-family: var(--font-mono);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 14px color-mix(in srgb, var(--term-alert-accent) 26%, transparent);
+  opacity: 0.86;
+}
+.term-ghost-err-win.killing {
+  border-style: dashed;
+  opacity: 0.48;
+  filter: grayscale(40%);
+}
+.term-ghost-err-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 7px;
+  background: color-mix(in srgb, var(--term-alert) 82%, transparent);
+  color: var(--term-bg, #030a05);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.term-ghost-err-body {
+  padding: 6px 8px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--term-ink, #3dff7f) 86%, var(--term-alert) 14%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.term-oscilloscope {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 2;
+  width: 176px;
+  padding: 4px 6px;
+  background: color-mix(in srgb, var(--term-bg, #030a05) 78%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--term-ink, #3dff7f) 46%, transparent);
+  color: var(--term-ink, #3dff7f);
+  font-family: var(--font-mono);
+  opacity: 0.82;
+}
+.term-glitch-overlay.severity-critical .term-oscilloscope,
+.term-glitch-overlay.severity-triggered .term-oscilloscope,
+.term-glitch-overlay.is-panicking .term-oscilloscope {
+  border-color: color-mix(in srgb, var(--term-alert) 68%, transparent);
+  color: var(--term-alert);
+}
+.term-oscilloscope-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  margin-bottom: 2px;
+}
+.term-oscilloscope svg {
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+.term-oscilloscope-axis {
+  stroke: currentColor;
+  stroke-width: 0.6;
+  stroke-dasharray: 3 3;
+  opacity: 0.35;
+}
+.term-oscilloscope-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 4px currentColor);
 }
 .term-glitch-overlay.muted-by-modal {
   opacity: 0.22;
@@ -9756,29 +9851,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .term-glitch-overlay.is-burst .term-glitch-scan-sweep {
   opacity: 1;
   animation: term-glitch-sweep 0.55s linear infinite;
-}
-.term-glitch-noise {
-  position: absolute;
-  inset: 0;
-  background-image:
-    repeating-linear-gradient(
-      0deg,
-      color-mix(in srgb, var(--term-glitch-a) 7%, transparent) 0px,
-      transparent 1px,
-      transparent 3px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--term-glitch-b) 6%, transparent) 0px,
-      transparent 2px,
-      transparent 6px
-    );
-  opacity: 0.52;
-  animation: term-glitch-flicker 110ms steps(2, end) infinite;
-}
-.term-glitch-overlay.is-burst .term-glitch-noise {
-  opacity: 0.9;
-  background-color: color-mix(in srgb, var(--term-alert-accent) 10%, transparent);
 }
 .term-glitch-slice {
   position: absolute;
@@ -9912,17 +9984,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
     transform: translateY(680%);
   }
 }
-@keyframes term-glitch-flicker {
-  0% {
-    opacity: 0.42;
-  }
-  50% {
-    opacity: 0.78;
-  }
-  100% {
-    opacity: 0.5;
-  }
-}
 @keyframes term-backdrop-burst-shake {
   0% {
     transform: translate(-4px, 1px);
@@ -9934,12 +9995,29 @@ body:has(.note-lightbox-overlay) .corner-bar,
     transform: translate(-2px, 0);
   }
 }
-@keyframes term-vhold-roll {
+@keyframes term-beam-collapse-flash {
   0% {
-    transform: translateY(0);
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+  28% {
+    opacity: 1;
+    transform: scaleY(2.2);
   }
   100% {
-    transform: translateY(820%);
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+}
+@keyframes term-crt-collapse-snap {
+  0% {
+    transform: scaleY(0.92) scaleX(1.02);
+  }
+  50% {
+    transform: scaleY(1.02) scaleX(0.99);
+  }
+  100% {
+    transform: scaleY(1) scaleX(1);
   }
 }
 @keyframes term-screen-panic-jitter {
@@ -9962,9 +10040,11 @@ body:has(.note-lightbox-overlay) .corner-bar,
 
 /* Accessibility & Eye-Comfort Fallbacks */
 :root[data-crt-glitch="off"] .term-glitch-scan-sweep,
-:root[data-crt-glitch="off"] .term-glitch-vhold-bar,
-:root[data-crt-glitch="off"] .term-tv-static-canvas,
-:root[data-crt-glitch="off"] .term-glitch-noise,
+:root[data-crt-glitch="off"] .term-beam-collapse-line,
+:root[data-crt-glitch="off"] .term-vram-corrupt,
+:root[data-crt-glitch="off"] .term-ghost-err-win,
+:root[data-crt-glitch="off"] .term-oscilloscope,
+:root[data-crt-glitch="off"] .term-vram-rebuild-sweep,
 :root[data-crt-glitch="off"] .term-glitch-slice {
   display: none;
 }
@@ -9987,9 +10067,11 @@ body:has(.note-lightbox-overlay) .corner-bar,
 
 @media (prefers-reduced-motion: reduce) {
   .term-glitch-scan-sweep,
-  .term-glitch-vhold-bar,
-  .term-tv-static-canvas,
-  .term-glitch-noise,
+  .term-beam-collapse-line,
+  .term-vram-corrupt,
+  .term-ghost-err-win,
+  .term-oscilloscope,
+  .term-vram-rebuild-sweep,
   .term-glitch-slice {
     display: none !important;
   }
