@@ -42,6 +42,17 @@ export class ClockAtmosphere3D {
     });
     this._tmpColor = new Color();
     this._baseColor = new Color();
+    this._goboMod = {
+      swayAdd: 0,
+      speedMult: 1,
+      opacityAdd: 0,
+      cloudBoost: 0,
+      cloudDepth: 0.52,
+      cloudSpeedMult: 1,
+      lightOffsetX: 0,
+      lightOffsetY: 0,
+      lightOffsetZ: 0,
+    };
   }
 
   setState({
@@ -172,8 +183,13 @@ export class ClockAtmosphere3D {
 
     if (scene.keyLight) {
       const ox = hasMod ? lightingMod.keyOrbitX : 0;
+      const oy = hasMod ? (lightingMod.keyOrbitY ?? 0) : 0;
       const oz = hasMod ? lightingMod.keyOrbitZ : 0;
-      scene.keyLight.position.set(rig.key.x + ox, rig.key.y, rig.key.z + oz);
+      scene.keyLight.position.set(
+        rig.key.x + ox,
+        Math.max(1.6, rig.key.y + oy),
+        rig.key.z + oz,
+      );
       this._baseColor.set(rig.key.color);
       if (hasMod && lightingMod.keyTintMix > 0.001) {
         this._tmpColor.set(lightingMod.keyTint);
@@ -306,7 +322,17 @@ export class ClockAtmosphere3D {
       if (scene.baseLightingRig) {
         this.applyRigWithModifier(scene, scene.baseLightingRig, nextState.lighting);
       }
-      this.ctx.gobo?.setCrisisModifier?.(nextState.gobo);
+      const goboMod = this._goboMod;
+      goboMod.swayAdd = nextState.gobo.swayAdd;
+      goboMod.speedMult = nextState.gobo.speedMult;
+      goboMod.opacityAdd = nextState.gobo.opacityAdd;
+      goboMod.cloudBoost = nextState.gobo.cloudBoost;
+      goboMod.cloudDepth = nextState.gobo.cloudDepth;
+      goboMod.cloudSpeedMult = nextState.gobo.cloudSpeedMult;
+      goboMod.lightOffsetX = nextState.lighting.keyOrbitX;
+      goboMod.lightOffsetY = nextState.lighting.keyOrbitY ?? 0;
+      goboMod.lightOffsetZ = nextState.lighting.keyOrbitZ;
+      this.ctx.gobo?.setCrisisModifier?.(goboMod);
       scene.dust?.setCrisisModifier?.(nextState.dust);
     } else if (this.wasActive) {
       this.wasActive = false;

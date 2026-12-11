@@ -314,6 +314,8 @@ export class Gobo {
     this.baseOpacity2 = 0;
     this.baseEnabled = 0;
     this.baseCloudDepth = 0.52;
+    this.effectiveLight = { x: 3.4, y: 6, z: -4.5 };
+    this.hadLightOffset = false;
     this.layout = renderer.device.createBindGroupLayout({
       label: `gobo`,
       entries: [
@@ -410,6 +412,11 @@ export class Gobo {
     if (prevBoost <= 0.01 && nextBoost > 0.01 && this.cloudStrength < 0.05) {
       this.cloudClock = 1.6;
     }
+    const ox = this.crisisMod?.lightOffsetX ?? 0;
+    const oy = this.crisisMod?.lightOffsetY ?? 0;
+    const oz = this.crisisMod?.lightOffsetZ ?? 0;
+    const hasOffset =
+      Math.abs(ox) > 1e-4 || Math.abs(oy) > 1e-4 || Math.abs(oz) > 1e-4;
     if (this.controls) {
       const opacityAdd = this.crisisMod?.opacityAdd ?? 0;
       const hasMask = this.baseOpacity > 0.001;
@@ -420,6 +427,10 @@ export class Gobo {
           : 0;
       this.enabled =
         this.baseEnabled || this.cloudsEnabled || nextBoost > 0.005 ? 1 : 0;
+      if (hasOffset || this.hadLightOffset) {
+        this.hadLightOffset = hasOffset;
+        this.updateProjectors(this.windTime);
+      }
     }
   }
 
@@ -468,6 +479,13 @@ export class Gobo {
     if (!gobo || !this.light) {
       return;
     }
+    const lightOffsetX = this.crisisMod?.lightOffsetX ?? 0;
+    const lightOffsetY = this.crisisMod?.lightOffsetY ?? 0;
+    const lightOffsetZ = this.crisisMod?.lightOffsetZ ?? 0;
+    const effectiveLight = this.effectiveLight;
+    effectiveLight.x = (this.light.x ?? 3.4) + lightOffsetX;
+    effectiveLight.y = Math.max(1.2, (this.light.y ?? 6) + lightOffsetY);
+    effectiveLight.z = (this.light.z ?? -4.5) + lightOffsetZ;
 
     if (this.pattern === `flora`) {
       const wind = Math.max(0, gobo.sway + (this.crisisMod?.swayAdd ?? 0));
@@ -484,7 +502,7 @@ export class Gobo {
         z: gobo.z * this.compositionScale + driftZ,
         width: this.width,
         height: this.width,
-        light: this.light,
+        light: effectiveLight,
       });
       writeProjector(this.secondary, {
         angle: gobo.downAngle + rotation * 0.7,
@@ -493,7 +511,7 @@ export class Gobo {
         z: gobo.downZ * this.compositionScale + driftZ * 0.7,
         width: this.width2,
         height: this.width2,
-        light: this.light,
+        light: effectiveLight,
       });
       return;
     }
@@ -503,9 +521,9 @@ export class Gobo {
     this.wind2.set(0, 0, 0, 0);
 
     const span = this.span;
-    const lx = this.light.x ?? 3.4;
-    const ly = Math.max(this.light.y ?? 6, 1.2);
-    const lz = this.light.z ?? -4.5;
+    const lx = effectiveLight.x;
+    const ly = effectiveLight.y;
+    const lz = effectiveLight.z;
     const az = Math.atan2(lx, -lz); // 0 = top (-z), +PI/2 = right (+x)
 
     if (this.pattern === `lamp`) {
@@ -521,7 +539,7 @@ export class Gobo {
         z: oz,
         width: lampSpan,
         height: lampSpan,
-        light: this.light,
+        light: effectiveLight,
       });
     } else if (this.pattern === `blinds`) {
       const blindsSpan = span * 2.25;
@@ -532,7 +550,7 @@ export class Gobo {
         z: (lz / ly) * span * 0.06,
         width: blindsSpan,
         height: blindsSpan,
-        light: this.light,
+        light: effectiveLight,
       });
     } else if (this.pattern === `window`) {
       const windowSpan = span * 2.35;
@@ -543,7 +561,7 @@ export class Gobo {
         z: (lz / ly) * span * 0.08,
         width: windowSpan,
         height: windowSpan,
-        light: this.light,
+        light: effectiveLight,
       });
     }
   }

@@ -4,10 +4,8 @@ import type { ActiveFloorClockInfo } from "../features/terminal-os/TerminalDeskt
 import {
   getPhysicalPresetMeta,
   resolveEffectivePhysicalPreset,
-  resolvePhysicalTargetLevel,
   type PhysicalClockPhase,
 } from "../scene/physicalClockFx";
-import { PhysicalClockFxCanvas } from "./PhysicalClockFxCanvas";
 import { loadCrtPrefs, subscribeCrtPrefs } from "../scene/crtPrefs.js";
 import { playSound } from "../features/audio/audioEngine.js";
 import type { IndentRect } from "./PaperDialog";
@@ -275,18 +273,13 @@ export function PhysicalClockFxOverlay({
 
   const vignetteOpacity = useMemo(() => {
     if (!fxEnabled) return 0;
-    if (phase === "panicking") return 0.92;
-    if (phase === "calming") return 0.36;
+    if (phase === "panicking") return 0.72;
+    if (phase === "calming") return 0.24;
     if (fx.severity === "idle" || fx.severity === "nominal") return 0;
-    if (fx.severity === "triggered") return 0.2;
-    if (fx.severity === "critical") return 0.72;
-    return Number((0.18 + fx.ratio * 0.44).toFixed(3));
+    if (fx.severity === "triggered") return 0.14;
+    if (fx.severity === "critical") return 0.56;
+    return Number((0.12 + fx.ratio * 0.34).toFixed(3));
   }, [fxEnabled, phase, fx.severity, fx.ratio]);
-
-  const canvasLevel = useMemo(() => {
-    if (!fxEnabled || !clock) return 0;
-    return resolvePhysicalTargetLevel(clock, phase, 0, fxEnabled).targetLevel;
-  }, [fxEnabled, clock, phase]);
 
   const boxStyle = useMemo(() => {
     if (!indentRect) return undefined;
@@ -317,12 +310,6 @@ export function PhysicalClockFxOverlay({
           aria-hidden="true"
         >
           <div className="phys-clock-vignette" />
-          <PhysicalClockFxCanvas
-            presetId={presetId}
-            level={canvasLevel}
-            phase={phase}
-            impulseNonce={impulseNonce}
-          />
           {flashTick > 0 && (
             <div key={flashTick} className="phys-clock-flash" />
           )}
