@@ -20,6 +20,8 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
   const extKey = `veilboard:note-ext:${campaignId}`;
   const musicFallbackKey = `veilboard:music-local:${campaignId}`;
   let supportsExtendedFields = true;
+  let supportsIdCardStyle = true;
+  let supportsRoomMusicRpc = true;
   let musicBroadcastChannel: ReturnType<typeof client.channel> | null = null;
 
   function readLocalMusicFallback(): RoomMusicConfig | null {
@@ -36,7 +38,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     } catch {}
   }
 
-  function readLocalExt(): Record<string, { burn?: any; media?: any[] }> {
+  function readLocalExt(): Record<string, { burn?: any; media?: any[]; cardStyle?: string }> {
     try {
       const raw = localStorage.getItem(extKey);
       return raw ? JSON.parse(raw) : {};
@@ -45,16 +47,27 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     }
   }
   function writeLocalExt(noteId: string, patch: Record<string, any>) {
-    if (!("burn" in patch) && !("media" in patch)) return;
+    if (!("burn" in patch) && !("media" in patch) && !("cardStyle" in patch)) return;
     try {
       const all = readLocalExt();
       const prev = all[noteId] ?? {};
-      const next = {
+      const next: { burn?: any; media?: any[]; cardStyle?: string } = {
         ...prev,
         ...("burn" in patch ? { burn: patch.burn ?? null } : {}),
         ...("media" in patch ? { media: patch.media ?? [] } : {}),
       };
-      all[noteId] = next;
+      if ("cardStyle" in patch) {
+        if (patch.cardStyle === "id_card") {
+          next.cardStyle = "id_card";
+        } else {
+          delete next.cardStyle;
+        }
+      }
+      if (Object.keys(next).length === 0) {
+        delete all[noteId];
+      } else {
+        all[noteId] = next;
+      }
       localStorage.setItem(extKey, JSON.stringify(all));
     } catch {}
   }
@@ -73,45 +86,84 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     patch: Record<string, any>,
     expected: Record<string, any> | null,
   ) {
-    const pPatch = toPatch(patch, supportsExtendedFields);
-    const pExpected = expected ? toPatch(expected, supportsExtendedFields) : null;
-    try {
-      return await rpc("save_veilboard_note", {
-        p_campaign_id: campaignId,
-        p_id: noteId,
-        p_patch: pPatch,
-        p_expected: pExpected,
-      });
-    } catch (cause: any) {
-      const msg = String(cause?.message ?? cause ?? "");
-      const hasExt =
-        "media" in pPatch ||
-        "burn_config" in pPatch ||
-        (pExpected && ("media" in pExpected || "burn_config" in pExpected));
-      if (msg.includes("INVALID_NOTE_PATCH") && hasExt) {
-        // Remote Supabase project has not applied 20261124000000_veilboard_upgrades.sql yet:
-        // gracefully downgrade RPC payload and persist extended fields locally.
-        supportsExtendedFields = false;
-        writeLocalExt(noteId, patch);
-        const fallbackPatch = toPatch(patch, false);
-        const fallbackExpected = expected ? toPatch(expected, false) : null;
-        if (!Object.keys(fallbackPatch).length) {
-          // Only extended fields (e.g. burn) changed; return current note overlaid with local ext
-          const board = await rpc<any>("get_veilboard", {
-            p_campaign_id: campaignId,
-          });
-          const existing = (board.notes ?? []).find((n: any) => n.id === noteId);
-          if (existing) return existing;
-        }
-        return await rpc("save_veilboard_note", {
+    const hadLocalIdCard = readLocalExt()[noteId]?.cardStyle === "id_card";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const pPatch = toPatch(patch, supportsExtendedFields, supportsIdCardStyle);
+      const pExpected = expected
+        ? toPatch(
+            expected,
+            supportsExtendedFields,
+            supportsIdCardStyle && !hadLocalIdCard,
+          )
+        : null;
+      if (!Object.keys(pPatch).length && expected !== null) {
+        const board = await rpc<any>("get_veilboard", {
+          p_campaign_id: campaignId,
+        });
+        const existing = (board.notes ?? []).find((n: any) => n.id === noteId);
+        if (existing) return existing;
+      }
+      try {
+        const saved = await rpc("save_veilboard_note", {
           p_campaign_id: campaignId,
           p_id: noteId,
-          p_patch: fallbackPatch,
-          p_expected: fallbackExpected,
+          p_patch: pPatch,
+          p_expected: pExpected,
         });
+        if ("cardStyle" in patch) {
+          if (patch.cardStyle !== "id_card" || supportsIdCardStyle) {
+            writeLocalExt(noteId, { cardStyle: "note" });
+          }
+        }
+        return saved;
+      } catch (cause: any) {
+        const msg = String(cause?.message ?? cause ?? "");
+        const hasExt =
+          "media" in pPatch ||
+          "burn_config" in pPatch ||
+          Boolean(pExpected && ("media" in pExpected || "burn_config" in pExpected));
+        if (supportsExtendedFields && msg.includes("INVALID_NOTE_PATCH") && hasExt) {
+          supportsExtendedFields = false;
+          writeLocalExt(noteId, {
+            ...("burn" in patch ? { burn: patch.burn } : {}),
+            ...("media" in patch ? { media: patch.media } : {}),
+          });
+          continue;
+        }
+        const isIdCardConstraintError =
+          msg.includes("notes_card_style_check") ||
+          (cause?.code === "23514" && /card_style/i.test(msg));
+        if (supportsIdCardStyle && pPatch.card_style === "id_card" && isIdCardConstraintError) {
+          supportsIdCardStyle = false;
+          writeLocalExt(noteId, { cardStyle: "id_card" });
+          continue;
+        }
+        throw cause;
       }
-      throw cause;
     }
+    throw new Error("保存便签失败，请稍后重试。");
+  }
+  function saveMusicFallback(payload: ReturnType<typeof serializeRoomMusic>): RoomMusicConfig {
+    if (payload.tracks.length > 0) {
+      throw new Error(
+        "远端数据库尚未执行房间音乐迁移（20261209000000_room_music.sql），暂无法全房同步自定义曲目。",
+      );
+    }
+    const local = normalizeRoomMusic({
+      ...payload,
+      updatedAt: new Date().toISOString(),
+    });
+    writeLocalMusicFallback(local);
+    if (musicBroadcastChannel) {
+      void musicBroadcastChannel
+        .send({
+          type: "broadcast",
+          event: "room_music",
+          payload: serializeRoomMusic(local),
+        })
+        .catch(() => {});
+    }
+    return local;
   }
   async function imageUrl(path: string) {
     const cached = urlCache.get(path);
@@ -141,7 +193,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     return data.signedUrl;
   }
   async function hydrateMusic(raw: any): Promise<RoomMusicConfig> {
-    const normalized = normalizeRoomMusic(raw ?? readLocalMusicFallback());
+    const normalized = normalizeRoomMusic(raw);
     if (!normalized.tracks.length) return normalized;
     const tracks = await Promise.all(
       normalized.tracks.map(async (track) => ({
@@ -158,7 +210,8 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         : { x: r.surface_x, y: r.surface_y };
     const hasServerExt = "media" in r || "burn_config" in r;
     if (!hasServerExt) supportsExtendedFields = false;
-    const localExt = hasServerExt ? null : (readLocalExt()[r.id] ?? null);
+    const storedExt = readLocalExt()[r.id] ?? null;
+    const localExt = hasServerExt ? null : storedExt;
     const serverMedia = Array.isArray(r.media) && r.media.length > 0 ? r.media : null;
     const localMedia =
       !serverMedia && Array.isArray(localExt?.media) && localExt.media.length > 0
@@ -184,6 +237,11 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         : coverPath
           ? await imageUrl(coverPath)
           : null;
+    const rawCardStyle = r.card_style ?? "note";
+    const cardStyle =
+      rawCardStyle === "dossier" && storedExt?.cardStyle === "id_card"
+        ? "id_card"
+        : rawCardStyle;
     return {
       id: r.id,
       campaignId,
@@ -194,7 +252,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       layer: r.layer,
       color: r.color,
       pinColor: r.pin_color,
-      cardStyle: r.card_style ?? "note",
+      cardStyle,
       capabilities: r.capabilities ?? [],
       archivedAt: r.archived_at,
       authorId: r.author_id,
@@ -213,6 +271,9 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       const data = await rpc<any>("get_veilboard", {
         p_campaign_id: campaignId,
       });
+      supportsRoomMusicRpc = Boolean(
+        data && typeof data === "object" && "music" in data,
+      );
       return {
         notes: await Promise.all((data.notes ?? []).map(mapNote)),
         edges: (data.edges ?? []).map((e: any) => ({
@@ -224,7 +285,9 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
           style: e.style,
         })),
         clock: normalizeCampaignClock(data.clock),
-        music: await hydrateMusic(data.music),
+        music: await hydrateMusic(
+          supportsRoomMusicRpc ? data.music : readLocalMusicFallback(),
+        ),
         members: (data.members ?? []).map((m: any) => ({
           userId: m.user_id,
           name: m.character_name,
@@ -233,11 +296,24 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       };
     },
     async create(note) {
-      if (!supportsExtendedFields) writeLocalExt(note.id, note);
+      if (!supportsExtendedFields) {
+        writeLocalExt(note.id, { burn: note.burn, media: note.media });
+      }
+      if (!supportsIdCardStyle && note.cardStyle === "id_card") {
+        writeLocalExt(note.id, { cardStyle: "id_card" });
+      }
       return mapNote(await saveNoteRpc(note.id, note, null));
     },
     async save(note, patch, expected) {
-      if (!supportsExtendedFields) writeLocalExt(note.id, patch);
+      if (!supportsExtendedFields) {
+        writeLocalExt(note.id, {
+          ...("burn" in patch ? { burn: patch.burn } : {}),
+          ...("media" in patch ? { media: patch.media } : {}),
+        });
+      }
+      if (!supportsIdCardStyle && "cardStyle" in patch) {
+        writeLocalExt(note.id, { cardStyle: patch.cardStyle });
+      }
       return mapNote(await saveNoteRpc(note.id, patch, expected));
     },
     async remove(id) {
@@ -273,6 +349,9 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     },
     async saveMusic(music) {
       const payload = serializeRoomMusic(music);
+      if (!supportsRoomMusicRpc) {
+        return saveMusicFallback(payload);
+      }
       try {
         const saved = await rpc<any>("update_campaign_music", {
           p_campaign_id: campaignId,
@@ -288,26 +367,8 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
             msg,
           );
         if (isMissingRpc) {
-          if (payload.tracks.length > 0) {
-            throw new Error(
-              "远端数据库尚未执行房间音乐迁移（20261209000000_room_music.sql），暂无法全房同步自定义曲目。",
-            );
-          }
-          const local = normalizeRoomMusic({
-            ...payload,
-            updatedAt: new Date().toISOString(),
-          });
-          writeLocalMusicFallback(local);
-          if (musicBroadcastChannel) {
-            void musicBroadcastChannel
-              .send({
-                type: "broadcast",
-                event: "room_music",
-                payload: serializeRoomMusic(local),
-              })
-              .catch(() => {});
-          }
-          return local;
+          supportsRoomMusicRpc = false;
+          return saveMusicFallback(payload);
         }
         throw cause;
       }
@@ -444,9 +505,20 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         })
         .subscribe();
       musicBroadcastChannel = musicChannel;
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === musicFallbackKey && !supportsRoomMusicRpc) {
+          onChange();
+        }
+      };
+      if (typeof window !== "undefined") {
+        window.addEventListener("storage", onStorage);
+      }
       return () => {
         if (musicBroadcastChannel === musicChannel) {
           musicBroadcastChannel = null;
+        }
+        if (typeof window !== "undefined") {
+          window.removeEventListener("storage", onStorage);
         }
         void client.removeChannel(musicChannel);
         void client.removeChannel(channel);
@@ -486,7 +558,11 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     },
   };
 }
-function toPatch(patch: Record<string, any>, includeExtended = true) {
+function toPatch(
+  patch: Record<string, any>,
+  includeExtended = true,
+  allowIdCard = true,
+) {
   const names: Record<string, string> = {
     x: "surface_x",
     y: "surface_y",
@@ -523,6 +599,9 @@ function toPatch(patch: Record<string, any>, includeExtended = true) {
             ...(typeof m.aspect === "number" ? { aspect: m.aspect } : {}),
           })),
         ];
+      }
+      if (mapped === "card_style" && !allowIdCard && value === "id_card") {
+        return [mapped, "dossier"];
       }
       return [mapped, value];
     })

@@ -339,5 +339,7 @@ export function errorText(cause: unknown) {
     return "服务器尚未部署 VeilBoard 增量迁移。";
   if (/NOT_EDITABLE|ROLE_REQUIRED/.test(text))
     return "你没有修改这项内容的权限。";
+  if (/notes_card_style_check/.test(text))
+    return "远端数据库尚未执行证件卡样式迁移（20261130000000_notes_id_card_style.sql）。";
   return text;
 }
