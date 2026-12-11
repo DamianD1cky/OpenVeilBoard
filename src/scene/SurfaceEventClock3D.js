@@ -191,27 +191,8 @@ export class SurfaceEventClock3D {
     ctx.lineTo(W - marginX, blockBottom);
     ctx.stroke();
 
-    // 2. Top metadata eyebrow (left: index tag, right: tension state)
-    ctx.globalAlpha = isDark ? 0.42 : 0.34;
-    ctx.fillStyle = mutedInk;
-    ctx.font = `600 32px ${FONT_WENKAI_MONO}`;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "bottom";
     const valStr = String(value).padStart(2, "0");
     const segStr = String(segments).padStart(2, "0");
-    ctx.fillText(`EVENT CLOCK  //  ${valStr} OF ${segStr}`, marginX, blockTop - 18);
-
-    const statusTag = triggered
-      ? "TRIGGERED · 已触发"
-      : critical
-        ? "CRITICAL · 仅余一格"
-        : tense
-          ? "ESCALATING · 事态逼近"
-          : "ACTIVE · 进行中";
-    ctx.textAlign = "right";
-    ctx.fillStyle = accent;
-    ctx.globalAlpha = triggered || critical ? (isDark ? 0.72 : 0.62) : (isDark ? 0.44 : 0.36);
-    ctx.fillText(statusTag, W - marginX, blockTop - 18);
 
     // 3. MONUMENTAL FULL-TRAY TITLE spanning edge-to-edge!
     ctx.textAlign = "center";
