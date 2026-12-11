@@ -10257,12 +10257,17 @@ body:has(.note-lightbox-overlay) .corner-bar,
   opacity: 0.9;
 }
 
+#ui-root > .phys-clock-overlay,
 .phys-clock-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
   overflow: hidden;
   z-index: 16;
+}
+
+.phys-clock-overlay > * {
+  pointer-events: none;
 }
 
 .phys-clock-vignette {
