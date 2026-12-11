@@ -525,21 +525,6 @@ export function TerminalClockBackdrop({
     return scrambleGlitchText(displayTitle, pulse.seed, intensity);
   }, [displayTitle, pulse, fx.glitchActive, panicPhase]);
 
-  if (!clock) return null;
-
-  const valStr = String(fx.value).padStart(2, "0");
-  const segStr = String(fx.segments).padStart(2, "0");
-  const pulseClass =
-    panicPhase === "panicking"
-      ? "is-burst is-panicking"
-      : panicPhase === "calming"
-        ? "is-pulsing is-calming"
-        : pulse
-          ? pulse.burst
-            ? "is-burst"
-            : "is-pulsing"
-          : "";
-
   const calmingPct = panicPhase === "calming" ? Math.round((1 - calmLevel) * 100) : 0;
   const ghostCount =
     panicPhase === "panicking"
@@ -554,7 +539,6 @@ export function TerminalClockBackdrop({
   const visibleVram = useMemo(() => {
     if (!pulse?.vram?.length) return [];
     if (panicPhase !== "calming") return pulse.vram;
-    // Framebuffer rebuild sweep erases corrupted lines from top to bottom!
     return pulse.vram.filter((entry) => entry.topPct >= calmingPct - 4);
   }, [pulse?.vram, panicPhase, calmingPct]);
   const scopePoints = useMemo(() => {
@@ -580,6 +564,21 @@ export function TerminalClockBackdrop({
     fx.intensity,
     scopeTick,
   ]);
+
+  if (!clock) return null;
+
+  const valStr = String(fx.value).padStart(2, "0");
+  const segStr = String(fx.segments).padStart(2, "0");
+  const pulseClass =
+    panicPhase === "panicking"
+      ? "is-burst is-panicking"
+      : panicPhase === "calming"
+        ? "is-pulsing is-calming"
+        : pulse
+          ? pulse.burst
+            ? "is-burst"
+            : "is-pulsing"
+          : "";
 
   return (
     <>
