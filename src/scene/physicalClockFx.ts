@@ -13,6 +13,7 @@ export interface PhysicalClockPresetMeta {
   label: string;
   shortLabel: string;
   subtitle: string;
+  shortDesc: string;
   swatches: [string, string];
   sealText: string;
   calmingLabel: string;
@@ -26,6 +27,7 @@ export const PHYSICAL_CLOCK_PRESETS: readonly PhysicalClockPresetMeta[] = [
     label: "暴雨惊雷",
     shortLabel: "暴雨",
     subtitle: "狂风掀纸 · 乌云压顶 · 闪雷电压起伏",
+    shortDesc: "斜雨闪电 · 狂风掀纸",
     swatches: ["#7ea5cf", "#1b2636"],
     sealText: "风暴警报",
     calmingLabel: "窗外风雨渐息，台灯电压正在恢复稳定…",
@@ -37,6 +39,7 @@ export const PHYSICAL_CLOCK_PRESETS: readonly PhysicalClockPresetMeta[] = [
     label: "烛火余烬",
     shortLabel: "烛火",
     subtitle: "摇曳火光 · 上升火星 · 灼热暗角呼吸",
+    shortDesc: "升腾火星 · 暖烛摇影",
     swatches: ["#ff8d47", "#3a1912"],
     sealText: "炽焰警兆",
     calmingLabel: "火星与热浪逐渐退散，火光正在回归平静…",
@@ -48,6 +51,7 @@ export const PHYSICAL_CLOCK_PRESETS: readonly PhysicalClockPresetMeta[] = [
     label: "失重异象",
     shortLabel: "失重",
     subtitle: "重力衰竭 · 线索卡悬浮 · 冷寂逆流浮尘",
+    shortDesc: "悬浮离桌 · 重力涟漪",
     swatches: ["#8ec6ff", "#151a2e"],
     sealText: "异常收容",
     calmingLabel: "重力场正在重新锚定，悬浮线索缓缓落回台面…",
@@ -59,6 +63,7 @@ export const PHYSICAL_CLOCK_PRESETS: readonly PhysicalClockPresetMeta[] = [
     label: "地脉震颤",
     shortLabel: "震颤",
     subtitle: "桌面震动 · 顶灯摇摆扫影 · 天花落灰",
+    shortDesc: "岩缝震裂 · 落灰晃动",
     swatches: ["#d2b486", "#2f271e"],
     sealText: "震感告警",
     calmingLabel: "震颤余波逐步衰减，悬挂顶灯正在恢复静止…",
@@ -304,11 +309,11 @@ export function computePhysicalAtmosphereFrame(
     const cycle = time * (0.42 + high * 0.55);
     const beat = Math.sin(cycle * Math.PI * 2) * Math.sin(cycle * 3.7 + 1.1);
     const ambientLightning =
-      beat > 0.91 ? ((beat - 0.91) / 0.09) * high * 0.78 : 0;
-    const impulseFlash = impulse > 0.45 ? ((impulse - 0.45) / 0.55) * 0.85 : 0;
+      beat > 0.86 ? ((beat - 0.86) / 0.14) * clamp(norm * 0.95, 0.25, 1) * 0.92 : 0;
+    const impulseFlash = impulse > 0.35 ? ((impulse - 0.35) / 0.65) * 0.95 : 0;
     const lightningFlash = clamp(Math.max(ambientLightning, impulseFlash), 0, 1);
 
-    const rumbleAmp = impulse * 0.011 + lightningFlash * 0.009 + high * 0.0022;
+    const rumbleAmp = impulse * 0.014 + lightningFlash * 0.012 + high * 0.003;
     const offsetX = Math.sin(time * 31.7) * rumbleAmp;
     const offsetZ = Math.cos(time * 27.3 + 0.5) * rumbleAmp * 0.85;
     const offsetY = Math.sin(time * 19.1) * rumbleAmp * 0.35;
@@ -392,9 +397,9 @@ export function computePhysicalAtmosphereFrame(
       Math.sin(time * 6.4) * 0.45 +
       Math.sin(time * 11.7 + 1.3) * 0.32 +
       Math.sin(time * 19.3 + 2.7) * 0.23;
-    const flameMod = flame * (0.08 + norm * 0.18 + impulse * 0.14);
-    const flare = impulse * 0.38;
-    const swayRadius = 0.22 + norm * 0.62 + impulse * 0.38;
+    const flameMod = flame * (0.12 + norm * 0.24 + impulse * 0.18);
+    const flare = impulse * 0.46;
+    const swayRadius = 0.36 + norm * 0.92 + impulse * 0.52;
     const keyOrbitX =
       (Math.sin(time * 2.9) * 0.62 + Math.sin(time * 6.7 + 0.8) * 0.38) *
       swayRadius;
@@ -547,15 +552,16 @@ export function computePhysicalAtmosphereFrame(
   }
 
   const swingAngle =
-    Math.sin(time * (2.2 + norm * 0.9)) * (0.45 + norm * 1.25 + impulse * 0.8);
+    Math.sin(time * (2.5 + norm * 1.1)) * (0.72 + norm * 1.65 + impulse * 1.05);
   const periodicRumble =
-    Math.pow(Math.max(0, Math.sin(time * (0.85 + high * 0.8))), 6) * high;
+    Math.pow(Math.max(0, Math.sin(time * (1.05 + norm * 0.95))), 5) *
+    (0.32 + norm * 0.72);
   const shakeEnergy = clamp(
-    impulse * 1.0 + norm * 0.26 + periodicRumble * 0.72,
+    impulse * 1.18 + norm * 0.38 + periodicRumble * 0.85,
     0,
-    1.3,
+    1.55,
   );
-  const quakeAmp = shakeEnergy * 0.016;
+  const quakeAmp = shakeEnergy * 0.028;
   const quakeX =
     (Math.sin(time * 37.3) * 0.6 + Math.sin(time * 53.1 + 1.1) * 0.4) *
     quakeAmp;
@@ -657,68 +663,69 @@ export function computeCardPhysicalMotion(
       Math.max(0, Math.sin(time * (1.35 + norm * 1.1) + phaseA * 0.45)),
       2,
     );
-    const windStrength = norm * (0.28 + gustWave * 0.82) + impulse * 0.95;
-    const flutter = Math.sin(time * (7.5 + variant * 4.5) + phaseB);
+    const windStrength = norm * (0.42 + gustWave * 0.95) + impulse * 1.15;
+    const flutter = Math.sin(time * (9.2 + variant * 5.2) + phaseB);
     out.active = true;
-    out.dx = Math.sin(time * 2.4 + phaseA) * windStrength * 0.0085;
-    out.dz = Math.cos(time * 2.1 + phaseB) * windStrength * 0.0065;
+    out.dx = (0.35 + Math.sin(time * 2.8 + phaseA) * 0.65) * windStrength * 0.014;
+    out.dz = Math.cos(time * 2.4 + phaseB) * windStrength * 0.009;
     out.dy = Math.max(
       0,
-      windStrength * (0.007 + (flutter * 0.5 + 0.5) * 0.011),
+      windStrength * (0.008 + (flutter * 0.5 + 0.5) * 0.018),
     );
-    out.tiltX = flutter * windStrength * 0.042;
-    out.tiltZ = Math.cos(time * 6.2 + phaseA) * windStrength * 0.036;
-    out.dyaw = Math.sin(time * 3.8 + phaseB) * windStrength * 0.026;
+    out.tiltX = flutter * windStrength * 0.078;
+    out.tiltZ = Math.cos(time * 6.8 + phaseA) * windStrength * 0.068;
+    out.dyaw = Math.sin(time * 4.2 + phaseB) * windStrength * 0.045;
     return out;
   }
 
   if (presetId === "ember") {
-    const updraft = norm * 0.55 + impulse * 0.85;
-    const wave = Math.sin(time * (4.1 + variant * 2.4) + phaseA);
+    const updraft = norm * 0.42 + impulse * 0.55;
+    const wave = Math.sin(time * (3.2 + variant * 1.8) + phaseA);
     out.active = true;
-    out.dx = Math.sin(time * 1.8 + phaseB) * updraft * 0.003;
-    out.dz = Math.cos(time * 1.6 + phaseA) * updraft * 0.003;
+    out.dx = Math.sin(time * 1.4 + phaseB) * updraft * 0.0018;
+    out.dz = Math.cos(time * 1.3 + phaseA) * updraft * 0.0018;
     out.dy = Math.max(
       0,
-      updraft * (0.0035 + (wave * 0.5 + 0.5) * 0.0065),
+      updraft * (0.0012 + (wave * 0.5 + 0.5) * 0.0028),
     );
-    out.tiltX = wave * updraft * 0.024;
-    out.tiltZ = Math.sin(time * 3.5 + phaseB) * updraft * 0.02;
-    out.dyaw = Math.cos(time * 2.2 + phaseA) * updraft * 0.012;
+    out.tiltX = wave * updraft * 0.014;
+    out.tiltZ = Math.sin(time * 2.8 + phaseB) * updraft * 0.012;
+    out.dyaw = Math.cos(time * 1.9 + phaseA) * updraft * 0.006;
     return out;
   }
 
   if (presetId === "void") {
-    const levitation = clamp(norm * 1.05 + impulse * 0.48, 0, 1.35);
-    const bob = Math.sin(time * (1.25 + variant * 0.65) + phaseA);
-    const roll = Math.cos(time * (0.95 + variant * 0.5) + phaseB);
-    const baseHeight = (0.018 + variant * 0.022) * levitation;
+    const levitation = clamp(norm * 1.2 + impulse * 0.52, 0, 1.45);
+    const bob = Math.sin(time * (1.15 + variant * 0.6) + phaseA);
+    const roll = Math.cos(time * (0.85 + variant * 0.45) + phaseB);
+    const baseHeight = (0.032 + variant * 0.034) * levitation;
     out.active = true;
-    out.dx = Math.sin(time * 0.68 + phaseB) * levitation * 0.009;
-    out.dz = Math.cos(time * 0.62 + phaseA) * levitation * 0.009;
+    out.dx = Math.sin(time * 0.62 + phaseB) * levitation * 0.016;
+    out.dz = Math.cos(time * 0.56 + phaseA) * levitation * 0.016;
     out.dy = Math.max(
-      0.002,
-      baseHeight + (bob * 0.5 + 0.5) * 0.024 * levitation,
+      0.006,
+      baseHeight + (bob * 0.5 + 0.5) * 0.034 * levitation,
     );
-    out.tiltX = bob * levitation * 0.055;
-    out.tiltZ = roll * levitation * 0.052;
-    out.dyaw = Math.sin(time * 0.55 + phaseA) * levitation * 0.048;
+    out.tiltX = bob * levitation * 0.095;
+    out.tiltZ = roll * levitation * 0.088;
+    out.dyaw = Math.sin(time * 0.48 + phaseA) * levitation * 0.092;
     return out;
   }
 
   const pulseBurst =
-    Math.pow(Math.max(0, Math.sin(time * 1.15 + variant * 0.6)), 6) * norm;
+    Math.pow(Math.max(0, Math.sin(time * 1.25 + variant * 0.5)), 5) *
+    (0.35 + norm * 0.75);
   const energy = clamp(
-    impulse * 1.05 + norm * 0.42 + pulseBurst * 0.65,
+    impulse * 1.25 + norm * 0.52 + pulseBurst * 0.85,
     0,
-    1.35,
+    1.55,
   );
   out.active = true;
-  out.dx = Math.sin(time * (33 + variant * 11) + phaseA) * energy * 0.0075;
-  out.dz = Math.cos(time * (29 + variant * 9) + phaseB) * energy * 0.0075;
-  out.dy = Math.max(0, Math.abs(Math.sin(time * 26 + phaseA)) * energy * 0.0065);
-  out.tiltX = Math.sin(time * 24 + phaseB) * energy * 0.022;
-  out.tiltZ = Math.cos(time * 27 + phaseA) * energy * 0.022;
-  out.dyaw = Math.sin(time * 18 + phaseB) * energy * 0.018;
+  out.dx = Math.sin(time * (38 + variant * 14) + phaseA) * energy * 0.015;
+  out.dz = Math.cos(time * (34 + variant * 11) + phaseB) * energy * 0.015;
+  out.dy = Math.max(0, Math.abs(Math.sin(time * 30 + phaseA)) * energy * 0.012);
+  out.tiltX = Math.sin(time * 28 + phaseB) * energy * 0.036;
+  out.tiltZ = Math.cos(time * 31 + phaseA) * energy * 0.036;
+  out.dyaw = Math.sin(time * 22 + phaseB) * energy * 0.038;
   return out;
 }

@@ -4,8 +4,10 @@ import type { ActiveFloorClockInfo } from "../features/terminal-os/TerminalDeskt
 import {
   getPhysicalPresetMeta,
   resolveEffectivePhysicalPreset,
+  resolvePhysicalTargetLevel,
   type PhysicalClockPhase,
 } from "../scene/physicalClockFx";
+import { PhysicalClockFxCanvas } from "./PhysicalClockFxCanvas";
 import { loadCrtPrefs, subscribeCrtPrefs } from "../scene/crtPrefs.js";
 import { playSound } from "../features/audio/audioEngine.js";
 import type { IndentRect } from "./PaperDialog";
@@ -281,6 +283,11 @@ export function PhysicalClockFxOverlay({
     return Number((0.18 + fx.ratio * 0.44).toFixed(3));
   }, [fxEnabled, phase, fx.severity, fx.ratio]);
 
+  const canvasLevel = useMemo(() => {
+    if (!fxEnabled || !clock) return 0;
+    return resolvePhysicalTargetLevel(clock, phase, 0, fxEnabled).targetLevel;
+  }, [fxEnabled, clock, phase]);
+
   const boxStyle = useMemo(() => {
     if (!indentRect) return undefined;
     return {
@@ -310,6 +317,12 @@ export function PhysicalClockFxOverlay({
           aria-hidden="true"
         >
           <div className="phys-clock-vignette" />
+          <PhysicalClockFxCanvas
+            presetId={presetId}
+            level={canvasLevel}
+            phase={phase}
+            impulseNonce={impulseNonce}
+          />
           {flashTick > 0 && (
             <div key={flashTick} className="phys-clock-flash" />
           )}

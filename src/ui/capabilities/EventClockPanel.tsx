@@ -156,16 +156,20 @@ export function EventClockPanel({
                   disabled={readonly}
                   aria-pressed={selected}
                   className={`clock-atmosphere-chip ${selected ? "active" : ""}`}
+                    style={{
+                      ["--preset-accent" as any]: preset.swatches[0],
+                      ["--preset-deep" as any]: preset.swatches[1],
+                    }}
                   title={preset.subtitle}
                   onClick={() =>
                     onChange({ ...data, atmosphere: preset.id })
                   }
                 >
-                  <span className="clock-atmosphere-dot" aria-hidden="true">
-                    <i style={{ background: preset.swatches[0] }} />
-                    <i style={{ background: preset.swatches[1] }} />
+                    <span className="clock-atmosphere-swatch" aria-hidden="true" />
+                    <span className="clock-atmosphere-text">
+                      <span className="clock-atmosphere-name">{preset.label}</span>
+                      <span className="clock-atmosphere-desc">{preset.shortDesc}</span>
                   </span>
-                  <span>{preset.label}</span>
                 </button>
               );
             })}
