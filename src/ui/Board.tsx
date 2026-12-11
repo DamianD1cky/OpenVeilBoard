@@ -96,18 +96,22 @@ export function Board({
   scene,
   demo,
   accountOpen = false,
+  canManageStagingCodes = false,
   onRooms,
   onAccount,
   onCloseAccount,
+  onOpenStagingCodes,
 }: {
   room: ActiveCampaignAccess;
   session: AppSession;
   scene: any;
   demo: boolean;
   accountOpen?: boolean;
+  canManageStagingCodes?: boolean;
   onRooms: () => void;
   onAccount: () => void;
   onCloseAccount?: () => void;
+  onOpenStagingCodes?: () => void;
 }) {
   const placementScene = useRef(scene);
   placementScene.current = scene;
@@ -1637,6 +1641,20 @@ export function Board({
             >
               {copied ? "邀请码已复制" : `邀请码 · ${room.joinCode}`}
             </button>
+            {canManageStagingCodes && onOpenStagingCodes && (
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setRoomMenu(false);
+                  setOverlay(null);
+                  setEdge(null);
+                  onCloseAccount?.();
+                  onOpenStagingCodes();
+                }}
+              >
+                内测访问码
+              </button>
+            )}
           </div>
         </TrayOverlay>
       )}

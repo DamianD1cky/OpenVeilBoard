@@ -9,6 +9,22 @@ import { AuthSplash } from "./ui/AuthSplash";
 import { RoomLobby } from "./ui/RoomLobby";
 import { AccountDialog } from "./ui/AccountDialog";
 import { Board } from "./ui/Board";
+import { AccessGate } from "./ui/AccessGate";
+import { StagingBadge } from "./ui/StagingBadge";
+import { StagingAccessCodeDialog } from "./ui/StagingAccessCodeDialog";
+import {
+  ACCESS_PASSCODE,
+  IS_ACCESS_GATE_ENABLED,
+  IS_REMOTE_ACCESS_GATE_ENABLED,
+  IS_STAGING_ENV,
+  hasStoredPasscodeGrant,
+  isStagingCodeManagerEmail,
+  readStoredRemoteGrant,
+} from "./lib/appEnv";
+import {
+  canManageStagingAccessCodes,
+  verifyStoredRemoteAccessGrant,
+} from "./features/access/data/stagingAccessCodes";
 import { usePresence } from "./ui/usePresence";
 import type { IndentRect } from "./ui/PaperDialog";
 import {
@@ -69,6 +85,8 @@ function Application({
       demo ? demoRoom : null,
     ),
     [account, setAccount] = useState(false),
+    [stagingCodesOpen, setStagingCodesOpen] = useState(false),
+    [canManageStagingCodes, setCanManageStagingCodes] = useState(false),
     [auto, setAuto] = useState(true),
     [scene, setScene] = useState<any>(null),
     [indentRect, setIndentRect] = useState<IndentRect | null>(null);
@@ -136,9 +154,33 @@ function Application({
     if (!session) {
       setRoom(null);
       setAccount(false);
+      setStagingCodesOpen(false);
+      setCanManageStagingCodes(false);
       setAuto(true);
     }
   }, [session?.user.id]);
+  useEffect(() => {
+    if (
+      demo ||
+      IS_STAGING_ENV ||
+      !session ||
+      !isStagingCodeManagerEmail(session.user.email)
+    ) {
+      setCanManageStagingCodes(false);
+      setStagingCodesOpen(false);
+      return;
+    }
+    let cancelled = false;
+    void canManageStagingAccessCodes().then((allowed) => {
+      if (!cancelled) {
+        setCanManageStagingCodes(allowed);
+        if (!allowed) setStagingCodesOpen(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user.id, session?.user.email]);
   useEffect(() => {
     if (!session || !room) {
       const preRoomTheme = loadLastSurfaceTheme();
@@ -178,8 +220,16 @@ function Application({
           scene={scene}
           demo={demo}
           accountOpen={!demo && account}
+          canManageStagingCodes={canManageStagingCodes}
+          onOpenStagingCodes={() => {
+            setAccount(false);
+            setStagingCodesOpen(true);
+          }}
           onAccount={() => {
-            if (!demo) setAccount((prev) => !prev);
+            if (!demo) {
+              setStagingCodesOpen(false);
+              setAccount((prev) => !prev);
+            }
           }}
           onCloseAccount={() => setAccount(false)}
           onRooms={() => {
@@ -193,7 +243,21 @@ function Application({
           session={session}
           onEnter={enter}
           allowAuto={auto}
-          onAccount={() => setAccount(true)}
+          canManageStagingCodes={canManageStagingCodes}
+          onOpenStagingCodes={() => {
+            setAccount(false);
+            setStagingCodesOpen(true);
+          }}
+          onAccount={() => {
+            setStagingCodesOpen(false);
+            setAccount(true);
+          }}
+          indentRect={indentRect}
+        />
+      )}
+      {stagingCodesOpen && canManageStagingCodes && session && !demo && (
+        <StagingAccessCodeDialog
+          onClose={() => setStagingCodesOpen(false)}
           indentRect={indentRect}
         />
       )}
@@ -214,17 +278,61 @@ function AuthApplication() {
   const auth = useAuthSession();
   return <Application {...auth} />;
 }
+function RootEntry() {
+  const [gateState, setGateState] = useState<"checking" | "locked" | "open">(
+    () => {
+      if (!IS_ACCESS_GATE_ENABLED) return "open";
+      if (ACCESS_PASSCODE && hasStoredPasscodeGrant()) return "open";
+      if (IS_REMOTE_ACCESS_GATE_ENABLED && readStoredRemoteGrant()) {
+        return "checking";
+      }
+      return "locked";
+    },
+  );
+  useEffect(() => {
+    if (gateState !== "checking") return;
+    const stored = readStoredRemoteGrant();
+    if (!stored) {
+      setGateState("locked");
+      return;
+    }
+    let cancelled = false;
+    void verifyStoredRemoteAccessGrant(stored.grantId).then((valid) => {
+      if (!cancelled) {
+        setGateState(valid ? "open" : "locked");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [gateState]);
+  if (gateState !== "open") {
+    return (
+      <>
+        <AccessGate
+          checking={gateState === "checking"}
+          onUnlocked={() => setGateState("open")}
+        />
+        <StagingBadge />
+      </>
+    );
+  }
+  return (
+    <>
+      {demo ? (
+        <Application
+          session={demoSession}
+          loading={false}
+          error=""
+          refresh={async () => {}}
+        />
+      ) : (
+        <AuthApplication />
+      )}
+      <StagingBadge />
+    </>
+  );
+}
 applyTrayInkTokens(loadLastSurfaceTheme(), loadLastLighting());
 applyCrtPrefs(loadCrtPrefs());
-createRoot(document.getElementById("ui-root")!).render(
-  demo ? (
-    <Application
-      session={demoSession}
-      loading={false}
-      error=""
-      refresh={async () => {}}
-    />
-  ) : (
-    <AuthApplication />
-  ),
-);
+createRoot(document.getElementById("ui-root")!).render(<RootEntry />);

@@ -23,12 +23,16 @@ export function RoomLobby({
   onEnter,
   allowAuto,
   onAccount,
+  canManageStagingCodes = false,
+  onOpenStagingCodes,
   indentRect = null,
 }: {
   session: AppSession;
   onEnter: (room: ActiveCampaignAccess) => void;
   allowAuto: boolean;
   onAccount: () => void;
+  canManageStagingCodes?: boolean;
+  onOpenStagingCodes?: () => void;
   indentRect?: IndentRect | null;
 }) {
   const [rooms, setRooms] = useState<ActiveCampaignAccess[]>([]),
@@ -126,6 +130,15 @@ export function RoomLobby({
           VEILBOARD · {session.user.displayName}
         </span>
         <div className="tray-lobby-top-actions">
+          {canManageStagingCodes && onOpenStagingCodes && (
+            <button
+              type="button"
+              aria-label="生成内测访问码"
+              onClick={onOpenStagingCodes}
+            >
+              内测访问码
+            </button>
+          )}
           <button type="button" aria-label="账号设置" onClick={onAccount}>
             账号
           </button>
