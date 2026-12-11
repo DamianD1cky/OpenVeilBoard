@@ -36,6 +36,7 @@ register(
     consequence: "",
     pinned: true,
     primary: false,
+    glitch: true,
   }),
   (d) => ({
     label: d.name || "事件钟",

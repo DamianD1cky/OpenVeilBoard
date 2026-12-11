@@ -7,6 +7,13 @@ import {
   executeDosCommand,
   renderAsciiBar,
 } from "../src/features/terminal-os/dosCommands.ts";
+import {
+  formatClockTransitionLog,
+  generateGlitchSlices,
+  isClockGlitchEnabled,
+  resolveClockSeverity,
+  scrambleGlitchText,
+} from "../src/features/terminal-os/terminalClockFx.ts";
 
 const sampleNotes = [
   {
@@ -701,4 +708,86 @@ test("terminal chat formats distinct GM/PL/OBS prefixes and parses CMD/CHAT inpu
 
   assert.equal(sanitizeTerminalChatMessage(gmMsg, "other-room"), null);
   assert.equal(sanitizeTerminalChatMessage(gmMsg, "c-1")?.id, "m-gm");
+});
+
+test("terminalClockFx resolves 4 severity tiers and honors per-clock glitch toggle", () => {
+  const baseClock = {
+    key: "n-1:clk-1",
+    noteId: "n-1",
+    capId: "clk-1",
+    noteTitle: "停泊舱日志",
+    name: "船体失压",
+    segments: 6,
+    value: 2,
+    consequence: "舱室全面真空化",
+    primary: true,
+  };
+
+  assert.equal(resolveClockSeverity(null).severity, "idle");
+
+  const nominal = resolveClockSeverity(baseClock);
+  assert.equal(nominal.severity, "nominal");
+  assert.equal(nominal.glitchActive, false);
+  assert.equal(nominal.pulseIntervalRangeMs, null);
+
+  const drift = resolveClockSeverity({ ...baseClock, value: 3 });
+  assert.equal(drift.severity, "drift");
+  assert.equal(drift.glitchActive, true);
+  assert.ok(Array.isArray(drift.pulseIntervalRangeMs));
+
+  const critical = resolveClockSeverity({ ...baseClock, value: 5 });
+  assert.equal(critical.severity, "critical");
+  assert.equal(critical.remaining, 1);
+  assert.equal(critical.glitchActive, true);
+  assert.ok(
+    critical.pulseIntervalRangeMs[0] < drift.pulseIntervalRangeMs[0],
+    "critical tier pulses more frequently than drift tier",
+  );
+
+  const triggered = resolveClockSeverity({ ...baseClock, value: 6 });
+  assert.equal(triggered.severity, "triggered");
+  assert.equal(triggered.glitchActive, true);
+
+  const calmClock = resolveClockSeverity({
+    ...baseClock,
+    value: 5,
+    glitch: false,
+  });
+  assert.equal(isClockGlitchEnabled({ glitch: false }), false);
+  assert.equal(calmClock.severity, "critical");
+  assert.equal(calmClock.glitchEnabled, false);
+  assert.equal(calmClock.glitchActive, false);
+  assert.equal(calmClock.pulseIntervalRangeMs, null);
+});
+
+test("terminalClockFx generates deterministic glitch slices, scrambled text, and CLOCKD logs", () => {
+  assert.deepEqual(generateGlitchSlices("nominal", 1), []);
+  const criticalSlices = generateGlitchSlices("critical", 42, false);
+  const burstSlices = generateGlitchSlices("triggered", 42, true);
+  assert.equal(criticalSlices.length, 3);
+  assert.equal(burstSlices.length, 5);
+  assert.deepEqual(criticalSlices, generateGlitchSlices("critical", 42, false));
+
+  const scrambled = scrambleGlitchText("船体失压 · 停泊舱", 7, 0.5);
+  assert.equal(Array.from(scrambled).length, Array.from("船体失压 · 停泊舱").length);
+  assert.notEqual(scrambled, "船体失压 · 停泊舱");
+
+  const triggerLog = formatClockTransitionLog(
+    {
+      key: "n-1:clk-1",
+      noteId: "n-1",
+      capId: "clk-1",
+      noteTitle: "停泊舱日志",
+      name: "船体失压",
+      segments: 6,
+      value: 6,
+      consequence: "舱室全面真空化",
+      primary: true,
+    },
+    5,
+  );
+  assert.equal(triggerLog.tone, "error");
+  assert.equal(triggerLog.badge, "CLOCKD");
+  assert.match(triggerLog.text, /EVENT TRIGGERED/);
+  assert.match(triggerLog.text, /舱室全面真空化/);
 });

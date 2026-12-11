@@ -120,6 +120,19 @@ export function EventClockPanel({
             {data.primary ? "★ 主危机钟" : "设为主危机钟"}
           </button>
         )}
+        {data.pinned !== false && (
+          <button
+            type="button"
+            disabled={readonly}
+            aria-pressed={data.glitch !== false}
+            title="控制终端模式下逼近满格时是否触发故障艺术效果"
+            onClick={() =>
+              onChange({ ...data, glitch: data.glitch === false })
+            }
+          >
+            {data.glitch === false ? "静默进度钟" : "⚡ 终端故障效"}
+          </button>
+        )}
       </div>
     </div>
   );

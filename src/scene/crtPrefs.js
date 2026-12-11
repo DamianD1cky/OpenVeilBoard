@@ -3,11 +3,14 @@ const CRT_EVENT = "veilboard:crt-change";
 
 export const DEFAULT_CRT_PREFS = Object.freeze({
   glow: true,
+  glitch: true,
 });
 
 function normalizeCrtPrefs(raw) {
   return Object.freeze({
     glow: typeof raw?.glow === "boolean" ? raw.glow : DEFAULT_CRT_PREFS.glow,
+    glitch:
+      typeof raw?.glitch === "boolean" ? raw.glitch : DEFAULT_CRT_PREFS.glitch,
   });
 }
 
@@ -29,6 +32,7 @@ export function applyCrtPrefs(prefs = loadCrtPrefs()) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.dataset.crtGlow = prefs.glow ? "on" : "off";
+  root.dataset.crtGlitch = prefs.glitch ? "on" : "off";
   delete root.dataset.crtScanlines;
   delete root.dataset.crtFlicker;
 }

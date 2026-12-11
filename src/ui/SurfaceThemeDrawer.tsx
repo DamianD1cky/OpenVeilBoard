@@ -423,15 +423,26 @@ export function SurfaceThemeDrawer({
 
           {isTerminalTray && (
             <div className="crt-prefs-row" role="group" aria-label="终端界面显示">
-              <span className="crt-prefs-label">终端界面辉光</span>
-              <button
-                type="button"
-                className="tray-chip"
-                aria-pressed={crtPrefs.glow}
-                onClick={() => saveCrtPrefs({ glow: !crtPrefs.glow })}
-              >
-                荧光辉光 · {crtPrefs.glow ? "开" : "关"}
-              </button>
+              <span className="crt-prefs-label">终端视效</span>
+              <div className="crt-prefs-actions">
+                <button
+                  type="button"
+                  className="tray-chip"
+                  aria-pressed={crtPrefs.glow}
+                  onClick={() => saveCrtPrefs({ glow: !crtPrefs.glow })}
+                >
+                  荧光辉光 · {crtPrefs.glow ? "开" : "关"}
+                </button>
+                <button
+                  type="button"
+                  className="tray-chip"
+                  aria-pressed={crtPrefs.glitch}
+                  title="事件钟逼近满格或触发时的终端脉冲故障艺术效果"
+                  onClick={() => saveCrtPrefs({ glitch: !crtPrefs.glitch })}
+                >
+                  危机故障 · {crtPrefs.glitch ? "开" : "关"}
+                </button>
+              </div>
             </div>
           )}
         </>

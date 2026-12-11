@@ -574,6 +574,7 @@ export function Board({
       value: number;
       consequence: string;
       primary: boolean;
+      glitch: boolean;
     }> = [];
     for (const note of state.notes) {
       if (note.archivedAt) continue;
@@ -593,6 +594,7 @@ export function Board({
           value,
           consequence: String(cap.data?.consequence || "").trim(),
           primary: Boolean(cap.data?.primary),
+          glitch: cap.data?.glitch !== false,
         });
       }
     }
@@ -1450,6 +1452,7 @@ export function Board({
           quickEdgeId={quickEdge?.id ?? null}
           focusedNoteId={focusedNoteId}
           activeFloorClock={activeFloorClock}
+          floorClocks={floorClockItems}
           floorClockCount={floorClockItems.length}
           callbacks={bridge.current}
           onViewportRect={setTerminalViewportRect}
@@ -1465,6 +1468,7 @@ export function Board({
           onOpenOverlay={handleDosOpenOverlay}
           onEditNote={(id) => inspect(id, false)}
           onStepClock={stepEventClock}
+          onToggleClockBackdrop={toggleCardClockBackdrop}
           onSaveRollNote={(record) => void saveRollAsPolaroid(record)}
           onClearDiceRoll={() => setResult(null)}
           onSendTerminalChat={handleSendTerminalChat}

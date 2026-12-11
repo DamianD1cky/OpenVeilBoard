@@ -5797,12 +5797,35 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: var(--tray-ink-muted);
   text-shadow: var(--tray-halo);
 }
+.crt-prefs-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 
 :root[data-terminal-mode] {
   --font-display: var(--font-mono);
   --font-body: var(--font-mono);
   --term-line: color-mix(in srgb, var(--term-ink, #3dff7f) 42%, transparent);
   --term-glow: color-mix(in srgb, var(--term-ink, #3dff7f) 26%, transparent);
+  --term-alert: #ff5c54;
+  --term-alert-accent: #ff5c54;
+  --term-glitch-a: #3dff7f;
+  --term-glitch-b: #ff4568;
+}
+:root[data-terminal-mode="amber"] {
+  --term-alert: #ffe8b8;
+  --term-alert-accent: #ff5238;
+  --term-glitch-a: #ffb53b;
+  --term-glitch-b: #fff0cc;
+}
+:root[data-terminal-mode="ice"] {
+  --term-alert: #ff6278;
+  --term-alert-accent: #ff6278;
+  --term-glitch-a: #62d8ff;
+  --term-glitch-b: #ff477e;
 }
 :root[data-terminal-mode][data-crt-glow="off"] {
   --tray-halo: 0 1px 2px rgba(0, 0, 0, 0.78);
@@ -6564,6 +6587,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .term-os-world {
   position: absolute;
   inset: 0;
+  z-index: 5;
   transform-origin: center center;
 }
 .term-os-link-banner {
@@ -9194,4 +9218,645 @@ body:has(.note-lightbox-overlay) .corner-bar,
   gap: 6px 14px;
   font-size: 12px;
   color: var(--ink-muted, #5c5347);
+}
+
+/* ==========================================================================
+   Terminal Mode Event Clock: Phosphor Wireframe Backdrop + Glitch Art FX
+   ========================================================================== */
+.term-os-status-clock-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.term-os-status-clock.severity-drift {
+  border-color: color-mix(in srgb, var(--term-alert) 62%, var(--term-ink, #3dff7f));
+}
+.term-os-status-clock.severity-critical,
+.term-os-status-clock.severity-triggered {
+  border-style: solid;
+  border-color: var(--term-alert);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--term-alert-accent) 28%, transparent);
+}
+.term-os-status-clock.severity-critical .term-os-clock-link,
+.term-os-status-clock.severity-triggered .term-os-clock-link {
+  color: var(--term-alert);
+}
+.term-os-clock-menu-btn {
+  border: 0;
+  border-left: 1px dashed var(--term-line);
+  background: transparent;
+  color: var(--term-ink, #3dff7f);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  margin-left: 2px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.term-os-clock-menu-btn:hover,
+.term-os-clock-menu-btn.active {
+  background: var(--term-ink, #3dff7f);
+  color: var(--term-bg, #030a05);
+}
+.term-os-clock-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 160;
+  width: min(350px, 86vw);
+  background: var(--term-bg, #030a05);
+  border: 1.5px solid var(--term-ink, #3dff7f);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.8),
+    0 0 18px var(--term-glow);
+  color: var(--term-ink, #3dff7f);
+  font-family: var(--font-mono);
+}
+.term-os-clock-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  border-bottom: 1px dashed var(--term-line);
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 10%, var(--term-bg, #030a05));
+}
+.term-os-clock-popover-head button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.term-os-clock-popover-list {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.term-os-clock-popover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  border: 1px dashed var(--term-line);
+}
+.term-os-clock-popover-row.active {
+  border-style: solid;
+  border-color: var(--term-ink, #3dff7f);
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 10%, transparent);
+}
+.term-os-clock-popover-row.severity-critical,
+.term-os-clock-popover-row.severity-triggered {
+  border-color: var(--term-alert);
+}
+.term-os-clock-popover-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.term-os-clock-popover-title {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.term-os-clock-popover-title:hover {
+  text-decoration: underline;
+}
+.term-os-clock-popover-info code {
+  font-size: 10px;
+  opacity: 0.82;
+}
+.term-os-clock-popover-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.term-os-clock-popover-actions button {
+  border: 1px solid var(--term-line);
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+.term-os-clock-popover-actions button:hover,
+.term-os-clock-popover-actions button.active {
+  background: var(--term-ink, #3dff7f);
+  color: var(--term-bg, #030a05);
+  border-color: var(--term-ink, #3dff7f);
+}
+
+/* Layer 1: Phosphor Wireframe Telemetry Backdrop */
+.term-clock-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(20px, 4.2vh, 46px) clamp(24px, 4.5vw, 68px);
+  overflow: hidden;
+  --clock-accent: var(--term-ink, #3dff7f);
+  --clock-opacity: 0.16;
+}
+.term-clock-backdrop.severity-drift {
+  --clock-opacity: 0.21;
+}
+.term-clock-backdrop.severity-critical {
+  --clock-accent: var(--term-alert, #ff5c54);
+  --clock-opacity: 0.26;
+}
+.term-clock-backdrop.severity-triggered {
+  --clock-accent: var(--term-alert, #ff5c54);
+  --clock-opacity: 0.3;
+}
+.term-clock-backdrop.severity-triggered::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--term-alert-accent) 6%, transparent) 0px,
+    color-mix(in srgb, var(--term-alert-accent) 6%, transparent) 12px,
+    transparent 12px,
+    transparent 28px
+  );
+  opacity: 0.72;
+}
+.term-clock-backdrop-frame {
+  position: relative;
+  width: 100%;
+  max-width: 1220px;
+  padding: clamp(18px, 3.2vh, 34px) clamp(14px, 2.4vw, 30px);
+  border-top: 1px dashed color-mix(in srgb, var(--clock-accent) 34%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, var(--clock-accent) 34%, transparent);
+  color: var(--clock-accent);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2.2vh, 24px);
+}
+.term-clock-crosshair {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.38;
+}
+.term-clock-crosshair.tl {
+  top: -8px;
+  left: -4px;
+}
+.term-clock-crosshair.tr {
+  top: -8px;
+  right: -4px;
+}
+.term-clock-crosshair.bl {
+  bottom: -8px;
+  left: -4px;
+}
+.term-clock-crosshair.br {
+  bottom: -8px;
+  right: -4px;
+}
+.term-clock-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: clamp(10px, 1.15vw, 13px);
+  letter-spacing: 0.16em;
+  opacity: calc(var(--clock-opacity) + 0.16);
+  text-transform: uppercase;
+}
+.term-clock-eyebrow-status {
+  font-weight: 700;
+}
+.term-clock-title-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(64px, 16vh, 170px);
+}
+.term-clock-title {
+  position: relative;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: clamp(34px, 7.6vw, 118px);
+  line-height: 1.04;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--clock-accent) 11%, transparent);
+  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--clock-accent) 44%, transparent);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--clock-accent) 14%, transparent);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.term-clock-backdrop.severity-critical .term-clock-title,
+.term-clock-backdrop.severity-triggered .term-clock-title {
+  color: color-mix(in srgb, var(--clock-accent) 16%, transparent);
+  -webkit-text-stroke: 1.7px color-mix(in srgb, var(--clock-accent) 56%, transparent);
+}
+.term-clock-backdrop.is-pulsing .term-clock-title::before,
+.term-clock-backdrop.is-pulsing .term-clock-title::after,
+.term-clock-backdrop.is-burst .term-clock-title::before,
+.term-clock-backdrop.is-burst .term-clock-title::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-text-stroke: 1.5px currentColor;
+  color: transparent;
+}
+.term-clock-backdrop.is-pulsing .term-clock-title::before {
+  color: transparent;
+  -webkit-text-stroke-color: color-mix(in srgb, var(--term-glitch-a) 68%, transparent);
+  transform: translate(-4px, -1px);
+  clip-path: inset(12% 0 48% 0);
+}
+.term-clock-backdrop.is-pulsing .term-clock-title::after {
+  color: transparent;
+  -webkit-text-stroke-color: color-mix(in srgb, var(--term-glitch-b) 72%, transparent);
+  transform: translate(5px, 1px);
+  clip-path: inset(54% 0 10% 0);
+}
+.term-clock-backdrop.is-burst .term-clock-title::before {
+  -webkit-text-stroke-color: var(--term-glitch-a);
+  transform: translate(-10px, -2px) skewX(-6deg);
+  clip-path: inset(0 0 42% 0);
+}
+.term-clock-backdrop.is-burst .term-clock-title::after {
+  -webkit-text-stroke-color: var(--term-glitch-b);
+  transform: translate(11px, 2px) skewX(7deg);
+  clip-path: inset(46% 0 0 0);
+}
+.term-clock-backdrop.is-pulsing .term-clock-backdrop-frame {
+  transform: translateX(2px);
+}
+.term-clock-backdrop.is-burst .term-clock-backdrop-frame {
+  animation: term-backdrop-burst-shake 180ms steps(2, end) infinite;
+}
+.term-clock-track {
+  display: grid;
+  grid-template-columns: repeat(var(--seg-count, 6), minmax(0, 1fr));
+  gap: clamp(5px, 0.9vw, 14px);
+  height: clamp(20px, 3.2vh, 36px);
+}
+.term-clock-track.dense {
+  gap: 4px;
+  height: clamp(16px, 2.4vh, 26px);
+}
+.term-clock-seg {
+  position: relative;
+  border: 1px dashed color-mix(in srgb, var(--clock-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--clock-accent) 4%, transparent);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 2px 5px;
+}
+.term-clock-seg.filled {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--clock-accent) 56%, transparent);
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--clock-accent) 26%, transparent) 0px,
+    color-mix(in srgb, var(--clock-accent) 26%, transparent) 5px,
+    color-mix(in srgb, var(--clock-accent) 12%, transparent) 5px,
+    color-mix(in srgb, var(--clock-accent) 12%, transparent) 10px
+  );
+}
+.term-clock-seg em {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.55;
+}
+.term-clock-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  opacity: calc(var(--clock-opacity) + 0.18);
+}
+.term-clock-consequence {
+  font-family: var(--font-mono);
+  font-size: clamp(11px, 1.35vw, 17px);
+  letter-spacing: 0.04em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-clock-fraction {
+  font-family: var(--font-mono);
+  font-size: clamp(20px, 2.9vw, 40px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+.term-clock-stamp {
+  position: absolute;
+  top: clamp(12px, 3vh, 32px);
+  right: clamp(10px, 2vw, 28px);
+  transform: rotate(-8deg);
+  border: 2px solid color-mix(in srgb, var(--term-alert) 66%, transparent);
+  padding: 5px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: color-mix(in srgb, var(--term-alert) 72%, transparent);
+  background: color-mix(in srgb, var(--term-bg, #030a05) 56%, transparent);
+}
+.term-clock-stamp span {
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+}
+.term-clock-stamp strong {
+  font-size: clamp(15px, 2vw, 24px);
+  letter-spacing: 0.16em;
+}
+
+/* Layer 2: Non-blocking CRT Signal Glitch Overlay */
+.term-glitch-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 220ms ease;
+}
+.term-glitch-overlay.muted-by-modal {
+  opacity: 0.22;
+}
+.term-glitch-vignette {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.term-glitch-overlay.severity-critical .term-glitch-vignette {
+  opacity: 0.65;
+  box-shadow:
+    inset 0 0 38px color-mix(in srgb, var(--term-alert-accent) 26%, transparent),
+    inset 0 0 2px color-mix(in srgb, var(--term-alert) 55%, transparent);
+}
+.term-glitch-overlay.severity-triggered .term-glitch-vignette {
+  opacity: 0.72;
+  box-shadow:
+    inset 0 0 44px color-mix(in srgb, var(--term-alert-accent) 30%, transparent),
+    inset 0 0 2px color-mix(in srgb, var(--term-alert) 62%, transparent);
+}
+.term-glitch-overlay.is-pulsing .term-glitch-vignette {
+  opacity: 0.92;
+}
+.term-glitch-overlay.is-burst .term-glitch-vignette {
+  opacity: 1;
+  box-shadow:
+    inset 0 0 72px color-mix(in srgb, var(--term-alert-accent) 52%, transparent),
+    inset 0 0 0 2px var(--term-alert);
+}
+.term-glitch-scan-sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18%;
+  top: -22%;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--term-alert) 10%, transparent) 46%,
+    color-mix(in srgb, var(--term-glitch-a) 16%, transparent) 52%,
+    transparent 100%
+  );
+  opacity: 0;
+}
+.term-glitch-overlay.severity-critical .term-glitch-scan-sweep {
+  opacity: 0.65;
+  animation: term-glitch-sweep 7.5s linear infinite;
+}
+.term-glitch-overlay.is-burst .term-glitch-scan-sweep {
+  opacity: 1;
+  animation: term-glitch-sweep 0.55s linear infinite;
+}
+.term-glitch-noise {
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--term-glitch-a) 7%, transparent) 0px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--term-glitch-b) 6%, transparent) 0px,
+      transparent 2px,
+      transparent 6px
+    );
+  opacity: 0.52;
+  animation: term-glitch-flicker 110ms steps(2, end) infinite;
+}
+.term-glitch-overlay.is-burst .term-glitch-noise {
+  opacity: 0.9;
+  background-color: color-mix(in srgb, var(--term-alert-accent) 10%, transparent);
+}
+.term-glitch-slice {
+  position: absolute;
+  left: -32px;
+  right: -32px;
+  transform: translateX(var(--slice-shift, 6px));
+  border-top: 1px solid color-mix(in srgb, var(--term-glitch-a) 68%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--term-glitch-b) 64%, transparent);
+  backdrop-filter: contrast(1.22) brightness(1.08);
+}
+.term-glitch-slice.tone-primary {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--term-glitch-a) 22%, transparent) 24%,
+    color-mix(in srgb, var(--term-bg, #030a05) 36%, transparent) 55%,
+    color-mix(in srgb, var(--term-glitch-a) 18%, transparent) 84%,
+    transparent 100%
+  );
+}
+.term-glitch-slice.tone-alert {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--term-alert-accent) 30%, transparent) 18%,
+    color-mix(in srgb, var(--term-glitch-b) 20%, transparent) 72%,
+    transparent 100%
+  );
+}
+.term-glitch-slice.tone-invert {
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--term-alert) 34%, transparent) 0px,
+    color-mix(in srgb, var(--term-alert) 34%, transparent) 18px,
+    color-mix(in srgb, var(--term-bg, #030a05) 55%, transparent) 18px,
+    color-mix(in srgb, var(--term-bg, #030a05) 55%, transparent) 30px
+  );
+}
+
+/* Layer 3: Full Trigger Kernel Panic / System Interrupt Banner */
+.term-clock-interrupt {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 120;
+  width: min(460px, calc(100% - 32px));
+  background: var(--term-bg, #030a05);
+  border: 2px solid var(--term-alert);
+  color: var(--term-alert);
+  font-family: var(--font-mono);
+  box-shadow:
+    0 0 0 2px rgba(0, 0, 0, 0.88),
+    0 22px 54px rgba(0, 0, 0, 0.85),
+    0 0 28px color-mix(in srgb, var(--term-alert-accent) 38%, transparent);
+}
+.term-clock-interrupt-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--term-alert);
+  color: var(--term-bg, #030a05);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.term-clock-interrupt-bar button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.term-clock-interrupt-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.term-clock-interrupt-body strong {
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+.term-clock-interrupt-body p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--term-ink, #3dff7f);
+}
+.term-clock-interrupt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.term-clock-interrupt-actions button {
+  border: 1px dashed var(--term-alert);
+  background: transparent;
+  color: var(--term-alert);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.term-clock-interrupt-actions button.primary,
+.term-clock-interrupt-actions button:hover {
+  border-style: solid;
+  background: var(--term-alert);
+  color: var(--term-bg, #030a05);
+  font-weight: 700;
+}
+
+@keyframes term-glitch-sweep {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(680%);
+  }
+}
+@keyframes term-glitch-flicker {
+  0% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0.5;
+  }
+}
+@keyframes term-backdrop-burst-shake {
+  0% {
+    transform: translate(-4px, 1px);
+  }
+  50% {
+    transform: translate(5px, -1px);
+  }
+  100% {
+    transform: translate(-2px, 0);
+  }
+}
+
+/* Accessibility & Eye-Comfort Fallbacks */
+:root[data-crt-glitch="off"] .term-glitch-scan-sweep,
+:root[data-crt-glitch="off"] .term-glitch-noise,
+:root[data-crt-glitch="off"] .term-glitch-slice {
+  display: none;
+}
+:root[data-crt-glitch="off"] .term-clock-backdrop.is-pulsing .term-clock-backdrop-frame,
+:root[data-crt-glitch="off"] .term-clock-backdrop.is-burst .term-clock-backdrop-frame {
+  transform: none;
+  animation: none;
+}
+:root[data-crt-glitch="off"] .term-clock-backdrop.is-pulsing .term-clock-title::before,
+:root[data-crt-glitch="off"] .term-clock-backdrop.is-pulsing .term-clock-title::after,
+:root[data-crt-glitch="off"] .term-clock-backdrop.is-burst .term-clock-title::before,
+:root[data-crt-glitch="off"] .term-clock-backdrop.is-burst .term-clock-title::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .term-glitch-scan-sweep,
+  .term-glitch-noise,
+  .term-glitch-slice {
+    display: none !important;
+  }
+  .term-clock-backdrop-frame {
+    animation: none !important;
+    transform: none !important;
+  }
 }

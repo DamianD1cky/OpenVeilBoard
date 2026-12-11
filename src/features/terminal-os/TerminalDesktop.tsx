@@ -23,6 +23,11 @@ import type { BoardCallbacks } from "../../ui/FallbackBoard2D";
 import type { IndentRect } from "../../ui/PaperDialog";
 import { useClockText } from "../../ui/useClockText";
 import { TerminalAsciiDiceLayer } from "./TerminalAsciiDiceLayer";
+import { TerminalClockBackdrop } from "./TerminalClockBackdrop";
+import {
+  formatClockTransitionLog,
+  resolveClockSeverity,
+} from "./terminalClockFx";
 import {
   completeDosInput,
   executeDosCommand,
@@ -65,6 +70,7 @@ export interface ActiveFloorClockInfo {
   value: number;
   consequence: string;
   primary: boolean;
+  glitch?: boolean;
 }
 
 interface TerminalDesktopProps {
@@ -92,6 +98,7 @@ interface TerminalDesktopProps {
   quickEdgeId: string | null;
   focusedNoteId?: string | null;
   activeFloorClock: ActiveFloorClockInfo | null;
+  floorClocks?: ActiveFloorClockInfo[];
   floorClockCount?: number;
   callbacks: BoardCallbacks;
   onViewportRect: (rect: IndentRect | null) => void;
@@ -132,6 +139,7 @@ interface TerminalDesktopProps {
     capId: string,
     delta: number,
   ) => Promise<DosWriteOutcome | boolean | void> | void;
+  onToggleClockBackdrop?: (noteId: string, capId?: string) => void;
   onSaveRollNote: (roll: DiceRoll) => void;
   onClearDiceRoll: () => void;
   onSendTerminalChat?: (
@@ -175,6 +183,7 @@ export function TerminalDesktop({
   quickEdgeId,
   focusedNoteId = null,
   activeFloorClock,
+  floorClocks = [],
   floorClockCount = 0,
   callbacks,
   onViewportRect,
@@ -190,6 +199,7 @@ export function TerminalDesktop({
   onOpenOverlay,
   onEditNote,
   onStepClock,
+  onToggleClockBackdrop,
   onSaveRollNote,
   onClearDiceRoll,
   onSendTerminalChat,
@@ -204,6 +214,7 @@ export function TerminalDesktop({
   const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
 
   const [consoleExpanded, setConsoleExpanded] = useState(false);
+  const [clockMenuOpen, setClockMenuOpen] = useState(false);
   const [commandInput, setCommandInput] = useState("");
   const [inputMode, setInputMode] = useState<TerminalInputMode>("cmd");
   const [cmdHistory, setCmdHistory] = useState<string[]>([]);
@@ -215,6 +226,7 @@ export function TerminalDesktop({
   const [overArchive, setOverArchive] = useState(false);
   const [linkCursor, setLinkCursor] = useState<{ x: number; y: number } | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 1200, height: 640 });
+  const clockMenuRef = useRef<HTMLDivElement>(null);
 
   const logCounter = useRef(0);
   const makeEntry = useCallback(
@@ -314,6 +326,55 @@ export function TerminalDesktop({
     setLogs((prev) => [...prev.slice(-110), ...entries]);
   }, [chatMessages, makeEntry]);
 
+  const seenClockValuesRef = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!seenClockValuesRef.current) {
+      const initial = new Map<string, number>();
+      for (const item of floorClocks) {
+        initial.set(item.key, item.value);
+      }
+      seenClockValuesRef.current = initial;
+      return;
+    }
+    const prevMap = seenClockValuesRef.current;
+    const nextMap = new Map<string, number>();
+    const alerts: Array<{
+      tone: DosLogTone;
+      badge?: string;
+      text: string;
+    }> = [];
+    for (const item of floorClocks) {
+      nextMap.set(item.key, item.value);
+      const prevVal = prevMap.get(item.key);
+      if (typeof prevVal === "number" && prevVal !== item.value) {
+        alerts.push(formatClockTransitionLog(item, prevVal));
+      }
+    }
+    seenClockValuesRef.current = nextMap;
+    if (alerts.length) {
+      pushLogs(alerts);
+    }
+  }, [floorClocks, pushLogs]);
+
+  useEffect(() => {
+    if (!clockMenuOpen) return;
+    const onOutside = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (clockMenuRef.current && target && !clockMenuRef.current.contains(target)) {
+        setClockMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setClockMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onOutside);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      window.removeEventListener("pointerdown", onOutside);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, [clockMenuOpen]);
+
   // Measure the CRT OS desktop viewport so every overlay (Reader, Inspector, Surface, Clock, Music, Edge, Map)
   // opens cleanly inside the monitor screen between the menubar and DOS console.
   useEffect(() => {
@@ -391,6 +452,10 @@ export function TerminalDesktop({
   );
   const canEditFloorClock = Boolean(
     activeFloorClockNote && callbacks.canEdit(activeFloorClockNote),
+  );
+  const activeClockFx = useMemo(
+    () => resolveClockSeverity(activeFloorClock),
+    [activeFloorClock],
   );
   const archivedCount = useMemo(
     () => notes.filter((n) => Boolean(n.archivedAt)).length,
@@ -1014,55 +1079,186 @@ export function TerminalDesktop({
               </nav>
             </div>
             <div className="term-os-menubar-right">
-              {activeFloorClock && (
-                <div className="term-os-status-clock" title={activeFloorClock.consequence || activeFloorClock.name}>
-                  <button
-                    type="button"
-                    className="term-os-clock-link"
-                    onClick={() => callbacks.onSelect(activeFloorClock.noteId)}
+              {(activeFloorClock || floorClocks.length > 0) && (
+                <div
+                  ref={clockMenuRef}
+                  className={`term-os-status-clock-wrap ${clockMenuOpen ? "open" : ""}`}
+                >
+                  <div
+                    className={`term-os-status-clock severity-${activeClockFx.severity}`}
+                    title={
+                      activeFloorClock
+                        ? activeFloorClock.consequence || activeFloorClock.name
+                        : "事件钟监视列表"
+                    }
                   >
-                    <span>{activeFloorClock.name}</span>
-                    <code>
-                      {renderAsciiBar(
-                        activeFloorClock.value,
-                        activeFloorClock.segments,
-                      )}
-                    </code>
-                    {floorClockCount > 1 && (
-                      <small className="term-os-clock-more">
-                        +{floorClockCount - 1}
-                      </small>
+                    {activeFloorClock ? (
+                      <>
+                        <button
+                          type="button"
+                          className="term-os-clock-link"
+                          onClick={() => callbacks.onSelect(activeFloorClock.noteId)}
+                        >
+                          <span>{activeFloorClock.name}</span>
+                          <code>
+                            {renderAsciiBar(
+                              activeFloorClock.value,
+                              activeFloorClock.segments,
+                            )}
+                          </code>
+                        </button>
+                        {canEditFloorClock && (
+                          <span className="term-os-clock-steppers">
+                            <button
+                              type="button"
+                              aria-label="回退事件钟"
+                              onClick={() =>
+                                void onStepClock(
+                                  activeFloorClock.noteId,
+                                  activeFloorClock.capId,
+                                  -1,
+                                )
+                              }
+                            >
+                              -
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="推进事件钟"
+                              onClick={() =>
+                                void onStepClock(
+                                  activeFloorClock.noteId,
+                                  activeFloorClock.capId,
+                                  1,
+                                )
+                              }
+                            >
+                              +
+                            </button>
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="term-os-clock-link"
+                        onClick={() => setClockMenuOpen((v) => !v)}
+                      >
+                        <span>CLOCKD ({floorClocks.length})</span>
+                      </button>
                     )}
-                  </button>
-                  {canEditFloorClock && (
-                    <span className="term-os-clock-steppers">
+                    {floorClocks.length > 0 && (
                       <button
                         type="button"
-                        aria-label="回退事件钟"
-                        onClick={() =>
-                          void onStepClock(
-                            activeFloorClock.noteId,
-                            activeFloorClock.capId,
-                            -1,
-                          )
-                        }
+                        className={`term-os-clock-menu-btn ${clockMenuOpen ? "active" : ""}`}
+                        aria-expanded={clockMenuOpen}
+                        aria-label="切换监视事件钟与底纹投影"
+                        title="切换事件钟底纹投影"
+                        onClick={() => setClockMenuOpen((v) => !v)}
                       >
-                        -
+                        {floorClockCount > 1 && activeFloorClock
+                          ? `+${floorClockCount - 1} ▾`
+                          : "▾"}
                       </button>
-                      <button
-                        type="button"
-                        aria-label="推进事件钟"
-                        onClick={() =>
-                          void onStepClock(
-                            activeFloorClock.noteId,
-                            activeFloorClock.capId,
-                            1,
-                          )
-                        }
-                      >
-                        +
-                      </button>
-                    </span>
+                    )}
+                  </div>
+                  {clockMenuOpen && (
+                    <div
+                      className="term-os-clock-popover"
+                      role="dialog"
+                      aria-label="终端事件钟列表"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="term-os-clock-popover-head">
+                        <span>CLOCKD // 活跃事件 ({floorClocks.length})</span>
+                        <button
+                          type="button"
+                          onClick={() => setClockMenuOpen(false)}
+                        >
+                          [X]
+                        </button>
+                      </div>
+                      <div className="term-os-clock-popover-list">
+                        {floorClocks.map((item) => {
+                          const isCurrent = activeFloorClock?.key === item.key;
+                          const itemFx = resolveClockSeverity(item);
+                          const itemNote = activeNotes.find(
+                            (n) => n.id === item.noteId,
+                          );
+                          const itemEditable = Boolean(
+                            itemNote && callbacks.canEdit(itemNote),
+                          );
+                          return (
+                            <div
+                              key={item.key}
+                              className={`term-os-clock-popover-row severity-${itemFx.severity} ${isCurrent ? "active" : ""}`}
+                            >
+                              <div className="term-os-clock-popover-info">
+                                <button
+                                  type="button"
+                                  className="term-os-clock-popover-title"
+                                  onClick={() => {
+                                    setClockMenuOpen(false);
+                                    callbacks.onSelect(item.noteId);
+                                  }}
+                                >
+                                  {item.name}
+                                </button>
+                                <code>
+                                  {renderAsciiBar(item.value, item.segments)}
+                                </code>
+                              </div>
+                              <div className="term-os-clock-popover-actions">
+                                {itemEditable && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      aria-label={`回退 ${item.name}`}
+                                      onClick={() =>
+                                        void onStepClock(
+                                          item.noteId,
+                                          item.capId,
+                                          -1,
+                                        )
+                                      }
+                                    >
+                                      -
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={`推进 ${item.name}`}
+                                      onClick={() =>
+                                        void onStepClock(
+                                          item.noteId,
+                                          item.capId,
+                                          1,
+                                        )
+                                      }
+                                    >
+                                      +
+                                    </button>
+                                  </>
+                                )}
+                                {onToggleClockBackdrop && (
+                                  <button
+                                    type="button"
+                                    className={isCurrent ? "active" : ""}
+                                    onClick={() =>
+                                      onToggleClockBackdrop(
+                                        item.noteId,
+                                        item.capId,
+                                      )
+                                    }
+                                  >
+                                    {isCurrent ? "隐藏底纹" : "投射底纹"}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
                 </div>
               )}
@@ -1088,12 +1284,17 @@ export function TerminalDesktop({
           {/* Center OS Graphic Desktop Viewport */}
           <main
             ref={viewportRef}
-            className={`term-os-viewport ${linkStart ? "linking" : ""}`}
+            className={`term-os-viewport severity-${activeClockFx.severity} ${linkStart ? "linking" : ""}`}
             onPointerDown={handleViewportPointerDown}
             onPointerMove={handleViewportPointerMove}
             onPointerUp={handleViewportPointerUp}
             onWheel={handleWheel}
           >
+            <TerminalClockBackdrop
+              clock={activeFloorClock}
+              activeModal={activeModal}
+              onOpenNote={callbacks.onSelect}
+            />
             {linkStartNote && (
               <div className="term-os-link-banner" role="status">
                 <span>
