@@ -251,6 +251,64 @@ test("增量迁移保持旧接口、隔离机密并检测并发冲突", async ()
       (await visible(1)).data.notes.find((n) => n.id === id).color,
       "#8a3e35",
     );
+    const legacyId = uuid(12);
+    await db.query(
+      "insert into public.notes(id,campaign_id,author_id,title,x,y) values($1,$2,$3,$4,$5,$6)",
+      [legacyId, campaign, gm, "旧版坐标便签", 198, 244],
+    );
+    await db.query(
+      "alter table public.notes disable trigger sync_veilboard_position",
+    );
+    await db.query(
+      "update public.notes set surface_x=null, surface_y=null where id=$1",
+      [legacyId],
+    );
+    await db.query(
+      "alter table public.notes enable trigger sync_veilboard_position",
+    );
+    const jsLegacyX = Math.max(-0.5, Math.min(0.5, (198 - 44) / 2056 - 0.5));
+    const jsLegacyY = Math.max(-0.5, Math.min(0.5, (244 - 44) / 1118 - 0.5));
+    await user(1, () =>
+      first("select public.save_veilboard_note($1,$2,$3,$4) data", [
+        campaign,
+        legacyId,
+        { surface_x: 0.1234567890123456, surface_y: -0.2345678901234567 },
+        { surface_x: jsLegacyX, surface_y: jsLegacyY },
+      ]),
+    );
+    await user(1, () =>
+      first("select public.save_veilboard_note($1,$2,$3,$4) data", [
+        campaign,
+        legacyId,
+        { surface_x: 0.25, surface_y: -0.15 },
+        {
+          surface_x: 0.1234567890123456 + 1e-12,
+          surface_y: -0.2345678901234567 - 1e-12,
+        },
+      ]),
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.save_veilboard_note($1,$2,$3,$4) data", [
+          campaign,
+          legacyId,
+          { surface_x: 0.3, surface_y: -0.1 },
+          { surface_x: 0.25 + 0.001, surface_y: -0.15 },
+        ]),
+      ),
+      /NOTE_CONFLICT/,
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.save_veilboard_note($1,$2,$3,$4) data", [
+          campaign,
+          legacyId,
+          { rotation: 2.5 },
+          { rotation: "not-a-number" },
+        ]),
+      ),
+      /NOTE_CONFLICT/,
+    );
   } finally {
     await db.close();
   }

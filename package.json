@@ -32,7 +32,11 @@
     "check:browser": "node scripts/verify-browser.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 5188",
     "supabase:push:dry": "node scripts/supabase-push-management.mjs --dry-run",
-    "supabase:push": "node scripts/supabase-push-management.mjs"
+    "supabase:push": "node scripts/supabase-push-management.mjs",
+    "supabase:push:staging:dry": "node scripts/supabase-push-management.mjs --target=staging --dry-run",
+    "supabase:push:staging": "node scripts/supabase-push-management.mjs --target=staging",
+    "supabase:push:prod:dry": "node scripts/supabase-push-management.mjs --target=production --dry-run",
+    "supabase:push:prod": "node scripts/supabase-push-management.mjs --target=production"
   },
   "dependencies": {
     "@dice-roller/rpg-dice-roller": "^5.5.1",
