@@ -56,6 +56,8 @@ export function TacticalMapView({
   userName,
   notes,
   indentRect,
+  open = true,
+  scene3d = null,
   onClose,
   onOpenNote,
   onOpenDice,
@@ -67,6 +69,8 @@ export function TacticalMapView({
   userName: string;
   notes: Note[];
   indentRect: IndentRect | null;
+  open?: boolean;
+  scene3d?: any;
   onClose: () => void;
   onOpenNote: (noteId: string) => void;
   onOpenDice: () => void;
@@ -97,7 +101,12 @@ export function TacticalMapView({
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [gmOpacity, setGmOpacity] = useState(0);
   const [playerPreview, setPlayerPreview] = useState(false);
-  const [framed, setFramed] = useState(false);
+  const [framed, setFramed] = useState(true);
+  const [projectionMode, setProjectionMode] = useState<"focus" | "overlay">(
+    "focus",
+  );
+  const [projectionOpacity, setProjectionOpacity] = useState(0.95);
+  const [projectionPeek, setProjectionPeek] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [rulerText, setRulerText] = useState<string | null>(null);
@@ -138,7 +147,7 @@ export function TacticalMapView({
   const [newTokColor, setNewTokColor] = useState("#2b7a9b");
   const [newTokHp, setNewTokHp] = useState(16);
   const [newTokHidden, setNewTokHidden] = useState(false);
-  const [cluePanelOpen, setCluePanelOpen] = useState(true);
+  const [cluePanelOpen, setCluePanelOpen] = useState(false);
   const [clueQuery, setClueQuery] = useState("");
   const [creatingClue, setCreatingClue] = useState(false);
   const [newClueTitle, setNewClueTitle] = useState("");
@@ -198,8 +207,20 @@ export function TacticalMapView({
     drawColor,
     store,
     activeNoteMap,
+    scene3d,
   });
-  cbRef.current = { onOpenNote, userName, drawColor, store, activeNoteMap };
+  cbRef.current = {
+    onOpenNote,
+    userName,
+    drawColor,
+    store,
+    activeNoteMap,
+    scene3d,
+  };
+
+  const use3dProjection = Boolean(
+    open && framed && indentRect && scene3d?.setMapProjection,
+  );
 
   useEffect(() => {
     if (isDiorama) return;
@@ -273,10 +294,17 @@ export function TacticalMapView({
       },
       onRulerReadout: (text) => setRulerText(text),
       onZoomChange: (pct) => setZoomPct(pct),
+      onFrameRendered: () => {
+        cbRef.current.scene3d?.markMapProjectionDirty?.();
+      },
     });
     engineRef.current = engine;
     engine.setScene(scene);
     engine.setPings(snap.pings);
+    engine.setPaused(!open);
+    if (cbRef.current.scene3d?.setMapProjectionSource) {
+      cbRef.current.scene3d.setMapProjectionSource(canvas);
+    }
     return () => {
       engine.dispose();
       engineRef.current = null;
@@ -329,15 +357,67 @@ export function TacticalMapView({
         setDioramaTelemetry(telemetry);
         setZoomPct(telemetry.zoomPercent);
       },
+      onFrameRendered: () => {
+        cbRef.current.scene3d?.markMapProjectionDirty?.();
+      },
     });
     dioramaEngineRef.current = engine;
     engine.setScene(scene);
     engine.setPings(snap.pings);
+    engine.setPaused(!open);
+    if (cbRef.current.scene3d?.setMapProjectionSource) {
+      cbRef.current.scene3d.setMapProjectionSource(canvas);
+    }
     return () => {
       engine.dispose();
       dioramaEngineRef.current = null;
     };
   }, [isDiorama]);
+
+  useEffect(() => {
+    engineRef.current?.setPaused(!open);
+    dioramaEngineRef.current?.setPaused(!open);
+    if (!open) {
+      setProjectionPeek(false);
+      setLibraryOpen(false);
+      setAddingToken(false);
+      setImporting(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!scene3d?.setMapProjectionSource) return;
+    const activeCanvas = isDiorama
+      ? dioramaCanvasRef.current
+      : canvasRef.current;
+    scene3d.setMapProjectionSource(activeCanvas);
+    if (open && activeCanvas) {
+      scene3d.markMapProjectionDirty?.();
+    }
+  }, [scene3d, isDiorama, open]);
+
+  useEffect(() => {
+    if (!scene3d?.setMapProjection) return;
+    scene3d.setMapProjection({
+      active: use3dProjection,
+      mode: projectionMode,
+      opacity: projectionOpacity,
+      peek: projectionPeek,
+    });
+  }, [
+    scene3d,
+    use3dProjection,
+    projectionMode,
+    projectionOpacity,
+    projectionPeek,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      scene3d?.setMapProjection?.({ active: false, immediate: true });
+      scene3d?.setMapProjectionSource?.(null);
+    };
+  }, [scene3d]);
 
   // Push scene & pings into engine
   useEffect(() => {
@@ -415,8 +495,14 @@ export function TacticalMapView({
 
   // Keyboard shortcuts (Owlbear muscle memory)
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? "")) {
+        return;
+      }
+      if (e.code === "Backquote") {
+        e.preventDefault();
+        setProjectionPeek(true);
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
@@ -457,9 +543,19 @@ export function TacticalMapView({
         else engineRef.current?.fitToScreen();
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Backquote") {
+        setProjectionPeek(false);
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+    };
   }, [
+    open,
     store,
     libraryOpen,
     addingToken,
@@ -642,6 +738,14 @@ export function TacticalMapView({
         }
       : undefined;
 
+  const fallbackProjected2d = Boolean(open && framed && !use3dProjection);
+  const canvasFallbackStyle: CSSProperties | undefined = fallbackProjected2d
+    ? {
+        opacity: projectionPeek ? 0.14 : projectionOpacity,
+        transition: "opacity 180ms ease",
+      }
+    : undefined;
+
   const estimatedCols = Math.max(
     1,
     Math.round(scene.width / Math.max(8, scene.grid.sizePx)),
@@ -672,17 +776,23 @@ export function TacticalMapView({
 
   return (
     <div
-      className={`tmap-stage ${framed ? "framed" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
+      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
       style={stageStyle}
       role="region"
       aria-label="战术地图桌面"
+      aria-hidden={!open}
     >
       {isDiorama ? (
-        <canvas ref={dioramaCanvasRef} className="tmap-canvas" />
+        <canvas
+          ref={dioramaCanvasRef}
+          className="tmap-canvas"
+          style={canvasFallbackStyle}
+        />
       ) : (
         <canvas
           ref={canvasRef}
           className={`tmap-canvas ${dragOverCanvas ? "drop-hot" : ""}`}
+          style={canvasFallbackStyle}
           onDragOver={(e) => {
             if (!canInteract) return;
             if (e.dataTransfer.types.includes("application/x-veilboard-note")) {
@@ -754,8 +864,14 @@ export function TacticalMapView({
       {/* Top Bar */}
       <div className="tmap-top-bar">
         <div className="tmap-cluster">
-          <button type="button" className="tmap-pill" onClick={onClose}>
-            ← 线索板
+          <button
+            type="button"
+            className="tmap-pill tmap-proj-power"
+            onClick={onClose}
+            title="关闭桌面投影返回线索板 (Esc / Shift+M)"
+          >
+            <i className="tmap-lamp-dot" aria-hidden="true" />
+            关投影
           </button>
           <button
             type="button"
@@ -807,6 +923,43 @@ export function TacticalMapView({
         </div>
 
         <div className="tmap-cluster">
+          {framed && indentRect && (
+            <div className="tmap-proj-controls">
+              <button
+                type="button"
+                className={`tmap-pill ${projectionMode === "overlay" ? "active" : ""}`}
+                onClick={() => {
+                  const next = projectionMode === "focus" ? "overlay" : "focus";
+                  setProjectionMode(next);
+                  setProjectionOpacity(next === "overlay" ? 0.84 : 0.95);
+                }}
+                title="切换专注投影（收起线索）与叠影对照（保留线索卡并投影在其下方）"
+              >
+                {projectionMode === "overlay" ? "叠影对照" : "专注投影"}
+              </button>
+              <input
+                type="range"
+                aria-label="投影显影强度"
+                min={0.35}
+                max={1}
+                step={0.03}
+                value={projectionOpacity}
+                onChange={(e) => setProjectionOpacity(Number(e.target.value))}
+                title="调节投影灯光显影强度"
+              />
+              <button
+                type="button"
+                className={`tmap-pill ${projectionPeek ? "active" : ""}`}
+                onPointerDown={() => setProjectionPeek(true)}
+                onPointerUp={() => setProjectionPeek(false)}
+                onPointerLeave={() => setProjectionPeek(false)}
+                onPointerCancel={() => setProjectionPeek(false)}
+                title="按住临时熄灯窥视桌面（快捷键 `）"
+              >
+                窥视
+              </button>
+            </div>
+          )}
           {!isDiorama && isGm && scene.gmSrc && !playerPreview && (
             <div className="tmap-gm-switch">
               <button
@@ -873,9 +1026,9 @@ export function TacticalMapView({
               type="button"
               className="tmap-pill"
               onClick={() => setFramed((v) => !v)}
-              title="切换全屏战术视图与嵌入 3D 台面内槽"
+              title="切换全屏战术视图与 3D 台面光学投影"
             >
-              {framed ? "全屏" : "嵌台面"}
+              {framed ? "全屏" : "投台面"}
             </button>
           )}
         </div>

@@ -168,6 +168,7 @@ export class ClockAtmosphere3D {
     if (!rig) return;
     const { app, ctx } = scene;
     const hasMod = Boolean(lightingMod);
+    const projDim = scene.projectionDim?.level ?? 0;
 
     if (scene.keyLight) {
       const ox = hasMod ? lightingMod.keyOrbitX : 0;
@@ -180,14 +181,18 @@ export class ClockAtmosphere3D {
       }
       scene.keyLight.color.copy(this._baseColor);
       scene.keyLight.intensity =
-        rig.key.intensity * (hasMod ? lightingMod.keyIntensityScale : 1);
+        rig.key.intensity *
+        (hasMod ? lightingMod.keyIntensityScale : 1) *
+        (1 - 0.22 * projDim);
     }
 
     if (scene.fillLight) {
       scene.fillLight.position.set(rig.fill.x, rig.fill.y, rig.fill.z);
       scene.fillLight.color.set(rig.fill.color);
       scene.fillLight.intensity =
-        rig.fill.intensity * (hasMod ? lightingMod.fillIntensityScale : 1);
+        rig.fill.intensity *
+        (hasMod ? lightingMod.fillIntensityScale : 1) *
+        (1 - 0.42 * projDim);
     }
 
     if (scene.ambientLight) {
@@ -198,11 +203,15 @@ export class ClockAtmosphere3D {
       }
       scene.ambientLight.color.copy(this._baseColor);
       scene.ambientLight.intensity =
-        rig.ambient.intensity * (hasMod ? lightingMod.ambientIntensityScale : 1);
+        rig.ambient.intensity *
+        (hasMod ? lightingMod.ambientIntensityScale : 1) *
+        (1 - 0.48 * projDim);
     }
 
     app.scene.environmentIntensity =
-      rig.environment.intensity * (hasMod ? lightingMod.envIntensityScale : 1);
+      rig.environment.intensity *
+      (hasMod ? lightingMod.envIntensityScale : 1) *
+      (1 - 0.45 * projDim);
     const exposureScale = hasMod ? lightingMod.exposureScale : 1;
     app.renderer.exposure =
       scene.baseExposure * scene.surfaceExposure.scale * exposureScale;

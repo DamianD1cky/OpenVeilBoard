@@ -38,6 +38,7 @@ import { SurfaceEventClock3D } from "./SurfaceEventClock3D.js";
 import { ClockAtmosphere3D } from "./ClockAtmosphere3D.js";
 import { TableDiceLayer } from "./TableDiceLayer.js";
 import { NoteProjection } from "./NoteProjection.js";
+import { MapProjection3D } from "./MapProjection3D.js";
 import { Opening } from "./Opening.js";
 import { DustField } from "./DustField.js";
 import { ensureWenKaiLoaded } from "../shared/fonts.js";
@@ -68,6 +69,14 @@ export class CounterScene {
     this.surfaceExposure = { scale: 1 };
     this.surfaceSwitchToken = 0;
     this.baseLightingRig = null;
+    this.projectionDim = { level: 0 };
+    this.projectionDimTween = null;
+    this.mapProjectionState = {
+      active: false,
+      mode: "focus",
+      opacity: 0.95,
+      peek: false,
+    };
     this._camCrisisOffset = {
       active: false,
       offsetX: 0,
@@ -182,6 +191,8 @@ export class CounterScene {
     this.clockAtmosphere = ctx.clockAtmosphere = new ClockAtmosphere3D(ctx);
     this.projection = ctx.projection = new NoteProjection(ctx);
     app.scene.add(this.projection.object);
+    this.mapProjection = ctx.mapProjection = new MapProjection3D(ctx);
+    app.scene.add(this.mapProjection.object);
     this.dice = ctx.dice = new TableDiceLayer(ctx, this.field, (roll) =>
       this.callbacks.onDiceSettled?.(roll),
     );
@@ -464,10 +475,14 @@ export class CounterScene {
     if (this.eventClock?.object) this.eventClock.object.visible = !next;
     if (this.dice?.object) this.dice.object.visible = !next;
     if (this.projection?.object) this.projection.object.visible = !next;
+    if (this.mapProjection?.object) {
+      this.mapProjection.object.visible = !next && this.mapProjection.isVisible();
+    }
     if (this.counter?.well?.object) this.counter.well.object.visible = !next;
     if (this.counter?.slotModule?.object) this.counter.slotModule.object.visible = !next;
     if (this.field) {
-      this.field.enabled = this.uiActive && !this.uiInspect && !next;
+      this.field.enabled =
+        this.uiActive && !this.uiInspect && !next && !this.mapProjectionState.active;
     }
     if (this.app.canvas) {
       this.app.canvas.style.visibility = "";
@@ -504,6 +519,98 @@ export class CounterScene {
   }
   closeProjectionLightbox(immediate = false) {
     this.projection?.closeLightbox(immediate);
+    this.app.invalidate();
+  }
+  setMapProjectionSource(canvas) {
+    this.mapProjection?.setSourceCanvas(canvas);
+  }
+  markMapProjectionDirty() {
+    this.mapProjection?.markDirty();
+  }
+  applyProjectionDimToLights() {
+    if (!this.baseLightingRig) return;
+    const isTerminal = Boolean(this.counter?.theme?.tray?.terminalMode);
+    if (!isTerminal && this.clockAtmosphere?.applyLightingToScene) {
+      this.clockAtmosphere.applyLightingToScene();
+      this.app.invalidate();
+      return;
+    }
+    const rig = this.baseLightingRig;
+    const dim = this.projectionDim?.level ?? 0;
+    if (this.keyLight) {
+      this.keyLight.intensity = rig.key.intensity * (1 - 0.22 * dim);
+    }
+    if (this.fillLight) {
+      this.fillLight.intensity = rig.fill.intensity * (1 - 0.42 * dim);
+    }
+    if (this.ambientLight) {
+      this.ambientLight.intensity = rig.ambient.intensity * (1 - 0.48 * dim);
+    }
+    this.app.scene.environmentIntensity =
+      rig.environment.intensity * (1 - 0.45 * dim);
+    this.app.invalidate();
+  }
+  setMapProjection({
+    active = false,
+    mode = "focus",
+    opacity = 0.95,
+    peek = false,
+    immediate = false,
+  } = {}) {
+    const nextActive = Boolean(active);
+    const nextMode = mode === "overlay" ? "overlay" : "focus";
+    const nextPeek = Boolean(peek);
+    const wasActive = this.mapProjectionState.active;
+    this.mapProjectionState = {
+      active: nextActive,
+      mode: nextMode,
+      opacity,
+      peek: nextPeek,
+    };
+    if (nextActive && !wasActive) {
+      this.resetView();
+    }
+    const sweepField = this.routeActive || (nextActive && nextMode !== "overlay");
+    const hideStamps = this.routeActive || nextActive;
+    this.field.enabled =
+      this.uiActive && !this.uiInspect && !this.terminalOsMode && !nextActive;
+    this.field.setSwept(sweepField);
+    this.rope.setVisible(!sweepField);
+    this.dice?.setSwept(this.routeActive);
+    this.clock?.setRouteHidden?.(hideStamps);
+    this.surfaceMenu?.setRouteHidden?.(hideStamps);
+    this.eventClock?.setRouteHidden(hideStamps);
+
+    const targetDim = nextActive
+      ? nextPeek
+        ? 0.14
+        : nextMode === "overlay"
+          ? 0.56
+          : 0.92
+      : 0;
+    this.projectionDimTween?.kill?.();
+    if (immediate) {
+      this.projectionDim.level = targetDim;
+      this.applyProjectionDimToLights();
+    } else {
+      this.projectionDimTween = gsap.to(this.projectionDim, {
+        level: targetDim,
+        duration: whenMotion(nextActive ? 0.52 : 0.36),
+        ease: "power2.out",
+        onUpdate: () => this.applyProjectionDimToLights(),
+        onComplete: () => {
+          this.projectionDimTween = null;
+        },
+      });
+    }
+
+    this.mapProjection?.setState({
+      active: nextActive && !this.terminalOsMode,
+      mode: nextMode,
+      opacity,
+      peek: nextPeek,
+      immediate,
+    });
     this.app.invalidate();
   }
   async setSurfaceTheme(theme, { animate = true } = {}) {
@@ -559,19 +666,20 @@ export class CounterScene {
     const { app, ctx } = this;
     const c = ctx.controls;
     this.baseLightingRig = rig;
+    const dim = this.projectionDim?.level ?? 0;
     if (this.keyLight) {
       this.keyLight.position.set(rig.key.x, rig.key.y, rig.key.z);
       this.keyLight.color.set(rig.key.color);
-      this.keyLight.intensity = rig.key.intensity;
+      this.keyLight.intensity = rig.key.intensity * (1 - 0.22 * dim);
     }
     if (this.fillLight) {
       this.fillLight.position.set(rig.fill.x, rig.fill.y, rig.fill.z);
       this.fillLight.color.set(rig.fill.color);
-      this.fillLight.intensity = rig.fill.intensity;
+      this.fillLight.intensity = rig.fill.intensity * (1 - 0.42 * dim);
     }
     if (this.ambientLight) {
       this.ambientLight.color.set(rig.ambient.color);
-      this.ambientLight.intensity = rig.ambient.intensity;
+      this.ambientLight.intensity = rig.ambient.intensity * (1 - 0.48 * dim);
     }
     c.key.x = rig.key.x;
     c.key.y = rig.key.y;
@@ -586,7 +694,7 @@ export class CounterScene {
     c.ambient.color = rig.ambient.color;
     c.ambient.intensity = rig.ambient.intensity;
     c.environment.intensity = rig.environment.intensity;
-    app.scene.environmentIntensity = rig.environment.intensity;
+    app.scene.environmentIntensity = rig.environment.intensity * (1 - 0.45 * dim);
     this.baseExposure = rig.post.exposure;
     app.renderer.exposure = this.baseExposure * this.surfaceExposure.scale;
     ctx.post.bloomSettings.strength = rig.post.bloomStrength;
@@ -1124,12 +1232,16 @@ export class CounterScene {
     if (this.routeActive) {
       this.resetView();
     }
-    this.field.setSwept(this.routeActive);
+    const mapActive = this.mapProjectionState.active;
+    const sweepField =
+      this.routeActive || (mapActive && this.mapProjectionState.mode !== "overlay");
+    const hideStamps = this.routeActive || mapActive;
+    this.field.setSwept(sweepField);
     this.dice?.setSwept(this.routeActive);
-    this.rope.setVisible(!this.routeActive);
-    this.clock?.setRouteHidden?.(this.routeActive);
-    this.surfaceMenu?.setRouteHidden?.(this.routeActive);
-    this.eventClock?.setRouteHidden(this.routeActive);
+    this.rope.setVisible(!sweepField);
+    this.clock?.setRouteHidden?.(hideStamps);
+    this.surfaceMenu?.setRouteHidden?.(hideStamps);
+    this.eventClock?.setRouteHidden(hideStamps);
   }
   setArchiveView(active, visibleIds = null) {
     this.field?.setArchiveView(active, visibleIds);
@@ -1138,7 +1250,11 @@ export class CounterScene {
   setUI(active, inspect = false, blur = inspect) {
     this.uiActive = Boolean(active);
     this.uiInspect = Boolean(inspect);
-    this.field.enabled = this.uiActive && !this.uiInspect && !this.terminalOsMode;
+    this.field.enabled =
+      this.uiActive &&
+      !this.uiInspect &&
+      !this.terminalOsMode &&
+      !this.mapProjectionState.active;
     this.blurTarget = blur ? 0.45 : 0;
     this.app.invalidate();
   }
@@ -1174,6 +1290,7 @@ export class CounterScene {
       view.zoom !== view.targetZoom || view.panX !== view.targetPanX || view.panZ !== view.targetPanZ ||
       this.field.downState || this.rope.active.size || this.rope.snapping.size ||
       this.dice.state === "rolling" || this.dice.exiting.size ||
+      this.mapProjection?.isAnimating?.() || this.projectionDimTween?.isActive?.() ||
       (clock.clock && !clock.routeHidden && clock.clock.segments - clock.clock.value === 1)) return true;
     for (const card of this.field.cards.values()) {
       if (card.hasMotion) return true;
@@ -1188,14 +1305,16 @@ export class CounterScene {
   canCacheAmbient() {
     const view = this.viewCam;
     return !this.opening.active && !this.field.downState && !this.lightingTween &&
-      !this.projection.object.visible && !this.rope.active.size && !this.rope.snapping.size &&
+      !this.projection.object.visible && !this.mapProjection?.isVisible?.() &&
+      !this.projectionDimTween?.isActive?.() && !this.rope.active.size && !this.rope.snapping.size &&
       this.dice.state !== "rolling" && !this.dice.exiting.size &&
       !this.clockAtmosphere?.isAnimating?.() &&
       view.zoom === view.targetZoom && view.panX === view.targetPanX && view.panZ === view.targetPanZ;
   }
   canRedrawInteraction() {
     const view = this.viewCam;
-    return !this.routeActive && !this.opening.active && !this.lightingTween && !this.projection.object.visible &&
+    return !this.routeActive && !this.opening.active && !this.lightingTween &&
+      !this.projection.object.visible && !this.mapProjection?.isVisible?.() &&
       (Boolean(this.field.downState?.card?.dragging) || this.dice.state === "rolling" || this.dice.exiting.size > 0) &&
       view.zoom === view.targetZoom && view.panX === view.targetPanX && view.panZ === view.targetPanZ;
   }
@@ -1290,10 +1409,13 @@ export class CounterScene {
     this.disposed = true;
     this.lightingTween?.kill?.();
     this.lightingTween = null;
+    this.projectionDimTween?.kill?.();
+    this.projectionDimTween = null;
     gsap.killTweensOf(this.surfaceExposure);
     this.cleanups.forEach((fn) => fn());
     this.dice?.dispose();
     this.projection?.dispose();
+    this.mapProjection?.dispose();
     this.rope?.dispose();
     this.field?.dispose();
     this.pins?.dispose();

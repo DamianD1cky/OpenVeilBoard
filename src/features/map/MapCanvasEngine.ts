@@ -55,6 +55,7 @@ export interface MapEngineCallbacks {
   onActivatePin: (pin: PinItem) => void;
   onRulerReadout: (text: string | null) => void;
   onZoomChange: (zoomPercent: number) => void;
+  onFrameRendered?: (canvas: HTMLCanvasElement) => void;
 }
 
 interface LivingParticleSeed {
@@ -152,6 +153,7 @@ export class MapCanvasEngine {
   private hoveredPinId: string | null = null;
   private rafId = 0;
   private dirty = true;
+  private paused = false;
   private disposed = false;
   private resizeObserver: ResizeObserver;
 
@@ -219,11 +221,13 @@ export class MapCanvasEngine {
 
   private handleResize() {
     const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
     const prevW = this.cssW;
     const prevH = this.cssH;
     this.cssW = Math.max(1, Math.round(rect.width));
     this.cssH = Math.max(1, Math.round(rect.height));
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    const maxDimDpr = 2048 / Math.max(1, this.cssW, this.cssH);
+    this.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1, maxDimDpr));
     this.canvas.width = Math.round(this.cssW * this.dpr);
     this.canvas.height = Math.round(this.cssH * this.dpr);
     this.fogCanvas.width = this.canvas.width;
@@ -237,6 +241,27 @@ export class MapCanvasEngine {
       this.fitToScreen();
     }
     this.dirty = true;
+  }
+
+  public setPaused(paused: boolean) {
+    if (this.disposed || this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      this.spaceDown = false;
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      return;
+    }
+    this.lastTickMs = performance.now();
+    this.handleResize();
+    this.dirty = true;
+    this.render();
+    this.dirty = false;
+    if (!this.rafId) {
+      this.rafId = requestAnimationFrame(this.loop);
+    }
   }
 
   public setScene(scene: MapScene, refit = false) {
@@ -867,6 +892,7 @@ export class MapCanvasEngine {
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
+    if (this.paused) return;
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? "")) {
       return;
     }
@@ -880,6 +906,7 @@ export class MapCanvasEngine {
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
+    if (this.paused) return;
     if (e.code === "Space") {
       this.spaceDown = false;
       this.canvas.style.cursor = "default";
@@ -887,7 +914,10 @@ export class MapCanvasEngine {
   };
 
   private loop = () => {
-    if (this.disposed) return;
+    if (this.disposed || this.paused) {
+      this.rafId = 0;
+      return;
+    }
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0, (now - this.lastTickMs) / 1000));
     this.lastTickMs = now;
@@ -1237,6 +1267,7 @@ export class MapCanvasEngine {
     }
 
     ctx.restore();
+    this.callbacks.onFrameRendered?.(this.canvas);
   }
 
   private drawGrid(

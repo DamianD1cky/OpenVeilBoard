@@ -68,6 +68,7 @@ export interface DioramaEngineCallbacks {
   onActivatePin: (pin: PinItem) => void;
   onRulerReadout: (text: string | null) => void;
   onTelemetry: (telemetry: DioramaTelemetry) => void;
+  onFrameRendered?: (canvas: HTMLCanvasElement) => void;
 }
 
 interface SortableDrawable extends SortableVolume {
@@ -159,6 +160,7 @@ export class DioramaCanvasEngine {
   private lastFrameMs = 0;
   private simTime = 0;
   private lastTelemetryMs = 0;
+  private paused = false;
   private disposed = false;
 
   private drag:
@@ -323,12 +325,32 @@ export class DioramaCanvasEngine {
 
   private resize() {
     const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
     this.cssW = Math.max(1, rect.width);
     this.cssH = Math.max(1, rect.height);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDimDpr = 2048 / Math.max(1, this.cssW, this.cssH);
+    this.dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, maxDimDpr));
     this.canvas.width = Math.round(this.cssW * this.dpr);
     this.canvas.height = Math.round(this.cssH * this.dpr);
     this.staticCacheKey = "";
+  }
+
+  public setPaused(paused: boolean) {
+    if (this.disposed || this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      if (this.rafId) {
+        window.cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      return;
+    }
+    this.lastFrameMs = performance.now();
+    this.resize();
+    this.renderFrame(this.lastFrameMs);
+    if (!this.rafId) {
+      this.rafId = window.requestAnimationFrame(this.frameLoop);
+    }
   }
 
   private itemToWorldCoords(
@@ -381,7 +403,10 @@ export class DioramaCanvasEngine {
   }
 
   private frameLoop = (nowMs: number) => {
-    if (this.disposed) return;
+    if (this.disposed || this.paused) {
+      this.rafId = 0;
+      return;
+    }
     const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
 
@@ -482,6 +507,7 @@ export class DioramaCanvasEngine {
         pitchDeg: Math.round(this.camera.pitch),
       });
     }
+    this.callbacks.onFrameRendered?.(this.canvas);
   }
 
   private ensureStaticCaches(

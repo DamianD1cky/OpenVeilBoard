@@ -207,7 +207,9 @@ export function Board({
     [readerNoteId, setReaderNoteId] = useState<string | null>(null),
     [focusedNoteId, setFocusedNoteId] = useState<string | null>(null),
     [inspectorOpenTools, setInspectorOpenTools] = useState(false),
-    [zoomLevel, setZoomLevel] = useState(1);
+    [zoomLevel, setZoomLevel] = useState(1),
+    [mapOpen, setMapOpen] = useState(false),
+    [mapMounted, setMapMounted] = useState(false);
   const [error, setError] = useState(""),
     [formula, setFormula] = useState("1d20"),
     [diceLabel, setDiceLabel] = useState(""),
@@ -259,6 +261,13 @@ export function Board({
     if (route.kind === "note" || route.kind === "new") {
       setReaderNoteId(null);
     }
+    if (route.kind === "map") {
+      setMapMounted(true);
+      setMapOpen(true);
+      navigateBoard("/", { replace: true });
+    } else if (route.kind !== "home") {
+      setMapOpen(false);
+    }
   }, [route.kind]);
   useEffect(() => {
     if (overlay || edge || roomMenu) {
@@ -300,10 +309,55 @@ export function Board({
     return () => window.removeEventListener("keydown", onKey);
   }, [scene, route.kind, readerNoteId, zoomLevel, onCloseAccount]);
   useEffect(() => {
+    const onMapHotkey = (e: KeyboardEvent) => {
+      if (route.kind !== "home" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.toLowerCase() !== "m") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.shiftKey) {
+        e.preventDefault();
+        onCloseAccount?.();
+        setRoomMenu(false);
+        setOverlay(null);
+        setEdge(null);
+        setReaderNoteId(null);
+        setMapMounted(true);
+        setMapOpen((prev) => !prev);
+        return;
+      }
+      if (!mapOpen && !readerNoteId && !overlay && !edge && !roomMenu && !accountOpen) {
+        e.preventDefault();
+        setMapMounted(true);
+        setMapOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onMapHotkey);
+    return () => window.removeEventListener("keydown", onMapHotkey);
+  }, [
+    route.kind,
+    mapOpen,
+    readerNoteId,
+    overlay,
+    edge,
+    roomMenu,
+    accountOpen,
+    onCloseAccount,
+  ]);
+  useEffect(() => {
     setRollHistory([]);
     setDiceHistoryQuery("");
     setResult(null);
     setFocusedNoteId(null);
+    setMapOpen(false);
+    setMapMounted(false);
     lastRoll.current = null;
   }, [room.campaignId]);
   const terminalChatChannelRef = useRef<TerminalChatChannelHandle | null>(null);
@@ -1058,7 +1112,7 @@ export function Board({
       lighting.brightness < 0.86 ||
       (lighting.brightness < 0.94 && lighting.contrast > 1.25),
   );
-  const showCornerBar = route.kind === "home";
+  const showCornerBar = route.kind === "home" && !mapOpen;
   const roomMenuOpen = roomMenu && showCornerBar;
   const roomMenuPresence = usePresence(roomMenuOpen, 185);
   const surfacePresence = usePresence(overlay === "surface", 185);
@@ -1162,7 +1216,8 @@ export function Board({
       setOverlay(null);
       setEdge(null);
       setReaderNoteId(null);
-      navigateBoard("/map");
+      setMapMounted(true);
+      setMapOpen((prev) => !prev);
       return;
     }
     if (id === "surface") {
@@ -1195,14 +1250,14 @@ export function Board({
     }
     list.push(
       { id: "search", label: "检索", active: overlay === "search" },
-      { id: "map", label: "地图", active: false },
+      { id: "map", label: "投影地图", active: mapOpen },
       { id: "surface", label: "台面", active: overlay === "surface" },
     );
     if (!demo) {
       list.push({ id: "account", label: "账号", active: accountOpen });
     }
     return list;
-  }, [room.role, overlay, accountOpen, demo]);
+  }, [room.role, overlay, accountOpen, demo, mapOpen]);
   useEffect(() => {
     scene?.setSurfaceMenu?.({
       roomName: room.name,
@@ -1597,15 +1652,18 @@ export function Board({
               检索
             </button>
             <button
+              aria-pressed={mapOpen}
               onClick={() => {
                 onCloseAccount?.();
                 setRoomMenu(false);
                 setOverlay(null);
                 setEdge(null);
-                navigateBoard("/map");
+                setMapMounted(true);
+                setMapOpen((prev) => !prev);
               }}
+              title="开启/关闭桌面地图投影 (M / Shift+M)"
             >
-              地图
+              投影地图
             </button>
             <button
               aria-pressed={overlay === "surface"}
@@ -1893,7 +1951,7 @@ export function Board({
           <p className="empty-box">这张便签可能已被移除或归属其他房间。</p>
         </PaperDialog>
       )}
-      {route.kind === "map" && (
+      {mapMounted && (
         <TacticalMapView
           campaignId={room.campaignId}
           role={room.role}
@@ -1901,16 +1959,21 @@ export function Board({
           userName={session.user.displayName}
           notes={state.notes}
           indentRect={activeIndentRect}
+          open={mapOpen && route.kind === "home"}
+          scene3d={isTerminalMode ? null : scene}
           onClose={() => {
             setOverlay(null);
-            navigateBoard("/");
+            setMapOpen(false);
           }}
           onOpenNote={(noteId) => {
             setOverlay(null);
             const target = store.getSnapshot().notes.find((n) => n.id === noteId);
-            navigateBoard(target?.archivedAt ? "/archive" : "/");
+            if (target?.archivedAt) {
+              setMapOpen(false);
+              navigateBoard("/archive");
+            }
             openReader(noteId);
-            if (!isTerminalMode && target && !target.archivedAt) {
+            if (!mapOpen && !isTerminalMode && target && !target.archivedAt) {
               scene?.focusNote?.(noteId);
             }
           }}
