@@ -1881,6 +1881,7 @@ export function Board({
           notes={state.notes}
           store={store}
           scene={isTerminalMode ? null : scene}
+          isTerminalMode={isTerminalMode}
           userId={session.user.id}
           role={room.role}
           onClose={close}

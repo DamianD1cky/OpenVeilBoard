@@ -5,13 +5,43 @@ import { errorText, type BoardStore } from "../domain/boardStore";
 import { canReadNote, capabilityRegistry } from "../domain/capabilityRegistry";
 import { darkPaper } from "../domain/paperColors.js";
 import { renderNotePreviewDataUrl } from "../features/polaroids/noteTexture.js";
+import {
+  noteStyleExt,
+  renderAsciiBar,
+  sortArchivedNotes,
+} from "../features/terminal-os/dosCommands";
 
 const PAGE_SIZE = 8;
+const TERMINAL_PAGE_SIZE = 12;
+
+function stripArchivePreview(body: string): string {
+  return body
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^[#>*\-\s]+/gm, "")
+    .replace(/[*_~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function formatArchiveTime(iso: string | null | undefined): string {
+  if (!iso) return "--";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "--";
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mi = String(date.getMinutes()).padStart(2, "0");
+  return `${mm}-${dd} ${hh}:${mi}`;
+}
 
 export function ArchiveDrawer({
   store,
   notes,
   scene = null,
+  isTerminalMode = false,
   onClose,
   onInspect,
   userId,
@@ -22,6 +52,7 @@ export function ArchiveDrawer({
   store: BoardStore;
   notes: Note[];
   scene?: any;
+  isTerminalMode?: boolean;
   onClose: () => void;
   onInspect: (id: string) => void;
   userId: string;
@@ -33,40 +64,38 @@ export function ArchiveDrawer({
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
   const [error, setError] = useState("");
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
-  const totalArchived = useMemo(
-    () => notes.filter((n) => n.archivedAt).length,
-    [notes],
+  const allArchived = useMemo(() => sortArchivedNotes(notes), [notes]);
+  const totalArchived = allArchived.length;
+  const archiveIndexMap = useMemo(
+    () => new Map(allArchived.map((note, idx) => [note.id, idx + 1])),
+    [allArchived],
   );
 
   const archived = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return notes
-      .filter((n) => {
-        if (!n.archivedAt) return false;
-        const readable = canReadNote(n, userId, role);
-        if (
-          filter &&
-          (!readable || !n.capabilities.some((c) => c.enabled && c.type === filter))
-        )
-          return false;
-        if (!q) return true;
-        if (!readable) return false;
-        const text = `${n.title} ${n.body}`.toLowerCase();
-        return text.includes(q);
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.archivedAt || 0).getTime() -
-          new Date(a.archivedAt || 0).getTime(),
-      );
-  }, [notes, query, filter, userId, role]);
+    return allArchived.filter((n) => {
+      const readable = canReadNote(n, userId, role);
+      if (
+        filter &&
+        (!readable || !n.capabilities.some((c) => c.enabled && c.type === filter))
+      )
+        return false;
+      if (!q) return true;
+      if (!readable) return false;
+      const code = `a${String(archiveIndexMap.get(n.id) ?? 0).padStart(2, "0")}`;
+      const text = `${code} ${n.title} ${n.body}`.toLowerCase();
+      return text.includes(q);
+    });
+  }, [allArchived, archiveIndexMap, query, filter, userId, role]);
 
-  const pageCount = Math.max(1, Math.ceil(archived.length / PAGE_SIZE));
+  const pageSize = isTerminalMode ? TERMINAL_PAGE_SIZE : PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(archived.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
   const pageItems = useMemo(
-    () => archived.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE),
-    [archived, safePage],
+    () => archived.slice(safePage * pageSize, (safePage + 1) * pageSize),
+    [archived, safePage, pageSize],
   );
   const visibleIdsKey = pageItems.map((n) => n.id).join(",");
 
@@ -106,12 +135,299 @@ export function ArchiveDrawer({
   }, [onClose, exiting]);
 
   const restore = async (id: string) => {
+    if (restoringId) return;
+    setRestoringId(id);
+    setError("");
     try {
       await store.patch(id, { archivedAt: null });
     } catch (cause) {
       setError(errorText(cause));
+    } finally {
+      setRestoringId(null);
     }
   };
+
+  if (isTerminalMode) {
+    const stageStyle: CSSProperties | undefined = indentRect
+      ? {
+          left: `${indentRect.left}px`,
+          top: `${indentRect.top}px`,
+          width: `${indentRect.width}px`,
+          height: `${indentRect.height}px`,
+          right: "auto",
+          bottom: "auto",
+        }
+      : undefined;
+
+    return (
+      <div
+        className={`term-archive-stage ${exiting ? "exiting" : ""}`}
+        data-state={exiting ? "exiting" : "open"}
+        style={stageStyle}
+        role="region"
+        aria-label={`归档目录 ARCHIVE.DIR，共 ${totalArchived} 份档案`}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <section
+          className="term-archive-window"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <header className="term-archive-titlebar">
+            <div className="term-archive-title-left">
+              <span className="term-archive-dir-tag">[::] C:\VEILBOARD\ARCHIVE.DIR</span>
+              <span className="term-archive-count">
+                {String(totalArchived).padStart(2, "0")} FILES
+              </span>
+            </div>
+            <div className="term-archive-title-right">
+              <span
+                className="term-archive-hint"
+                title="归档时会清除关联连线；恢复后档案回到桌面，旧连线需按需重建"
+              >
+                恢复不还原旧连线
+              </span>
+              <button
+                type="button"
+                className="term-archive-close-btn"
+                aria-label="关闭归档目录"
+                onClick={onClose}
+              >
+                [ × ESC ]
+              </button>
+            </div>
+          </header>
+
+          <div className="term-archive-toolbar">
+            <div className="term-archive-filters">
+              <label className="term-archive-search">
+                <span className="term-archive-prompt">FIND&gt;</span>
+                <input
+                  aria-label="搜索归档档案"
+                  placeholder="A01 / 标题 / 正文…"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(0);
+                  }}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="term-archive-clear-btn"
+                    aria-label="清空搜索"
+                    onClick={() => {
+                      setQuery("");
+                      setPage(0);
+                    }}
+                  >
+                    CLR
+                  </button>
+                )}
+              </label>
+              <select
+                className="term-archive-select"
+                aria-label="按能力筛选"
+                value={filter}
+                onChange={(e) => {
+                  setFilter(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <option value="">[ ALL CAPS ]</option>
+                {capabilityRegistry.all().map((p) => (
+                  <option key={p.type} value={p.type}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="term-archive-nav-right">
+              {pageCount > 1 && (
+                <div className="term-archive-pager">
+                  <button
+                    type="button"
+                    disabled={safePage <= 0}
+                    aria-label="上一页"
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  >
+                    &lt; PREV
+                  </button>
+                  <span>
+                    P{safePage + 1}/{pageCount}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= pageCount - 1}
+                    aria-label="下一页"
+                    onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                  >
+                    NEXT &gt;
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                className="term-archive-back-btn"
+                onClick={onClose}
+              >
+                [ &larr; DESKTOP ]
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <p role="alert" className="term-archive-error">
+              [ERR] {error}
+            </p>
+          )}
+
+          <div className="term-archive-body">
+            {!archived.length ? (
+              <div className="term-archive-empty">
+                <div className="term-archive-empty-box">
+                  {totalArchived === 0 ? "[ DIR EMPTY ]" : "[ NO MATCH ]"}
+                </div>
+                <strong>
+                  {totalArchived === 0
+                    ? "ARCHIVE.DIR 暂无归档档案"
+                    : "没有匹配的归档档案"}
+                </strong>
+                <span>
+                  {totalArchived === 0
+                    ? "将桌面电子档案拖入右下角 ARCHIVE.DIR，或在底部终端执行 archive <编号>"
+                    : "清空检索词或切换能力筛选，或按 ESC 返回桌面"}
+                </span>
+              </div>
+            ) : (
+              <div className="term-archive-grid">
+                {pageItems.map((note) => {
+                  const archiveIndex = archiveIndexMap.get(note.id) ?? 0;
+                  const archiveCode = `A${String(archiveIndex).padStart(2, "0")}`;
+                  const canRestore =
+                    role !== "observer" && (note.authorId === userId || role === "gm");
+                  const readable = canReadNote(note, userId, role);
+                  const { code } = noteStyleExt(note);
+                  const clocks = readable
+                    ? note.capabilities
+                        .filter((c) => c.enabled && c.type === "event_clock")
+                        .slice(0, 2)
+                    : [];
+                  const previewText = readable
+                    ? stripArchivePreview(note.body)
+                    : "CLEARANCE REQUIRED // 加密档案，需持有权限解锁";
+                  const isRestoring = restoringId === note.id;
+
+                  return (
+                    <article
+                      key={note.id}
+                      role="button"
+                      tabIndex={0}
+                      className={`term-archive-card style-${note.cardStyle} ${!readable ? "locked" : ""}`}
+                      onClick={() => onInspect(note.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onInspect(note.id);
+                        }
+                      }}
+                    >
+                      <div className="term-archive-card-head">
+                        <span className="term-archive-card-id">
+                          [{archiveCode}] {!readable ? "LOCKED" : code}
+                        </span>
+                        <span className="term-archive-card-time">
+                          {formatArchiveTime(note.archivedAt)}
+                        </span>
+                      </div>
+
+                      <div className="term-archive-card-body">
+                        <h3 className="term-file-heading">
+                          {readable ? note.title || "(UNTITLED)" : "机密档案 [SEALED]"}
+                        </h3>
+                        {readable && note.imageUrl && (
+                          <div className="term-file-thumb">
+                            <img
+                              src={note.imageUrl}
+                              alt={note.title}
+                              draggable={false}
+                            />
+                          </div>
+                        )}
+                        {previewText && (
+                          <p className="term-file-snippet">{previewText}</p>
+                        )}
+                        {clocks.length > 0 && (
+                          <div className="term-file-clocks">
+                            {clocks.map((c) => {
+                              const segs = Math.max(
+                                2,
+                                Math.min(24, Number(c.data?.segments) || 6),
+                              );
+                              const val = Math.max(
+                                0,
+                                Math.min(segs, Number(c.data?.value) || 0),
+                              );
+                              return (
+                                <div key={c.id} className="term-file-clock-row">
+                                  <span className="term-file-clock-name">
+                                    {String(c.data?.name || "进度钟")}
+                                  </span>
+                                  <code className="term-file-clock-bar">
+                                    {renderAsciiBar(val, segs)}
+                                  </code>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="term-archive-card-actions">
+                        <button
+                          type="button"
+                          className="term-archive-act-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInspect(note.id);
+                          }}
+                        >
+                          [ OPEN ]
+                        </button>
+                        {canRestore && (
+                          <button
+                            type="button"
+                            className="term-archive-act-btn primary"
+                            disabled={Boolean(restoringId)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void restore(note.id);
+                            }}
+                          >
+                            {isRestoring ? "[ ... ]" : "[ RESTORE ]"}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <footer className="term-archive-footer">
+            <span>
+              SHOWN {pageItems.length}/{archived.length} · TOTAL {totalArchived}
+            </span>
+            <span>CLICK=OPEN · [RESTORE]=返回桌面 · DOS: restore A01</span>
+          </footer>
+        </section>
+      </div>
+    );
+  }
 
   const barStyle: CSSProperties | undefined = indentRect
     ? {
