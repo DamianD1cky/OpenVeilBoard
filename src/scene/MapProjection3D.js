@@ -81,8 +81,13 @@ fn sampleMapProjection(coord: vec2f, worldPos: vec3f, shadow: f32) -> MapProjSam
   let fade = clamp(material.uFade, 0.0, 1.0);
   let focus = clamp(material.uFocus, 0.0, 1.0);
   let time = material.uTime;
+  // Center-axis throw zoom: light cone expands outward from player-POV center onto the tabletop
+  let throwEase = smoothstep(0.0, 0.9, fade);
+  let projScale = mix(0.82, 1.0, throwEase);
+  let thrownCoord = clamp((coord - vec2f(0.5)) / projScale + vec2f(0.5), vec2f(0.001), vec2f(0.999));
   let centered = (coord - vec2f(0.5)) * 2.0;
   let radial = clamp(length(centered * vec2f(0.92, 0.98)), 0.0, 1.42);
+  let radialNorm = clamp(length(centered * vec2f(0.86, 1.0)) / 1.32, 0.0, 1.0);
   let edgeWeight = smoothstep(0.28, 1.18, radial);
 
   // Concentric Fresnel projector ripples + rolling scan wave + heat convection shimmer
@@ -92,7 +97,7 @@ fn sampleMapProjection(coord: vec2f, worldPos: vec3f, shadow: f32) -> MapProjSam
   let defocus = 1.0 - focus;
   let rippleAmp = (0.00072 + 0.00062 * edgeWeight) + defocus * 0.0042;
   let rippledUv = clamp(
-    coord + vec2f(
+    thrownCoord + vec2f(
       sin(coord.y * 22.0 + time * 1.15) * rippleAmp,
       cos(coord.x * 17.0 - time * 0.95) * rippleAmp * 0.85
     ),
@@ -100,9 +105,9 @@ fn sampleMapProjection(coord: vec2f, worldPos: vec3f, shadow: f32) -> MapProjSam
     vec2f(0.999)
   );
 
-  // Physical radial lens chromatic aberration (R outward, B inward) + vertical prism shift
+  // Centered radial lens chromatic aberration (R outward, B inward) aligned to player POV axis
   let caStrength = 0.0024 + 0.0098 * radial * radial + defocus * 0.011;
-  let caOffset = (coord - vec2f(0.5)) * caStrength + vec2f(0.00062, 0.00095 * (0.65 + edgeWeight));
+  let caOffset = (coord - vec2f(0.5)) * caStrength + vec2f(0.0, 0.00085 * (0.6 + edgeWeight));
   let blurStep = defocus * 0.0042 + edgeWeight * 0.00036;
 
   let uvR = clamp(rippledUv + caOffset, vec2f(0.001), vec2f(0.999));
@@ -144,21 +149,22 @@ fn sampleMapProjection(coord: vec2f, worldPos: vec3f, shadow: f32) -> MapProjSam
   let surfUv = worldPos.xz * material.uSurfaceRepeat;
   let rawNorm = textureSample(surfaceNorm, surfaceNorm_sampler, surfUv).xyz * 2.0 - vec3f(1.0);
   let surfNormal = normalize(vec3f(rawNorm.x * 1.35, 1.0, rawNorm.y * 1.35));
-  let beamDir = normalize(vec3f(-0.24, 0.92, 0.28));
+  let beamDir = normalize(vec3f(0.0, 0.96, 0.26));
   let reliefDot = dot(surfNormal, beamDir);
   let surfaceRelief = clamp(0.84 + (reliefDot - 0.82) * 1.45, 0.78, 1.18);
   let microWeave = 1.0 + (sin(worldPos.x * 195.0) * sin(worldPos.z * 195.0)) * 0.016;
 
-  // Optical projector shutter wipe with prismatic rainbow scan edge
-  let along = (1.0 - coord.x + coord.y) * 0.5;
-  let wipeT = fade * (1.0 + material.uWipeSoft + material.uWipeOvershoot);
-  let wipeMask = smoothstep(along, along + material.uWipeSoft, wipeT);
-  let wipeDist = abs(along - (wipeT - material.uWipeSoft * 0.45));
-  let sweepActive = smoothstep(0.015, 0.14, fade) * smoothstep(1.0, 0.72, fade);
-  let glow = (smoothstep(material.uGlowWidth, 0.0, wipeDist) * 0.62
-    + smoothstep(material.uGlowWidth * 0.36, 0.0, wipeDist)) * sweepActive;
-  let wipeRainbow = spectrumPrism((along - wipeT) * 26.0 + 1.2);
-  let wipeBeamColor = mix(material.uGlowColor, wipeRainbow, 0.45);
+  // Center-out optical beam throw from player screen axis (ignites center, blooms symmetrically outward)
+  let beamRadius = fade * (1.0 + material.uWipeSoft + material.uWipeOvershoot);
+  let wipeMask = smoothstep(radialNorm, radialNorm + material.uWipeSoft, beamRadius);
+  let beamRingDist = abs(radialNorm - (beamRadius - material.uWipeSoft * 0.45));
+  let sweepActive = smoothstep(0.01, 0.16, fade) * smoothstep(1.0, 0.74, fade);
+  let centerFlare = smoothstep(0.55, 0.0, radialNorm) * smoothstep(0.0, 0.12, fade) * smoothstep(0.62, 0.14, fade) * 0.85;
+  let glow = (smoothstep(material.uGlowWidth * 1.15, 0.0, beamRingDist) * 0.65
+    + smoothstep(material.uGlowWidth * 0.42, 0.0, beamRingDist)
+    + centerFlare) * sweepActive;
+  let wipeRainbow = spectrumPrism((radialNorm - beamRadius) * 24.0 + 1.2);
+  let wipeBeamColor = mix(material.uGlowColor, wipeRainbow, 0.48);
 
   // Lamp hotspot, soft optical corner falloff, subtle 60Hz lamp pulse & stray light lift
   let hotspot = 1.0 + (1.0 - smoothstep(0.0, 0.9, radial)) * 0.085;
@@ -222,11 +228,11 @@ function createMapProjectionMaterial(initialTexture, initialNormal) {
     uSize: uniform(new Vector2(2, 1.2)),
     uRadius: uniform(0.08),
     uFeather: uniform(0.011),
-    uWipeSoft: uniform(0.15),
+    uWipeSoft: uniform(0.22),
     uWipeOvershoot: uniform(PROJECTION_WIPE.overshoot),
     uGlowWidth: uniform(0.13),
-    uGlow: uniform(0.30),
-    uGlowBloom: uniform(0.42),
+    uGlow: uniform(0.36),
+    uGlowBloom: uniform(0.48),
     uGlowColor: uniform(new Color("#fff3d8")),
     uShadowStrength: uniform(0.72),
     uVignette: uniform(0.22),
@@ -435,8 +441,8 @@ export class MapProjection3D {
         uniforms.uFocus.value = 0;
         this.fadeTween = gsap.to(uniforms.uFade, {
           value: 1,
-          duration: whenMotion(PROJECTION_WIPE.duration * 0.85),
-          ease: PROJECTION_WIPE.easeIn,
+          duration: whenMotion(0.78),
+          ease: "power3.out",
           onUpdate: () => this.app.invalidate(),
           onComplete: () => {
             this.fadeTween = null;
@@ -444,8 +450,8 @@ export class MapProjection3D {
         });
         this.focusTween = gsap.to(uniforms.uFocus, {
           value: 1,
-          duration: whenMotion(0.68),
-          delay: whenMotion(0.14),
+          duration: whenMotion(0.66),
+          delay: whenMotion(0.1),
           ease: "power3.out",
           onUpdate: () => this.app.invalidate(),
           onComplete: () => {
@@ -466,13 +472,13 @@ export class MapProjection3D {
       } else {
         this.focusTween = gsap.to(uniforms.uFocus, {
           value: 0.25,
-          duration: whenMotion(PROJECTION_WIPE.outDuration * 0.7),
+          duration: whenMotion(0.36),
           ease: "power2.in",
         });
         this.fadeTween = gsap.to(uniforms.uFade, {
           value: 0,
-          duration: whenMotion(PROJECTION_WIPE.outDuration * 0.9),
-          ease: PROJECTION_WIPE.easeOut,
+          duration: whenMotion(0.48),
+          ease: "power2.inOut",
           onUpdate: () => this.app.invalidate(),
           onComplete: () => {
             this.fadeTween = null;

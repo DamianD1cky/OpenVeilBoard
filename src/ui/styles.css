@@ -7392,6 +7392,24 @@ body:has(.note-lightbox-overlay) .corner-bar,
   box-shadow:
     inset 0 0 0 1px rgba(255, 242, 212, 0.22),
     inset 0 0 42px rgba(255, 234, 188, 0.08);
+  transform-origin: 50% 50%;
+}
+.tmap-stage.tmap-projected-3d.tmap-open {
+  animation: tmap-proj-hud-bloom 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tmap-proj-hud-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  22% {
+    opacity: 0.15;
+    transform: scale(0.955);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 .tmap-stage.tmap-projected-3d .tmap-canvas {
   opacity: 0;
@@ -7402,16 +7420,24 @@ body:has(.note-lightbox-overlay) .corner-bar,
     inset 0 0 0 1px rgba(255, 242, 212, 0.24),
     inset 0 0 44px rgba(255, 232, 184, 0.12),
     0 18px 48px rgba(0, 0, 0, 0.42);
-  animation: tmap-proj-reveal 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: tmap-proj-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes tmap-proj-reveal {
   0% {
     opacity: 0;
-    clip-path: polygon(0 0, 12% 0, 0 12%);
+    transform: scale(0.92);
+    clip-path: circle(0% at 50% 50%);
+    filter: blur(6px) brightness(1.35);
+  }
+  45% {
+    opacity: 0.96;
+    filter: blur(2px) brightness(1.12);
   }
   100% {
     opacity: 1;
-    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    transform: scale(1);
+    clip-path: circle(80% at 50% 50%);
+    filter: blur(0px) brightness(1);
   }
 }
 .tmap-stage.tmap-peeking .tmap-dock,
