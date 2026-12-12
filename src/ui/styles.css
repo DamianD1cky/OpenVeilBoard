@@ -10663,3 +10663,524 @@ body:has(.note-lightbox-overlay) .corner-bar,
     transition: none !important;
   }
 }
+
+/* =========================================================================
+   Tabletop Optical Projection HUD (Borderless Projected Light & Slide-Film UI)
+   ========================================================================= */
+.tmap-stage.tmap-projected {
+  --proj-ink: rgba(255, 245, 224, 0.92);
+  --proj-muted: rgba(242, 228, 198, 0.6);
+  --proj-accent: #ffd982;
+  --proj-rule: rgba(255, 236, 194, 0.28);
+  --proj-ca-left: rgba(255, 86, 62, 0.44);
+  --proj-ca-right: rgba(68, 214, 255, 0.4);
+  --proj-glow: rgba(255, 222, 148, 0.42);
+  --proj-active-bg: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(255, 218, 132, 0.24),
+    rgba(255, 218, 132, 0.05) 70%,
+    transparent 100%
+  );
+  --proj-hover-bg: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(255, 244, 214, 0.14),
+    transparent 76%
+  );
+  --proj-film-bg: rgba(15, 19, 27, 0.46);
+  --proj-strip-bg: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 244, 216, 0.06) 14%,
+    rgba(255, 244, 216, 0.07) 86%,
+    transparent 100%
+  );
+  --proj-scanline: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    rgba(0, 0, 0, 0.03) 2px,
+    rgba(0, 0, 0, 0.03) 3px
+  );
+}
+
+.tmap-stage.tmap-projected.tmap-diorama:not(.tmap-diorama-night) {
+  --proj-ink: rgba(24, 38, 33, 0.9);
+  --proj-muted: rgba(42, 58, 50, 0.62);
+  --proj-accent: #1d4a3a;
+  --proj-rule: rgba(30, 48, 40, 0.28);
+  --proj-ca-left: rgba(226, 72, 46, 0.36);
+  --proj-ca-right: rgba(34, 152, 198, 0.34);
+  --proj-glow: rgba(255, 248, 224, 0.72);
+  --proj-active-bg: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(36, 86, 68, 0.18),
+    rgba(36, 86, 68, 0.04) 72%,
+    transparent 100%
+  );
+  --proj-hover-bg: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(36, 86, 68, 0.1),
+    transparent 76%
+  );
+  --proj-film-bg: rgba(245, 239, 224, 0.44);
+  --proj-strip-bg: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(30, 48, 40, 0.05) 14%,
+    rgba(30, 48, 40, 0.06) 86%,
+    transparent 100%
+  );
+  --proj-scanline: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.03) 0px,
+    rgba(255, 255, 255, 0.03) 1px,
+    rgba(22, 34, 28, 0.025) 2px,
+    rgba(22, 34, 28, 0.025) 3px
+  );
+}
+
+.tmap-proj-optics {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  background-image:
+    var(--proj-scanline),
+    radial-gradient(
+      ellipse at 50% 50%,
+      transparent 58%,
+      rgba(255, 110, 74, 0.045) 84%,
+      rgba(68, 194, 255, 0.06) 94%,
+      rgba(0, 0, 0, 0.12) 100%
+    );
+  mix-blend-mode: normal;
+  opacity: 0.72;
+}
+
+.tmap-stage.tmap-projected.tmap-projected-2d .tmap-proj-optics {
+  background-image:
+    var(--proj-scanline),
+    repeating-linear-gradient(
+      118deg,
+      rgba(255, 108, 72, 0.045) 0px,
+      rgba(255, 220, 110, 0.03) 4px,
+      rgba(96, 224, 255, 0.045) 8px,
+      rgba(196, 128, 255, 0.03) 12px,
+      transparent 16px,
+      transparent 24px
+    ),
+    repeating-radial-gradient(
+      ellipse at 50% 48%,
+      rgba(255, 255, 255, 0.03) 0px,
+      transparent 7px,
+      rgba(0, 0, 0, 0.028) 14px,
+      transparent 22px
+    ),
+    radial-gradient(
+      ellipse at 50% 50%,
+      transparent 52%,
+      rgba(255, 110, 74, 0.075) 82%,
+      rgba(68, 194, 255, 0.095) 94%,
+      rgba(0, 0, 0, 0.18) 100%
+    );
+}
+
+/* Projected Top Optical Bar */
+.tmap-stage.tmap-projected .tmap-top-bar {
+  top: 10px;
+  left: 18px;
+  right: 18px;
+  padding: 5px 8px 9px;
+  background: linear-gradient(180deg, rgba(12, 16, 22, 0.28), transparent);
+  z-index: 6;
+}
+.tmap-stage.tmap-projected.tmap-diorama:not(.tmap-diorama-night) .tmap-top-bar {
+  background: linear-gradient(180deg, rgba(246, 240, 226, 0.46), rgba(246, 240, 226, 0.14) 70%, transparent);
+}
+.tmap-stage.tmap-projected .tmap-top-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--proj-rule) 8%,
+    var(--proj-rule) 92%,
+    transparent 100%
+  );
+  box-shadow: 0 1px 0 var(--proj-ca-right), 0 -1px 0 var(--proj-ca-left);
+  opacity: 0.72;
+  pointer-events: none;
+}
+.tmap-stage.tmap-projected .tmap-cluster {
+  gap: 2px;
+}
+
+/* Borderless Projected Typography Buttons */
+.tmap-stage.tmap-projected .tmap-pill,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-pill {
+  position: relative;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--proj-ink);
+  padding: 5px 10px;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  text-shadow:
+    -0.75px 0 0 var(--proj-ca-left),
+    0.75px 0 0 var(--proj-ca-right),
+    0 0 9px var(--proj-glow);
+  transition: color 0.16s ease, background 0.16s ease, text-shadow 0.16s ease, opacity 0.16s ease;
+}
+.tmap-stage.tmap-projected .tmap-pill::before,
+.tmap-stage.tmap-projected .tmap-pill::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 1px;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  pointer-events: none;
+}
+.tmap-stage.tmap-projected .tmap-pill::before {
+  top: 1px;
+  background: linear-gradient(90deg, transparent, var(--proj-accent), transparent);
+  transform: scaleX(0.4);
+}
+.tmap-stage.tmap-projected .tmap-pill::after {
+  bottom: 1px;
+  background: linear-gradient(90deg, transparent, var(--proj-accent), transparent);
+  box-shadow: 0 0 6px var(--proj-glow);
+  transform: scaleX(0.4);
+}
+.tmap-stage.tmap-projected .tmap-pill:hover,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-pill:hover {
+  background: var(--proj-hover-bg);
+  border-color: transparent;
+  color: var(--proj-accent);
+}
+.tmap-stage.tmap-projected .tmap-pill:hover::after {
+  opacity: 0.65;
+  transform: scaleX(0.85);
+}
+.tmap-stage.tmap-projected .tmap-pill.active,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-pill.active,
+.tmap-stage.tmap-projected.tmap-diorama.tmap-diorama-night .tmap-pill.active {
+  background: var(--proj-active-bg);
+  border-color: transparent;
+  color: var(--proj-accent);
+  font-weight: 600;
+  text-shadow:
+    -0.85px 0 0 var(--proj-ca-left),
+    0.85px 0 0 var(--proj-ca-right),
+    0 0 12px var(--proj-glow);
+}
+.tmap-stage.tmap-projected .tmap-pill.active::before,
+.tmap-stage.tmap-projected .tmap-pill.active::after {
+  opacity: 0.92;
+  transform: scaleX(1);
+}
+.tmap-stage.tmap-projected .tmap-pill.warn,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-pill.warn {
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(220, 74, 54, 0.24),
+    transparent 76%
+  );
+  color: #e66654;
+  border-color: transparent;
+}
+.tmap-stage.tmap-projected .tmap-pill.warn::after {
+  opacity: 0.95;
+  transform: scaleX(1);
+  background: linear-gradient(90deg, transparent, #e66654, transparent);
+}
+.tmap-stage.tmap-projected .tmap-scene-tag,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-scene-tag {
+  background: transparent;
+  border: 1px solid var(--proj-rule);
+  color: var(--proj-accent);
+  border-radius: 2px;
+  padding: 1px 5px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+}
+.tmap-stage.tmap-projected .tmap-badge {
+  background: transparent;
+  border: 0;
+  color: var(--proj-muted);
+  text-shadow:
+    -0.5px 0 0 var(--proj-ca-left),
+    0.5px 0 0 var(--proj-ca-right);
+}
+
+/* Projected Intensity Slider & Control Group (No Box Frame) */
+.tmap-stage.tmap-projected .tmap-proj-controls,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-proj-controls,
+.tmap-stage.tmap-projected .tmap-gm-switch {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--proj-rule);
+  border-right: 1px solid var(--proj-rule);
+  border-radius: 0;
+  backdrop-filter: none;
+  padding: 0 8px;
+  margin: 0 4px;
+  gap: 4px;
+}
+.tmap-stage.tmap-projected .tmap-proj-controls input[type="range"],
+.tmap-stage.tmap-projected .tmap-gm-switch input[type="range"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 68px;
+  height: 2px;
+  min-height: 2px;
+  padding: 0;
+  margin: 0 2px;
+  border: 0;
+  background: linear-gradient(90deg, var(--proj-rule), var(--proj-accent));
+  border-radius: 999px;
+  outline: none;
+  box-shadow: 0 0 6px var(--proj-glow);
+}
+.tmap-stage.tmap-projected .tmap-proj-controls input[type="range"]::-webkit-slider-runnable-track,
+.tmap-stage.tmap-projected .tmap-gm-switch input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: transparent;
+  border: 0;
+}
+.tmap-stage.tmap-projected .tmap-proj-controls input[type="range"]::-webkit-slider-thumb,
+.tmap-stage.tmap-projected .tmap-gm-switch input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -3.5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--proj-accent);
+  border: 1px solid rgba(255, 250, 236, 0.85);
+  box-shadow:
+    -1px 0 0 var(--proj-ca-left),
+    1px 0 0 var(--proj-ca-right),
+    0 0 8px var(--proj-glow);
+  cursor: pointer;
+}
+.tmap-stage.tmap-projected .tmap-lamp-dot {
+  width: 7px;
+  height: 7px;
+  animation: tmap-lamp-pulse 3.2s ease-in-out infinite;
+}
+@keyframes tmap-lamp-pulse {
+  0%, 100% {
+    opacity: 0.82;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+/* Projected Bottom Optical Tool Dock */
+.tmap-stage.tmap-projected .tmap-dock,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-dock {
+  bottom: 12px;
+  background: var(--proj-strip-bg);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 5px 18px;
+  gap: 2px;
+  z-index: 6;
+}
+.tmap-stage.tmap-projected .tmap-dock::before,
+.tmap-stage.tmap-projected .tmap-dock::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--proj-rule) 12%,
+    var(--proj-rule) 88%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+.tmap-stage.tmap-projected .tmap-dock::before {
+  top: 0;
+  box-shadow: 0 -0.5px 0 var(--proj-ca-left);
+}
+.tmap-stage.tmap-projected .tmap-dock::after {
+  bottom: 0;
+  box-shadow: 0 0.5px 0 var(--proj-ca-right);
+}
+.tmap-stage.tmap-projected .tmap-tool,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-tool {
+  position: relative;
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  color: var(--proj-ink);
+  padding: 5px 10px;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  text-shadow:
+    -0.7px 0 0 var(--proj-ca-left),
+    0.7px 0 0 var(--proj-ca-right),
+    0 0 8px var(--proj-glow);
+  transition: color 0.16s ease, background 0.16s ease, text-shadow 0.16s ease;
+}
+.tmap-stage.tmap-projected .tmap-tool::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 1px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--proj-accent), transparent);
+  box-shadow: 0 0 7px var(--proj-glow);
+  opacity: 0;
+  transform: scaleX(0.35);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  pointer-events: none;
+}
+.tmap-stage.tmap-projected .tmap-tool:hover:not(:disabled),
+.tmap-stage.tmap-projected.tmap-diorama .tmap-tool:hover:not(:disabled) {
+  background: var(--proj-hover-bg);
+  color: var(--proj-accent);
+}
+.tmap-stage.tmap-projected .tmap-tool:hover:not(:disabled)::after {
+  opacity: 0.6;
+  transform: scaleX(0.8);
+}
+.tmap-stage.tmap-projected .tmap-tool.active,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-tool.active,
+.tmap-stage.tmap-projected.tmap-diorama.tmap-diorama-night .tmap-tool.active {
+  background: var(--proj-active-bg);
+  color: var(--proj-accent);
+  font-weight: 600;
+  text-shadow:
+    -0.85px 0 0 var(--proj-ca-left),
+    0.85px 0 0 var(--proj-ca-right),
+    0 0 12px var(--proj-glow);
+}
+.tmap-stage.tmap-projected .tmap-tool.active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+.tmap-stage.tmap-projected .tmap-sep,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-sep {
+  height: 13px;
+  background: var(--proj-rule);
+  opacity: 0.72;
+}
+
+/* Projected Bottom Telemetry: Status & Zoom */
+.tmap-stage.tmap-projected .tmap-status,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-status,
+.tmap-stage.tmap-projected .tmap-zoom-pill,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-zoom-pill {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--proj-muted);
+  text-shadow:
+    -0.6px 0 0 var(--proj-ca-left),
+    0.6px 0 0 var(--proj-ca-right),
+    0 0 8px var(--proj-glow);
+  z-index: 6;
+}
+.tmap-stage.tmap-projected .tmap-zoom-pill .tmap-mini-btn,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-zoom-pill .tmap-mini-btn {
+  border: 0;
+  background: transparent;
+  color: var(--proj-ink);
+  text-shadow:
+    -0.65px 0 0 var(--proj-ca-left),
+    0.65px 0 0 var(--proj-ca-right),
+    0 0 8px var(--proj-glow);
+}
+.tmap-stage.tmap-projected .tmap-zoom-pill .tmap-mini-btn:hover {
+  background: var(--proj-hover-bg);
+  color: var(--proj-accent);
+}
+
+/* Translucent Slide-Film Side Panels & Drawers */
+.tmap-stage.tmap-projected .tmap-diorama-rail,
+.tmap-stage.tmap-projected .tmap-paper-card,
+.tmap-stage.tmap-projected .tmap-library,
+.tmap-stage.tmap-projected .tmap-clue-panel,
+.tmap-stage.tmap-projected .tmap-inspector,
+.tmap-stage.tmap-projected .tmap-living-rail,
+.tmap-stage.tmap-projected .tmap-subbar,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-library,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-inspector,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-subbar {
+  background: var(--proj-film-bg);
+  background-image: var(--proj-scanline);
+  border: 1px solid var(--proj-rule);
+  border-radius: 4px;
+  box-shadow:
+    -0.8px 0 0 var(--proj-ca-left),
+    0.8px 0 0 var(--proj-ca-right),
+    inset 0 0 24px rgba(255, 244, 214, 0.05);
+  backdrop-filter: blur(5px);
+}
+.tmap-stage.tmap-projected .tmap-diorama-rail {
+  background: transparent;
+  background-image: none;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.tmap-stage.tmap-projected .tmap-diorama-rail .tmap-diorama-season-btn,
+.tmap-stage.tmap-projected .tmap-diorama-rail button,
+.tmap-stage.tmap-projected .tmap-season-chip {
+  background: transparent;
+  border-color: var(--proj-rule);
+  color: var(--proj-ink);
+  text-shadow:
+    -0.5px 0 0 var(--proj-ca-left),
+    0.5px 0 0 var(--proj-ca-right);
+}
+.tmap-stage.tmap-projected .tmap-diorama-rail button.active,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-season-chip.active,
+.tmap-stage.tmap-projected.tmap-diorama.tmap-diorama-night .tmap-season-chip.active {
+  background: var(--proj-active-bg);
+  border-color: var(--proj-accent);
+  color: var(--proj-accent);
+  text-shadow:
+    -0.7px 0 0 var(--proj-ca-left),
+    0.7px 0 0 var(--proj-ca-right),
+    0 0 10px var(--proj-glow);
+}
+.tmap-stage.tmap-projected .tmap-view-select {
+  border: 0;
+  border-bottom: 1px solid var(--proj-rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--proj-ink);
+  padding: 4px 10px;
+  min-width: max-content;
+  width: auto;
+  text-shadow:
+    -0.65px 0 0 var(--proj-ca-left),
+    0.65px 0 0 var(--proj-ca-right),
+    0 0 8px var(--proj-glow);
+}
+.tmap-stage.tmap-projected.tmap-peeking .tmap-proj-optics {
+  opacity: 0.1;
+  transition: opacity 180ms ease;
+}

@@ -105,7 +105,7 @@ export function TacticalMapView({
   const [projectionMode, setProjectionMode] = useState<"focus" | "overlay">(
     "focus",
   );
-  const [projectionOpacity, setProjectionOpacity] = useState(0.95);
+  const [projectionOpacity, setProjectionOpacity] = useState(0.88);
   const [projectionPeek, setProjectionPeek] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -739,6 +739,7 @@ export function TacticalMapView({
       : undefined;
 
   const fallbackProjected2d = Boolean(open && framed && !use3dProjection);
+  const isProjectedHud = Boolean(use3dProjection || fallbackProjected2d);
   const canvasFallbackStyle: CSSProperties | undefined = fallbackProjected2d
     ? {
         opacity: projectionPeek ? 0.14 : projectionOpacity,
@@ -776,12 +777,13 @@ export function TacticalMapView({
 
   return (
     <div
-      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
+      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
       style={stageStyle}
       role="region"
       aria-label="战术地图桌面"
       aria-hidden={!open}
     >
+      {isProjectedHud && <div className="tmap-proj-optics" aria-hidden="true" />}
       {isDiorama ? (
         <canvas
           ref={dioramaCanvasRef}
@@ -931,7 +933,7 @@ export function TacticalMapView({
                 onClick={() => {
                   const next = projectionMode === "focus" ? "overlay" : "focus";
                   setProjectionMode(next);
-                  setProjectionOpacity(next === "overlay" ? 0.84 : 0.95);
+                  setProjectionOpacity(next === "overlay" ? 0.78 : 0.88);
                 }}
                 title="切换专注投影（收起线索）与叠影对照（保留线索卡并投影在其下方）"
               >

@@ -147,6 +147,7 @@ export class DustField {
       twinkle: dust.twinkle,
     };
     this.crisisMod = null;
+    this.projectionBoost = 0;
     this._tintTarget = new Color();
   }
   setOptions({ enabled, opacity, color, speed } = {}) {
@@ -168,16 +169,25 @@ export class DustField {
     this.crisisMod = mod ?? null;
     this.applyEffectiveOptions();
   }
+  setProjectionBoost(level) {
+    this.projectionBoost = Math.max(0, Math.min(1, Number(level) || 0));
+    this.applyEffectiveOptions();
+  }
   applyEffectiveOptions() {
     const base = this.baseState;
     const mod = this.crisisMod;
+    const projBoost = this.projectionBoost;
     const hasMod = Boolean(mod && (mod.opacityAdd > 0.001 || mod.colorMix > 0.001 || mod.riseMix > 0.001));
     const opacity = Math.max(
       0,
-      Math.min(0.95, base.opacity + (hasMod ? mod.opacityAdd : 0)),
+      Math.min(0.95, base.opacity + (hasMod ? mod.opacityAdd : 0) + projBoost * 0.24),
     );
     this.uniforms.dustOpacity.value = opacity;
     this.material.color.copy(base.color);
+    if (projBoost > 0.01) {
+      this._tintTarget.set("#fff0cf");
+      this.material.color.lerp(this._tintTarget, projBoost * 0.45);
+    }
     if (hasMod && mod.colorMix > 0.001 && mod.colorHex) {
       this._tintTarget.set(mod.colorHex);
       this.material.color.lerp(this._tintTarget, Math.min(1, mod.colorMix));
@@ -200,7 +210,7 @@ export class DustField {
       base.size * (hasMod ? mod.sizeMult ?? 1 : 1),
     );
     if (this.object) {
-      const enabled = base.enabled || Boolean(hasMod && mod.forceEnable);
+      const enabled = base.enabled || Boolean(hasMod && mod.forceEnable) || projBoost > 0.05;
       this.object.visible = enabled && opacity > 0.002;
     }
   }

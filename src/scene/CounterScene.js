@@ -592,12 +592,16 @@ export class CounterScene {
     if (immediate) {
       this.projectionDim.level = targetDim;
       this.applyProjectionDimToLights();
+      this.dust?.setProjectionBoost?.(nextActive ? (nextPeek ? 0.1 : 0.9) : 0);
     } else {
       this.projectionDimTween = gsap.to(this.projectionDim, {
         level: targetDim,
         duration: whenMotion(nextActive ? 0.52 : 0.36),
         ease: "power2.out",
-        onUpdate: () => this.applyProjectionDimToLights(),
+        onUpdate: () => {
+          this.applyProjectionDimToLights();
+          this.dust?.setProjectionBoost?.(this.projectionDim.level);
+        },
         onComplete: () => {
           this.projectionDimTween = null;
         },
@@ -1283,6 +1287,7 @@ export class CounterScene {
     }
     if (!reduced && (this.dust?.object.visible || gobo.cloudsEnabled ||
       (gobo.controls?.enabled && gobo.pattern === "flora" && gobo.controls.sway > 0) ||
+      this.mapProjection?.isVisible?.() ||
       this.clockAtmosphere?.isAnimating?.())) return true;
     if ((this.ctx.post.ambientEligible && !this.ctx.post.ambientReady) ||
       Math.abs(gobo.cloudStrength - Number(gobo.cloudsEnabled)) > 0.002 ||
