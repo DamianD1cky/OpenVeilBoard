@@ -1960,6 +1960,9 @@ export function Board({
           notes={state.notes}
           indentRect={activeIndentRect}
           open={mapOpen && route.kind === "home"}
+          modalBlocked={Boolean(
+            overlay || readerNoteId || accountOpen || edge || roomMenu,
+          )}
           scene3d={isTerminalMode ? null : scene}
           onClose={() => {
             setOverlay(null);
@@ -2152,6 +2155,10 @@ export function Board({
               return;
             }
             if (route.kind !== "home") navigateBoard("/");
+            if (mapOpen) {
+              openReader(noteId);
+              return;
+            }
             if (!isTerminalMode) {
               scene?.focusNote?.(noteId);
             }
@@ -2166,7 +2173,7 @@ export function Board({
               navigateBoard("/");
             }
             openReader(noteId);
-            if (!isTerminalMode && target && !target.archivedAt) {
+            if (!mapOpen && !isTerminalMode && target && !target.archivedAt) {
               scene?.focusNote?.(noteId);
             }
           }}

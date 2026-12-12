@@ -210,7 +210,7 @@ export class DustField {
       base.size * (hasMod ? mod.sizeMult ?? 1 : 1),
     );
     if (this.object) {
-      const enabled = base.enabled || Boolean(hasMod && mod.forceEnable) || projBoost > 0.05;
+      const enabled = base.enabled || Boolean(hasMod && mod.forceEnable);
       this.object.visible = enabled && opacity > 0.002;
     }
   }

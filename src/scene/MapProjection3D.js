@@ -10,9 +10,9 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
   Vector2,
+  Vector4,
   uniform,
 } from "../engine/index.js";
-import { PROJECTION_WIPE } from "../features/projection/projectionWipe.js";
 import { gsap, prefersReducedMotion, whenMotion } from "../shared/motion.js";
 import { playSound } from "../features/audio/audioEngine.js";
 
@@ -20,6 +20,55 @@ const FLOOR_ROT_X = -Math.PI / 2;
 const UNIT_PLANE = new PlaneGeometry(1, 1);
 const FLOOR_INSET = 0.035;
 const FLOOR_Y_OFFSET = 0.0028;
+
+export function projectWorldPointToMapUv(worldX, worldZ, width, height) {
+  if (
+    !Number.isFinite(worldX) ||
+    !Number.isFinite(worldZ) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return null;
+  }
+  const u = worldX / width + 0.5;
+  const v = worldZ / height + 0.5;
+  const inside = u >= 0 && u <= 1 && v >= 0 && v <= 1;
+  return { u, v, inside };
+}
+
+export function resolveMapProjectionSceneRules({
+  terminalOsMode = false,
+  routeActive = false,
+  uiActive = true,
+  uiInspect = false,
+  mapProjectionState = { active: false, mode: "focus", peek: false },
+  projectionShouldBeVisible = false,
+} = {}) {
+  const active = Boolean(mapProjectionState?.active);
+  const mode = mapProjectionState?.mode === "overlay" ? "overlay" : "focus";
+  const peek = Boolean(mapProjectionState?.peek);
+  const hideWell = Boolean(
+    terminalOsMode || (active && mode !== "overlay" && !peek),
+  );
+  const baseFieldEnabled = Boolean(uiActive && !uiInspect && !terminalOsMode);
+  const overlayOnlyCards = Boolean(active && mode === "overlay");
+  const fieldEnabled = active
+    ? Boolean(baseFieldEnabled && overlayOnlyCards)
+    : baseFieldEnabled;
+  const projectionVisible = Boolean(
+    !terminalOsMode && projectionShouldBeVisible,
+  );
+  const sweepField = Boolean(routeActive || (active && mode !== "overlay"));
+  return {
+    hideWell,
+    fieldEnabled,
+    overlayOnlyCards,
+    projectionVisible,
+    sweepField,
+  };
+}
 
 let placeholderTexture = null;
 function getPlaceholderTexture() {
@@ -80,70 +129,46 @@ fn sampleMapProjection(coord: vec2f, worldPos: vec3f, shadow: f32) -> MapProjSam
   let size = material.uSize;
   let fade = clamp(material.uFade, 0.0, 1.0);
   let focus = clamp(material.uFocus, 0.0, 1.0);
-  let time = material.uTime;
-  // Center-axis throw zoom: light cone expands outward from player-POV center onto the tabletop
-  let throwEase = smoothstep(0.0, 0.9, fade);
-  let projScale = mix(0.82, 1.0, throwEase);
-  let thrownCoord = clamp((coord - vec2f(0.5)) / projScale + vec2f(0.5), vec2f(0.001), vec2f(0.999));
   let centered = (coord - vec2f(0.5)) * 2.0;
   let radial = clamp(length(centered * vec2f(0.92, 0.98)), 0.0, 1.42);
-  let radialNorm = clamp(length(centered * vec2f(0.86, 1.0)) / 1.32, 0.0, 1.0);
   let edgeWeight = smoothstep(0.28, 1.18, radial);
 
-  // Concentric Fresnel projector ripples + rolling scan wave + heat convection shimmer
-  let ripplePhase = radial * 32.0 - time * 1.55 + sin(coord.x * 9.5 + coord.y * 6.5 + time * 0.55) * 1.35;
-  let rollingWave = sin(coord.y * 20.0 - time * 1.85 + sin(coord.x * 6.0) * 0.9);
-  let rippleWave = sin(ripplePhase) * 0.62 + rollingWave * 0.38;
+  // Restrained static Fresnel optical ripple + subtle lens field modulation (no 60fps idle jitter)
+  let ripplePhase = radial * 26.0 + sin(coord.x * 8.0 + coord.y * 5.5) * 0.9;
+  let rippleWave = sin(ripplePhase) * 0.65 + sin(coord.y * 18.0 + sin(coord.x * 5.5) * 0.7) * 0.35;
   let defocus = 1.0 - focus;
-  let rippleAmp = (0.00072 + 0.00062 * edgeWeight) + defocus * 0.0042;
-  let rippledUv = clamp(
-    thrownCoord + vec2f(
-      sin(coord.y * 22.0 + time * 1.15) * rippleAmp,
-      cos(coord.x * 17.0 - time * 0.95) * rippleAmp * 0.85
-    ),
-    vec2f(0.001),
-    vec2f(0.999)
-  );
 
-  // Centered radial lens chromatic aberration (R outward, B inward) aligned to player POV axis
-  let caStrength = 0.0024 + 0.0098 * radial * radial + defocus * 0.011;
-  let caOffset = (coord - vec2f(0.5)) * caStrength + vec2f(0.0, 0.00085 * (0.6 + edgeWeight));
-  let blurStep = defocus * 0.0042 + edgeWeight * 0.00036;
+  // Centered radial lens chromatic aberration (R outward, B inward); 5-tap blur ONLY while defocusing
+  let caStrength = 0.0012 + 0.0046 * radial * radial + defocus * 0.004;
+  let caOffset = (coord - vec2f(0.5)) * caStrength + vec2f(0.0, 0.00035 * edgeWeight);
+  let blurStep = select(0.0, defocus * 0.0026, defocus > 0.005);
 
-  let uvR = clamp(rippledUv + caOffset, vec2f(0.001), vec2f(0.999));
-  let uvG = rippledUv;
-  let uvB = clamp(rippledUv - caOffset, vec2f(0.001), vec2f(0.999));
+  let uvR = clamp(coord + caOffset, vec2f(0.001), vec2f(0.999));
+  let uvG = coord;
+  let uvB = clamp(coord - caOffset, vec2f(0.001), vec2f(0.999));
   let sampleR = sampleMapSoft(uvR, blurStep);
   let sampleG = sampleMapSoft(uvG, blurStep);
   let sampleB = sampleMapSoft(uvB, blurStep);
   let mediaRgb = vec3f(sampleR.r, sampleG.g, sampleB.b);
   let mediaAlpha = sampleG.a;
   let luma = dot(mediaRgb, vec3f(0.2126, 0.7152, 0.0722));
-  let chromaEdge = clamp(length(vec2f(sampleR.r - sampleG.g, sampleB.b - sampleG.g)) * 3.2, 0.0, 1.0);
+  let chromaEdge = clamp(length(vec2f(sampleR.r - sampleG.g, sampleB.b - sampleG.g)) * 2.4, 0.0, 1.0);
 
-  // Sweeping curved Moire interference (DLP/LCD micro-grid beating against woven tabletop & lens curvature)
-  let fieldCurve = radial * radial * 14.5;
-  let moireBeatA = coord.x * 19.0 - coord.y * 29.0 + fieldCurve + sin(coord.y * 9.0 + time * 0.35) * 1.6;
-  let moireBeatB = coord.x * 27.0 + coord.y * 17.0 - fieldCurve * 0.85 - time * 0.32;
-  let moireArc = sin(moireBeatA) * 0.56 + sin(moireBeatB) * 0.44;
-  let gridFineA = sin(coord.x * 260.0 + coord.y * 18.0) * sin(coord.x * 248.0 - coord.y * 22.0 + fieldCurve);
-  let gridFineB = sin(coord.y * 190.0 - coord.x * 15.0) * sin(coord.y * 178.0 + coord.x * 19.0 - fieldCurve * 0.7);
-  let moireFine = (gridFineA + gridFineB) * 0.5;
-  let scanline = sin(coord.y * 460.0 + sin(coord.x * 8.0 + time * 0.35) * 1.6);
+  // Fine woven-fabric optical Moire interference (restrained, crisp map legibility)
+  let fieldCurve = radial * radial * 10.0;
+  let moireBeatA = coord.x * 18.0 - coord.y * 26.0 + fieldCurve;
+  let moireBeatB = coord.x * 24.0 + coord.y * 16.0 - fieldCurve * 0.8;
+  let moireArc = sin(moireBeatA) * 0.55 + sin(moireBeatB) * 0.45;
+  let gridFine = sin(coord.x * 240.0 + coord.y * 16.0) * sin(coord.x * 230.0 - coord.y * 20.0 + fieldCurve);
   let lightPresence = smoothstep(0.05, 0.76, luma);
-  let moireMask = (0.45 + 0.55 * edgeWeight) * (0.24 + 0.76 * lightPresence);
-  let moireFactor = 1.0 + (moireArc * 0.052 + moireFine * 0.048 + scanline * 0.028) * moireMask;
+  let moireMask = (0.35 + 0.65 * edgeWeight) * (0.18 + 0.82 * lightPresence);
+  let moireFactor = 1.0 + (moireArc * 0.026 + gridFine * 0.024) * moireMask;
 
-  // Chromatic Moire + Prismatic DLP rainbow shimmer & thin-film Newton interference rings
-  let moireChroma = vec3f(
-    sin(moireBeatA + 0.52) - sin(moireBeatA),
-    sin(moireBeatA) - sin(moireBeatB) * 0.25,
-    sin(moireBeatA - 0.52) - sin(moireBeatA)
-  ) * ((0.024 + 0.034 * edgeWeight) * (0.18 + 0.82 * lightPresence));
-  let newtonPhase = radial * radial * 16.5 + coord.x * 9.0 - coord.y * 7.5 - time * 0.75 + sin(coord.x * 8.0 + coord.y * 6.0) * 1.25;
+  // Subtle light-coupled thin-film prism dispersion on high-contrast edges & outer lens field
+  let newtonPhase = radial * radial * 14.0 + coord.x * 7.0 - coord.y * 6.0;
   let rainbowFilm = spectrumPrism(newtonPhase) - vec3f(0.5);
-  let rainbowWeight = (0.036 + 0.078 * edgeWeight * edgeWeight + chromaEdge * 0.20 + defocus * 0.20)
-    * (0.14 + 0.86 * lightPresence);
+  let rainbowWeight = (0.016 + 0.038 * edgeWeight * edgeWeight + chromaEdge * 0.14 + defocus * 0.14)
+    * (0.10 + 0.90 * lightPresence);
 
   // Physical tabletop micro-relief coupling from actual tray normal map
   let surfUv = worldPos.xz * material.uSurfaceRepeat;
@@ -154,28 +179,20 @@ fn sampleMapProjection(coord: vec2f, worldPos: vec3f, shadow: f32) -> MapProjSam
   let surfaceRelief = clamp(0.84 + (reliefDot - 0.82) * 1.45, 0.78, 1.18);
   let microWeave = 1.0 + (sin(worldPos.x * 195.0) * sin(worldPos.z * 195.0)) * 0.016;
 
-  // Center-out optical beam throw from player screen axis (ignites center, blooms symmetrically outward)
-  let beamRadius = fade * (1.0 + material.uWipeSoft + material.uWipeOvershoot);
-  let wipeMask = smoothstep(radialNorm, radialNorm + material.uWipeSoft, beamRadius);
-  let beamRingDist = abs(radialNorm - (beamRadius - material.uWipeSoft * 0.45));
-  let sweepActive = smoothstep(0.01, 0.16, fade) * smoothstep(1.0, 0.74, fade);
-  let centerFlare = smoothstep(0.55, 0.0, radialNorm) * smoothstep(0.0, 0.12, fade) * smoothstep(0.62, 0.14, fade) * 0.85;
-  let glow = (smoothstep(material.uGlowWidth * 1.15, 0.0, beamRingDist) * 0.65
-    + smoothstep(material.uGlowWidth * 0.42, 0.0, beamRingDist)
-    + centerFlare) * sweepActive;
-  let wipeRainbow = spectrumPrism((radialNorm - beamRadius) * 24.0 + 1.2);
-  let wipeBeamColor = mix(material.uGlowColor, wipeRainbow, 0.48);
+  // Direct full-frame overhead lamp projection (no corner wipe, no expanding iris, no scaling)
+  let lampPower = smoothstep(0.0, 1.0, fade);
+  let warmupTint = mix(vec3f(1.06, 0.96, 0.84), vec3f(1.0), smoothstep(0.0, 0.65, fade));
 
-  // Lamp hotspot, soft optical corner falloff, subtle 60Hz lamp pulse & stray light lift
-  let hotspot = 1.0 + (1.0 - smoothstep(0.0, 0.9, radial)) * 0.085;
-  let vignette = 1.0 - smoothstep(0.46, 1.36, radial) * material.uVignette;
-  let lampFlicker = 1.0 + sin(time * 23.0) * 0.006 + sin(time * 5.7) * 0.011 + rippleWave * (0.038 + 0.034 * edgeWeight);
-  let strayLift = material.uWashColor * (0.024 * (1.0 - luma) + 0.02 * edgeWeight);
+  // Lamp hotspot, soft optical corner falloff & subtle optical field ripple
+  let hotspot = 1.0 + (1.0 - smoothstep(0.0, 0.9, radial)) * 0.075;
+  let vignette = 1.0 - smoothstep(0.48, 1.38, radial) * material.uVignette;
+  let rippleMod = 1.0 + rippleWave * (0.018 + 0.02 * edgeWeight) * lightPresence;
+  let strayLift = material.uWashColor * (0.02 * (1.0 - luma) + 0.016 * edgeWeight);
 
   let washMix = mix(material.uWash * 0.4, material.uWash * 1.35, edgeWeight);
   var projected = mix(mediaRgb, material.uWashColor, vec3f(washMix));
-  projected = projected * material.uBrightness * hotspot * vignette * lampFlicker * moireFactor * surfaceRelief * microWeave;
-  projected = projected + strayLift + rainbowFilm * rainbowWeight + moireChroma * moireMask;
+  projected = projected * warmupTint * material.uBrightness * hotspot * vignette * rippleMod * moireFactor * surfaceRelief * microWeave;
+  projected = projected + strayLift + rainbowFilm * rainbowWeight;
 
   let castShadow = mix(1.0, shadow, material.uShadowStrength);
 
@@ -185,20 +202,26 @@ fn sampleMapProjection(coord: vec2f, worldPos: vec3f, shadow: f32) -> MapProjSam
   let edgeFeather = max(min(size.x, size.y) * material.uFeather, 0.0045);
   let rounded = smoothstep(edgeFeather, -edgeFeather, sdf);
 
-  // Optical aperture halo with prismatic fringe along the projected border
-  let rimBand = smoothstep(edgeFeather * 7.5, 0.0, abs(sdf)) * smoothstep(0.15, 0.85, fade);
-  let rimPrism = mix(material.uGlowColor, spectrumPrism(coord.x * 11.5 + coord.y * 8.5 - time * 0.65), 0.72);
-  let rimGlow = rimPrism * (rimBand * material.uRimGlow * (1.0 - material.uPeek * 0.85));
+  // In overlay mode where the physical archive well stays visible, softly drop light across the recessed hollow
+  let wellRect = material.uWellRect;
+  let wellHalf = max(wellRect.zw * 0.5, vec2f(0.001));
+  let wellSdf = mapRoundedBox(worldPos.xz - wellRect.xy, wellHalf, min(material.uWellRadius, min(wellHalf.x, wellHalf.y)));
+  let wellInside = smoothstep(0.025, -0.018, wellSdf);
+  let wellAtten = 1.0 - wellInside * clamp(material.uWellMask, 0.0, 1.0) * 0.82;
+
+  // Quiet darkroom aperture edge falloff (replaces bright rainbow border)
+  let rimBand = smoothstep(edgeFeather * 4.0, 0.0, abs(sdf)) * lampPower;
+  let rimGlow = material.uGlowColor * (rimBand * material.uRimGlow * (1.0 - material.uPeek * 0.85));
 
   var result: MapProjSample;
-  result.color = (projected + wipeBeamColor * (glow * material.uGlow) + rimGlow) * castShadow;
-  let brightEmissive = max(projected - vec3f(0.82), vec3f(0.0)) * 0.18;
-  result.emissive = (wipeBeamColor * (glow * material.uGlowBloom) + rimGlow * 0.72 + brightEmissive) * castShadow;
+  result.color = (projected + rimGlow) * castShadow;
+  let brightEmissive = max(projected - vec3f(0.88), vec3f(0.0)) * 0.10 * lampPower;
+  result.emissive = (rimGlow * 0.32 + brightEmissive) * castShadow;
 
   // Optical light-throw alpha: dark pixels breathe slightly with desk texture, bright light projects strongly
   let peekFactor = 1.0 - clamp(material.uPeek, 0.0, 1.0) * 0.88;
   let lumThrow = mix(0.78, 1.0, smoothstep(0.05, 0.72, luma));
-  result.alpha = rounded * wipeMask * clamp(material.uOpacity, 0.0, 1.0) * lumThrow * peekFactor * mediaAlpha;
+  result.alpha = rounded * wellAtten * lampPower * clamp(material.uOpacity, 0.0, 1.0) * lumThrow * peekFactor * mediaAlpha;
   return result;
 }
 `;
@@ -227,17 +250,15 @@ function createMapProjectionMaterial(initialTexture, initialNormal) {
     uWashColor: uniform(new Color("#f4e8d2")),
     uSize: uniform(new Vector2(2, 1.2)),
     uRadius: uniform(0.08),
-    uFeather: uniform(0.011),
-    uWipeSoft: uniform(0.22),
-    uWipeOvershoot: uniform(PROJECTION_WIPE.overshoot),
-    uGlowWidth: uniform(0.13),
-    uGlow: uniform(0.36),
-    uGlowBloom: uniform(0.48),
+    uFeather: uniform(0.014),
     uGlowColor: uniform(new Color("#fff3d8")),
     uShadowStrength: uniform(0.72),
     uVignette: uniform(0.22),
-    uRimGlow: uniform(0.28),
+    uRimGlow: uniform(0.055),
     uSurfaceRepeat: uniform(1.6),
+    uWellRect: uniform(new Vector4(0, 0, 0.002, 0.002)),
+    uWellRadius: uniform(0.04),
+    uWellMask: uniform(0),
   };
 
   material.projUniforms = uniforms;
@@ -274,8 +295,8 @@ export class MapProjection3D {
     this.app = ctx.app;
     this.object = new Group();
     this.object.visible = false;
-    this.reduceMotion = prefersReducedMotion();
     this.elapsedTime = 0;
+    this.planeBounds = { floorY: FLOOR_Y_OFFSET, width: 2, height: 1.2 };
 
     this.material = createMapProjectionMaterial(
       getPlaceholderTexture(),
@@ -307,10 +328,22 @@ export class MapProjection3D {
         this.refreshSurfaceTexture();
       }),
       ctx.app.stores.size.subscribe(() => this.layout()),
-      ctx.app.onFrame((dt) => this.frame(dt), -0.45),
+      ctx.app.onFrame((_, dt) => this.frame(dt), -0.45),
     ];
     this.layout();
     this.refreshSurfaceTexture();
+  }
+
+  isReducedMotion() {
+    return Boolean(this.ctx.scene?.motionPreference?.matches ?? prefersReducedMotion());
+  }
+
+  getPlaneBounds() {
+    return this.planeBounds;
+  }
+
+  shouldBeVisible() {
+    return Boolean(this.active || this.isAnimating() || this.material.projUniforms.uFade.value > 0.005);
   }
 
   refreshSurfaceTexture() {
@@ -331,15 +364,26 @@ export class MapProjection3D {
   }
 
   layout() {
-    const { layout, floorY } = this.ctx.counter.get();
+    const { layout, zone, floorY } = this.ctx.counter.get();
     if (!layout) return;
     const innerW = Math.max(0.2, layout.indentWidth - FLOOR_INSET * 2);
     const innerH = Math.max(0.2, layout.indentHeight - FLOOR_INSET * 2);
     const radius = Math.max(0.02, layout.indentRadius ?? 0.08);
-    this.mesh.position.set(0, floorY + FLOOR_Y_OFFSET, 0);
+    const planeY = floorY + FLOOR_Y_OFFSET;
+    this.planeBounds = { floorY: planeY, width: innerW, height: innerH };
+    this.mesh.position.set(0, planeY, 0);
     this.mesh.scale.set(innerW, innerH, 1);
     this.material.projUniforms.uSize.value.set(innerW, innerH);
     this.material.projUniforms.uRadius.value = radius;
+    if (zone) {
+      this.material.projUniforms.uWellRect.value.set(
+        zone.x ?? 0,
+        zone.z ?? 0,
+        Math.max(0.01, zone.width ?? 0.01),
+        Math.max(0.01, zone.height ?? 0.01),
+      );
+      this.material.projUniforms.uWellRadius.value = Math.max(0.01, zone.radius ?? 0.04);
+    }
     this.app.invalidate();
   }
 
@@ -355,7 +399,7 @@ export class MapProjection3D {
       this.canvasTexture.dispose();
       this.canvasTexture = null;
     }
-    if (canvas) {
+    if (canvas && canvas.width > 0 && canvas.height > 0) {
       const tex = new CanvasTexture(canvas);
       tex.name = "tactical-map-projection";
       tex.colorSpace = SRGBColorSpace;
@@ -365,16 +409,24 @@ export class MapProjection3D {
       tex.flipY = true;
       tex.needsUpdate = true;
       this.canvasTexture = tex;
-      if (canvas.width > 0 && canvas.height > 0) {
-        this.material.mapSlide = tex;
-      }
+      this.material.mapSlide = tex;
     }
     this.app.invalidate();
   }
 
   markDirty() {
-    if (this.disposed || !this.canvasTexture || !this.sourceCanvas) return;
+    if (this.disposed || !this.sourceCanvas) return;
     if (this.sourceCanvas.width <= 0 || this.sourceCanvas.height <= 0) return;
+    if (!this.canvasTexture) {
+      const tex = new CanvasTexture(this.sourceCanvas);
+      tex.name = "tactical-map-projection";
+      tex.colorSpace = SRGBColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = LinearFilter;
+      tex.magFilter = LinearFilter;
+      tex.flipY = true;
+      this.canvasTexture = tex;
+    }
     if (this.material.mapSlide !== this.canvasTexture) {
       this.material.mapSlide = this.canvasTexture;
     }
@@ -390,6 +442,7 @@ export class MapProjection3D {
     const wasActive = this.active;
     this.active = nextActive;
     this.mode = mode === "overlay" ? "overlay" : "focus";
+    const instant = Boolean(immediate || this.isReducedMotion());
 
     const uniforms = this.material.projUniforms;
     const clampedOpacity = Math.max(0.2, Math.min(1, Number(opacity) || 0.88));
@@ -397,9 +450,10 @@ export class MapProjection3D {
 
     uniforms.uShadowStrength.value = this.mode === "overlay" ? 0.80 : 0.68;
     uniforms.uWash.value = this.mode === "overlay" ? 0.055 : 0.038;
+    uniforms.uWellMask.value = this.mode === "overlay" ? 1 : 0;
 
     this.opacityTween?.kill?.();
-    if (immediate) {
+    if (instant) {
       uniforms.uOpacity.value = clampedOpacity;
     } else {
       this.opacityTween = gsap.to(uniforms.uOpacity, {
@@ -411,7 +465,7 @@ export class MapProjection3D {
     }
 
     this.peekTween?.kill?.();
-    if (immediate) {
+    if (instant) {
       uniforms.uPeek.value = targetPeek;
     } else {
       this.peekTween = gsap.to(uniforms.uPeek, {
@@ -433,16 +487,16 @@ export class MapProjection3D {
         playSound("camera.shutter", { volume: 0.24 });
         playSound("scene.transition", { volume: 0.18 });
       }
-      if (immediate) {
+      if (instant) {
         uniforms.uFade.value = 1;
         uniforms.uFocus.value = 1;
       } else {
         uniforms.uFade.value = Math.max(0, uniforms.uFade.value);
-        uniforms.uFocus.value = 0;
+        uniforms.uFocus.value = 0.45;
         this.fadeTween = gsap.to(uniforms.uFade, {
           value: 1,
-          duration: whenMotion(0.78),
-          ease: "power3.out",
+          duration: whenMotion(0.38),
+          ease: "power2.out",
           onUpdate: () => this.app.invalidate(),
           onComplete: () => {
             this.fadeTween = null;
@@ -450,9 +504,8 @@ export class MapProjection3D {
         });
         this.focusTween = gsap.to(uniforms.uFocus, {
           value: 1,
-          duration: whenMotion(0.66),
-          delay: whenMotion(0.1),
-          ease: "power3.out",
+          duration: whenMotion(0.36),
+          ease: "power2.out",
           onUpdate: () => this.app.invalidate(),
           onComplete: () => {
             this.focusTween = null;
@@ -465,20 +518,20 @@ export class MapProjection3D {
       if (!immediate) {
         playSound("ui.close", { volume: 0.22 });
       }
-      if (immediate) {
+      if (instant) {
         uniforms.uFade.value = 0;
         uniforms.uFocus.value = 0;
         this.object.visible = false;
       } else {
         this.focusTween = gsap.to(uniforms.uFocus, {
-          value: 0.25,
-          duration: whenMotion(0.36),
+          value: 0.72,
+          duration: whenMotion(0.22),
           ease: "power2.in",
         });
         this.fadeTween = gsap.to(uniforms.uFade, {
           value: 0,
-          duration: whenMotion(0.48),
-          ease: "power2.inOut",
+          duration: whenMotion(0.26),
+          ease: "power2.in",
           onUpdate: () => this.app.invalidate(),
           onComplete: () => {
             this.fadeTween = null;
@@ -498,21 +551,14 @@ export class MapProjection3D {
   }
 
   frame(dt = 0.016) {
-    const well = this.ctx.counterObject?.well;
-    const floorY = this.ctx.counter.get()?.floorY;
     if (!this.object.visible) {
       this.mesh.userData.projectMediaCoverage = 0;
       this.mesh.userData.projectMediaClean = 0;
-      if (well?.object && typeof floorY === "number") {
-        well.object.position.y = floorY;
-      }
-      if (well?.stamp?.object) {
-        well.stamp.object.visible = true;
-      }
       return;
     }
-    if (!this.reduceMotion) {
-      this.elapsedTime += Math.min(Math.max(dt || 0.016, 0), 0.05);
+    if (!this.isReducedMotion()) {
+      const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.05) : 0.016;
+      this.elapsedTime += safeDt;
       this.material.projUniforms.uTime.value = this.elapsedTime;
     }
     const fade = this.material.projUniforms.uFade.value;
@@ -521,13 +567,6 @@ export class MapProjection3D {
     this.mesh.userData.projectMediaCoverage = fade > 0.01 ? 1 : 0;
     this.mesh.userData.projectMediaClean = settled * 0.58 * (1 - peek * 0.85);
     this.mesh.userData.projectMediaGoboRelease = 0.54 * (1 - peek * 0.45);
-    if (well?.object && typeof floorY === "number") {
-      const recess = Math.min(1, fade * 1.4) * (1 - peek * 0.85);
-      well.object.position.y = floorY - 0.0115 * recess;
-    }
-    if (well?.stamp?.object) {
-      well.stamp.object.visible = fade < 0.08 || peek > 0.45;
-    }
   }
 
   isVisible() {
@@ -545,18 +584,12 @@ export class MapProjection3D {
 
   dispose() {
     this.disposed = true;
+    this.active = false;
+    this.object.visible = false;
     this.fadeTween?.kill?.();
     this.focusTween?.kill?.();
     this.opacityTween?.kill?.();
     this.peekTween?.kill?.();
-    const well = this.ctx.counterObject?.well;
-    const floorY = this.ctx.counter.get()?.floorY;
-    if (well?.object && typeof floorY === "number") {
-      well.object.position.y = floorY;
-    }
-    if (well?.stamp?.object) {
-      well.stamp.object.visible = true;
-    }
     this.cleanups.forEach((fn) => fn());
     this.cleanups = [];
     if (this.canvasTexture) {

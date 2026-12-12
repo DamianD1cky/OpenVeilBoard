@@ -19,7 +19,7 @@ import {
   type SortableVolume,
   type Vec3,
   type WorldBounds3D,
-} from "./dioramaProjection";
+} from "./dioramaProjection.ts";
 import type {
   DioramaBoat,
   DioramaBuilding,
@@ -162,6 +162,9 @@ export class DioramaCanvasEngine {
   private lastTelemetryMs = 0;
   private paused = false;
   private disposed = false;
+  private dirty = true;
+  private externalInput = false;
+  private projectedScreenPt: { x: number; y: number } | null = null;
 
   private drag:
     | null
@@ -233,14 +236,17 @@ export class DioramaCanvasEngine {
       this.goalCamera = { ...this.camera };
       this.baseZoom = preset.zoom;
     }
+    this.requestRender();
   }
 
   public setPings(pings: MapPing[]) {
     this.pings = pings;
+    this.requestRender();
   }
 
   public setOptions(opts: Partial<DioramaEngineOptions>) {
     this.opts = { ...this.opts, ...opts };
+    this.requestRender();
   }
 
   public applyCameraPreset(presetId: string) {
@@ -256,6 +262,7 @@ export class DioramaCanvasEngine {
       targetY: preset.targetY,
       targetZ: preset.targetZ,
     };
+    this.requestRender();
   }
 
   public resetCamera() {
@@ -264,11 +271,13 @@ export class DioramaCanvasEngine {
       this.applyCameraPreset(firstPreset.id);
     } else {
       this.goalCamera = { ...DEFAULT_CAMERA };
+      this.requestRender();
     }
   }
 
   public rotateBy(deltaYawDeg: number) {
     this.goalCamera.yaw += deltaYawDeg;
+    this.requestRender();
   }
 
   public zoomBy(factor: number) {
@@ -276,6 +285,71 @@ export class DioramaCanvasEngine {
       0.55,
       Math.min(3.4, this.goalCamera.zoom * factor),
     );
+    this.requestRender();
+  }
+
+  public setExternalInput(enabled: boolean) {
+    this.externalInput = enabled;
+    if (!enabled) {
+      this.projectedScreenPt = null;
+    }
+  }
+
+  public screenToMapFromUv(u: number, v: number): { x: number; y: number } | null {
+    const scene = this.scene;
+    const diorama = scene?.diorama;
+    const basis = this.currentBasis;
+    if (!scene || !diorama || !basis) return null;
+    const groundWorld = unprojectScreenToPlane(
+      basis,
+      u * this.cssW,
+      v * this.cssH,
+      1.8,
+    );
+    return this.worldToItemCoords(groundWorld.x, groundWorld.y, scene, diorama);
+  }
+
+  public handleProjectedInput(
+    type:
+      | "pointerdown"
+      | "pointermove"
+      | "pointerup"
+      | "pointercancel"
+      | "wheel"
+      | "dblclick"
+      | "contextmenu",
+    event: Event,
+    uv: { u: number; v: number },
+  ) {
+    if (this.disposed || this.paused) return;
+    this.projectedScreenPt = {
+      x: uv.u * this.cssW,
+      y: uv.v * this.cssH,
+    };
+    try {
+      if (type === "pointerdown") {
+        this.onPointerDown(event as PointerEvent);
+      } else if (type === "pointermove") {
+        this.onPointerMove(event as PointerEvent);
+      } else if (type === "pointerup" || type === "pointercancel") {
+        this.onPointerUp(event as PointerEvent);
+      } else if (type === "wheel") {
+        this.onWheel(event as WheelEvent);
+      } else if (type === "dblclick") {
+        this.onDoubleClick(event as MouseEvent);
+      } else if (type === "contextmenu") {
+        this.onContextMenu(event as MouseEvent);
+      }
+    } finally {
+      this.projectedScreenPt = null;
+    }
+  }
+
+  public requestRender() {
+    this.dirty = true;
+    if (this.disposed || this.paused || this.rafId) return;
+    this.lastFrameMs = performance.now();
+    this.rafId = window.requestAnimationFrame(this.frameLoop);
   }
 
   public getViewportCenterItemCoords(): { x: number; y: number } {
@@ -333,12 +407,16 @@ export class DioramaCanvasEngine {
     this.canvas.width = Math.round(this.cssW * this.dpr);
     this.canvas.height = Math.round(this.cssH * this.dpr);
     this.staticCacheKey = "";
+    this.requestRender();
   }
 
   public setPaused(paused: boolean) {
     if (this.disposed || this.paused === paused) return;
     this.paused = paused;
     if (paused) {
+      this.drag = null;
+      this.projectedScreenPt = null;
+      this.callbacks.onRulerReadout(null);
       if (this.rafId) {
         window.cancelAnimationFrame(this.rafId);
         this.rafId = 0;
@@ -347,8 +425,13 @@ export class DioramaCanvasEngine {
     }
     this.lastFrameMs = performance.now();
     this.resize();
+    this.dirty = true;
     this.renderFrame(this.lastFrameMs);
-    if (!this.rafId) {
+    this.dirty = false;
+    if (
+      !this.rafId &&
+      (this.opts.playing || this.pings.length > 0 || this.drag !== null)
+    ) {
       this.rafId = window.requestAnimationFrame(this.frameLoop);
     }
   }
@@ -416,18 +499,53 @@ export class DioramaCanvasEngine {
 
     const ease = 1 - Math.exp(-dtSec * 9.5);
     const yawDelta = shortestAngleDeltaDeg(this.camera.yaw, this.goalCamera.yaw);
-    this.camera.yaw =
-      Math.abs(yawDelta) < 0.02
-        ? this.goalCamera.yaw
-        : this.camera.yaw + yawDelta * ease;
-    this.camera.pitch += (this.goalCamera.pitch - this.camera.pitch) * ease;
-    this.camera.zoom += (this.goalCamera.zoom - this.camera.zoom) * ease;
-    this.camera.targetX += (this.goalCamera.targetX - this.camera.targetX) * ease;
-    this.camera.targetY += (this.goalCamera.targetY - this.camera.targetY) * ease;
-    this.camera.targetZ += (this.goalCamera.targetZ - this.camera.targetZ) * ease;
+    const pitchDelta = this.goalCamera.pitch - this.camera.pitch;
+    const zoomDelta = this.goalCamera.zoom - this.camera.zoom;
+    const txDelta = this.goalCamera.targetX - this.camera.targetX;
+    const tyDelta = this.goalCamera.targetY - this.camera.targetY;
+    const tzDelta = this.goalCamera.targetZ - this.camera.targetZ;
+    const camMoving =
+      Math.abs(yawDelta) >= 0.02 ||
+      Math.abs(pitchDelta) >= 0.02 ||
+      Math.abs(zoomDelta) >= 0.0008 ||
+      Math.abs(txDelta) >= 0.015 ||
+      Math.abs(tyDelta) >= 0.015 ||
+      Math.abs(tzDelta) >= 0.015;
 
-    this.renderFrame(nowMs);
-    this.rafId = window.requestAnimationFrame(this.frameLoop);
+    if (camMoving) {
+      this.camera.yaw =
+        Math.abs(yawDelta) < 0.02
+          ? this.goalCamera.yaw
+          : this.camera.yaw + yawDelta * ease;
+      this.camera.pitch += pitchDelta * ease;
+      this.camera.zoom += zoomDelta * ease;
+      this.camera.targetX += txDelta * ease;
+      this.camera.targetY += tyDelta * ease;
+      this.camera.targetZ += tzDelta * ease;
+    } else {
+      this.camera.yaw = this.goalCamera.yaw;
+      this.camera.pitch = this.goalCamera.pitch;
+      this.camera.zoom = this.goalCamera.zoom;
+      this.camera.targetX = this.goalCamera.targetX;
+      this.camera.targetY = this.goalCamera.targetY;
+      this.camera.targetZ = this.goalCamera.targetZ;
+    }
+
+    const hasDynamicWork =
+      this.opts.playing ||
+      camMoving ||
+      this.pings.length > 0 ||
+      this.drag !== null;
+    if (this.dirty || hasDynamicWork) {
+      this.renderFrame(nowMs);
+      this.dirty = false;
+    }
+
+    if (this.dirty || hasDynamicWork) {
+      this.rafId = window.requestAnimationFrame(this.frameLoop);
+    } else {
+      this.rafId = 0;
+    }
   };
 
   private renderFrame(nowMs: number) {
@@ -3519,6 +3637,9 @@ export class DioramaCanvasEngine {
   private eventLocalCoords(
     event: PointerEvent | WheelEvent,
   ): { x: number; y: number } {
+    if (this.projectedScreenPt) {
+      return { x: this.projectedScreenPt.x, y: this.projectedScreenPt.y };
+    }
     const rect = this.canvas.getBoundingClientRect();
     return {
       x: event.clientX - rect.left,
@@ -3527,13 +3648,19 @@ export class DioramaCanvasEngine {
   }
 
   private onPointerDown = (event: PointerEvent) => {
+    if (this.paused) return;
     const scene = this.scene;
     const diorama = scene?.diorama;
     const basis = this.currentBasis;
     if (!scene || !diorama || !basis) return;
 
-    this.canvas.setPointerCapture(event.pointerId);
+    if (!this.projectedScreenPt) {
+      try {
+        this.canvas.setPointerCapture(event.pointerId);
+      } catch {}
+    }
     const pt = this.eventLocalCoords(event);
+    this.requestRender();
 
     if (event.button === 2 || event.button === 1 || this.opts.tool === "pan") {
       this.drag = {
@@ -3623,10 +3750,13 @@ export class DioramaCanvasEngine {
   };
 
   private onPointerMove = (event: PointerEvent) => {
+    if (this.paused) return;
+    if (this.externalInput && !this.projectedScreenPt) return;
     if (!this.drag || !this.currentBasis || !this.scene?.diorama) return;
     const pt = this.eventLocalCoords(event);
     const basis = this.currentBasis;
     const diorama = this.scene.diorama;
+    this.requestRender();
 
     if (this.drag.kind === "orbit") {
       const dx = pt.x - this.drag.startX;
@@ -3694,8 +3824,14 @@ export class DioramaCanvasEngine {
   };
 
   private onPointerUp = (event: PointerEvent) => {
-    if (this.canvas.hasPointerCapture(event.pointerId)) {
-      this.canvas.releasePointerCapture(event.pointerId);
+    if (this.paused) return;
+    if (this.externalInput && !this.projectedScreenPt) return;
+    if (!this.projectedScreenPt) {
+      try {
+        if (this.canvas.hasPointerCapture(event.pointerId)) {
+          this.canvas.releasePointerCapture(event.pointerId);
+        }
+      } catch {}
     }
     if (!this.drag || !this.scene?.diorama) {
       this.drag = null;
@@ -3717,19 +3853,23 @@ export class DioramaCanvasEngine {
       this.callbacks.onRulerReadout(null);
     }
     this.drag = null;
+    this.requestRender();
   };
 
   private onWheel = (event: WheelEvent) => {
+    if (this.paused) return;
     event.preventDefault();
     const factor = event.deltaY < 0 ? 1.12 : 0.89;
     this.zoomBy(factor);
   };
 
   private onContextMenu = (event: MouseEvent) => {
+    if (this.paused) return;
     event.preventDefault();
   };
 
   private onDoubleClick = (event: MouseEvent) => {
+    if (this.paused) return;
     const pt = this.eventLocalCoords(event as unknown as PointerEvent);
     if (this.hitTestItems(pt.x, pt.y)) return;
     this.resetCamera();

@@ -96,6 +96,7 @@ export class ClockAtmosphere3D {
     const scene = this.ctx.scene;
     if (!scene) return true;
     if (scene.terminalOsMode || scene.routeActive) return true;
+    if (scene.mapProjectionState?.active) return true;
     if (scene.motionPreference?.matches) return true;
     return false;
   }

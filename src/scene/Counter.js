@@ -324,7 +324,9 @@ export class Counter {
     this.well?.dispose();
     this.well = new ArchiveWell(this.ctx, this.floorSurface.material);
     this.well.setArchived(this.archivedNotes ?? []);
-    if (this.ctx.scene?.terminalOsMode) this.well.object.visible = false;
+    if (this.ctx.scene?.shouldHideWell?.() ?? this.ctx.scene?.terminalOsMode) {
+      this.well.object.visible = false;
+    }
     this.object.add(this.well.object);
     this.slotModule?.dispose();
     this.slotModule = new CounterSlot(

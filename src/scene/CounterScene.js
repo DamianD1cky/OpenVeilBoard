@@ -4,6 +4,9 @@ import {
   DirectionalLight,
   Object3D,
   PerspectiveCamera,
+  Plane,
+  Raycaster,
+  Vector2,
   Vector3,
 } from "../engine/index.js";
 import { applyCamera, restPose } from "../features/opening/intro.js";
@@ -38,7 +41,11 @@ import { SurfaceEventClock3D } from "./SurfaceEventClock3D.js";
 import { ClockAtmosphere3D } from "./ClockAtmosphere3D.js";
 import { TableDiceLayer } from "./TableDiceLayer.js";
 import { NoteProjection } from "./NoteProjection.js";
-import { MapProjection3D } from "./MapProjection3D.js";
+import {
+  MapProjection3D,
+  projectWorldPointToMapUv,
+  resolveMapProjectionSceneRules,
+} from "./MapProjection3D.js";
 import { Opening } from "./Opening.js";
 import { DustField } from "./DustField.js";
 import { ensureWenKaiLoaded } from "../shared/fonts.js";
@@ -193,6 +200,13 @@ export class CounterScene {
     app.scene.add(this.projection.object);
     this.mapProjection = ctx.mapProjection = new MapProjection3D(ctx);
     app.scene.add(this.mapProjection.object);
+    this.mapRaycaster = new Raycaster();
+    this.mapPlane = new Plane(new Vector3(0, 1, 0), 0);
+    this.mapHitPoint = new Vector3();
+    this.mapPointer = new Vector2();
+    this.mapInputHandler = null;
+    this.mapPointerActive = false;
+    this.bindMapProjectionInput();
     this.dice = ctx.dice = new TableDiceLayer(ctx, this.field, (roll) =>
       this.callbacks.onDiceSettled?.(roll),
     );
@@ -476,14 +490,18 @@ export class CounterScene {
     if (this.dice?.object) this.dice.object.visible = !next;
     if (this.projection?.object) this.projection.object.visible = !next;
     if (this.mapProjection?.object) {
-      this.mapProjection.object.visible = !next && this.mapProjection.isVisible();
+      this.mapProjection.object.visible = resolveMapProjectionSceneRules({
+        terminalOsMode: next,
+        routeActive: this.routeActive,
+        uiActive: this.uiActive,
+        uiInspect: this.uiInspect,
+        mapProjectionState: this.mapProjectionState,
+        projectionShouldBeVisible: Boolean(this.mapProjection.shouldBeVisible?.()),
+      }).projectionVisible;
     }
-    if (this.counter?.well?.object) this.counter.well.object.visible = !next;
+    this.syncWellVisibility();
     if (this.counter?.slotModule?.object) this.counter.slotModule.object.visible = !next;
-    if (this.field) {
-      this.field.enabled =
-        this.uiActive && !this.uiInspect && !next && !this.mapProjectionState.active;
-    }
+    this.syncFieldMode();
     if (this.app.canvas) {
       this.app.canvas.style.visibility = "";
       this.app.canvas.style.pointerEvents = next ? "none" : "";
@@ -572,8 +590,8 @@ export class CounterScene {
     }
     const sweepField = this.routeActive || (nextActive && nextMode !== "overlay");
     const hideStamps = this.routeActive || nextActive;
-    this.field.enabled =
-      this.uiActive && !this.uiInspect && !this.terminalOsMode && !nextActive;
+    this.syncFieldMode();
+    this.syncWellVisibility();
     this.field.setSwept(sweepField);
     this.rope.setVisible(!sweepField);
     this.dice?.setSwept(this.routeActive);
@@ -592,7 +610,7 @@ export class CounterScene {
     if (immediate) {
       this.projectionDim.level = targetDim;
       this.applyProjectionDimToLights();
-      this.dust?.setProjectionBoost?.(nextActive ? (nextPeek ? 0.1 : 0.9) : 0);
+      this.dust?.setProjectionBoost?.(targetDim);
     } else {
       this.projectionDimTween = gsap.to(this.projectionDim, {
         level: targetDim,
@@ -1246,6 +1264,8 @@ export class CounterScene {
     this.clock?.setRouteHidden?.(hideStamps);
     this.surfaceMenu?.setRouteHidden?.(hideStamps);
     this.eventClock?.setRouteHidden(hideStamps);
+    this.syncFieldMode();
+    this.syncWellVisibility();
   }
   setArchiveView(active, visibleIds = null) {
     this.field?.setArchiveView(active, visibleIds);
@@ -1254,11 +1274,7 @@ export class CounterScene {
   setUI(active, inspect = false, blur = inspect) {
     this.uiActive = Boolean(active);
     this.uiInspect = Boolean(inspect);
-    this.field.enabled =
-      this.uiActive &&
-      !this.uiInspect &&
-      !this.terminalOsMode &&
-      !this.mapProjectionState.active;
+    this.syncFieldMode();
     this.blurTarget = blur ? 0.45 : 0;
     this.app.invalidate();
   }
@@ -1287,7 +1303,6 @@ export class CounterScene {
     }
     if (!reduced && (this.dust?.object.visible || gobo.cloudsEnabled ||
       (gobo.controls?.enabled && gobo.pattern === "flora" && gobo.controls.sway > 0) ||
-      this.mapProjection?.isVisible?.() ||
       this.clockAtmosphere?.isAnimating?.())) return true;
     if ((this.ctx.post.ambientEligible && !this.ctx.post.ambientReady) ||
       Math.abs(gobo.cloudStrength - Number(gobo.cloudsEnabled)) > 0.002 ||
@@ -1435,5 +1450,145 @@ export class CounterScene {
     this.app.scene.environment?.dispose();
     this.ctx.gobo?.dispose?.();
     this.app.dispose();
+  }
+  shouldHideWell() {
+    return resolveMapProjectionSceneRules({
+      terminalOsMode: this.terminalOsMode,
+      routeActive: this.routeActive,
+      uiActive: this.uiActive,
+      uiInspect: this.uiInspect,
+      mapProjectionState: this.mapProjectionState,
+    }).hideWell;
+  }
+  syncWellVisibility() {
+    const wellObj = this.counter?.well?.object;
+    if (wellObj) {
+      wellObj.visible = !this.shouldHideWell();
+    }
+  }
+  syncFieldMode() {
+    if (!this.field) return;
+    const rules = resolveMapProjectionSceneRules({
+      terminalOsMode: this.terminalOsMode,
+      routeActive: this.routeActive,
+      uiActive: this.uiActive,
+      uiInspect: this.uiInspect,
+      mapProjectionState: this.mapProjectionState,
+    });
+    this.field.enabled = rules.fieldEnabled;
+    this.field.overlayOnlyCards = rules.overlayOnlyCards;
+  }
+  getCanvas() {
+    return this.app?.canvas ?? null;
+  }
+  projectClientToMapUv(clientX, clientY) {
+    const canvas = this.app?.canvas;
+    const bounds = this.mapProjection?.getPlaneBounds?.();
+    if (!canvas || !bounds) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return null;
+    this.mapPointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      (-(clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.mapRaycaster.setFromCamera(this.mapPointer, this.app.camera);
+    this.mapPlane.constant = -bounds.floorY;
+    const hit = this.mapRaycaster.ray.intersectPlane(this.mapPlane, this.mapHitPoint);
+    if (!hit) return null;
+    return projectWorldPointToMapUv(hit.x, hit.z, bounds.width, bounds.height);
+  }
+  hasInteractiveNoteAtClient(clientX, clientY) {
+    if (
+      !this.field?.enabled ||
+      !this.mapProjectionState.active ||
+      this.mapProjectionState.mode !== "overlay"
+    ) {
+      return false;
+    }
+    const point = this.field.point({ clientX, clientY });
+    if (!point) return false;
+    return Boolean(
+      this.field.pinAt(point) ||
+        this.field.clockAt(point) ||
+        this.field.diceAt(point) ||
+        this.field.at(point),
+    );
+  }
+  setMapInputHandler(handler) {
+    this.mapInputHandler = typeof handler === "function" ? handler : null;
+    if (!this.mapInputHandler) {
+      this.mapPointerActive = false;
+    }
+  }
+  bindMapProjectionInput() {
+    const canvas = this.app?.canvas;
+    if (!canvas) return;
+    const isProjectionInputActive = () =>
+      Boolean(
+        this.mapInputHandler &&
+          this.mapProjectionState.active &&
+          !this.terminalOsMode &&
+          !this.routeActive,
+      );
+    const dispatch = (type, event, allowOutside = false) => {
+      if (!isProjectionInputActive()) return;
+      const uv = this.projectClientToMapUv(event.clientX, event.clientY);
+      if (!uv || (!allowOutside && !uv.inside)) return;
+      this.mapInputHandler({ type, event, uv });
+    };
+    const onPointerDown = (event) => {
+      if (!isProjectionInputActive()) return;
+      if (this.field?.downState) return;
+      if (event.button === 0 && this.hasInteractiveNoteAtClient(event.clientX, event.clientY)) {
+        return;
+      }
+      const uv = this.projectClientToMapUv(event.clientX, event.clientY);
+      if (!uv || !uv.inside) return;
+      this.mapPointerActive = true;
+      this.mapInputHandler({ type: "pointerdown", event, uv });
+    };
+    const onPointerMove = (event) => {
+      if (!isProjectionInputActive()) return;
+      if (this.field?.downState) return;
+      if (!this.mapPointerActive && this.hasInteractiveNoteAtClient(event.clientX, event.clientY)) {
+        return;
+      }
+      dispatch("pointermove", event, this.mapPointerActive);
+    };
+    const onPointerUp = (event) => {
+      if (!this.mapPointerActive) return;
+      this.mapPointerActive = false;
+      dispatch("pointerup", event, true);
+    };
+    const onWheel = (event) => {
+      if (!isProjectionInputActive()) return;
+      dispatch("wheel", event, false);
+    };
+    const onDblClick = (event) => {
+      if (!isProjectionInputActive()) return;
+      if (this.hasInteractiveNoteAtClient(event.clientX, event.clientY)) return;
+      dispatch("dblclick", event, false);
+    };
+    const onContextMenu = (event) => {
+      if (!isProjectionInputActive()) return;
+      if (this.hasInteractiveNoteAtClient(event.clientX, event.clientY)) return;
+      dispatch("contextmenu", event, false);
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("dblclick", onDblClick);
+    canvas.addEventListener("contextmenu", onContextMenu);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    this.cleanups.push(() => {
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("dblclick", onDblClick);
+      canvas.removeEventListener("contextmenu", onContextMenu);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    });
   }
 }

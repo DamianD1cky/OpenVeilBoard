@@ -7,12 +7,12 @@ import {
   tokenWorldRadius,
   worldToCell,
   type Point2D,
-} from "./gridMath";
+} from "./gridMath.ts";
 import {
   LIVING_ATMOSPHERES,
   LIVING_STYLES,
   analyzeHtmlImageElementForLiving,
-} from "./livingLayer";
+} from "./livingLayer.ts";
 import type {
   AoEKind,
   DrawingItem,
@@ -155,6 +155,8 @@ export class MapCanvasEngine {
   private dirty = true;
   private paused = false;
   private disposed = false;
+  private externalInput = false;
+  private projectedScreenPt: Point2D | null = null;
   private resizeObserver: ResizeObserver;
 
   constructor(canvas: HTMLCanvasElement, callbacks: MapEngineCallbacks) {
@@ -248,6 +250,10 @@ export class MapCanvasEngine {
     this.paused = paused;
     if (paused) {
       this.spaceDown = false;
+      this.drag = null;
+      this.hoveredPinId = null;
+      this.projectedScreenPt = null;
+      this.callbacks.onRulerReadout(null);
       if (this.rafId) {
         cancelAnimationFrame(this.rafId);
         this.rafId = 0;
@@ -262,6 +268,60 @@ export class MapCanvasEngine {
     if (!this.rafId) {
       this.rafId = requestAnimationFrame(this.loop);
     }
+  }
+
+  public setExternalInput(enabled: boolean) {
+    this.externalInput = enabled;
+    if (!enabled) {
+      this.projectedScreenPt = null;
+    }
+  }
+
+  public screenToMapFromUv(u: number, v: number): Point2D {
+    return this.screenToWorld(u * this.cssW, v * this.cssH);
+  }
+
+  public handleProjectedInput(
+    type:
+      | "pointerdown"
+      | "pointermove"
+      | "pointerup"
+      | "pointercancel"
+      | "wheel"
+      | "dblclick"
+      | "contextmenu",
+    event: Event,
+    uv: { u: number; v: number },
+  ) {
+    if (this.disposed || this.paused) return;
+    this.projectedScreenPt = {
+      x: uv.u * this.cssW,
+      y: uv.v * this.cssH,
+    };
+    try {
+      if (type === "pointerdown") {
+        this.onPointerDown(event as PointerEvent);
+      } else if (type === "pointermove") {
+        this.onPointerMove(event as PointerEvent);
+      } else if (type === "pointerup" || type === "pointercancel") {
+        this.onPointerUp(event as PointerEvent);
+      } else if (type === "wheel") {
+        this.onWheel(event as WheelEvent);
+      } else if (type === "dblclick") {
+        this.onDoubleClick(event as MouseEvent);
+      } else if (type === "contextmenu") {
+        this.onContextMenu(event as MouseEvent);
+      }
+    } finally {
+      this.projectedScreenPt = null;
+    }
+  }
+
+  private tryCapturePointer(pointerId: number) {
+    if (this.projectedScreenPt) return;
+    try {
+      this.canvas.setPointerCapture(pointerId);
+    } catch {}
   }
 
   public setScene(scene: MapScene, refit = false) {
@@ -338,6 +398,9 @@ export class MapCanvasEngine {
   }
 
   private eventToScreen(e: { clientX: number; clientY: number }): Point2D {
+    if (this.projectedScreenPt) {
+      return { x: this.projectedScreenPt.x, y: this.projectedScreenPt.y };
+    }
     const rect = this.canvas.getBoundingClientRect();
     return {
       x: e.clientX - rect.left,
@@ -471,7 +534,7 @@ export class MapCanvasEngine {
   }
 
   private onPointerDown = (e: PointerEvent) => {
-    if (!this.scene) return;
+    if (this.paused || !this.scene) return;
     const scr = this.eventToScreen(e);
     const w = this.screenToWorld(scr.x, scr.y);
 
@@ -481,7 +544,7 @@ export class MapCanvasEngine {
       (e.button === 0 && (this.spaceDown || this.opts.tool === "pan"))
     ) {
       this.drag = { kind: "pan", sx: scr.x, sy: scr.y, tx0: this.tx, ty0: this.ty };
-      this.canvas.setPointerCapture(e.pointerId);
+      this.tryCapturePointer(e.pointerId);
       return;
     }
 
@@ -497,7 +560,7 @@ export class MapCanvasEngine {
         return;
       }
       this.drag = { kind: "pan", sx: scr.x, sy: scr.y, tx0: this.tx, ty0: this.ty };
-      this.canvas.setPointerCapture(e.pointerId);
+      this.tryCapturePointer(e.pointerId);
       return;
     }
 
@@ -532,7 +595,7 @@ export class MapCanvasEngine {
             offY0: this.scene.grid.offsetY,
             size0: this.scene.grid.sizePx,
           };
-          this.canvas.setPointerCapture(e.pointerId);
+          this.tryCapturePointer(e.pointerId);
           return;
         }
         if (w.x >= box.x && w.x <= box.x + box.w && w.y >= box.y && w.y <= box.y + box.h) {
@@ -543,12 +606,12 @@ export class MapCanvasEngine {
             offY0: this.scene.grid.offsetY,
             size0: this.scene.grid.sizePx,
           };
-          this.canvas.setPointerCapture(e.pointerId);
+          this.tryCapturePointer(e.pointerId);
           return;
         }
       }
       this.drag = { kind: "pan", sx: scr.x, sy: scr.y, tx0: this.tx, ty0: this.ty };
-      this.canvas.setPointerCapture(e.pointerId);
+      this.tryCapturePointer(e.pointerId);
       return;
     }
 
@@ -559,14 +622,14 @@ export class MapCanvasEngine {
           : w;
       this.drag = { kind: "ruler", points: [start], curWorld: start };
       this.callbacks.onRulerReadout(`0 ${this.scene.grid.unitLabel}`);
-      this.canvas.setPointerCapture(e.pointerId);
+      this.tryCapturePointer(e.pointerId);
       this.dirty = true;
       return;
     }
 
     if (tool === "draw-freehand") {
       this.drag = { kind: "draw-freehand", points: [w] };
-      this.canvas.setPointerCapture(e.pointerId);
+      this.tryCapturePointer(e.pointerId);
       this.dirty = true;
       return;
     }
@@ -581,7 +644,7 @@ export class MapCanvasEngine {
           ? snapWorldToGrid(w.x, w.y, this.scene.grid, 1)
           : w;
       this.drag = { kind: "draw-shape", startWorld: start, curWorld: start };
-      this.canvas.setPointerCapture(e.pointerId);
+      this.tryCapturePointer(e.pointerId);
       this.dirty = true;
       return;
     }
@@ -593,7 +656,7 @@ export class MapCanvasEngine {
         a: w,
         b: w,
       };
-      this.canvas.setPointerCapture(e.pointerId);
+      this.tryCapturePointer(e.pointerId);
       this.dirty = true;
       return;
     }
@@ -627,7 +690,7 @@ export class MapCanvasEngine {
           previewOffsets: new Map(),
           moved: false,
         };
-        this.canvas.setPointerCapture(e.pointerId);
+        this.tryCapturePointer(e.pointerId);
       }
       this.dirty = true;
     } else {
@@ -641,13 +704,14 @@ export class MapCanvasEngine {
       } else {
         this.drag = { kind: "pan", sx: scr.x, sy: scr.y, tx0: this.tx, ty0: this.ty };
       }
-      this.canvas.setPointerCapture(e.pointerId);
+      this.tryCapturePointer(e.pointerId);
       this.dirty = true;
     }
   };
 
   private onPointerMove = (e: PointerEvent) => {
-    if (!this.scene) return;
+    if (this.paused || !this.scene) return;
+    if (this.externalInput && !this.projectedScreenPt) return;
     const scr = this.eventToScreen(e);
     const w = this.screenToWorld(scr.x, scr.y);
 
@@ -776,12 +840,15 @@ export class MapCanvasEngine {
   };
 
   private onPointerUp = (e: PointerEvent) => {
-    if (!this.drag || !this.scene) return;
+    if (this.paused || !this.drag || !this.scene) return;
+    if (this.externalInput && !this.projectedScreenPt) return;
     const d = this.drag;
     this.drag = null;
-    try {
-      this.canvas.releasePointerCapture(e.pointerId);
-    } catch {}
+    if (!this.projectedScreenPt) {
+      try {
+        this.canvas.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
 
     if (d.kind === "move") {
       this.callbacks.onRulerReadout(null);
@@ -871,7 +938,7 @@ export class MapCanvasEngine {
   };
 
   private onDoubleClick = (e: MouseEvent) => {
-    if (!this.scene) return;
+    if (this.paused || !this.scene) return;
     const scr = this.eventToScreen(e);
     const w = this.screenToWorld(scr.x, scr.y);
     const hit = this.hitTestItem(w);
@@ -881,6 +948,7 @@ export class MapCanvasEngine {
   };
 
   private onWheel = (e: WheelEvent) => {
+    if (this.paused) return;
     e.preventDefault();
     const scr = this.eventToScreen(e);
     const factor = Math.exp(-e.deltaY * 0.0014);
@@ -888,6 +956,7 @@ export class MapCanvasEngine {
   };
 
   private onContextMenu = (e: MouseEvent) => {
+    if (this.paused) return;
     e.preventDefault();
   };
 

@@ -19,6 +19,7 @@ export class NoteField {
     this.hitPoint = new Vector3();
     this.pointer = new Vector2();
     this.enabled = false;
+    this.overlayOnlyCards = false;
     this.avoidZone = null;
     this.diceHovered = false;
     this.linkStartId = null;
@@ -660,7 +661,7 @@ export class NoteField {
     }
   }
   wheel(e) {
-    if (!this.enabled || this.archiveMode) return;
+    if (!this.enabled || this.archiveMode || this.overlayOnlyCards) return;
     const scene = this.ctx.scene;
     if (!scene?.setViewZoom) return;
     e.preventDefault();
@@ -671,7 +672,7 @@ export class NoteField {
     scene.setViewZoom(nextZoom, anchor);
   }
   dblClick(e) {
-    if (!this.enabled || this.archiveMode) return;
+    if (!this.enabled || this.archiveMode || this.overlayOnlyCards) return;
     const scene = this.ctx.scene;
     if (!scene?.resetView || (scene.viewCam?.targetZoom ?? 1) <= 1.02) return;
     const point = this.point(e);
@@ -690,6 +691,7 @@ export class NoteField {
   }
   down(e) {
     if (!this.enabled || (e.button !== 0 && e.button !== 1)) return;
+    if (this.overlayOnlyCards && e.button !== 0) return;
     const point = this.point(e);
     if (!point) return;
     this.lastPointerPoint = point.clone();
@@ -725,6 +727,7 @@ export class NoteField {
     const clockHit = !pinCard ? this.clockAt(point) : null;
     const diceCard = !pinCard && !clockHit && canRoll ? this.diceAt(point) : null;
     const card = pinCard ?? clockHit?.card ?? diceCard ?? this.at(point);
+    if (this.overlayOnlyCards && !card) return;
     this.setHoveredDiceBtn(null);
     this.setHoveredClockBtn(null);
     this.callbacks.onPointerDown?.();
