@@ -9,7 +9,9 @@ import {
   Color,
 } from "../src/engine/index.js";
 import {
+  HOVER_DEPLOY,
   MapProjection3D,
+  SCREEN_LATCH_THRESHOLDS,
   SCREEN_MASK_BORDERS,
   projectWorldPointToMapUv,
   resolveMapProjectionSceneRules,
@@ -121,6 +123,13 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   const proj = new MapProjection3D(ctx);
   assert.equal(typeof frameCb, "function");
   assert.equal(proj.isReducedMotion(), false);
+  assert.ok(proj.material.hooks.textures.clothDiff, "PBR cloth diffuse texture hook bound");
+  assert.ok(proj.material.hooks.textures.clothRough, "PBR cloth roughness texture hook bound");
+  assert.ok(proj.material.hooks.textures.clothNormal, "PBR cloth normal texture hook bound");
+  assert.ok(typeof proj.material.hooks.normal === "string" && proj.material.hooks.normal.includes("clothNormal"));
+  assert.equal(proj.cassetteBody.geometry.type, "ExtrudeGeometry");
+  assert.equal(proj.barLeftCap.geometry.type, "LatheGeometry");
+  assert.equal(proj.pullRing.geometry.type, "TubeGeometry");
 
   // Live prefers-reduced-motion check
   motionPreference.matches = true;
@@ -139,10 +148,11 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.ok(bounds.width < bounds.screenWidth, "aperture width excludes left/right black borders");
   assert.ok(bounds.height < bounds.screenHeight, "aperture height excludes top/bottom black borders");
 
-  // Peek with reduced motion -> physically retracts screen partway up and turns lamp off
+  // Latch-hover with reduced motion -> retracts screen neatly to top cassette exposing full desk while keeping pull-bar visible
   proj.setState({ active: true, opacity: 0.9, peek: true });
-  assert.ok(proj.material.projUniforms.uDeploy.value > 0.15 && proj.material.projUniforms.uDeploy.value < 0.4);
+  assert.ok(Math.abs(proj.material.projUniforms.uDeploy.value - HOVER_DEPLOY) < 1e-6);
   assert.equal(proj.material.projUniforms.uLamp.value, 0);
+  assert.equal(proj.bottomBarGroup.visible, true, "weighted bar & 3D brass pull-ring stay visible when latched in hover");
   assert.ok(proj.getPullBarBounds().z < 0, "bottom weighted bar retracts toward top roller while peeking");
 
   // Return from peek -> back to full deploy & lamp lit
@@ -150,14 +160,22 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.equal(proj.material.projUniforms.uDeploy.value, 1);
   assert.equal(proj.material.projUniforms.uLamp.value, 1);
 
-  // Manual brass pull-ring drag adjusts deploy & cuts lamp smoothly
+  // Manual brass pull-ring drag adjusts deploy & can latch into hover or spring back down
   proj.setManualPullDeploy(0.42);
   assert.ok(Math.abs(proj.getDeployProgress() - 0.42) < 1e-6);
   assert.equal(proj.material.projUniforms.uLamp.value, 0);
   assert.equal(proj.isAnimating(), true);
+  assert.ok(0.42 < SCREEN_LATCH_THRESHOLDS.toHover);
+  proj.releaseManualPull(true);
+  assert.ok(Math.abs(proj.getDeployProgress() - HOVER_DEPLOY) < 1e-6);
+  assert.equal(proj.material.projUniforms.uLamp.value, 0);
+  assert.equal(proj.peek, true);
+  proj.setManualPullDeploy(0.75);
+  assert.ok(0.75 > SCREEN_LATCH_THRESHOLDS.toDeploy);
   proj.releaseManualPull(false);
   assert.equal(proj.getDeployProgress(), 1);
   assert.equal(proj.material.projUniforms.uLamp.value, 1);
+  assert.equal(proj.peek, false);
 
   // Close and re-open with normal motion -> verifies deploy-first-then-lamp-on timeline ordering
   proj.setState({ active: false, immediate: true });
@@ -261,15 +279,18 @@ test("CounterScene state machine keeps clues underneath white screen, sweeps 3D 
   });
   assert.equal(termOff.projectionVisible, true);
 
-  // Peek keeps clues & archive well visible underneath while screen rolls partway up
+  // Latched hover keeps clues & archive well visible AND re-enables full tabletop clue interaction
   const peekRules = resolveMapProjectionSceneRules({
     terminalOsMode: false,
+    uiActive: true,
+    uiInspect: false,
     mapProjectionState: { active: true, peek: true },
     projectionShouldBeVisible: true,
   });
   assert.equal(peekRules.hideWell, false);
+  assert.equal(peekRules.fieldEnabled, true);
   assert.equal(peekRules.sweepField, false);
-  assert.equal(peekRules.sweepDice, true);
+  assert.equal(peekRules.sweepDice, false);
 
   // Route view active sweeps notes even when projection is off
   const routeRules = resolveMapProjectionSceneRules({

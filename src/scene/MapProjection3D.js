@@ -1,20 +1,28 @@
 import {
   BoxGeometry,
   CanvasTexture,
+  CatmullRomCurve3,
   Color,
   CylinderGeometry,
   DataTexture,
+  ExtrudeGeometry,
   Group,
+  LatheGeometry,
   LinearFilter,
   Mesh,
   MeshStandardMaterial,
+  NoColorSpace,
   PlaneGeometry,
-  RingGeometry,
+  RepeatWrapping,
   SRGBColorSpace,
+  Shape,
+  TubeGeometry,
   Vector2,
+  Vector3,
   Vector4,
   uniform,
 } from "../engine/index.js";
+import { loadTexture } from "../engine/texture.js";
 import { gsap, prefersReducedMotion, whenMotion } from "../shared/motion.js";
 import { playSound } from "../features/audio/audioEngine.js";
 
@@ -26,7 +34,29 @@ const SCREEN_SIDE_MARGIN = 0.036;
 const SCREEN_TOP_MARGIN = 0.078;
 const SCREEN_BOTTOM_MARGIN = 0.088;
 const SCREEN_Y = 0.072;
-const PEEK_DEPLOY = 0.25;
+export const HOVER_DEPLOY = 0.045;
+export const SCREEN_LATCH_THRESHOLDS = Object.freeze({
+  toHover: 0.62,
+  toDeploy: 0.26,
+});
+
+const PBR_MAP_URLS = Object.freeze({
+  cloth: {
+    diffuse: "/textures/surfaces/terlenka_screen/diff-1k.webp",
+    normal: "/textures/surfaces/terlenka_screen/nor_gl-1k.webp",
+    roughness: "/textures/surfaces/terlenka_screen/rough-1k.webp",
+  },
+  darkMetal: {
+    diffuse: "/textures/surfaces/brushed_steel/diff-1k.webp",
+    normal: "/textures/surfaces/brushed_steel/nor_gl-1k.webp",
+    roughness: "/textures/surfaces/brushed_steel/rough-1k.webp",
+  },
+  brass: {
+    diffuse: "/textures/surfaces/brass_gold/diff-1k.webp",
+    normal: "/textures/surfaces/brass_gold/nor_gl-1k.webp",
+    roughness: "/textures/surfaces/brass_gold/rough-1k.webp",
+  },
+});
 
 export const SCREEN_MASK_BORDERS = Object.freeze({
   left: 0.032,
@@ -70,14 +100,15 @@ export function resolveMapProjectionSceneRules({
   projectionShouldBeVisible = false,
 } = {}) {
   const active = Boolean(mapProjectionState?.active);
+  const hovered = Boolean(active && mapProjectionState?.peek);
   const hideWell = Boolean(terminalOsMode);
   const baseFieldEnabled = Boolean(uiActive && !uiInspect && !terminalOsMode);
-  const fieldEnabled = active ? false : baseFieldEnabled;
+  const fieldEnabled = active && !hovered ? false : baseFieldEnabled;
   const projectionVisible = Boolean(
     !terminalOsMode && projectionShouldBeVisible,
   );
   const sweepField = Boolean(routeActive);
-  const sweepDice = Boolean(routeActive || active);
+  const sweepDice = Boolean(routeActive || (active && !hovered));
   return {
     hideWell,
     fieldEnabled,
@@ -100,6 +131,173 @@ function getPlaceholderTexture() {
     placeholderTexture = tex;
   }
   return placeholderTexture;
+}
+
+let clothPlaceholders = null;
+function getClothPlaceholders() {
+  if (!clothPlaceholders) {
+    const make = (rgba, srgb) => {
+      const tex = new DataTexture(new Uint8Array(rgba), 1, 1);
+      tex.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
+      tex.wrapS = RepeatWrapping;
+      tex.wrapT = RepeatWrapping;
+      tex.magFilter = LinearFilter;
+      tex.minFilter = LinearFilter;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      return tex;
+    };
+    clothPlaceholders = {
+      diffuse: make([216, 211, 203, 255], true),
+      roughness: make([214, 214, 214, 255], false),
+      normal: make([128, 128, 255, 255], false),
+    };
+  }
+  return clothPlaceholders;
+}
+
+const pbrSetPromises = new Map();
+function loadScreenPbrSet(key, urls, repeatX = 1, repeatY = 1) {
+  if (typeof window === "undefined" || typeof Image === "undefined") {
+    return null;
+  }
+  const cacheKey = `${key}:${repeatX}:${repeatY}`;
+  if (!pbrSetPromises.has(cacheKey)) {
+    const promise = Promise.all([
+      loadTexture(urls.diffuse),
+      loadTexture(urls.normal),
+      loadTexture(urls.roughness),
+    ])
+      .then(([diffuse, normal, roughness]) => {
+        for (const tex of [diffuse, normal, roughness]) {
+          tex.wrapS = RepeatWrapping;
+          tex.wrapT = RepeatWrapping;
+          tex.repeat.set(repeatX, repeatY);
+          tex.anisotropy = 4;
+          tex.colorSpace = NoColorSpace;
+          tex.needsUpdate = true;
+        }
+        diffuse.colorSpace = SRGBColorSpace;
+        return { diffuse, normal, roughness };
+      })
+      .catch(() => null);
+    pbrSetPromises.set(cacheKey, promise);
+  }
+  return pbrSetPromises.get(cacheKey);
+}
+
+function createChamferedHousingGeometry() {
+  const profile = new Shape();
+  const hw = 0.5;
+  const hh = 0.5;
+  const bevelTop = 0.16;
+  const bevelBottom = 0.1;
+  profile.moveTo(-hw + bevelBottom, -hh);
+  profile.lineTo(hw - bevelBottom, -hh);
+  profile.lineTo(hw, -hh + bevelBottom);
+  profile.lineTo(hw, hh - bevelTop);
+  profile.lineTo(hw - bevelTop, hh);
+  profile.lineTo(-hw + bevelTop, hh);
+  profile.lineTo(-hw, hh - bevelTop);
+  profile.lineTo(-hw, -hh + bevelBottom);
+  profile.closePath();
+
+  const geo = new ExtrudeGeometry(profile, {
+    depth: 1,
+    steps: 1,
+    bevelEnabled: false,
+  });
+  geo.translate(0, 0, -0.5);
+  geo.rotateY(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createBracketCapGeometry() {
+  const profile = new Shape();
+  const hw = 0.5;
+  const hh = 0.5;
+  const ch = 0.14;
+  profile.moveTo(-hw, -hh);
+  profile.lineTo(hw, -hh);
+  profile.lineTo(hw, hh - ch);
+  profile.lineTo(hw - ch, hh);
+  profile.lineTo(-hw + ch, hh);
+  profile.lineTo(-hw, hh - ch);
+  profile.closePath();
+
+  const geo = new ExtrudeGeometry(profile, {
+    depth: 1,
+    steps: 1,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.045,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -0.5);
+  geo.rotateY(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createTurnedEndCapGeometry() {
+  const points = [
+    new Vector2(0.001, -0.5),
+    new Vector2(0.46, -0.5),
+    new Vector2(0.5, -0.42),
+    new Vector2(0.5, 0.2),
+    new Vector2(0.42, 0.34),
+    new Vector2(0.28, 0.45),
+    new Vector2(0.001, 0.5),
+  ];
+  const geo = new LatheGeometry(points, 24);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createTurnedCollarGeometry() {
+  const points = [
+    new Vector2(0.42, -0.5),
+    new Vector2(0.52, -0.34),
+    new Vector2(0.55, 0.0),
+    new Vector2(0.52, 0.34),
+    new Vector2(0.42, 0.5),
+  ];
+  const geo = new LatheGeometry(points, 24);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createDomedRivetGeometry() {
+  const points = [
+    new Vector2(0.5, -0.5),
+    new Vector2(0.5, -0.05),
+    new Vector2(0.44, 0.25),
+    new Vector2(0.26, 0.44),
+    new Vector2(0.001, 0.5),
+  ];
+  const geo = new LatheGeometry(points, 20);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createPullRingTubeGeometry() {
+  const points = [];
+  const segs = 28;
+  const radiusX = 0.025;
+  const radiusZ = 0.022;
+  for (let i = 0; i < segs; i += 1) {
+    const theta = (i / segs) * Math.PI * 2;
+    const x = Math.cos(theta) * radiusX;
+    // Subtle flat top D-ring shoulder where it meets the brass stem
+    const rawZ = Math.sin(theta) * radiusZ;
+    const z = rawZ < -radiusZ * 0.62 ? -radiusZ * 0.62 + (rawZ + radiusZ * 0.62) * 0.35 : rawZ;
+    points.push(new Vector3(x, 0, z));
+  }
+  const curve = new CatmullRomCurve3(points, true);
+  const geo = new TubeGeometry(curve, 36, 0.0044, 14, true);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 const WHITE_SCREEN_VERTEX = `
@@ -203,12 +401,13 @@ fn evalWhiteProjectionScreen(
   let seamDist = min(seamDistX, seamDistY);
   let seamShade = 1.0 - (1.0 - smoothstep(0.0, 0.0065, seamDist)) * 0.14;
 
-  // Dual-axis woven matte fiberglass projection cloth micro-texture
-  let weaveX = sin(worldPos.x * 360.0 + sin(worldPos.z * 90.0) * 0.35);
-  let weaveZ = sin(worldPos.z * 360.0 + sin(worldPos.x * 90.0) * 0.35);
-  let twill = sin((worldPos.x + worldPos.z) * 260.0) * 0.5 + 0.5;
-  let fineGrain = (weaveX * weaveZ * 0.65 + (twill - 0.5) * 0.35);
-  let weaveMod = 1.0 + fineGrain * 0.017;
+  // Poly Haven Terlenka fine matte woven cloth PBR diffuse + roughness maps (rigid cloth UV)
+  let clothTexUv = screenUv * material.uSize * 3.8;
+  let clothDiffSample = textureSample(clothDiff, clothDiff_sampler, clothTexUv).rgb;
+  let clothRoughSample = textureSample(clothRough, clothRough_sampler, clothTexUv).y;
+  let clothLuma = dot(clothDiffSample, vec3f(0.299, 0.587, 0.114));
+  let clothDelta = clamp((clothLuma - 0.56) * 0.42, -0.055, 0.055);
+  let weaveMod = 1.0 + clothDelta;
 
   // Soft overhang shadow from top metal cassette & subtle shading above bottom weighted bar
   let topHoodShadow = mix(0.62, 1.0, smoothstep(0.0, 0.072, clothT));
@@ -219,10 +418,10 @@ fn evalWhiteProjectionScreen(
   let screenCenterDist = length((screenUv - vec2f(0.5)) * vec2f(1.0, 1.1));
   let clothEdgeTone = 1.0 - smoothstep(0.35, 0.85, screenCenterDist) * 0.065;
 
-  let whiteCloth = vec3f(0.82, 0.804, 0.774) * weaveMod * clothEdgeTone * seamShade * hardwareAO;
-  let blackMaskBorder = vec3f(0.023, 0.024, 0.028) * (1.0 + fineGrain * 0.06) * hardwareAO;
+  let whiteCloth = vec3f(0.845, 0.832, 0.804) * weaveMod * clothEdgeTone * seamShade * hardwareAO;
+  let blackMaskBorder = vec3f(0.024, 0.025, 0.029) * (1.0 + clothDelta * 1.4) * hardwareAO;
   let baseAlbedo = mix(blackMaskBorder, whiteCloth, apertureMask);
-  let clothRoughness = mix(0.89, 0.82, apertureMask) + fineGrain * 0.02;
+  let clothRoughness = mix(0.88, 0.79, apertureMask) * (0.90 + clothRoughSample * 0.18);
 
   // Optical projector throw onto the matte-white inner aperture (independent uLamp)
   let lamp = clamp(material.uLamp, 0.0, 1.0);
@@ -271,6 +470,28 @@ fn evalWhiteProjectionScreen(
 }
 `;
 
+const WHITE_SCREEN_NORMAL = `
+  {
+    let clothNormUv = v.screenUv * material.uSize * 3.8;
+    let mapN = textureSample(clothNormal, clothNormal_sampler, clothNormUv).xyz * 2.0 - vec3f(1.0);
+    let q0 = dpdx(positionView);
+    let q1 = dpdy(positionView);
+    let st0 = dpdx(clothNormUv);
+    let st1 = -dpdy(clothNormUv);
+    let q1perp = cross(q1, normalView);
+    let q0perp = cross(normalView, q0);
+    let Tf = q1perp * st0.x + q0perp * st1.x;
+    let Bf = q1perp * st0.y + q0perp * st1.y;
+    let detF = max(dot(Tf, Tf), dot(Bf, Bf));
+    let scaleF = select(inverseSqrt(detF), 0.0, detF == 0.0);
+    let tangentView = Tf * scaleF * faceDirection;
+    let bitangentView = Bf * scaleF * faceDirection;
+    let clothNormScale = mix(0.26, 0.13, clamp(material.uLamp, 0.0, 1.0));
+    let TBN = mat3x3f(tangentView, bitangentView, normalView);
+    normalView = normalize(TBN * vec3f(mapN.xy * clothNormScale, mapN.z));
+  }
+`;
+
 const WHITE_SCREEN_COLOR = `
   let screenEval = evalWhiteProjectionScreen(v.screenUv, v.clothT, positionWorld);
   diffuseColor = vec4f(screenEval.albedo, 1.0);
@@ -317,8 +538,9 @@ function createWhiteScreenMaterial(initialTexture) {
   };
 
   material.projUniforms = uniforms;
+  const clothFallback = getClothPlaceholders();
   material.hooks = {
-    key: "pull-down-white-projection-screen",
+    key: "pull-down-white-projection-screen-pbr",
     uniforms,
     varyings: {
       screenUv: "vec2f",
@@ -326,9 +548,13 @@ function createWhiteScreenMaterial(initialTexture) {
     },
     textures: {
       mapSlide: initialTexture,
+      clothDiff: clothFallback.diffuse,
+      clothRough: clothFallback.roughness,
+      clothNormal: clothFallback.normal,
     },
     vertex: WHITE_SCREEN_VERTEX,
     functions: WHITE_SCREEN_WGSL,
+    normal: WHITE_SCREEN_NORMAL,
     color: WHITE_SCREEN_COLOR,
     surface: WHITE_SCREEN_SURFACE,
     output: WHITE_SCREEN_OUTPUT,
@@ -344,19 +570,22 @@ function createWhiteScreenMaterial(initialTexture) {
 
 function createDarkMetalMaterials() {
   const housing = new MeshStandardMaterial({
-    color: new Color("#2c313a"),
-    roughness: 0.34,
-    metalness: 0.78,
+    color: new Color("#343a46"),
+    roughness: 0.42,
+    metalness: 0.82,
+    envMapIntensity: 1.15,
   });
   const bevel = new MeshStandardMaterial({
-    color: new Color("#3e4551"),
-    roughness: 0.28,
-    metalness: 0.82,
+    color: new Color("#475060"),
+    roughness: 0.34,
+    metalness: 0.85,
+    envMapIntensity: 1.25,
   });
   const bracket = new MeshStandardMaterial({
-    color: new Color("#191c22"),
-    roughness: 0.32,
-    metalness: 0.84,
+    color: new Color("#20242c"),
+    roughness: 0.38,
+    metalness: 0.86,
+    envMapIntensity: 1.1,
   });
   const slot = new MeshStandardMaterial({
     color: new Color("#08090b"),
@@ -364,9 +593,10 @@ function createDarkMetalMaterials() {
     metalness: 0.1,
   });
   const brass = new MeshStandardMaterial({
-    color: new Color("#d6ae63"),
-    roughness: 0.24,
-    metalness: 0.88,
+    color: new Color("#ddb568"),
+    roughness: 0.3,
+    metalness: 0.9,
+    envMapIntensity: 1.35,
   });
   return { housing, bevel, bracket, slot, brass };
 }
@@ -409,6 +639,7 @@ export class MapProjection3D {
     this.material = createWhiteScreenMaterial(getPlaceholderTexture());
     this.hardwareMaterials = createDarkMetalMaterials();
     this.hardwareGeometries = [];
+    this.bindPbrTextures();
 
     this.mesh = new Mesh(CLOTH_PLANE, this.material);
     this.mesh.rotation.x = FLOOR_ROT_X;
@@ -421,13 +652,26 @@ export class MapProjection3D {
     // Top dark brushed-metal roller cassette & mounting brackets
     this.cassetteGroup = new Group();
     const unitBox = new BoxGeometry(1, 1, 1);
-    const unitCyl = new CylinderGeometry(0.5, 0.5, 1, 20);
-    const pullRingGeo = new RingGeometry(0.017, 0.028, 28);
-    pullRingGeo.rotateX(FLOOR_ROT_X);
-    this.hardwareGeometries.push(unitBox, unitCyl, pullRingGeo);
+    const unitCyl = new CylinderGeometry(0.5, 0.5, 1, 28);
+    const housingGeo = createChamferedHousingGeometry();
+    const bracketCapGeo = createBracketCapGeometry();
+    const turnedCapGeo = createTurnedEndCapGeometry();
+    const turnedCollarGeo = createTurnedCollarGeometry();
+    const domedRivetGeo = createDomedRivetGeometry();
+    const pullRingGeo = createPullRingTubeGeometry();
+    this.hardwareGeometries.push(
+      unitBox,
+      unitCyl,
+      housingGeo,
+      bracketCapGeo,
+      turnedCapGeo,
+      turnedCollarGeo,
+      domedRivetGeo,
+      pullRingGeo,
+    );
 
     this.cassetteBody = enableShadows(
-      new Mesh(unitBox, this.hardwareMaterials.housing),
+      new Mesh(housingGeo, this.hardwareMaterials.housing),
     );
     this.cassetteTopRidge = enableShadows(
       new Mesh(unitBox, this.hardwareMaterials.bevel),
@@ -443,18 +687,18 @@ export class MapProjection3D {
       false,
     );
     this.cassetteLeftCap = enableShadows(
-      new Mesh(unitBox, this.hardwareMaterials.bracket),
+      new Mesh(bracketCapGeo, this.hardwareMaterials.bracket),
     );
     this.cassetteRightCap = enableShadows(
-      new Mesh(unitBox, this.hardwareMaterials.bracket),
+      new Mesh(bracketCapGeo, this.hardwareMaterials.bracket),
     );
     this.cassetteLeftRivet = enableShadows(
-      new Mesh(unitCyl, this.hardwareMaterials.brass),
+      new Mesh(domedRivetGeo, this.hardwareMaterials.brass),
       false,
       true,
     );
     this.cassetteRightRivet = enableShadows(
-      new Mesh(unitCyl, this.hardwareMaterials.brass),
+      new Mesh(domedRivetGeo, this.hardwareMaterials.brass),
       false,
       true,
     );
@@ -476,39 +720,44 @@ export class MapProjection3D {
       new Mesh(unitCyl, this.hardwareMaterials.housing),
     );
     this.barRod.rotation.z = Math.PI / 2;
+    this.barClothClamp = enableShadows(
+      new Mesh(unitBox, this.hardwareMaterials.bracket),
+    );
     this.barLeftCap = enableShadows(
-      new Mesh(unitCyl, this.hardwareMaterials.bracket),
+      new Mesh(turnedCapGeo, this.hardwareMaterials.bracket),
     );
     this.barLeftCap.rotation.z = Math.PI / 2;
     this.barRightCap = enableShadows(
-      new Mesh(unitCyl, this.hardwareMaterials.bracket),
+      new Mesh(turnedCapGeo, this.hardwareMaterials.bracket),
     );
-    this.barRightCap.rotation.z = Math.PI / 2;
+    this.barRightCap.rotation.z = -Math.PI / 2;
     this.barLeftCollar = enableShadows(
-      new Mesh(unitCyl, this.hardwareMaterials.brass),
+      new Mesh(turnedCollarGeo, this.hardwareMaterials.brass),
       false,
       true,
     );
     this.barLeftCollar.rotation.z = Math.PI / 2;
     this.barRightCollar = enableShadows(
-      new Mesh(unitCyl, this.hardwareMaterials.brass),
+      new Mesh(turnedCollarGeo, this.hardwareMaterials.brass),
       false,
       true,
     );
     this.barRightCollar.rotation.z = Math.PI / 2;
     this.pullClamp = enableShadows(
-      new Mesh(unitBox, this.hardwareMaterials.bracket),
+      new Mesh(housingGeo, this.hardwareMaterials.bracket),
     );
     this.pullStem = enableShadows(
-      new Mesh(unitBox, this.hardwareMaterials.brass),
+      new Mesh(turnedCollarGeo, this.hardwareMaterials.brass),
       true,
       true,
     );
+    this.pullStem.rotation.x = Math.PI / 2;
     this.pullRing = enableShadows(
       new Mesh(pullRingGeo, this.hardwareMaterials.brass),
     );
     this.bottomBarGroup.add(
       this.barRod,
+      this.barClothClamp,
       this.barLeftCap,
       this.barRightCap,
       this.barLeftCollar,
@@ -538,6 +787,40 @@ export class MapProjection3D {
       ctx.app.onFrame((_, dt) => this.frame(dt), -0.45),
     ];
     this.layout();
+  }
+
+  bindPbrTextures() {
+    const applyToMat = (mat, set, normalScale = 0.25) => {
+      if (!set || !mat || this.disposed) return;
+      mat.map = set.diffuse;
+      mat.roughnessMap = set.roughness;
+      mat.normalMap = set.normal;
+      mat.normalScale.set(normalScale, normalScale);
+      mat.needsUpdate = true;
+    };
+    const clothPromise = loadScreenPbrSet("cloth", PBR_MAP_URLS.cloth, 1, 1);
+    clothPromise?.then((set) => {
+      if (!set || this.disposed) return;
+      this.material.hooks.textures.clothDiff = set.diffuse;
+      this.material.hooks.textures.clothRough = set.roughness;
+      this.material.hooks.textures.clothNormal = set.normal;
+      this.material.needsUpdate = true;
+      this.app.invalidate();
+    });
+    const metalPromise = loadScreenPbrSet("darkMetal", PBR_MAP_URLS.darkMetal, 4, 1);
+    metalPromise?.then((set) => {
+      if (!set || this.disposed) return;
+      applyToMat(this.hardwareMaterials.housing, set, 0.28);
+      applyToMat(this.hardwareMaterials.bevel, set, 0.22);
+      applyToMat(this.hardwareMaterials.bracket, set, 0.24);
+      this.app.invalidate();
+    });
+    const brassPromise = loadScreenPbrSet("brass", PBR_MAP_URLS.brass, 2, 2);
+    brassPromise?.then((set) => {
+      if (!set || this.disposed) return;
+      applyToMat(this.hardwareMaterials.brass, set, 0.22);
+      this.app.invalidate();
+    });
   }
 
   isReducedMotion() {
@@ -582,8 +865,8 @@ export class MapProjection3D {
     const deploy = Math.max(0, Math.min(1, this.material.projUniforms.uDeploy.value));
     const barZ = topZ + deploy * height;
     this.bottomBarGroup.position.set(0, screenY + 0.002, barZ);
-    this.bottomBarGroup.visible = deploy > 0.015;
-    this.mesh.visible = deploy > 0.006;
+    this.bottomBarGroup.visible = this.active || deploy > 0.015;
+    this.mesh.visible = deploy > 0.012;
     this.pullBarBounds.y = screenY + 0.002;
     this.pullBarBounds.z = barZ;
     this.pullBarBounds.halfWidth = width * 0.5 + 0.04;
@@ -660,24 +943,26 @@ export class MapProjection3D {
 
     // Size weighted bottom dark-metal dowel bar + brass accents + centered pull-ring
     const rodW = screenW + 0.032;
-    const endCapLen = 0.028;
-    const rodDia = 0.024;
+    const endCapLen = 0.034;
+    const rodDia = 0.025;
     this.barRod.scale.set(rodDia, rodW, rodDia);
+    this.barClothClamp.scale.set(screenW + 0.008, 0.009, 0.016);
+    this.barClothClamp.position.set(0, 0.0055, -0.008);
     this.barLeftCap.scale.set(rodDia + 0.005, endCapLen, rodDia + 0.005);
-    this.barLeftCap.position.set(-rodW * 0.5 - endCapLen * 0.35, 0, 0);
+    this.barLeftCap.position.set(-rodW * 0.5 - endCapLen * 0.42, 0, 0);
     this.barRightCap.scale.set(rodDia + 0.005, endCapLen, rodDia + 0.005);
-    this.barRightCap.position.set(rodW * 0.5 + endCapLen * 0.35, 0, 0);
-    this.barLeftCollar.scale.set(rodDia + 0.006, 0.007, rodDia + 0.006);
+    this.barRightCap.position.set(rodW * 0.5 + endCapLen * 0.42, 0, 0);
+    this.barLeftCollar.scale.set(rodDia + 0.007, 0.009, rodDia + 0.007);
     this.barLeftCollar.position.set(-rodW * 0.5 + 0.004, 0, 0);
-    this.barRightCollar.scale.set(rodDia + 0.006, 0.007, rodDia + 0.006);
+    this.barRightCollar.scale.set(rodDia + 0.007, 0.009, rodDia + 0.007);
     this.barRightCollar.position.set(rodW * 0.5 - 0.004, 0, 0);
-    this.pullClamp.scale.set(0.052, 0.015, 0.028);
-    this.pullClamp.position.set(0, 0.001, 0.006);
-    this.pullStem.scale.set(0.011, 0.006, 0.016);
+    this.pullClamp.scale.set(0.058, 0.019, 0.032);
+    this.pullClamp.position.set(0, 0.001, 0.005);
+    this.pullStem.scale.set(0.013, 0.018, 0.013);
     this.pullStem.position.set(0, 0.001, 0.019);
-    this.pullRing.position.set(0, 0.001, 0.036);
-    this.pullBarBounds.ringRadius = 0.064;
-    this.pullBarBounds.halfDepth = 0.062;
+    this.pullRing.position.set(0, 0.001, 0.039);
+    this.pullBarBounds.ringRadius = 0.068;
+    this.pullBarBounds.halfDepth = 0.065;
 
     this.syncHardwarePositions();
     this.app.invalidate();
@@ -749,7 +1034,7 @@ export class MapProjection3D {
     if (this.disposed || !this.active) return;
     this.manualDragging = true;
     this.killMotionTweens();
-    const clamped = Math.max(0.18, Math.min(1, Number(deployRatio) || 1));
+    const clamped = Math.max(HOVER_DEPLOY, Math.min(1, Number(deployRatio) || HOVER_DEPLOY));
     const uniforms = this.material.projUniforms;
     uniforms.uDeploy.value = clamped;
     uniforms.uLamp.value = clamped >= 0.94 ? (clamped - 0.94) / 0.06 : 0;
@@ -758,12 +1043,12 @@ export class MapProjection3D {
     this.app.invalidate();
   }
 
-  releaseManualPull(shouldPeek = false) {
+  releaseManualPull(shouldHover = false) {
     if (this.disposed || !this.active) return;
     this.manualDragging = false;
     this.setState({
       active: true,
-      peek: Boolean(shouldPeek),
+      peek: Boolean(shouldHover),
       opacity: this.material.projUniforms.uOpacity.value,
     });
   }
@@ -799,7 +1084,7 @@ export class MapProjection3D {
       this.object.visible = true;
       this.markDirty();
       this.killMotionTweens();
-      const targetDeploy = nextPeek ? PEEK_DEPLOY : 1;
+      const targetDeploy = nextPeek ? HOVER_DEPLOY : 1;
       if (!immediate) {
         playSound("scene.transition", { volume: 0.17 });
       }
@@ -888,14 +1173,20 @@ export class MapProjection3D {
           );
         }
       }
-    } else if (nextActive && wasActive && (nextPeek !== wasPeek || uniforms.uDeploy.value < 0.99 || uniforms.uLamp.value < 0.99)) {
+    } else if (
+      nextActive &&
+      wasActive &&
+      (nextPeek !== wasPeek ||
+        Math.abs(uniforms.uDeploy.value - (nextPeek ? HOVER_DEPLOY : 1)) > 0.015 ||
+        Math.abs(uniforms.uLamp.value - (nextPeek ? 0 : 1)) > 0.015)
+    ) {
       this.killMotionTweens();
       this.object.visible = true;
       if (nextPeek) {
-        // Physical lift-to-peek: cut lamp and roll white screen partway up to reveal clues underneath
+        // Physical ratchet latch-hover: cut lamp and roll screen cleanly to top cassette to expose full tabletop clues
         if (instant) {
           uniforms.uLamp.value = 0;
-          uniforms.uDeploy.value = PEEK_DEPLOY;
+          uniforms.uDeploy.value = HOVER_DEPLOY;
           uniforms.uRipple.value = 0;
           this.syncHardwarePositions();
         } else {
@@ -918,8 +1209,8 @@ export class MapProjection3D {
           tl.to(
             uniforms.uDeploy,
             {
-              value: PEEK_DEPLOY,
-              duration: whenMotion(0.28),
+              value: HOVER_DEPLOY,
+              duration: whenMotion(0.32),
               ease: "power2.out",
               onUpdate: () => {
                 this.syncHardwarePositions();
@@ -928,6 +1219,15 @@ export class MapProjection3D {
             },
             0.03,
           );
+          if (!immediate && !wasPeek) {
+            tl.call(
+              () => {
+                playSound("polaroid.dock", { volume: 0.14, rate: 1.18 });
+              },
+              null,
+              whenMotion(0.3),
+            );
+          }
         }
       } else {
         // Return from peek: roll back down smoothly, then re-ignite projector lamp

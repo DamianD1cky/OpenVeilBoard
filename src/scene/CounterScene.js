@@ -42,7 +42,9 @@ import { ClockAtmosphere3D } from "./ClockAtmosphere3D.js";
 import { TableDiceLayer } from "./TableDiceLayer.js";
 import { NoteProjection } from "./NoteProjection.js";
 import {
+  HOVER_DEPLOY,
   MapProjection3D,
+  SCREEN_LATCH_THRESHOLDS,
   projectWorldPointToMapUv,
   resolveMapProjectionSceneRules,
 } from "./MapProjection3D.js";
@@ -602,7 +604,7 @@ export class CounterScene {
       uiInspect: this.uiInspect,
       mapProjectionState: this.mapProjectionState,
     });
-    const hideStamps = this.routeActive || (nextActive && !nextPeek);
+    const hideStamps = this.routeActive || nextActive;
     this.syncFieldMode();
     this.syncWellVisibility();
     this.field.setSwept(rules.sweepField);
@@ -618,7 +620,7 @@ export class CounterScene {
       return;
     }
 
-    const targetDim = nextActive ? (nextPeek ? 0.14 : 0.84) : 0;
+    const targetDim = nextActive ? (nextPeek ? 0 : 0.84) : 0;
     const dimDelay =
       nextActive && !wasActive && !nextPeek && !immediate ? whenMotion(0.32) : 0;
     const dimDur =
@@ -1281,8 +1283,7 @@ export class CounterScene {
       uiInspect: this.uiInspect,
       mapProjectionState: this.mapProjectionState,
     });
-    const hideStamps =
-      this.routeActive || (mapActive && !this.mapProjectionState.peek);
+    const hideStamps = this.routeActive || mapActive;
     this.field.setSwept(rules.sweepField);
     this.dice?.setSwept(rules.sweepDice);
     this.rope.setVisible(!rules.sweepField);
@@ -1500,7 +1501,7 @@ export class CounterScene {
       uiInspect: this.uiInspect,
       mapProjectionState: this.mapProjectionState,
     });
-    this.field.enabled = rules.fieldEnabled;
+    this.field.enabled = rules.fieldEnabled && !this.pullBarDragging;
   }
   getCanvas() {
     return this.app?.canvas ?? null;
@@ -1540,11 +1541,13 @@ export class CounterScene {
   hitPullBarAtClient(clientX, clientY) {
     const bar = this.mapProjection?.getPullBarBounds?.();
     const bounds = this.mapProjection?.getPlaneBounds?.();
-    if (!bar || !bounds || (bounds.deploy ?? 0) < 0.12) return null;
+    if (!bar || !bounds || !this.mapProjectionState.active || (bounds.deploy ?? 0) < 0.02) {
+      return null;
+    }
     const hit = this.intersectMapPlaneAtClient(clientX, clientY, bar.y);
     if (!hit) return null;
-    const ringDist = Math.hypot(hit.x, hit.z - (bar.z + 0.036));
-    const onRing = ringDist <= (bar.ringRadius ?? 0.064);
+    const ringDist = Math.hypot(hit.x, hit.z - (bar.z + 0.039));
+    const onRing = ringDist <= (bar.ringRadius ?? 0.072);
     const onRod =
       Math.abs(hit.x) <= bar.halfWidth &&
       Math.abs(hit.z - bar.z) <= (bar.halfDepth ?? 0.062);
@@ -1581,11 +1584,21 @@ export class CounterScene {
       if (this.field?.downState) return;
       if (event.button === 0 && this.hitPullBarAtClient(event.clientX, event.clientY)) {
         event.preventDefault();
+        event.stopImmediatePropagation();
         this.pullBarDragging = true;
         this.pullBarHovered = true;
+        this.pullBarStartClientY = event.clientY;
+        this.pullBarStartPeek = Boolean(this.mapProjectionState.peek);
+        this.pullBarMoved = false;
+        this.pullBarLastDeploy =
+          this.mapProjection?.getDeployProgress?.() ??
+          (this.pullBarStartPeek ? HOVER_DEPLOY : 1);
         canvas.style.cursor = "grabbing";
+        this.syncFieldMode();
         this.projectionDimTween?.kill?.();
-        this.mapPeekHandler?.(true);
+        if (!this.pullBarStartPeek) {
+          this.mapPeekHandler?.(true);
+        }
         return;
       }
       const uv = this.projectClientToMapUv(event.clientX, event.clientY);
@@ -1605,15 +1618,16 @@ export class CounterScene {
           bounds.floorY,
         );
         if (!hit) return;
+        if (Math.abs(event.clientY - (this.pullBarStartClientY ?? event.clientY)) > 6) {
+          this.pullBarMoved = true;
+        }
         const ratio = Math.max(
-          0.18,
+          HOVER_DEPLOY,
           Math.min(1, (hit.z - bounds.topZ) / bounds.screenHeight),
         );
+        this.pullBarLastDeploy = ratio;
         this.mapProjection?.setManualPullDeploy?.(ratio);
-        const dimLevel = Math.max(
-          0.14,
-          0.84 * Math.max(0, (ratio - 0.52) / 0.48),
-        );
+        const dimLevel = 0.84 * Math.max(0, (ratio - 0.42) / 0.58);
         this.projectionDim.level = dimLevel;
         this.applyProjectionDimToLights();
         this.dust?.setProjectionBoost?.(dimLevel);
@@ -1631,14 +1645,25 @@ export class CounterScene {
     };
     const onPointerUp = (event) => {
       if (this.pullBarDragging) {
+        const wasHover = Boolean(this.pullBarStartPeek);
+        const moved = Boolean(this.pullBarMoved);
+        const lastDeploy =
+          this.pullBarLastDeploy ??
+          this.mapProjection?.getDeployProgress?.() ??
+          (wasHover ? HOVER_DEPLOY : 1);
+        const nextHover = !moved
+          ? !wasHover
+          : wasHover
+            ? lastDeploy <= SCREEN_LATCH_THRESHOLDS.toDeploy
+            : lastDeploy < SCREEN_LATCH_THRESHOLDS.toHover;
         this.pullBarDragging = false;
         this.pullBarHovered = false;
         canvas.style.cursor = "";
-        this.mapPeekHandler?.(false);
+        this.mapPeekHandler?.(nextHover);
         this.setMapProjection({
           active: this.mapProjectionState.active,
           opacity: this.mapProjectionState.opacity,
-          peek: false,
+          peek: nextHover,
         });
         return;
       }
@@ -1658,7 +1683,7 @@ export class CounterScene {
       if (!isProjectionInputActive()) return;
       dispatch("contextmenu", event, false);
     };
-    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointerdown", onPointerDown, true);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("dblclick", onDblClick);
     canvas.addEventListener("contextmenu", onContextMenu);
@@ -1666,7 +1691,7 @@ export class CounterScene {
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerUp);
     this.cleanups.push(() => {
-      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointerdown", onPointerDown, true);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("dblclick", onDblClick);
       canvas.removeEventListener("contextmenu", onContextMenu);

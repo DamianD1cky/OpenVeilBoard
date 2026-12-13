@@ -578,8 +578,11 @@ export function TacticalMapView({
 
   // Keyboard shortcuts (Owlbear muscle memory)
   useEffect(() => {
-    if (!open || modalBlocked) {
+    if (!open) {
       setProjectionPeek(false);
+      return;
+    }
+    if (modalBlocked) {
       return;
     }
     const onKey = (e: KeyboardEvent) => {
@@ -594,9 +597,15 @@ export function TacticalMapView({
         !e.altKey &&
         !/BUTTON|A/.test(document.activeElement?.tagName ?? "");
       if (e.code === "Backquote" || isSpacePeek) {
-        if (!framed || !indentRect) return;
+        if (!framed || !indentRect || e.repeat) return;
         e.preventDefault();
-        setProjectionPeek(true);
+        setProjectionPeek((prev) => !prev);
+        return;
+      }
+      if (projectionPeek) {
+        if (e.key === "Escape") {
+          onClose();
+        }
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
@@ -640,27 +649,16 @@ export function TacticalMapView({
         else engineRef.current?.fitToScreen();
       }
     };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Backquote" || e.code === "Space") {
-        setProjectionPeek(false);
-      }
-    };
-    const onBlur = () => {
-      setProjectionPeek(false);
-    };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
     };
   }, [
     open,
     modalBlocked,
     framed,
     indentRect,
+    projectionPeek,
     store,
     libraryOpen,
     addingToken,
@@ -935,6 +933,34 @@ export function TacticalMapView({
       aria-label="战术地图桌面"
       aria-hidden={!open}
     >
+      {open && framed && indentRect && projectionPeek && (
+        <div
+          className="tmap-hover-latch-bar"
+          role="toolbar"
+          aria-label="白幕悬停控制"
+        >
+          <span className="tmap-hover-latch-tag">
+            <i className="tmap-hover-latch-dot" aria-hidden="true" />
+            白幕已悬停
+          </span>
+          <button
+            type="button"
+            className="tmap-pill tmap-hover-latch-drop"
+            onClick={() => setProjectionPeek(false)}
+            title="拉下白幕并恢复地图投影（快捷键 Space / `，或向下拖顶部黄铜拉环）"
+          >
+            拉下白幕
+          </button>
+          <button
+            type="button"
+            className="tmap-pill tmap-hover-latch-close"
+            onClick={onClose}
+            title="收起白幕退出地图 (Esc)"
+          >
+            收起
+          </button>
+        </div>
+      )}
       {fallbackProjected2d && <div className="tmap-proj-optics" aria-hidden="true" />}
       {isDiorama ? (
         <canvas
@@ -1092,13 +1118,10 @@ export function TacticalMapView({
               <button
                 type="button"
                 className={`tmap-pill ${projectionPeek ? "active" : ""}`}
-                onPointerDown={() => setProjectionPeek(true)}
-                onPointerUp={() => setProjectionPeek(false)}
-                onPointerLeave={() => setProjectionPeek(false)}
-                onPointerCancel={() => setProjectionPeek(false)}
-                title="按住临时向上卷起白幕查看下方线索卡（快捷键 Space / `，或直接拖底部拉环）"
+                onClick={() => setProjectionPeek((v) => !v)}
+                title="将白幕上拉悬停在顶部，完整查看并操作下方台面线索（快捷键 Space / `，或拖底部黄铜拉环上拉悬停）"
               >
-                拉起窥视
+                {projectionPeek ? "拉下白幕" : "悬停看桌"}
               </button>
             </div>
           )}
