@@ -47,6 +47,7 @@ import {
   PARKED_DEPLOY,
   SCREEN_LATCH_THRESHOLDS,
   projectWorldPointToMapUv,
+  projectWorldPointToScrolledMapUv,
   resolveMapProjectionSceneRules,
 } from "./MapProjection3D.js";
 import { Opening } from "./Opening.js";
@@ -583,7 +584,7 @@ export class CounterScene {
     immediate = false,
   } = {}) {
     const nextActive = Boolean(active);
-    const nextPeek = Boolean(peek);
+    const nextPeek = this.pullBarDragging && nextActive ? true : Boolean(peek);
     const wasActive = this.mapProjectionState.active;
     const wasPeek = this.mapProjectionState.peek;
     this.mapProjectionState = {
@@ -626,32 +627,13 @@ export class CounterScene {
       return;
     }
 
-    const targetDim = nextActive ? (nextPeek ? 0 : 0.3) : 0;
-    const dimDelay =
-      nextActive && !wasActive && !nextPeek && !immediate ? whenMotion(0.32) : 0;
-    const dimDur =
-      nextActive && !wasActive && !nextPeek
-        ? whenMotion(0.42)
-        : whenMotion(nextActive && nextPeek !== wasPeek ? 0.28 : 0.34);
+    // Printed linen wall-map scroll uses natural room light & tree shadows without artificial projector dimming
     this.projectionDimTween?.kill?.();
-    if (immediate || this.motionPreference?.matches) {
-      this.projectionDim.level = targetDim;
+    this.projectionDimTween = null;
+    if (this.projectionDim.level !== 0) {
+      this.projectionDim.level = 0;
       this.applyProjectionDimToLights();
-      this.dust?.setProjectionBoost?.(targetDim);
-    } else {
-      this.projectionDimTween = gsap.to(this.projectionDim, {
-        level: targetDim,
-        delay: dimDelay,
-        duration: dimDur,
-        ease: "power2.out",
-        onUpdate: () => {
-          this.applyProjectionDimToLights();
-          this.dust?.setProjectionBoost?.(this.projectionDim.level);
-        },
-        onComplete: () => {
-          this.projectionDimTween = null;
-        },
-      });
+      this.dust?.setProjectionBoost?.(0);
     }
 
     this.mapProjection?.setState({
@@ -1533,19 +1515,25 @@ export class CounterScene {
     if (!bounds) return null;
     const hit = this.intersectMapPlaneAtClient(clientX, clientY, bounds.floorY);
     if (!hit) return null;
-    const uv = projectWorldPointToMapUv(
-      hit.x,
-      hit.z,
-      bounds.width,
-      bounds.height,
-      bounds.centerX ?? 0,
-      bounds.centerZ ?? 0,
+    return projectWorldPointToScrolledMapUv(hit.x, hit.z, bounds);
+  }
+  isClientOnUnrolledScroll(clientX, clientY) {
+    const bounds = this.mapProjection?.getPlaneBounds?.();
+    if (!bounds || (bounds.deploy ?? 0) <= PARKED_DEPLOY + 0.02) return false;
+    const hit = this.intersectMapPlaneAtClient(clientX, clientY, bounds.floorY);
+    if (!hit) return false;
+    const bottomVisibleZ = bounds.topZ + (bounds.deploy ?? 0) * bounds.screenHeight;
+    return (
+      Math.abs(hit.x - (bounds.centerX ?? 0)) <= bounds.screenWidth * 0.5 &&
+      hit.z >= bounds.topZ &&
+      hit.z <= bottomVisibleZ
     );
-    if (!uv) return null;
-    if (this.mapProjectionState.peek || (bounds.deploy ?? 1) < 0.85) {
-      return { ...uv, inside: false };
-    }
-    return uv;
+  }
+  getMapProjectionState() {
+    return { ...this.mapProjectionState };
+  }
+  isPullBarDragging() {
+    return Boolean(this.pullBarDragging);
   }
   hitPullBarAtClient(clientX, clientY) {
     const bar = this.mapProjection?.getPullBarBounds?.();
@@ -1665,58 +1653,103 @@ export class CounterScene {
               ? HOVER_DEPLOY
               : 1
             : PARKED_DEPLOY);
+        this.field?.hover?.(null);
         canvas.style.cursor = "grabbing";
         this.mapProjection?.setPullBarHovered?.(true);
         this.syncFieldMode();
         this.projectionDimTween?.kill?.();
-        if (this.pullBarStartActive && !this.pullBarStartPeek) {
+        if (!this.pullBarStartActive) {
+          // Mount & render live map canvas immediately on grab so the very first millimeter unrolls with map ink
+          this.mapProjectionState.active = true;
+          this.mapProjectionState.peek = true;
+          this.mapPeekHandler?.(true);
+          this.pullScreenHandler?.(true);
+        } else if (!this.pullBarStartPeek) {
+          this.mapProjectionState.peek = true;
           this.mapPeekHandler?.(true);
         }
         return;
       }
       if (!isProjectionInputActive()) return;
       const uv = this.projectClientToMapUv(event.clientX, event.clientY);
-      if (!uv || !uv.inside) return;
-      this.mapPointerActive = true;
-      this.mapInputHandler({ type: "pointerdown", event, uv });
+      const onScroll = Boolean(
+        uv?.inside || this.isClientOnUnrolledScroll(event.clientX, event.clientY),
+      );
+      if (!onScroll) return;
+      event.stopImmediatePropagation();
+      this.field?.hover?.(null);
+      if (uv?.inside) {
+        this.mapPointerActive = true;
+        this.mapInputHandler({ type: "pointerdown", event, uv });
+      }
     };
-    const onPointerMove = (event) => {
+    const handlePullDragMove = (event) => {
+      const bounds = this.mapProjection?.getPlaneBounds?.();
+      if (!bounds || !bounds.screenHeight) return;
+      const hit = this.intersectMapPlaneAtClient(
+        event.clientX,
+        event.clientY,
+        bounds.floorY,
+      );
+      if (!hit) return;
+      if (Math.abs(event.clientY - (this.pullBarStartClientY ?? event.clientY)) > 6) {
+        this.pullBarMoved = true;
+      }
+      const ratio = Math.max(
+        PARKED_DEPLOY,
+        Math.min(1, (hit.z - bounds.topZ) / bounds.screenHeight),
+      );
+      this.pullBarLastDeploy = ratio;
+      this.mapProjection?.setManualPullDeploy?.(ratio);
+    };
+    const onCanvasPointerMove = (event) => {
       if (this.field?.downState) return;
       if (this.pullBarDragging) {
-        const bounds = this.mapProjection?.getPlaneBounds?.();
-        if (!bounds || !bounds.screenHeight) return;
-        const hit = this.intersectMapPlaneAtClient(
-          event.clientX,
-          event.clientY,
-          bounds.floorY,
-        );
-        if (!hit) return;
-        if (Math.abs(event.clientY - (this.pullBarStartClientY ?? event.clientY)) > 6) {
-          this.pullBarMoved = true;
-        }
-        const ratio = Math.max(
-          PARKED_DEPLOY,
-          Math.min(1, (hit.z - bounds.topZ) / bounds.screenHeight),
-        );
-        this.pullBarLastDeploy = ratio;
-        this.mapProjection?.setManualPullDeploy?.(ratio);
-        const dimLevel = 0.3 * Math.max(0, (ratio - 0.42) / 0.58);
-        this.projectionDim.level = dimLevel;
-        this.applyProjectionDimToLights();
-        this.dust?.setProjectionBoost?.(dimLevel);
+        this.field?.hover?.(null);
+        canvas.style.cursor = "grabbing";
+        event.stopImmediatePropagation();
+        handlePullDragMove(event);
         return;
       }
       if (!this.mapPointerActive && (isPullScreenMounted() || isProjectionInputActive())) {
         const overBar = Boolean(this.hitPullBarAtClient(event.clientX, event.clientY));
         if (overBar !== this.pullBarHovered) {
           this.pullBarHovered = overBar;
-          canvas.style.cursor = overBar ? "grab" : "";
           this.mapProjection?.setPullBarHovered?.(overBar);
+          if (overBar && !this.mapProjectionState.active) {
+            this.pullScreenHandler?.("prepare");
+          }
         }
-        if (overBar) return;
+        if (overBar) {
+          this.field?.hover?.(null);
+          canvas.style.cursor = "grab";
+          event.stopImmediatePropagation();
+          return;
+        } else if (canvas.style.cursor === "grab") {
+          canvas.style.cursor = "";
+        }
       }
       if (!isProjectionInputActive()) return;
-      dispatch("pointermove", event, this.mapPointerActive);
+      if (this.mapPointerActive) {
+        this.field?.hover?.(null);
+        event.stopImmediatePropagation();
+        dispatch("pointermove", event, true);
+        return;
+      }
+      if (this.isClientOnUnrolledScroll(event.clientX, event.clientY)) {
+        this.field?.hover?.(null);
+        event.stopImmediatePropagation();
+        dispatch("pointermove", event, false);
+      }
+    };
+    const onWindowPointerMove = (event) => {
+      if (this.field?.downState) return;
+      if (this.pullBarDragging) {
+        handlePullDragMove(event);
+        return;
+      }
+      if (!this.mapPointerActive || !isProjectionInputActive()) return;
+      dispatch("pointermove", event, true);
     };
     const onPointerUp = (event) => {
       if (this.pullBarDragging) {
@@ -1733,9 +1766,7 @@ export class CounterScene {
         this.mapProjection?.setPullBarHovered?.(false);
         if (!wasActive) {
           // Started from parked top cassette on clue board
-          const shouldOpen =
-            !moved || lastDeploy >= SCREEN_LATCH_THRESHOLDS.openFromParked;
-          if (shouldOpen) {
+          if (!moved || lastDeploy >= SCREEN_LATCH_THRESHOLDS.openFromParked) {
             this.mapPeekHandler?.(false);
             this.pullScreenHandler?.(true);
             this.setMapProjection({
@@ -1743,7 +1774,19 @@ export class CounterScene {
               opacity: this.mapProjectionState.opacity,
               peek: false,
             });
+          } else if (lastDeploy >= SCREEN_LATCH_THRESHOLDS.retractToParked) {
+            // Pulled partway down from top -> immediately latch & hover at chosen split-view height
+            this.mapPeekHandler?.(true);
+            this.pullScreenHandler?.(true);
+            this.setMapProjection({
+              active: true,
+              opacity: this.mapProjectionState.opacity,
+              peek: true,
+              hoverDeploy: lastDeploy,
+            });
           } else {
+            this.mapPeekHandler?.(false);
+            this.pullScreenHandler?.(false);
             this.setMapProjection({
               active: false,
               opacity: this.mapProjectionState.opacity,
@@ -1811,30 +1854,53 @@ export class CounterScene {
       dispatch("pointerup", event, true);
     };
     const onWheel = (event) => {
+      if (this.pullBarDragging) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (!isProjectionInputActive()) return;
-      dispatch("wheel", event, false);
+      const uv = this.projectClientToMapUv(event.clientX, event.clientY);
+      const onScroll = Boolean(
+        uv?.inside || this.isClientOnUnrolledScroll(event.clientX, event.clientY),
+      );
+      if (!onScroll) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (uv?.inside) {
+        this.mapInputHandler({ type: "wheel", event, uv });
+      }
     };
     const onDblClick = (event) => {
       if (!isProjectionInputActive()) return;
-      dispatch("dblclick", event, false);
+      const uv = this.projectClientToMapUv(event.clientX, event.clientY);
+      if (!uv || !uv.inside) return;
+      event.stopImmediatePropagation();
+      this.mapInputHandler({ type: "dblclick", event, uv });
     };
     const onContextMenu = (event) => {
       if (!isProjectionInputActive()) return;
-      dispatch("contextmenu", event, false);
+      const uv = this.projectClientToMapUv(event.clientX, event.clientY);
+      if (!uv || !uv.inside) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.mapInputHandler({ type: "contextmenu", event, uv });
     };
     canvas.addEventListener("pointerdown", onPointerDown, true);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    canvas.addEventListener("dblclick", onDblClick);
-    canvas.addEventListener("contextmenu", onContextMenu);
-    window.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointermove", onCanvasPointerMove, true);
+    canvas.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    canvas.addEventListener("dblclick", onDblClick, true);
+    canvas.addEventListener("contextmenu", onContextMenu, true);
+    window.addEventListener("pointermove", onWindowPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerUp);
     this.cleanups.push(() => {
       canvas.removeEventListener("pointerdown", onPointerDown, true);
-      canvas.removeEventListener("wheel", onWheel);
-      canvas.removeEventListener("dblclick", onDblClick);
-      canvas.removeEventListener("contextmenu", onContextMenu);
-      window.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointermove", onCanvasPointerMove, true);
+      canvas.removeEventListener("wheel", onWheel, true);
+      canvas.removeEventListener("dblclick", onDblClick, true);
+      canvas.removeEventListener("contextmenu", onContextMenu, true);
+      window.removeEventListener("pointermove", onWindowPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
     });

@@ -15,6 +15,7 @@ import {
   SCREEN_LATCH_THRESHOLDS,
   SCREEN_MASK_BORDERS,
   projectWorldPointToMapUv,
+  projectWorldPointToScrolledMapUv,
   resolveMapProjectionSceneRules,
 } from "../src/scene/MapProjection3D.js";
 import { ClockAtmosphere3D } from "../src/scene/ClockAtmosphere3D.js";
@@ -162,27 +163,41 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   // Latch-hover with reduced motion -> retracts screen neatly to top cassette exposing full desk while keeping pull-bar visible
   proj.setState({ active: true, opacity: 0.9, peek: true });
   assert.ok(Math.abs(proj.material.projUniforms.uDeploy.value - HOVER_DEPLOY) < 1e-6);
-  assert.equal(proj.material.projUniforms.uLamp.value, 0);
+  assert.equal(proj.material.projUniforms.uLamp.value, 1, "printed map remains visible directly on unrolled linen");
   assert.equal(proj.bottomBarGroup.visible, true, "weighted bar & 3D brass pull-ring stay visible when latched in hover");
   assert.ok(proj.getPullBarBounds().z < 0, "bottom weighted bar retracts toward top roller while peeking");
 
-  // Return from peek -> back to full deploy & lamp lit
+  // Return from peek -> back to full deploy
   proj.setState({ active: true, opacity: 0.9, peek: false });
   assert.equal(proj.material.projUniforms.uDeploy.value, 1);
   assert.equal(proj.material.projUniforms.uLamp.value, 1);
 
-  // Manual brass pull-ring drag adjusts deploy & can latch into arbitrary mid-hover or spring back down
+  // Manual brass pull-ring drag adjusts deploy with immediate printed map & scrolled UV hit-testing
   proj.setManualPullDeploy(0.42);
   assert.ok(Math.abs(proj.getDeployProgress() - 0.42) < 1e-6);
-  assert.equal(proj.material.projUniforms.uLamp.value, 0);
+  assert.equal(proj.material.projUniforms.uLamp.value, 1, "map ink unrolls live on cloth during drag");
   assert.equal(proj.isAnimating(), true);
   assert.ok(0.42 < SCREEN_LATCH_THRESHOLDS.toHover);
   proj.releaseManualPull(true, 0.42);
   assert.ok(Math.abs(proj.getDeployProgress() - 0.42) < 1e-6, "mid-pull release hovers at chosen height");
-  assert.equal(proj.material.projUniforms.uLamp.value, 0);
   assert.equal(proj.peek, true);
-  proj.setManualPullDeploy(0.75);
-  assert.ok(0.75 > SCREEN_LATCH_THRESHOLDS.toDeploy);
+  const midBounds = proj.getPlaneBounds();
+  // Verify scrolled UV at half-hover: points on upper unrolled cloth hit lower portion of map; points below bar are outside
+  const onUnrolledCloth = projectWorldPointToScrolledMapUv(
+    0,
+    midBounds.topZ + 0.25 * midBounds.screenHeight,
+    midBounds,
+  );
+  assert.equal(onUnrolledCloth.inside, true, "upper unrolled linen map is directly interactive while mid-hovering");
+  assert.ok(onUnrolledCloth.v > 0.7 && onUnrolledCloth.v < 0.95, `expected bottom-first rolled map v in (0.7, 0.95), got ${onUnrolledCloth.v}`);
+  const belowWeightedBar = projectWorldPointToScrolledMapUv(
+    0,
+    midBounds.topZ + 0.72 * midBounds.screenHeight,
+    midBounds,
+  );
+  assert.equal(belowWeightedBar.inside, false, "exposed clue board below weighted bar passes through to clues");
+  proj.setManualPullDeploy(0.8);
+  assert.ok(0.8 > SCREEN_LATCH_THRESHOLDS.toDeploy);
   proj.releaseManualPull(false);
   assert.equal(proj.getDeployProgress(), 1);
   assert.equal(proj.material.projUniforms.uLamp.value, 1);
@@ -196,20 +211,19 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.equal(proj.bottomBarGroup.visible, true, "top brass pull-ring remains visible for manual pull-down");
   motionPreference.matches = false;
   proj.setState({ active: true, opacity: 0.92, peek: false });
-  assert.ok(proj.sequenceTimeline !== null, "open creates sequential deploy->lamp timeline");
+  assert.ok(proj.sequenceTimeline !== null, "open creates smooth physical unroll timeline");
   proj.sequenceTimeline.seek(0.2);
   assert.ok(proj.material.projUniforms.uDeploy.value > 0.3, "screen unrolls during phase 1");
-  assert.equal(proj.material.projUniforms.uLamp.value, 0, "projector lamp stays off until screen finishes pulling down");
+  assert.equal(proj.material.projUniforms.uLamp.value, 1, "printed map is immediately visible while unrolling");
   proj.sequenceTimeline.seek(proj.sequenceTimeline.duration(), false);
   assert.equal(proj.material.projUniforms.uDeploy.value, 1);
   assert.equal(proj.material.projUniforms.uLamp.value, 1);
 
-  // Close with normal motion -> lamp cuts off before screen finishes rolling back up
+  // Close with normal motion -> rolls smoothly straight up into top cassette
   proj.setState({ active: false });
   assert.ok(proj.sequenceTimeline !== null);
-  proj.sequenceTimeline.seek(0.15);
-  assert.equal(proj.material.projUniforms.uLamp.value, 0, "lamp cuts off first on close");
-  assert.ok(proj.material.projUniforms.uDeploy.value > 0.2, "screen is still rolling back up after lamp cuts");
+  proj.sequenceTimeline.seek(0.12);
+  assert.ok(proj.material.projUniforms.uDeploy.value < 0.95 && proj.material.projUniforms.uDeploy.value > PARKED_DEPLOY, "screen rolls smoothly back up");
   proj.sequenceTimeline.seek(proj.sequenceTimeline.duration(), false);
   assert.ok(Math.abs(proj.getDeployProgress() - PARKED_DEPLOY) < 1e-6);
   assert.equal(proj.object.visible, true);

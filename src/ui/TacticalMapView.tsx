@@ -463,21 +463,12 @@ export function TacticalMapView({
       setScreenDeploying(false);
       return;
     }
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (reduced) {
-      setScreenDeploying(false);
-      return;
-    }
-    setScreenDeploying(true);
-    const timer = window.setTimeout(() => {
-      setScreenDeploying(false);
-    }, 580);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [use3dProjection]);
+    const initialPeek = Boolean(
+      scene3d?.getMapProjectionState?.()?.peek || scene3d?.isPullBarDragging?.(),
+    );
+    setProjectionPeek(initialPeek);
+    setScreenDeploying(false);
+  }, [scene3d, use3dProjection]);
 
   useEffect(() => {
     if (!scene3d?.setMapProjection) return;
@@ -1085,7 +1076,7 @@ export function TacticalMapView({
         </div>
 
         <div className="tmap-cluster">
-          {framed && indentRect && (
+          {framed && indentRect && !use3dProjection && (
             <div className="tmap-proj-controls">
               <input
                 type="range"

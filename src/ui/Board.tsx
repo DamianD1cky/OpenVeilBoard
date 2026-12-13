@@ -180,7 +180,11 @@ export function Board({
   }, [scene, isTerminalMode]);
   useEffect(() => {
     if (!scene?.setPullScreenHandler) return;
-    scene.setPullScreenHandler((shouldOpen: boolean) => {
+    scene.setPullScreenHandler((shouldOpen: boolean | "prepare") => {
+      if (shouldOpen === "prepare") {
+        setMapMounted(true);
+        return;
+      }
       if (shouldOpen) {
         onCloseAccount?.();
         setRoomMenu(false);

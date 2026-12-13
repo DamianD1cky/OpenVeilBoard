@@ -37,10 +37,10 @@ const SCREEN_TOP_EDGE_RATIO = 0.476;
 export const PARKED_DEPLOY = 0.012;
 export const HOVER_DEPLOY = 0.045;
 export const SCREEN_LATCH_THRESHOLDS = Object.freeze({
-  openFromParked: 0.3,
-  retractToParked: 0.22,
-  toHover: 0.72,
-  toDeploy: 0.58,
+  retractToParked: 0.2,
+  openFromParked: 0.72,
+  toHover: 0.76,
+  toDeploy: 0.74,
 });
 
 const PBR_MAP_URLS = Object.freeze({
@@ -62,10 +62,10 @@ const PBR_MAP_URLS = Object.freeze({
 });
 
 export const SCREEN_MASK_BORDERS = Object.freeze({
-  left: 0.032,
-  right: 0.032,
-  top: 0.052,
-  bottom: 0.038,
+  left: 0.016,
+  right: 0.016,
+  top: 0.016,
+  bottom: 0.018,
 });
 
 export function projectWorldPointToMapUv(
@@ -92,6 +92,38 @@ export function projectWorldPointToMapUv(
   const v = (worldZ - centerZ) / height + 0.5;
   const inside = u >= 0 && u <= 1 && v >= 0 && v <= 1;
   return { u, v, inside };
+}
+
+export function projectWorldPointToScrolledMapUv(worldX, worldZ, bounds) {
+  if (!bounds) return null;
+  const deploy = Number.isFinite(bounds.deploy) ? bounds.deploy : 1;
+  const screenH = bounds.screenHeight;
+  const topZ = bounds.topZ;
+  if (
+    !Number.isFinite(worldX) ||
+    !Number.isFinite(worldZ) ||
+    !Number.isFinite(screenH) ||
+    !Number.isFinite(topZ) ||
+    screenH <= 0
+  ) {
+    return null;
+  }
+  if (deploy <= PARKED_DEPLOY + 0.02) {
+    return { u: 0, v: 0, inside: false };
+  }
+  const effectiveCenterZ = (bounds.centerZ ?? 0) - (1 - deploy) * screenH;
+  const uv = projectWorldPointToMapUv(
+    worldX,
+    worldZ,
+    bounds.width,
+    bounds.height,
+    bounds.centerX ?? 0,
+    effectiveCenterZ,
+  );
+  if (!uv) return null;
+  const bottomVisibleZ = topZ + deploy * screenH;
+  const onVisibleCloth = worldZ >= topZ && worldZ <= bottomVisibleZ;
+  return { ...uv, inside: Boolean(uv.inside && onVisibleCloth) };
 }
 
 export function resolveMapProjectionSceneRules({
@@ -356,24 +388,9 @@ const WHITE_SCREEN_WGSL = `
 struct ScreenClothEval {
   albedo: vec3f,
   roughness: f32,
-  projectedLight: vec3f,
+  ambientFloor: vec3f,
   apertureMask: f32,
-  lampPower: f32,
 };
-
-fn sampleMapSoft(coord: vec2f, blurStep: f32) -> vec4f {
-  let c0 = textureSample(mapSlide, mapSlide_sampler, coord);
-  if (blurStep <= 0.0001) {
-    return c0;
-  }
-  let ox = vec2f(blurStep, 0.0);
-  let oy = vec2f(0.0, blurStep);
-  let c1 = textureSample(mapSlide, mapSlide_sampler, clamp(coord + ox, vec2f(0.001), vec2f(0.999)));
-  let c2 = textureSample(mapSlide, mapSlide_sampler, clamp(coord - ox, vec2f(0.001), vec2f(0.999)));
-  let c3 = textureSample(mapSlide, mapSlide_sampler, clamp(coord + oy, vec2f(0.001), vec2f(0.999)));
-  let c4 = textureSample(mapSlide, mapSlide_sampler, clamp(coord - oy, vec2f(0.001), vec2f(0.999)));
-  return c0 * 0.36 + (c1 + c2 + c3 + c4) * 0.16;
-}
 
 fn evalWhiteProjectionScreen(
   screenUv: vec2f,
@@ -390,92 +407,58 @@ fn evalWhiteProjectionScreen(
   let apV = (screenUv.y - vMin) / max(0.01, vMax - vMin);
   let apUv = clamp(vec2f(apU, apV), vec2f(0.0005), vec2f(0.9995));
 
-  let edgeSoftX = 0.0028;
-  let edgeSoftY = 0.0034;
+  let edgeSoftX = 0.0022;
+  let edgeSoftY = 0.0028;
   let inX = smoothstep(uMin - edgeSoftX, uMin + edgeSoftX, screenUv.x) *
     (1.0 - smoothstep(uMax - edgeSoftX, uMax + edgeSoftX, screenUv.x));
   let inY = smoothstep(vMin - edgeSoftY, vMin + edgeSoftY, screenUv.y) *
     (1.0 - smoothstep(vMax - edgeSoftY, vMax + edgeSoftY, screenUv.y));
   let apertureMask = clamp(inX * inY, 0.0, 1.0);
 
-  // Fine heat-welded seam depression right along the black masking border edge
+  // Fine stitched cloth hem groove right along the vintage canvas binding tape
   let seamDistX = min(abs(screenUv.x - uMin), abs(screenUv.x - uMax));
   let seamDistY = min(abs(screenUv.y - vMin), abs(screenUv.y - vMax));
   let seamDist = min(seamDistX, seamDistY);
-  let seamShade = 1.0 - (1.0 - smoothstep(0.0, 0.0075, seamDist)) * 0.19;
+  let seamShade = 1.0 - (1.0 - smoothstep(0.0, 0.006, seamDist)) * 0.16;
 
-  // Poly Haven woven matte white linen canvas PBR diffuse + roughness maps (rigid cloth UV)
+  // Poly Haven woven natural matte linen canvas PBR diffuse + roughness maps (locked to rolling cloth UV)
   let clothTexUv = screenUv * material.uSize * 1.55;
   let clothDiffSample = textureSample(clothDiff, clothDiff_sampler, clothTexUv).rgb;
   let clothRoughSample = textureSample(clothRough, clothRough_sampler, clothTexUv).y;
   let clothLuma = dot(clothDiffSample, vec3f(0.299, 0.587, 0.114));
-  let clothDelta = clamp((clothLuma - 0.401) * 2.15, -0.14, 0.14);
+  let clothDelta = clamp((clothLuma - 0.401) * 2.1, -0.13, 0.13);
   let weaveMod = 1.0 + clothDelta;
 
   // Physical overhang contact shadow under top metal cassette & hem crease above weighted bar
-  let topHoodShadow = mix(0.42, 1.0, smoothstep(0.0, 0.092, clothT));
-  let bottomHemShadow = mix(0.76, 1.0, smoothstep(1.0, 0.935, clothT));
+  let topHoodShadow = mix(0.46, 1.0, smoothstep(0.0, 0.088, clothT));
+  let bottomHemShadow = mix(0.78, 1.0, smoothstep(1.0, 0.94, clothT));
   let hardwareAO = topHoodShadow * bottomHemShadow;
 
-  // Gentle natural cloth tone variation toward outer edges
+  // Gentle natural linen tone variation toward outer edges
   let screenCenterDist = length((screenUv - vec2f(0.5)) * vec2f(1.0, 1.1));
-  let clothEdgeTone = 1.0 - smoothstep(0.35, 0.85, screenCenterDist) * 0.065;
+  let clothEdgeTone = 1.0 - smoothstep(0.38, 0.88, screenCenterDist) * 0.055;
 
-  let whiteCloth = vec3f(0.89, 0.875, 0.842) * weaveMod * clothEdgeTone * seamShade * hardwareAO;
-  let blackMaskBorder = vec3f(0.022, 0.023, 0.027) * (1.0 + clothDelta * 1.6) * hardwareAO;
-  let clothRoughness = mix(0.91, 0.84, apertureMask) * (0.88 + clothRoughSample * 0.22);
+  let linenBase = vec3f(0.955, 0.94, 0.908) * weaveMod * clothEdgeTone * seamShade * hardwareAO;
+  let clothHemBorder = vec3f(0.072, 0.065, 0.058) * (1.0 + clothDelta * 1.5) * hardwareAO;
+  let clothRoughness = mix(0.9, 0.84, apertureMask) * (0.88 + clothRoughSample * 0.22);
 
-  // Optical projector throw onto the physical matte-white linen aperture (preserves real PBR light & shadows)
-  let lamp = clamp(material.uLamp, 0.0, 1.0);
-  let lampPower = smoothstep(0.0, 1.0, lamp);
-  let focus = clamp(material.uFocus, 0.0, 1.0);
-  let defocus = 1.0 - focus;
-  let centered = (apUv - vec2f(0.5)) * 2.0;
-  let radial = clamp(length(centered * vec2f(0.92, 0.98)), 0.0, 1.42);
-
-  var litClothAlbedo = whiteCloth;
-  var projectedLight = vec3f(0.0);
-  if (lampPower > 0.001 && apertureMask > 0.001) {
-    let caStrength = 0.00055 + 0.0018 * radial * radial + defocus * 0.0032;
-    let caOffset = (apUv - vec2f(0.5)) * caStrength;
-    let blurStep = select(0.0, defocus * 0.0028, defocus > 0.005);
-
-    let sR = sampleMapSoft(clamp(apUv + caOffset, vec2f(0.001), vec2f(0.999)), blurStep);
-    let sG = sampleMapSoft(apUv, blurStep);
-    let sB = sampleMapSoft(clamp(apUv - caOffset, vec2f(0.001), vec2f(0.999)), blurStep);
-    let mediaRgb = vec3f(sR.r, sG.g, sB.b) * sG.a;
-
-    let warmupTint = mix(
-      vec3f(1.09, 0.95, 0.80),
-      vec3f(1.0, 0.992, 0.974),
-      smoothstep(0.0, 0.72, lamp)
-    );
-    let hotspot = 1.0 + (1.0 - smoothstep(0.0, 0.95, radial)) * 0.045;
-    let vignette = 1.0 - smoothstep(0.56, 1.42, radial) * material.uVignette;
-    let lampStrength = clamp(material.uOpacity, 0.25, 1.0) * lampPower;
-    // Drive PBR-lit linen reflectance with map color so directional light, normal-mapped weave & shadows shade the map
-    let mappedCloth = whiteCloth * (mediaRgb * 0.93 + vec3f(0.045)) * warmupTint * vignette;
-    litClothAlbedo = mix(whiteCloth, mappedCloth, lampStrength);
-    // Subtle self-luminous projector beam boost keeps map legible even inside deep tree/room shadows
-    let blackFloor = vec3f(0.008, 0.0075, 0.007) * lampPower;
-    let opticalBeam = (mediaRgb * 0.94 + blackFloor) * warmupTint * hotspot * vignette;
-    let clothResponse = vec3f(0.95, 0.935, 0.905) * weaveMod * seamShade * hardwareAO;
-    let beamGain = material.uBrightness * lampStrength * 0.36;
-    projectedLight = opticalBeam * clothResponse * beamGain * apertureMask;
+  // Map ink printed directly onto the woven linen scroll (no projector lamp, full PBR light & shadows)
+  var printedCloth = linenBase;
+  if (apertureMask > 0.001) {
+    let mapSample = textureSample(mapSlide, mapSlide_sampler, apUv);
+    let inkMask = clamp(mapSample.a, 0.0, 1.0);
+    let printedInk = linenBase * (mapSample.rgb * 0.96 + vec3f(0.032));
+    printedCloth = mix(linenBase, printedInk, inkMask);
   }
 
-  let baseAlbedo = mix(blackMaskBorder, litClothAlbedo, apertureMask);
-
-  // Very faint stray light spill on the inner lip of the black masking border when lamp is lit
-  let borderSpill = (1.0 - apertureMask) * (1.0 - smoothstep(0.0, 0.012, seamDist)) * 0.006 * lampPower;
-  projectedLight = projectedLight + vec3f(borderSpill, borderSpill * 0.97, borderSpill * 0.92);
+  let baseAlbedo = mix(clothHemBorder, printedCloth, apertureMask);
 
   var result: ScreenClothEval;
   result.albedo = baseAlbedo;
-  result.roughness = clamp(clothRoughness, 0.65, 0.96);
-  result.projectedLight = projectedLight;
+  result.roughness = clamp(clothRoughness, 0.68, 0.96);
+  // Subtle matte ambient bounce floor so dark night room presets remain legible without looking backlit
+  result.ambientFloor = baseAlbedo * 0.085 * apertureMask;
   result.apertureMask = apertureMask;
-  result.lampPower = lampPower;
   return result;
 }
 `;
@@ -496,7 +479,7 @@ const WHITE_SCREEN_NORMAL = `
     let scaleF = select(inverseSqrt(detF), 0.0, detF == 0.0);
     let tangentView = Tf * scaleF * faceDirection;
     let bitangentView = Bf * scaleF * faceDirection;
-    let clothNormScale = mix(0.88, 0.56, clamp(material.uLamp, 0.0, 1.0));
+    let clothNormScale = 0.62;
     let TBN = mat3x3f(tangentView, bitangentView, normalView);
     normalView = normalize(TBN * vec3f(mapN.xy * clothNormScale, mapN.z));
   }
@@ -513,8 +496,7 @@ const WHITE_SCREEN_SURFACE = `
 `;
 
 const WHITE_SCREEN_OUTPUT = `
-  let roomAtten = mix(1.0, 0.72, screenEval.lampPower * screenEval.apertureMask);
-  outputColor = vec4f(outputColor.rgb * roomAtten + screenEval.projectedLight, outputColor.a);
+  outputColor = vec4f(outputColor.rgb + screenEval.ambientFloor, outputColor.a);
 `;
 
 function createWhiteScreenMaterial(initialTexture) {
@@ -857,7 +839,7 @@ export class MapProjection3D {
   }
 
   isLampLit() {
-    return this.material.projUniforms.uLamp.value > 0.2;
+    return this.material.projUniforms.uDeploy.value > PARKED_DEPLOY + 0.02;
   }
 
   shouldBeVisible() {
@@ -866,8 +848,7 @@ export class MapProjection3D {
       this.mounted ||
         this.active ||
         this.isAnimating() ||
-        u.uDeploy.value > PARKED_DEPLOY + 0.005 ||
-        u.uLamp.value > 0.005,
+        u.uDeploy.value > PARKED_DEPLOY + 0.005,
     );
   }
 
@@ -1087,7 +1068,7 @@ export class MapProjection3D {
     );
     const uniforms = this.material.projUniforms;
     uniforms.uDeploy.value = clamped;
-    uniforms.uLamp.value = clamped >= 0.94 ? (clamped - 0.94) / 0.06 : 0;
+    uniforms.uLamp.value = clamped > PARKED_DEPLOY + 0.01 ? 1 : 0;
     uniforms.uRipple.value = 0;
     this.syncHardwarePositions();
     this.app.invalidate();
@@ -1156,19 +1137,16 @@ export class MapProjection3D {
       if (!immediate) {
         playSound("scene.transition", { volume: 0.17 });
       }
+      uniforms.uLamp.value = 1;
+      uniforms.uFocus.value = 1;
       if (instant) {
         uniforms.uDeploy.value = targetDeploy;
-        uniforms.uLamp.value = nextPeek ? 0 : 1;
-        uniforms.uFocus.value = 1;
         uniforms.uRipple.value = 0;
         this.syncHardwarePositions();
       } else {
-        uniforms.uLamp.value = 0;
-        uniforms.uFocus.value = 0.56;
         uniforms.uRipple.value = 0;
-        const deployDur = whenMotion(Math.max(0.2, 0.56 * remaining));
-        const lampDur = whenMotion(0.3);
-        const rippleDur = whenMotion(0.28);
+        const deployDur = whenMotion(Math.max(0.18, 0.48 * remaining));
+        const rippleDur = whenMotion(0.26);
         const tl = gsap.timeline({
           onComplete: () => {
             if (this.sequenceTimeline === tl) this.sequenceTimeline = null;
@@ -1190,7 +1168,7 @@ export class MapProjection3D {
         );
         tl.call(
           () => {
-            uniforms.uRipple.value = 0.72;
+            uniforms.uRipple.value = 0.65;
             if (!immediate) {
               playSound("polaroid.dock", { volume: 0.16, rate: 0.92 });
             }
@@ -1208,57 +1186,26 @@ export class MapProjection3D {
           },
           Math.max(0, deployDur - 0.04),
         );
-        if (!nextPeek) {
-          // Pull down completely first, THEN ignite projector lamp
-          tl.call(
-            () => {
-              if (!immediate && this.active && !this.peek) {
-                playSound("camera.shutter", { volume: 0.2 });
-              }
-            },
-            null,
-            deployDur + 0.06,
-          );
-          tl.to(
-            uniforms.uLamp,
-            {
-              value: 1,
-              duration: lampDur,
-              ease: "power2.out",
-              onUpdate: () => this.app.invalidate(),
-            },
-            deployDur + 0.06,
-          );
-          tl.to(
-            uniforms.uFocus,
-            {
-              value: 1,
-              duration: whenMotion(0.24),
-              ease: "power2.out",
-              onUpdate: () => this.app.invalidate(),
-            },
-            deployDur + 0.06,
-          );
-        }
       }
     } else if (
       nextActive &&
       wasActive &&
       (nextPeek !== wasPeek ||
-        Math.abs(uniforms.uDeploy.value - (nextPeek ? this.hoverDeployTarget : 1)) > 0.015 ||
-        Math.abs(uniforms.uLamp.value - (nextPeek ? 0 : 1)) > 0.015)
+        Math.abs(uniforms.uDeploy.value - (nextPeek ? this.hoverDeployTarget : 1)) > 0.015)
     ) {
       this.killMotionTweens();
       this.object.visible = true;
+      uniforms.uLamp.value = 1;
+      uniforms.uFocus.value = 1;
       if (nextPeek) {
-        // Physical ratchet latch-hover: cut lamp and hold screen at chosen hover position
+        // Physical ratchet latch-hover: settle scroll cleanly at chosen height with live printed map
         const targetHover = this.hoverDeployTarget;
         if (instant) {
-          uniforms.uLamp.value = 0;
           uniforms.uDeploy.value = targetHover;
           uniforms.uRipple.value = 0;
           this.syncHardwarePositions();
         } else {
+          const dist = Math.abs(uniforms.uDeploy.value - targetHover);
           const tl = gsap.timeline({
             onComplete: () => {
               if (this.sequenceTimeline === tl) this.sequenceTimeline = null;
@@ -1266,27 +1213,17 @@ export class MapProjection3D {
           });
           this.sequenceTimeline = tl;
           tl.to(
-            uniforms.uLamp,
-            {
-              value: 0,
-              duration: whenMotion(0.11),
-              ease: "power2.in",
-              onUpdate: () => this.app.invalidate(),
-            },
-            0,
-          );
-          tl.to(
             uniforms.uDeploy,
             {
               value: targetHover,
-              duration: whenMotion(0.24),
+              duration: whenMotion(Math.max(0.12, Math.min(0.26, dist * 0.4))),
               ease: "power2.out",
               onUpdate: () => {
                 this.syncHardwarePositions();
                 this.app.invalidate();
               },
             },
-            0.03,
+            0,
           );
           if (!immediate && !wasPeek) {
             tl.call(
@@ -1294,20 +1231,19 @@ export class MapProjection3D {
                 playSound("polaroid.dock", { volume: 0.14, rate: 1.18 });
               },
               null,
-              whenMotion(0.22),
+              whenMotion(0.12),
             );
           }
         }
       } else {
-        // Return from peek: roll back down smoothly, then re-ignite projector lamp
+        // Roll down to full length cleanly
         if (instant) {
           uniforms.uDeploy.value = 1;
-          uniforms.uLamp.value = 1;
-          uniforms.uFocus.value = 1;
           uniforms.uRipple.value = 0;
           this.syncHardwarePositions();
         } else {
-          const returnDur = whenMotion(0.32);
+          const remaining = Math.max(0.1, 1 - uniforms.uDeploy.value);
+          const returnDur = whenMotion(Math.max(0.18, 0.36 * remaining));
           const tl = gsap.timeline({
             onComplete: () => {
               if (this.sequenceTimeline === tl) this.sequenceTimeline = null;
@@ -1327,33 +1263,31 @@ export class MapProjection3D {
             },
             0,
           );
+          tl.call(
+            () => {
+              uniforms.uRipple.value = 0.45;
+              if (!immediate) {
+                playSound("polaroid.dock", { volume: 0.14, rate: 0.94 });
+              }
+            },
+            null,
+            Math.max(0, returnDur - 0.03),
+          );
           tl.to(
-            uniforms.uLamp,
+            uniforms.uRipple,
             {
-              value: 1,
+              value: 0,
               duration: whenMotion(0.22),
               ease: "power2.out",
               onUpdate: () => this.app.invalidate(),
             },
-            Math.max(0, returnDur - 0.04),
-          );
-          tl.to(
-            uniforms.uFocus,
-            {
-              value: 1,
-              duration: whenMotion(0.2),
-              ease: "power2.out",
-              onUpdate: () => this.app.invalidate(),
-            },
-            Math.max(0, returnDur - 0.04),
+            Math.max(0, returnDur - 0.03),
           );
         }
       }
     } else if (
       !nextActive &&
-      (wasActive ||
-        uniforms.uDeploy.value > PARKED_DEPLOY + 0.005 ||
-        uniforms.uLamp.value > 0.005)
+      (wasActive || uniforms.uDeploy.value > PARKED_DEPLOY + 0.005)
     ) {
       this.killMotionTweens();
       if (!immediate && wasActive) {
@@ -1366,30 +1300,20 @@ export class MapProjection3D {
         this.syncHardwarePositions();
         this.object.visible = this.mounted;
       } else {
-        // Close: cut projector lamp FIRST, then roll screen up into dark-metal cassette
+        // Smooth spring roll-up straight into top dark-metal cassette
         const remaining = Math.max(0.15, uniforms.uDeploy.value - PARKED_DEPLOY);
-        const lampOffDur = whenMotion(0.14);
         const rollUpDur = whenMotion(Math.max(0.2, 0.36 * remaining));
         const tl = gsap.timeline({
           onComplete: () => {
             if (this.sequenceTimeline === tl) this.sequenceTimeline = null;
             if (!this.active) {
+              uniforms.uLamp.value = 0;
               this.object.visible = this.mounted;
               this.app.invalidate();
             }
           },
         });
         this.sequenceTimeline = tl;
-        tl.to(
-          uniforms.uLamp,
-          {
-            value: 0,
-            duration: lampOffDur,
-            ease: "power2.in",
-            onUpdate: () => this.app.invalidate(),
-          },
-          0,
-        );
         tl.to(
           uniforms.uDeploy,
           {
@@ -1401,7 +1325,7 @@ export class MapProjection3D {
               this.app.invalidate();
             },
           },
-          lampOffDur * 0.7,
+          0,
         );
       }
     } else if (!nextActive && !this.sequenceTimeline) {
@@ -1426,16 +1350,16 @@ export class MapProjection3D {
       this.elapsedTime += safeDt;
       this.material.projUniforms.uTime.value = this.elapsedTime;
     }
-    const lamp = this.material.projUniforms.uLamp.value;
     // Keep projectMediaCoverage = 0 so opaque white screen participates cleanly in canCacheAmbient() without forced bloom
     this.mesh.userData.projectMediaCoverage = 0;
     this.mesh.userData.projectMediaClean = 0;
-    this.mesh.userData.projectMediaGoboRelease = lamp * 0.24;
+    // Subtle gobo soften keeps afternoon tree shadows rich and natural while preserving map ink legibility
+    this.mesh.userData.projectMediaGoboRelease = 0.12;
   }
 
   isVisible() {
     const u = this.material.projUniforms;
-    return Boolean(this.object.visible && (u.uDeploy.value > 0.005 || u.uLamp.value > 0.005));
+    return Boolean(this.object.visible && u.uDeploy.value > 0.005);
   }
 
   isAnimating() {
