@@ -104,11 +104,9 @@ export function TacticalMapView({
   const [gmOpacity, setGmOpacity] = useState(0);
   const [playerPreview, setPlayerPreview] = useState(false);
   const [framed, setFramed] = useState(true);
-  const [projectionMode, setProjectionMode] = useState<"focus" | "overlay">(
-    "focus",
-  );
-  const [projectionOpacity, setProjectionOpacity] = useState(0.88);
+  const [projectionOpacity, setProjectionOpacity] = useState(0.92);
   const [projectionPeek, setProjectionPeek] = useState(false);
+  const [screenDeploying, setScreenDeploying] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [rulerText, setRulerText] = useState<string | null>(null);
@@ -425,6 +423,7 @@ export function TacticalMapView({
     if (!scene3d?.setMapInputHandler) return;
     if (!use3dProjection) {
       scene3d.setMapInputHandler(null);
+      scene3d.setMapPeekHandler?.(null);
       return;
     }
     scene3d.setMapInputHandler(
@@ -450,23 +449,46 @@ export function TacticalMapView({
         );
       },
     );
+    scene3d.setMapPeekHandler?.((peeking: boolean) => {
+      setProjectionPeek(Boolean(peeking));
+    });
     return () => {
       scene3d.setMapInputHandler(null);
+      scene3d.setMapPeekHandler?.(null);
     };
   }, [scene3d, use3dProjection, isDiorama]);
+
+  useEffect(() => {
+    if (!use3dProjection) {
+      setScreenDeploying(false);
+      return;
+    }
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reduced) {
+      setScreenDeploying(false);
+      return;
+    }
+    setScreenDeploying(true);
+    const timer = window.setTimeout(() => {
+      setScreenDeploying(false);
+    }, 580);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [use3dProjection]);
 
   useEffect(() => {
     if (!scene3d?.setMapProjection) return;
     scene3d.setMapProjection({
       active: use3dProjection,
-      mode: projectionPeek ? "overlay" : projectionMode,
       opacity: projectionOpacity,
       peek: projectionPeek,
     });
   }, [
     scene3d,
     use3dProjection,
-    projectionMode,
     projectionOpacity,
     projectionPeek,
   ]);
@@ -474,6 +496,7 @@ export function TacticalMapView({
   useEffect(() => {
     return () => {
       scene3d?.setMapInputHandler?.(null);
+      scene3d?.setMapPeekHandler?.(null);
       scene3d?.setMapProjection?.({ active: false, immediate: true });
       scene3d?.setMapProjectionSource?.(null);
     };
@@ -563,7 +586,14 @@ export function TacticalMapView({
       if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? "")) {
         return;
       }
-      if (e.code === "Backquote") {
+      const isSpacePeek =
+        e.code === "Space" &&
+        !e.shiftKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !/BUTTON|A/.test(document.activeElement?.tagName ?? "");
+      if (e.code === "Backquote" || isSpacePeek) {
         if (!framed || !indentRect) return;
         e.preventDefault();
         setProjectionPeek(true);
@@ -611,7 +641,7 @@ export function TacticalMapView({
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Backquote") {
+      if (e.code === "Backquote" || e.code === "Space") {
         setProjectionPeek(false);
       }
     };
@@ -899,7 +929,7 @@ export function TacticalMapView({
 
   return (
     <div
-      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
+      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${screenDeploying ? "tmap-deploying" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
       style={stageStyle}
       role="region"
       aria-label="战术地图桌面"
@@ -992,10 +1022,10 @@ export function TacticalMapView({
             type="button"
             className="tmap-pill tmap-proj-power"
             onClick={onClose}
-            title="关闭桌面投影返回线索板 (Esc / Shift+M)"
+            title="熄灯并收起桌面投影白幕返回线索板 (Esc / Shift+M)"
           >
             <i className="tmap-lamp-dot" aria-hidden="true" />
-            关投影
+            收起白幕
           </button>
           <button
             type="button"
@@ -1049,20 +1079,6 @@ export function TacticalMapView({
         <div className="tmap-cluster">
           {framed && indentRect && (
             <div className="tmap-proj-controls">
-              {use3dProjection && (
-                <button
-                  type="button"
-                  className={`tmap-pill ${projectionMode === "overlay" ? "active" : ""}`}
-                  onClick={() => {
-                    const next = projectionMode === "focus" ? "overlay" : "focus";
-                    setProjectionMode(next);
-                    setProjectionOpacity(next === "overlay" ? 0.78 : 0.88);
-                  }}
-                  title="切换专注投影（收起线索）与叠影对照（保留线索卡并投影在其下方）"
-                >
-                  {projectionMode === "overlay" ? "叠影对照" : "专注投影"}
-                </button>
-              )}
               <input
                 type="range"
                 aria-label="投影显影强度"
@@ -1071,7 +1087,7 @@ export function TacticalMapView({
                 step={0.03}
                 value={projectionOpacity}
                 onChange={(e) => setProjectionOpacity(Number(e.target.value))}
-                title="调节投影灯光显影强度"
+                title="调节投影灯泡亮度"
               />
               <button
                 type="button"
@@ -1080,9 +1096,9 @@ export function TacticalMapView({
                 onPointerUp={() => setProjectionPeek(false)}
                 onPointerLeave={() => setProjectionPeek(false)}
                 onPointerCancel={() => setProjectionPeek(false)}
-                title="按住临时熄灯窥视桌面（快捷键 `）"
+                title="按住临时向上卷起白幕查看下方线索卡（快捷键 Space / `，或直接拖底部拉环）"
               >
-                窥视
+                拉起窥视
               </button>
             </div>
           )}

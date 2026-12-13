@@ -7442,7 +7442,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tmap-stage.tmap-peeking .tmap-scale-bar,
 .tmap-stage.tmap-peeking .tmap-sheet-code,
 .tmap-stage.tmap-peeking .tmap-reg-mark {
-  opacity: 0.14 !important;
+  opacity: 0 !important;
   pointer-events: none;
   transition: opacity 180ms ease;
 }
@@ -10686,30 +10686,30 @@ body:has(.note-lightbox-overlay) .corner-bar,
    Tabletop Optical Projection HUD (Borderless Projected Light & Slide-Film UI)
    ========================================================================= */
 .tmap-stage.tmap-projected {
-  --proj-ink: rgba(255, 245, 224, 0.92);
-  --proj-muted: rgba(242, 228, 198, 0.68);
-  --proj-accent: #f3cf82;
-  --proj-rule: rgba(255, 236, 194, 0.24);
-  --proj-ca-left: rgba(218, 96, 74, 0.16);
-  --proj-ca-right: rgba(88, 178, 212, 0.14);
-  --proj-glow: rgba(255, 230, 176, 0.22);
+  --proj-ink: rgba(246, 240, 228, 0.94);
+  --proj-muted: rgba(226, 217, 198, 0.72);
+  --proj-accent: #e4be73;
+  --proj-rule: rgba(242, 228, 198, 0.24);
+  --proj-ca-left: rgba(206, 94, 72, 0.1);
+  --proj-ca-right: rgba(86, 168, 202, 0.09);
+  --proj-glow: rgba(14, 16, 20, 0.45);
   --proj-active-bg: radial-gradient(
     ellipse at 50% 50%,
-    rgba(243, 207, 130, 0.18),
-    rgba(243, 207, 130, 0.04) 70%,
+    rgba(228, 190, 115, 0.2),
+    rgba(228, 190, 115, 0.04) 72%,
     transparent 100%
   );
   --proj-hover-bg: radial-gradient(
     ellipse at 50% 50%,
-    rgba(255, 244, 214, 0.11),
+    rgba(248, 241, 224, 0.12),
     transparent 76%
   );
-  --proj-film-bg: rgba(16, 19, 26, 0.56);
+  --proj-film-bg: rgba(18, 20, 24, 0.72);
   --proj-strip-bg: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(15, 18, 24, 0.34) 14%,
-    rgba(15, 18, 24, 0.38) 86%,
+    rgba(16, 18, 22, 0.52) 14%,
+    rgba(16, 18, 22, 0.56) 86%,
     transparent 100%
   );
   --proj-scanline: repeating-linear-gradient(
@@ -10722,13 +10722,13 @@ body:has(.note-lightbox-overlay) .corner-bar,
 }
 
 .tmap-stage.tmap-projected.tmap-diorama:not(.tmap-diorama-night) {
-  --proj-ink: rgba(22, 33, 29, 0.92);
-  --proj-muted: rgba(38, 52, 45, 0.72);
-  --proj-accent: #1c4436;
-  --proj-rule: rgba(28, 44, 36, 0.26);
-  --proj-ca-left: rgba(176, 68, 48, 0.14);
-  --proj-ca-right: rgba(38, 128, 160, 0.12);
-  --proj-glow: rgba(255, 249, 232, 0.52);
+  --proj-ink: rgba(24, 31, 29, 0.94);
+  --proj-muted: rgba(42, 52, 47, 0.74);
+  --proj-accent: #1d4638;
+  --proj-rule: rgba(26, 38, 33, 0.24);
+  --proj-ca-left: rgba(164, 68, 50, 0.08);
+  --proj-ca-right: rgba(42, 122, 152, 0.08);
+  --proj-glow: rgba(245, 240, 229, 0.65);
   --proj-active-bg: radial-gradient(
     ellipse at 50% 50%,
     rgba(36, 86, 68, 0.18),
@@ -10740,12 +10740,12 @@ body:has(.note-lightbox-overlay) .corner-bar,
     rgba(36, 86, 68, 0.1),
     transparent 76%
   );
-  --proj-film-bg: rgba(245, 239, 225, 0.62);
+  --proj-film-bg: rgba(243, 239, 230, 0.78);
   --proj-strip-bg: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(244, 237, 222, 0.54) 14%,
-    rgba(244, 237, 222, 0.58) 86%,
+    rgba(241, 237, 227, 0.7) 14%,
+    rgba(241, 237, 227, 0.74) 86%,
     transparent 100%
   );
   --proj-scanline: repeating-linear-gradient(
@@ -10805,15 +10805,48 @@ body:has(.note-lightbox-overlay) .corner-bar,
 
 /* Projected Top Optical Bar */
 .tmap-stage.tmap-projected .tmap-top-bar {
-  top: 10px;
-  left: 18px;
-  right: 18px;
-  padding: 5px 8px 9px;
-  background: linear-gradient(180deg, rgba(12, 16, 22, 0.28), transparent);
+  top: 48px;
+  left: 48px;
+  right: 48px;
+  padding: 5px 10px 8px;
+  background: linear-gradient(180deg, rgba(14, 17, 21, 0.44), rgba(14, 17, 21, 0.12) 72%, transparent);
   z-index: 6;
 }
+.tmap-stage.tmap-projected .tmap-sheet-code {
+  top: 90px;
+  left: 54px;
+}
+.tmap-stage.tmap-projected .tmap-compass {
+  top: 88px;
+  right: 52px;
+}
+.tmap-stage.tmap-projected .tmap-diorama-rail {
+  top: 112px;
+  left: 52px;
+  max-height: calc(100% - 224px);
+}
+.tmap-stage.tmap-projected .tmap-scale-bar {
+  left: 54px;
+  bottom: 92px;
+}
+.tmap-stage.tmap-projected .tmap-reg-mark.m1 {
+  top: 88px;
+  left: 38px;
+}
+.tmap-stage.tmap-projected .tmap-reg-mark.m2 {
+  bottom: 90px;
+  left: 38px;
+}
+.tmap-stage.tmap-projected .tmap-reg-mark.m3 {
+  top: 88px;
+  right: 38px;
+}
+.tmap-stage.tmap-projected .tmap-reg-mark.m4 {
+  bottom: 90px;
+  right: 38px;
+}
 .tmap-stage.tmap-projected.tmap-diorama:not(.tmap-diorama-night) .tmap-top-bar {
-  background: linear-gradient(180deg, rgba(246, 240, 226, 0.46), rgba(246, 240, 226, 0.14) 70%, transparent);
+  background: linear-gradient(180deg, rgba(242, 238, 228, 0.68), rgba(242, 238, 228, 0.2) 74%, transparent);
 }
 .tmap-stage.tmap-projected .tmap-top-bar::after {
   content: "";
@@ -11007,7 +11040,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
 /* Projected Bottom Optical Tool Dock */
 .tmap-stage.tmap-projected .tmap-dock,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-dock {
-  bottom: 12px;
+  bottom: 56px;
   background: var(--proj-strip-bg);
   border: 0;
   border-radius: 0;
@@ -11107,6 +11140,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-status,
 .tmap-stage.tmap-projected .tmap-zoom-pill,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-zoom-pill {
+  bottom: 56px;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -11118,6 +11152,14 @@ body:has(.note-lightbox-overlay) .corner-bar,
     0.35px 0 0 var(--proj-ca-right),
     0 0 6px var(--proj-glow);
   z-index: 6;
+}
+.tmap-stage.tmap-projected .tmap-status,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-status {
+  left: 52px;
+}
+.tmap-stage.tmap-projected .tmap-zoom-pill,
+.tmap-stage.tmap-projected.tmap-diorama .tmap-zoom-pill {
+  right: 52px;
 }
 .tmap-stage.tmap-projected .tmap-zoom-pill .tmap-mini-btn,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-zoom-pill .tmap-mini-btn {
@@ -11191,4 +11233,33 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tmap-stage.tmap-projected.tmap-peeking .tmap-proj-optics {
   opacity: 0.1;
   transition: opacity 180ms ease;
+}
+.tmap-stage.tmap-projected.tmap-deploying .tmap-top-bar,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-dock,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-status,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-zoom-pill,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-diorama-rail,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-diorama-legend-card,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-clue-rail,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-subbar,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-compass,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-scale-bar,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-sheet-code,
+.tmap-stage.tmap-projected.tmap-deploying .tmap-reg-mark {
+  opacity: 0;
+  pointer-events: none;
+}
+.tmap-stage.tmap-projected .tmap-top-bar,
+.tmap-stage.tmap-projected .tmap-dock,
+.tmap-stage.tmap-projected .tmap-status,
+.tmap-stage.tmap-projected .tmap-zoom-pill,
+.tmap-stage.tmap-projected .tmap-diorama-rail,
+.tmap-stage.tmap-projected .tmap-diorama-legend-card,
+.tmap-stage.tmap-projected .tmap-clue-rail,
+.tmap-stage.tmap-projected .tmap-subbar,
+.tmap-stage.tmap-projected .tmap-compass,
+.tmap-stage.tmap-projected .tmap-scale-bar,
+.tmap-stage.tmap-projected .tmap-sheet-code,
+.tmap-stage.tmap-projected .tmap-reg-mark {
+  transition: opacity 240ms ease;
 }

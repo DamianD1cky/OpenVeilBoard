@@ -80,8 +80,7 @@ export class CounterScene {
     this.projectionDimTween = null;
     this.mapProjectionState = {
       active: false,
-      mode: "focus",
-      opacity: 0.95,
+      opacity: 0.92,
       peek: false,
     };
     this._camCrisisOffset = {
@@ -205,7 +204,10 @@ export class CounterScene {
     this.mapHitPoint = new Vector3();
     this.mapPointer = new Vector2();
     this.mapInputHandler = null;
+    this.mapPeekHandler = null;
     this.mapPointerActive = false;
+    this.pullBarDragging = false;
+    this.pullBarHovered = false;
     this.bindMapProjectionInput();
     this.dice = ctx.dice = new TableDiceLayer(ctx, this.field, (roll) =>
       this.callbacks.onDiceSettled?.(roll),
@@ -570,51 +572,69 @@ export class CounterScene {
   }
   setMapProjection({
     active = false,
-    mode = "focus",
-    opacity = 0.95,
+    opacity = 0.92,
     peek = false,
     immediate = false,
   } = {}) {
     const nextActive = Boolean(active);
-    const nextMode = mode === "overlay" ? "overlay" : "focus";
     const nextPeek = Boolean(peek);
     const wasActive = this.mapProjectionState.active;
+    const wasPeek = this.mapProjectionState.peek;
     this.mapProjectionState = {
       active: nextActive,
-      mode: nextMode,
       opacity,
       peek: nextPeek,
     };
     if (nextActive && !wasActive) {
       this.resetView();
     }
-    const sweepField = this.routeActive || (nextActive && nextMode !== "overlay");
-    const hideStamps = this.routeActive || nextActive;
+    if (!nextActive) {
+      this.pullBarDragging = false;
+      if (this.pullBarHovered && this.app?.canvas) {
+        this.pullBarHovered = false;
+        this.app.canvas.style.cursor = "";
+      }
+    }
+    const rules = resolveMapProjectionSceneRules({
+      terminalOsMode: this.terminalOsMode,
+      routeActive: this.routeActive,
+      uiActive: this.uiActive,
+      uiInspect: this.uiInspect,
+      mapProjectionState: this.mapProjectionState,
+    });
+    const hideStamps = this.routeActive || (nextActive && !nextPeek);
     this.syncFieldMode();
     this.syncWellVisibility();
-    this.field.setSwept(sweepField);
-    this.rope.setVisible(!sweepField);
-    this.dice?.setSwept(this.routeActive);
+    this.field.setSwept(rules.sweepField);
+    this.rope.setVisible(!rules.sweepField);
+    this.dice?.setSwept(rules.sweepDice);
     this.clock?.setRouteHidden?.(hideStamps);
     this.surfaceMenu?.setRouteHidden?.(hideStamps);
     this.eventClock?.setRouteHidden(hideStamps);
 
-    const targetDim = nextActive
-      ? nextPeek
-        ? 0.14
-        : nextMode === "overlay"
-          ? 0.56
-          : 0.92
-      : 0;
+    // While user is physically dragging the 3D brass pull-ring, let manual drag drive deploy & room dim directly
+    if (this.pullBarDragging && nextActive) {
+      this.app.invalidate();
+      return;
+    }
+
+    const targetDim = nextActive ? (nextPeek ? 0.14 : 0.84) : 0;
+    const dimDelay =
+      nextActive && !wasActive && !nextPeek && !immediate ? whenMotion(0.32) : 0;
+    const dimDur =
+      nextActive && !wasActive && !nextPeek
+        ? whenMotion(0.42)
+        : whenMotion(nextActive && nextPeek !== wasPeek ? 0.28 : 0.34);
     this.projectionDimTween?.kill?.();
-    if (immediate) {
+    if (immediate || this.motionPreference?.matches) {
       this.projectionDim.level = targetDim;
       this.applyProjectionDimToLights();
       this.dust?.setProjectionBoost?.(targetDim);
     } else {
       this.projectionDimTween = gsap.to(this.projectionDim, {
         level: targetDim,
-        duration: whenMotion(nextActive ? 0.52 : 0.36),
+        delay: dimDelay,
+        duration: dimDur,
         ease: "power2.out",
         onUpdate: () => {
           this.applyProjectionDimToLights();
@@ -628,7 +648,6 @@ export class CounterScene {
 
     this.mapProjection?.setState({
       active: nextActive && !this.terminalOsMode,
-      mode: nextMode,
       opacity,
       peek: nextPeek,
       immediate,
@@ -1255,12 +1274,18 @@ export class CounterScene {
       this.resetView();
     }
     const mapActive = this.mapProjectionState.active;
-    const sweepField =
-      this.routeActive || (mapActive && this.mapProjectionState.mode !== "overlay");
-    const hideStamps = this.routeActive || mapActive;
-    this.field.setSwept(sweepField);
-    this.dice?.setSwept(this.routeActive);
-    this.rope.setVisible(!sweepField);
+    const rules = resolveMapProjectionSceneRules({
+      terminalOsMode: this.terminalOsMode,
+      routeActive: this.routeActive,
+      uiActive: this.uiActive,
+      uiInspect: this.uiInspect,
+      mapProjectionState: this.mapProjectionState,
+    });
+    const hideStamps =
+      this.routeActive || (mapActive && !this.mapProjectionState.peek);
+    this.field.setSwept(rules.sweepField);
+    this.dice?.setSwept(rules.sweepDice);
+    this.rope.setVisible(!rules.sweepField);
     this.clock?.setRouteHidden?.(hideStamps);
     this.surfaceMenu?.setRouteHidden?.(hideStamps);
     this.eventClock?.setRouteHidden(hideStamps);
@@ -1476,15 +1501,13 @@ export class CounterScene {
       mapProjectionState: this.mapProjectionState,
     });
     this.field.enabled = rules.fieldEnabled;
-    this.field.overlayOnlyCards = rules.overlayOnlyCards;
   }
   getCanvas() {
     return this.app?.canvas ?? null;
   }
-  projectClientToMapUv(clientX, clientY) {
+  intersectMapPlaneAtClient(clientX, clientY, planeY) {
     const canvas = this.app?.canvas;
-    const bounds = this.mapProjection?.getPlaneBounds?.();
-    if (!canvas || !bounds) return null;
+    if (!canvas || !Number.isFinite(planeY)) return null;
     const rect = canvas.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return null;
     this.mapPointer.set(
@@ -1492,33 +1515,49 @@ export class CounterScene {
       (-(clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.mapRaycaster.setFromCamera(this.mapPointer, this.app.camera);
-    this.mapPlane.constant = -bounds.floorY;
-    const hit = this.mapRaycaster.ray.intersectPlane(this.mapPlane, this.mapHitPoint);
-    if (!hit) return null;
-    return projectWorldPointToMapUv(hit.x, hit.z, bounds.width, bounds.height);
+    this.mapPlane.constant = -planeY;
+    return this.mapRaycaster.ray.intersectPlane(this.mapPlane, this.mapHitPoint);
   }
-  hasInteractiveNoteAtClient(clientX, clientY) {
-    if (
-      !this.field?.enabled ||
-      !this.mapProjectionState.active ||
-      this.mapProjectionState.mode !== "overlay"
-    ) {
-      return false;
-    }
-    const point = this.field.point({ clientX, clientY });
-    if (!point) return false;
-    return Boolean(
-      this.field.pinAt(point) ||
-        this.field.clockAt(point) ||
-        this.field.diceAt(point) ||
-        this.field.at(point),
+  projectClientToMapUv(clientX, clientY) {
+    const bounds = this.mapProjection?.getPlaneBounds?.();
+    if (!bounds) return null;
+    const hit = this.intersectMapPlaneAtClient(clientX, clientY, bounds.floorY);
+    if (!hit) return null;
+    const uv = projectWorldPointToMapUv(
+      hit.x,
+      hit.z,
+      bounds.width,
+      bounds.height,
+      bounds.centerX ?? 0,
+      bounds.centerZ ?? 0,
     );
+    if (!uv) return null;
+    if (this.mapProjectionState.peek || (bounds.deploy ?? 1) < 0.85) {
+      return { ...uv, inside: false };
+    }
+    return uv;
+  }
+  hitPullBarAtClient(clientX, clientY) {
+    const bar = this.mapProjection?.getPullBarBounds?.();
+    const bounds = this.mapProjection?.getPlaneBounds?.();
+    if (!bar || !bounds || (bounds.deploy ?? 0) < 0.12) return null;
+    const hit = this.intersectMapPlaneAtClient(clientX, clientY, bar.y);
+    if (!hit) return null;
+    const ringDist = Math.hypot(hit.x, hit.z - (bar.z + 0.036));
+    const onRing = ringDist <= (bar.ringRadius ?? 0.064);
+    const onRod =
+      Math.abs(hit.x) <= bar.halfWidth &&
+      Math.abs(hit.z - bar.z) <= (bar.halfDepth ?? 0.062);
+    return onRing || onRod ? hit : null;
   }
   setMapInputHandler(handler) {
     this.mapInputHandler = typeof handler === "function" ? handler : null;
     if (!this.mapInputHandler) {
       this.mapPointerActive = false;
     }
+  }
+  setMapPeekHandler(handler) {
+    this.mapPeekHandler = typeof handler === "function" ? handler : null;
   }
   bindMapProjectionInput() {
     const canvas = this.app?.canvas;
@@ -1532,6 +1571,7 @@ export class CounterScene {
       );
     const dispatch = (type, event, allowOutside = false) => {
       if (!isProjectionInputActive()) return;
+      if (this.pullBarDragging) return;
       const uv = this.projectClientToMapUv(event.clientX, event.clientY);
       if (!uv || (!allowOutside && !uv.inside)) return;
       this.mapInputHandler({ type, event, uv });
@@ -1539,7 +1579,13 @@ export class CounterScene {
     const onPointerDown = (event) => {
       if (!isProjectionInputActive()) return;
       if (this.field?.downState) return;
-      if (event.button === 0 && this.hasInteractiveNoteAtClient(event.clientX, event.clientY)) {
+      if (event.button === 0 && this.hitPullBarAtClient(event.clientX, event.clientY)) {
+        event.preventDefault();
+        this.pullBarDragging = true;
+        this.pullBarHovered = true;
+        canvas.style.cursor = "grabbing";
+        this.projectionDimTween?.kill?.();
+        this.mapPeekHandler?.(true);
         return;
       }
       const uv = this.projectClientToMapUv(event.clientX, event.clientY);
@@ -1550,12 +1596,52 @@ export class CounterScene {
     const onPointerMove = (event) => {
       if (!isProjectionInputActive()) return;
       if (this.field?.downState) return;
-      if (!this.mapPointerActive && this.hasInteractiveNoteAtClient(event.clientX, event.clientY)) {
+      if (this.pullBarDragging) {
+        const bounds = this.mapProjection?.getPlaneBounds?.();
+        if (!bounds || !bounds.screenHeight) return;
+        const hit = this.intersectMapPlaneAtClient(
+          event.clientX,
+          event.clientY,
+          bounds.floorY,
+        );
+        if (!hit) return;
+        const ratio = Math.max(
+          0.18,
+          Math.min(1, (hit.z - bounds.topZ) / bounds.screenHeight),
+        );
+        this.mapProjection?.setManualPullDeploy?.(ratio);
+        const dimLevel = Math.max(
+          0.14,
+          0.84 * Math.max(0, (ratio - 0.52) / 0.48),
+        );
+        this.projectionDim.level = dimLevel;
+        this.applyProjectionDimToLights();
+        this.dust?.setProjectionBoost?.(dimLevel);
         return;
+      }
+      if (!this.mapPointerActive) {
+        const overBar = Boolean(this.hitPullBarAtClient(event.clientX, event.clientY));
+        if (overBar !== this.pullBarHovered) {
+          this.pullBarHovered = overBar;
+          canvas.style.cursor = overBar ? "grab" : "";
+        }
+        if (overBar) return;
       }
       dispatch("pointermove", event, this.mapPointerActive);
     };
     const onPointerUp = (event) => {
+      if (this.pullBarDragging) {
+        this.pullBarDragging = false;
+        this.pullBarHovered = false;
+        canvas.style.cursor = "";
+        this.mapPeekHandler?.(false);
+        this.setMapProjection({
+          active: this.mapProjectionState.active,
+          opacity: this.mapProjectionState.opacity,
+          peek: false,
+        });
+        return;
+      }
       if (!this.mapPointerActive) return;
       this.mapPointerActive = false;
       dispatch("pointerup", event, true);
@@ -1566,12 +1652,10 @@ export class CounterScene {
     };
     const onDblClick = (event) => {
       if (!isProjectionInputActive()) return;
-      if (this.hasInteractiveNoteAtClient(event.clientX, event.clientY)) return;
       dispatch("dblclick", event, false);
     };
     const onContextMenu = (event) => {
       if (!isProjectionInputActive()) return;
-      if (this.hasInteractiveNoteAtClient(event.clientX, event.clientY)) return;
       dispatch("contextmenu", event, false);
     };
     canvas.addEventListener("pointerdown", onPointerDown);

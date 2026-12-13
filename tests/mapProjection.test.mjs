@@ -10,6 +10,7 @@ import {
 } from "../src/engine/index.js";
 import {
   MapProjection3D,
+  SCREEN_MASK_BORDERS,
   projectWorldPointToMapUv,
   resolveMapProjectionSceneRules,
 } from "../src/scene/MapProjection3D.js";
@@ -34,6 +35,11 @@ test("projectWorldPointToMapUv maps center, corners, outside points, and guards 
     v: 1,
     inside: true,
   });
+  assert.deepEqual(projectWorldPointToMapUv(0, 0.05, 4, 2, 0, 0.05), {
+    u: 0.5,
+    v: 0.5,
+    inside: true,
+  });
   const outside = projectWorldPointToMapUv(2.4, 0, 4, 2);
   assert.equal(outside.inside, false);
   assert.ok(outside.u > 1);
@@ -42,17 +48,20 @@ test("projectWorldPointToMapUv maps center, corners, outside points, and guards 
   assert.equal(projectWorldPointToMapUv(0, 0, 4, -1), null);
 });
 
-test("3D perspective raycast against tabletop projection plane recovers exact map UVs under tilt", () => {
+test("3D perspective raycast against elevated white screen aperture recovers exact map UVs under tilt", () => {
   const camera = new PerspectiveCamera(38, 16 / 9, 0.1, 20);
   camera.position.set(0, 3.6, 1.45);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld(true);
   camera.updateProjectionMatrix();
 
-  const floorY = 0.0028;
-  const width = 3.2;
-  const height = 1.9;
-  const plane = new Plane(new Vector3(0, 1, 0), -floorY);
+  const screenY = 0.034;
+  const screenW = 3.2;
+  const screenH = 1.9;
+  const width = screenW * (1 - SCREEN_MASK_BORDERS.left - SCREEN_MASK_BORDERS.right);
+  const height = screenH * (1 - SCREEN_MASK_BORDERS.top - SCREEN_MASK_BORDERS.bottom);
+  const centerZ = screenH * (SCREEN_MASK_BORDERS.top - SCREEN_MASK_BORDERS.bottom) * 0.5;
+  const plane = new Plane(new Vector3(0, 1, 0), -screenY);
   const raycaster = new Raycaster();
   const hitPoint = new Vector3();
 
@@ -65,19 +74,19 @@ test("3D perspective raycast against tabletop projection plane recovers exact ma
   ];
   for (const [expectedU, expectedV] of samples) {
     const worldX = (expectedU - 0.5) * width;
-    const worldZ = (expectedV - 0.5) * height;
-    const projected = new Vector3(worldX, floorY, worldZ).project(camera);
+    const worldZ = centerZ + (expectedV - 0.5) * height;
+    const projected = new Vector3(worldX, screenY, worldZ).project(camera);
     raycaster.setFromCamera(new Vector2(projected.x, projected.y), camera);
     const hit = raycaster.ray.intersectPlane(plane, hitPoint);
     assert.ok(hit, "expected ray to intersect tabletop plane");
-    const uv = projectWorldPointToMapUv(hit.x, hit.z, width, height);
+    const uv = projectWorldPointToMapUv(hit.x, hit.z, width, height, 0, centerZ);
     assert.ok(uv?.inside);
     assert.ok(Math.abs(uv.u - expectedU) < 1e-5, `u mismatch: ${uv.u} vs ${expectedU}`);
     assert.ok(Math.abs(uv.v - expectedV) < 1e-5, `v mismatch: ${uv.v} vs ${expectedV}`);
   }
 });
 
-test("MapProjection3D keeps uTime finite with (app, dt) onFrame signature, honors live reduced-motion, guards zero-size canvas, and disposes cleanly", () => {
+test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physical lift-to-peek, manual drag, reduced-motion, and clean disposal", () => {
   let frameCb = null;
   let invalidations = 0;
   const unsubCalls = [];
@@ -117,13 +126,64 @@ test("MapProjection3D keeps uTime finite with (app, dt) onFrame signature, honor
   motionPreference.matches = true;
   assert.equal(proj.isReducedMotion(), true);
 
-  // Activate with reduced motion -> immediate snap, no lingering tweens
-  proj.setState({ active: true, mode: "focus", opacity: 0.9, peek: false });
+  // Activate with reduced motion -> immediate full deploy & lamp ignite, no lingering tweens
+  proj.setState({ active: true, opacity: 0.9, peek: false });
   assert.equal(proj.object.visible, true);
-  assert.equal(proj.material.projUniforms.uFade.value, 1);
+  assert.equal(proj.material.projUniforms.uDeploy.value, 1);
+  assert.equal(proj.material.projUniforms.uLamp.value, 1);
   assert.equal(proj.material.projUniforms.uFocus.value, 1);
   assert.equal(proj.isAnimating(), false);
   assert.equal(proj.shouldBeVisible(), true);
+  const bounds = proj.getPlaneBounds();
+  assert.ok(bounds.floorY > 0.02, "white screen sits elevated above tabletop rim");
+  assert.ok(bounds.width < bounds.screenWidth, "aperture width excludes left/right black borders");
+  assert.ok(bounds.height < bounds.screenHeight, "aperture height excludes top/bottom black borders");
+
+  // Peek with reduced motion -> physically retracts screen partway up and turns lamp off
+  proj.setState({ active: true, opacity: 0.9, peek: true });
+  assert.ok(proj.material.projUniforms.uDeploy.value > 0.15 && proj.material.projUniforms.uDeploy.value < 0.4);
+  assert.equal(proj.material.projUniforms.uLamp.value, 0);
+  assert.ok(proj.getPullBarBounds().z < 0, "bottom weighted bar retracts toward top roller while peeking");
+
+  // Return from peek -> back to full deploy & lamp lit
+  proj.setState({ active: true, opacity: 0.9, peek: false });
+  assert.equal(proj.material.projUniforms.uDeploy.value, 1);
+  assert.equal(proj.material.projUniforms.uLamp.value, 1);
+
+  // Manual brass pull-ring drag adjusts deploy & cuts lamp smoothly
+  proj.setManualPullDeploy(0.42);
+  assert.ok(Math.abs(proj.getDeployProgress() - 0.42) < 1e-6);
+  assert.equal(proj.material.projUniforms.uLamp.value, 0);
+  assert.equal(proj.isAnimating(), true);
+  proj.releaseManualPull(false);
+  assert.equal(proj.getDeployProgress(), 1);
+  assert.equal(proj.material.projUniforms.uLamp.value, 1);
+
+  // Close and re-open with normal motion -> verifies deploy-first-then-lamp-on timeline ordering
+  proj.setState({ active: false, immediate: true });
+  assert.equal(proj.object.visible, false);
+  motionPreference.matches = false;
+  proj.setState({ active: true, opacity: 0.92, peek: false });
+  assert.ok(proj.sequenceTimeline !== null, "open creates sequential deploy->lamp timeline");
+  proj.sequenceTimeline.seek(0.2);
+  assert.ok(proj.material.projUniforms.uDeploy.value > 0.3, "screen unrolls during phase 1");
+  assert.equal(proj.material.projUniforms.uLamp.value, 0, "projector lamp stays off until screen finishes pulling down");
+  proj.sequenceTimeline.seek(proj.sequenceTimeline.duration(), false);
+  assert.equal(proj.material.projUniforms.uDeploy.value, 1);
+  assert.equal(proj.material.projUniforms.uLamp.value, 1);
+
+  // Close with normal motion -> lamp cuts off before screen finishes rolling back up
+  proj.setState({ active: false });
+  assert.ok(proj.sequenceTimeline !== null);
+  proj.sequenceTimeline.seek(0.15);
+  assert.equal(proj.material.projUniforms.uLamp.value, 0, "lamp cuts off first on close");
+  assert.ok(proj.material.projUniforms.uDeploy.value > 0.2, "screen is still rolling back up after lamp cuts");
+  proj.sequenceTimeline.seek(proj.sequenceTimeline.duration(), false);
+  assert.equal(proj.object.visible, false);
+
+  // Re-open immediately for frame / uTime / texture checks
+  motionPreference.matches = true;
+  proj.setState({ active: true, opacity: 0.9, peek: false });
 
   // Reduced-motion keeps uTime frozen at 0
   frameCb(ctx.app, 0.016);
@@ -167,26 +227,27 @@ test("MapProjection3D keeps uTime finite with (app, dt) onFrame signature, honor
   assert.ok(invalidations > 0);
 });
 
-test("CounterScene state machine prevents terminalOsMode self-lock, coordinates archive well & overlay NoteField, and suspends ClockAtmosphere3D", () => {
-  // Focus mode hides well and disables NoteField
-  const focusRules = resolveMapProjectionSceneRules({
+test("CounterScene state machine keeps clues underneath white screen, sweeps 3D dice, prevents terminalOsMode self-lock, and suspends ClockAtmosphere3D", () => {
+  // Active white screen leaves clue cards & archive well physically underneath, disables NoteField clicks, and sweeps 3D dice
+  const activeRules = resolveMapProjectionSceneRules({
     terminalOsMode: false,
     routeActive: false,
     uiActive: true,
     uiInspect: false,
-    mapProjectionState: { active: true, mode: "focus", peek: false },
+    mapProjectionState: { active: true, peek: false },
     projectionShouldBeVisible: true,
   });
-  assert.equal(focusRules.hideWell, true);
-  assert.equal(focusRules.fieldEnabled, false);
-  assert.equal(focusRules.overlayOnlyCards, false);
-  assert.equal(focusRules.sweepField, true);
-  assert.equal(focusRules.projectionVisible, true);
+  assert.equal(activeRules.hideWell, false);
+  assert.equal(activeRules.fieldEnabled, false);
+  assert.equal(activeRules.overlayOnlyCards, false);
+  assert.equal(activeRules.sweepField, false);
+  assert.equal(activeRules.sweepDice, true);
+  assert.equal(activeRules.projectionVisible, true);
 
   // Enter terminalOsMode -> hides projection; exit -> restores projection (no self-lock!)
   const termOn = resolveMapProjectionSceneRules({
     terminalOsMode: true,
-    mapProjectionState: { active: true, mode: "focus", peek: false },
+    mapProjectionState: { active: true, peek: false },
     projectionShouldBeVisible: true,
   });
   assert.equal(termOn.projectionVisible, false);
@@ -195,43 +256,33 @@ test("CounterScene state machine prevents terminalOsMode self-lock, coordinates 
 
   const termOff = resolveMapProjectionSceneRules({
     terminalOsMode: false,
-    mapProjectionState: { active: true, mode: "focus", peek: false },
+    mapProjectionState: { active: true, peek: false },
     projectionShouldBeVisible: true,
   });
   assert.equal(termOff.projectionVisible, true);
 
-  // Overlay mode shows well and enables card-only NoteField interaction
-  const overlayRules = resolveMapProjectionSceneRules({
-    terminalOsMode: false,
-    uiActive: true,
-    uiInspect: false,
-    mapProjectionState: { active: true, mode: "overlay", peek: false },
-    projectionShouldBeVisible: true,
-  });
-  assert.equal(overlayRules.hideWell, false);
-  assert.equal(overlayRules.fieldEnabled, true);
-  assert.equal(overlayRules.overlayOnlyCards, true);
-  assert.equal(overlayRules.sweepField, false);
-
-  // Focus + peek also reveals well
+  // Peek keeps clues & archive well visible underneath while screen rolls partway up
   const peekRules = resolveMapProjectionSceneRules({
     terminalOsMode: false,
-    mapProjectionState: { active: true, mode: "focus", peek: true },
+    mapProjectionState: { active: true, peek: true },
     projectionShouldBeVisible: true,
   });
   assert.equal(peekRules.hideWell, false);
+  assert.equal(peekRules.sweepField, false);
+  assert.equal(peekRules.sweepDice, true);
 
   // Route view active sweeps notes even when projection is off
   const routeRules = resolveMapProjectionSceneRules({
     routeActive: true,
-    mapProjectionState: { active: false, mode: "focus", peek: false },
+    mapProjectionState: { active: false, peek: false },
   });
   assert.equal(routeRules.sweepField, true);
+  assert.equal(routeRules.sweepDice, true);
   assert.equal(routeRules.hideWell, false);
 
   // ClockAtmosphere3D suspends camera quake/storm while projection is active
   const sceneStub = {
-    mapProjectionState: { active: true, mode: "focus", peek: false },
+    mapProjectionState: { active: true, peek: false },
   };
   const atmosStub = {
     ctx: { scene: sceneStub, counter: { theme: { tray: {} } } },
