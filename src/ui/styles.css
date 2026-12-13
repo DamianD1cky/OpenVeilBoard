@@ -7450,53 +7450,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
   pointer-events: none;
   transition: opacity 180ms ease;
 }
-.tmap-hover-latch-bar {
-  position: absolute;
-  top: 8px;
-  right: 14px;
-  z-index: 12;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px 5px 11px;
-  border-radius: 999px;
-  background: rgba(20, 23, 28, 0.86);
-  border: 1px solid rgba(221, 181, 104, 0.36);
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.34),
-    inset 0 1px 0 rgba(255, 244, 214, 0.14);
-  backdrop-filter: blur(8px);
-  pointer-events: auto;
-}
-.tmap-hover-latch-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: rgba(242, 232, 206, 0.92);
-  white-space: nowrap;
-}
-.tmap-hover-latch-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #ddb568;
-  box-shadow: 0 0 8px rgba(221, 181, 104, 0.72);
-}
-.tmap-hover-latch-drop {
-  background: rgba(221, 181, 104, 0.18) !important;
-  border-color: rgba(221, 181, 104, 0.56) !important;
-  color: #f8e9c4 !important;
-  font-weight: 600 !important;
-}
-.tmap-hover-latch-drop:hover {
-  background: rgba(221, 181, 104, 0.3) !important;
-}
-.tmap-hover-latch-close {
-  color: rgba(226, 224, 218, 0.78) !important;
-}
 .tmap-proj-power {
   border-color: rgba(246, 201, 108, 0.36);
 }

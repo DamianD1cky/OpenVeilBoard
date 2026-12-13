@@ -30,14 +30,17 @@ const FLOOR_ROT_X = -Math.PI / 2;
 const CLOTH_SEGMENTS_X = 36;
 const CLOTH_SEGMENTS_Y = 28;
 const CLOTH_PLANE = new PlaneGeometry(1, 1, CLOTH_SEGMENTS_X, CLOTH_SEGMENTS_Y);
-const SCREEN_SIDE_MARGIN = 0.058;
-const SCREEN_TOP_MARGIN = 0.078;
-const SCREEN_BOTTOM_MARGIN = 0.094;
-const SCREEN_Y = 0.072;
+const FRAME_CLEARANCE_Y = 0.056;
+const SCREEN_WIDTH_COVERAGE = 0.962;
+const SCREEN_HEIGHT_COVERAGE = 0.908;
+const SCREEN_TOP_EDGE_RATIO = 0.476;
+export const PARKED_DEPLOY = 0.012;
 export const HOVER_DEPLOY = 0.045;
 export const SCREEN_LATCH_THRESHOLDS = Object.freeze({
-  toHover: 0.62,
-  toDeploy: 0.26,
+  openFromParked: 0.3,
+  retractToParked: 0.22,
+  toHover: 0.72,
+  toDeploy: 0.58,
 });
 
 const PBR_MAP_URLS = Object.freeze({
@@ -104,9 +107,8 @@ export function resolveMapProjectionSceneRules({
   const hideWell = Boolean(terminalOsMode);
   const baseFieldEnabled = Boolean(uiActive && !uiInspect && !terminalOsMode);
   const fieldEnabled = active && !hovered ? false : baseFieldEnabled;
-  const projectionVisible = Boolean(
-    !terminalOsMode && projectionShouldBeVisible,
-  );
+  const mounted = Boolean(!terminalOsMode && !routeActive);
+  const projectionVisible = Boolean(mounted || (!terminalOsMode && projectionShouldBeVisible));
   const sweepField = Boolean(routeActive);
   const sweepDice = Boolean(routeActive || (active && !hovered));
   return {
@@ -114,6 +116,7 @@ export function resolveMapProjectionSceneRules({
     fieldEnabled,
     overlayOnlyCards: false,
     projectionVisible,
+    mounted,
     sweepField,
     sweepDice,
   };
@@ -284,8 +287,8 @@ function createDomedRivetGeometry() {
 function createPullRingTubeGeometry() {
   const points = [];
   const segs = 28;
-  const radiusX = 0.025;
-  const radiusZ = 0.022;
+  const radiusX = 0.031;
+  const radiusZ = 0.026;
   for (let i = 0; i < segs; i += 1) {
     const theta = (i / segs) * Math.PI * 2;
     const x = Math.cos(theta) * radiusX;
@@ -295,7 +298,7 @@ function createPullRingTubeGeometry() {
     points.push(new Vector3(x, 0, z));
   }
   const curve = new CatmullRomCurve3(points, true);
-  const geo = new TubeGeometry(curve, 36, 0.0044, 14, true);
+  const geo = new TubeGeometry(curve, 36, 0.0052, 14, true);
   geo.computeVertexNormals();
   return geo;
 }
@@ -620,11 +623,14 @@ export class MapProjection3D {
     this.ctx = ctx;
     this.app = ctx.app;
     this.object = new Group();
-    this.object.visible = false;
+    this.object.visible = true;
     this.elapsedTime = 0;
-    this.screenDims = { width: 2, height: 1.2, topZ: -0.6, screenY: SCREEN_Y };
+    this.mounted = true;
+    this.pullBarHovered = false;
+    this.hoverDeployTarget = HOVER_DEPLOY;
+    this.screenDims = { width: 2, height: 1.2, topZ: -0.6, screenY: 0.18 };
     this.planeBounds = {
-      floorY: SCREEN_Y,
+      floorY: 0.18,
       width: 1.872,
       height: 1.092,
       centerX: 0,
@@ -632,18 +638,19 @@ export class MapProjection3D {
       screenWidth: 2,
       screenHeight: 1.2,
       topZ: -0.6,
-      deploy: 0,
+      deploy: PARKED_DEPLOY,
       lamp: 0,
     };
     this.pullBarBounds = {
-      y: SCREEN_Y,
+      y: 0.18,
       z: -0.6,
       halfWidth: 1,
-      halfDepth: 0.055,
-      ringRadius: 0.048,
+      halfDepth: 0.072,
+      ringRadius: 0.092,
     };
 
     this.material = createWhiteScreenMaterial(getPlaceholderTexture());
+    this.material.projUniforms.uDeploy.value = PARKED_DEPLOY;
     this.hardwareMaterials = createDarkMetalMaterials();
     this.hardwareGeometries = [];
     this.bindPbrTextures();
@@ -856,11 +863,28 @@ export class MapProjection3D {
   shouldBeVisible() {
     const u = this.material.projUniforms;
     return Boolean(
-      this.active ||
+      this.mounted ||
+        this.active ||
         this.isAnimating() ||
-        u.uDeploy.value > 0.005 ||
+        u.uDeploy.value > PARKED_DEPLOY + 0.005 ||
         u.uLamp.value > 0.005,
     );
+  }
+
+  setMounted(mounted) {
+    const next = Boolean(mounted);
+    if (this.mounted === next) return;
+    this.mounted = next;
+    this.object.visible = this.shouldBeVisible();
+    this.app.invalidate();
+  }
+
+  setPullBarHovered(hovered) {
+    const next = Boolean(hovered);
+    if (this.pullBarHovered === next) return;
+    this.pullBarHovered = next;
+    this.syncHardwarePositions();
+    this.app.invalidate();
   }
 
   refreshSurfaceTexture() {
@@ -870,11 +894,13 @@ export class MapProjection3D {
   syncHardwarePositions() {
     const { width, height, topZ, screenY } = this.screenDims;
     const deploy = Math.max(0, Math.min(1, this.material.projUniforms.uDeploy.value));
-    const barZ = topZ + deploy * height;
-    this.bottomBarGroup.position.set(0, screenY + 0.002, barZ);
-    this.bottomBarGroup.visible = this.active || deploy > 0.015;
-    this.mesh.visible = deploy > 0.012;
-    this.pullBarBounds.y = screenY + 0.002;
+    const hoverNudge =
+      this.pullBarHovered && !this.manualDragging && deploy < 0.08 ? 0.014 : 0;
+    const barZ = topZ + deploy * height + hoverNudge;
+    this.bottomBarGroup.position.set(0, screenY + 0.003, barZ);
+    this.bottomBarGroup.visible = this.mounted || this.active || deploy > 0.015;
+    this.mesh.visible = deploy > PARKED_DEPLOY + 0.004;
+    this.pullBarBounds.y = screenY + 0.003;
     this.pullBarBounds.z = barZ;
     this.pullBarBounds.halfWidth = width * 0.5 + 0.04;
   }
@@ -882,14 +908,27 @@ export class MapProjection3D {
   layout() {
     const { layout } = this.ctx.counter.get();
     if (!layout) return;
-    const screenW = Math.max(0.24, layout.indentWidth - SCREEN_SIDE_MARGIN * 2);
-    const screenH = Math.max(
-      0.18,
-      layout.indentHeight - SCREEN_TOP_MARGIN - SCREEN_BOTTOM_MARGIN,
+    // Mount roller cassette & cloth cleanly ABOVE the entire outer wooden frame
+    const frameTopY =
+      (layout.thickness ?? 0.055) +
+      Math.max(layout.bevelThickness ?? 0.04, layout.indentDepth ?? 0.059) +
+      0.01;
+    const screenY = frameTopY + FRAME_CLEARANCE_Y;
+    const camHeight = this.ctx.controls?.camera?.height ?? 6.4;
+    const frustumScale = Math.max(0.5, (camHeight - screenY) / Math.max(camHeight, 1));
+    const viewW = (layout.view?.width ?? layout.indentWidth * 1.12) * frustumScale;
+    const viewH = (layout.view?.height ?? layout.indentHeight * 1.12) * frustumScale;
+
+    const screenW = Math.max(
+      layout.indentWidth * frustumScale + 0.04,
+      viewW * SCREEN_WIDTH_COVERAGE,
     );
-    const screenCenterZ = (SCREEN_TOP_MARGIN - SCREEN_BOTTOM_MARGIN) * 0.5;
-    const topZ = screenCenterZ - screenH * 0.5;
-    const screenY = SCREEN_Y;
+    const screenH = Math.max(
+      layout.indentHeight * frustumScale + 0.015,
+      viewH * SCREEN_HEIGHT_COVERAGE,
+    );
+    const topZ = -viewH * SCREEN_TOP_EDGE_RATIO;
+    const screenCenterZ = topZ + screenH * 0.5;
     this.screenDims = { width: screenW, height: screenH, topZ, screenY };
 
     const apertureW =
@@ -963,13 +1002,13 @@ export class MapProjection3D {
     this.barLeftCollar.position.set(-rodW * 0.5 + 0.004, 0, 0);
     this.barRightCollar.scale.set(rodDia + 0.007, 0.009, rodDia + 0.007);
     this.barRightCollar.position.set(rodW * 0.5 - 0.004, 0, 0);
-    this.pullClamp.scale.set(0.058, 0.019, 0.032);
+    this.pullClamp.scale.set(0.064, 0.02, 0.034);
     this.pullClamp.position.set(0, 0.001, 0.005);
-    this.pullStem.scale.set(0.013, 0.018, 0.013);
-    this.pullStem.position.set(0, 0.001, 0.019);
-    this.pullRing.position.set(0, 0.001, 0.039);
-    this.pullBarBounds.ringRadius = 0.068;
-    this.pullBarBounds.halfDepth = 0.065;
+    this.pullStem.scale.set(0.014, 0.019, 0.014);
+    this.pullStem.position.set(0, 0.001, 0.02);
+    this.pullRing.position.set(0, 0.001, 0.043);
+    this.pullBarBounds.ringRadius = 0.092;
+    this.pullBarBounds.halfDepth = 0.076;
 
     this.syncHardwarePositions();
     this.app.invalidate();
@@ -1038,10 +1077,14 @@ export class MapProjection3D {
   }
 
   setManualPullDeploy(deployRatio) {
-    if (this.disposed || !this.active) return;
+    if (this.disposed || (!this.mounted && !this.active)) return;
+    this.object.visible = true;
     this.manualDragging = true;
     this.killMotionTweens();
-    const clamped = Math.max(HOVER_DEPLOY, Math.min(1, Number(deployRatio) || HOVER_DEPLOY));
+    const clamped = Math.max(
+      PARKED_DEPLOY,
+      Math.min(1, Number(deployRatio) || PARKED_DEPLOY),
+    );
     const uniforms = this.material.projUniforms;
     uniforms.uDeploy.value = clamped;
     uniforms.uLamp.value = clamped >= 0.94 ? (clamped - 0.94) / 0.06 : 0;
@@ -1050,17 +1093,24 @@ export class MapProjection3D {
     this.app.invalidate();
   }
 
-  releaseManualPull(shouldHover = false) {
+  releaseManualPull(shouldHover = false, hoverDeploy = null) {
     if (this.disposed || !this.active) return;
     this.manualDragging = false;
     this.setState({
       active: true,
       peek: Boolean(shouldHover),
+      hoverDeploy,
       opacity: this.material.projUniforms.uOpacity.value,
     });
   }
 
-  setState({ active = false, opacity = 0.92, peek = false, immediate = false } = {}) {
+  setState({
+    active = false,
+    opacity = 0.92,
+    peek = false,
+    hoverDeploy = null,
+    immediate = false,
+  } = {}) {
     if (this.disposed) return;
     const nextActive = Boolean(active);
     const nextPeek = Boolean(peek);
@@ -1069,6 +1119,16 @@ export class MapProjection3D {
     this.active = nextActive;
     this.peek = nextActive && nextPeek;
     this.manualDragging = false;
+    if (nextPeek) {
+      const desiredHover = Number.isFinite(hoverDeploy)
+        ? Math.max(HOVER_DEPLOY, Math.min(0.75, Number(hoverDeploy)))
+        : wasPeek
+          ? this.hoverDeployTarget
+          : HOVER_DEPLOY;
+      this.hoverDeployTarget = desiredHover;
+    } else if (!nextActive) {
+      this.hoverDeployTarget = HOVER_DEPLOY;
+    }
     const instant = Boolean(immediate || this.isReducedMotion());
 
     const uniforms = this.material.projUniforms;
@@ -1091,7 +1151,8 @@ export class MapProjection3D {
       this.object.visible = true;
       this.markDirty();
       this.killMotionTweens();
-      const targetDeploy = nextPeek ? HOVER_DEPLOY : 1;
+      const targetDeploy = nextPeek ? this.hoverDeployTarget : 1;
+      const remaining = Math.max(0.08, Math.abs(targetDeploy - uniforms.uDeploy.value));
       if (!immediate) {
         playSound("scene.transition", { volume: 0.17 });
       }
@@ -1105,7 +1166,7 @@ export class MapProjection3D {
         uniforms.uLamp.value = 0;
         uniforms.uFocus.value = 0.56;
         uniforms.uRipple.value = 0;
-        const deployDur = whenMotion(0.56);
+        const deployDur = whenMotion(Math.max(0.2, 0.56 * remaining));
         const lampDur = whenMotion(0.3);
         const rippleDur = whenMotion(0.28);
         const tl = gsap.timeline({
@@ -1184,16 +1245,17 @@ export class MapProjection3D {
       nextActive &&
       wasActive &&
       (nextPeek !== wasPeek ||
-        Math.abs(uniforms.uDeploy.value - (nextPeek ? HOVER_DEPLOY : 1)) > 0.015 ||
+        Math.abs(uniforms.uDeploy.value - (nextPeek ? this.hoverDeployTarget : 1)) > 0.015 ||
         Math.abs(uniforms.uLamp.value - (nextPeek ? 0 : 1)) > 0.015)
     ) {
       this.killMotionTweens();
       this.object.visible = true;
       if (nextPeek) {
-        // Physical ratchet latch-hover: cut lamp and roll screen cleanly to top cassette to expose full tabletop clues
+        // Physical ratchet latch-hover: cut lamp and hold screen at chosen hover position
+        const targetHover = this.hoverDeployTarget;
         if (instant) {
           uniforms.uLamp.value = 0;
-          uniforms.uDeploy.value = HOVER_DEPLOY;
+          uniforms.uDeploy.value = targetHover;
           uniforms.uRipple.value = 0;
           this.syncHardwarePositions();
         } else {
@@ -1216,8 +1278,8 @@ export class MapProjection3D {
           tl.to(
             uniforms.uDeploy,
             {
-              value: HOVER_DEPLOY,
-              duration: whenMotion(0.32),
+              value: targetHover,
+              duration: whenMotion(0.24),
               ease: "power2.out",
               onUpdate: () => {
                 this.syncHardwarePositions();
@@ -1232,7 +1294,7 @@ export class MapProjection3D {
                 playSound("polaroid.dock", { volume: 0.14, rate: 1.18 });
               },
               null,
-              whenMotion(0.3),
+              whenMotion(0.22),
             );
           }
         }
@@ -1287,26 +1349,32 @@ export class MapProjection3D {
           );
         }
       }
-    } else if (!nextActive && wasActive) {
+    } else if (
+      !nextActive &&
+      (wasActive ||
+        uniforms.uDeploy.value > PARKED_DEPLOY + 0.005 ||
+        uniforms.uLamp.value > 0.005)
+    ) {
       this.killMotionTweens();
-      if (!immediate) {
+      if (!immediate && wasActive) {
         playSound("ui.close", { volume: 0.2 });
       }
       if (instant) {
         uniforms.uLamp.value = 0;
-        uniforms.uDeploy.value = 0;
+        uniforms.uDeploy.value = PARKED_DEPLOY;
         uniforms.uRipple.value = 0;
         this.syncHardwarePositions();
-        this.object.visible = false;
+        this.object.visible = this.mounted;
       } else {
         // Close: cut projector lamp FIRST, then roll screen up into dark-metal cassette
+        const remaining = Math.max(0.15, uniforms.uDeploy.value - PARKED_DEPLOY);
         const lampOffDur = whenMotion(0.14);
-        const rollUpDur = whenMotion(0.36);
+        const rollUpDur = whenMotion(Math.max(0.2, 0.36 * remaining));
         const tl = gsap.timeline({
           onComplete: () => {
             if (this.sequenceTimeline === tl) this.sequenceTimeline = null;
             if (!this.active) {
-              this.object.visible = false;
+              this.object.visible = this.mounted;
               this.app.invalidate();
             }
           },
@@ -1325,7 +1393,7 @@ export class MapProjection3D {
         tl.to(
           uniforms.uDeploy,
           {
-            value: 0,
+            value: PARKED_DEPLOY,
             duration: rollUpDur,
             ease: "power2.inOut",
             onUpdate: () => {
@@ -1338,10 +1406,10 @@ export class MapProjection3D {
       }
     } else if (!nextActive && !this.sequenceTimeline) {
       uniforms.uLamp.value = 0;
-      uniforms.uDeploy.value = 0;
+      uniforms.uDeploy.value = PARKED_DEPLOY;
       uniforms.uRipple.value = 0;
       this.syncHardwarePositions();
-      this.object.visible = false;
+      this.object.visible = this.mounted;
     }
     this.app.invalidate();
   }

@@ -179,6 +179,25 @@ export function Board({
     scene?.setTerminalOsMode?.(isTerminalMode);
   }, [scene, isTerminalMode]);
   useEffect(() => {
+    if (!scene?.setPullScreenHandler) return;
+    scene.setPullScreenHandler((shouldOpen: boolean) => {
+      if (shouldOpen) {
+        onCloseAccount?.();
+        setRoomMenu(false);
+        setOverlay(null);
+        setEdge(null);
+        setReaderNoteId(null);
+        setMapMounted(true);
+        setMapOpen(true);
+      } else {
+        setMapOpen(false);
+      }
+    });
+    return () => {
+      scene.setPullScreenHandler?.(null);
+    };
+  }, [scene, onCloseAccount]);
+  useEffect(() => {
     return () => {
       scene?.setTerminalOsMode?.(false);
     };
@@ -1144,7 +1163,8 @@ export function Board({
   );
   const zoomPillPresence = usePresence(zoomPillOpen, 150);
   const floorClockHidden =
-    !showCornerBar ||
+    route.kind !== "home" ||
+    (mapOpen && isTerminalMode) ||
     Boolean(
       overlay === "clock" ||
         overlay === "music" ||
@@ -1250,14 +1270,14 @@ export function Board({
     }
     list.push(
       { id: "search", label: "检索", active: overlay === "search" },
-      { id: "map", label: "投影地图", active: mapOpen },
+      ...(isTerminalMode ? [{ id: "map", label: "投影地图", active: mapOpen }] : []),
       { id: "surface", label: "台面", active: overlay === "surface" },
     );
     if (!demo) {
       list.push({ id: "account", label: "账号", active: accountOpen });
     }
     return list;
-  }, [room.role, overlay, accountOpen, demo, mapOpen]);
+  }, [room.role, overlay, accountOpen, demo, mapOpen, isTerminalMode]);
   useEffect(() => {
     scene?.setSurfaceMenu?.({
       roomName: room.name,
@@ -1651,20 +1671,22 @@ export function Board({
             >
               检索
             </button>
-            <button
-              aria-pressed={mapOpen}
-              onClick={() => {
-                onCloseAccount?.();
-                setRoomMenu(false);
-                setOverlay(null);
-                setEdge(null);
-                setMapMounted(true);
-                setMapOpen((prev) => !prev);
-              }}
-              title="开启/关闭桌面地图投影 (M / Shift+M)"
-            >
-              投影地图
-            </button>
+            {isTerminalMode && (
+              <button
+                aria-pressed={mapOpen}
+                onClick={() => {
+                  onCloseAccount?.();
+                  setRoomMenu(false);
+                  setOverlay(null);
+                  setEdge(null);
+                  setMapMounted(true);
+                  setMapOpen((prev) => !prev);
+                }}
+                title="开启/关闭桌面地图投影 (M / Shift+M)"
+              >
+                投影地图
+              </button>
+            )}
             <button
               aria-pressed={overlay === "surface"}
               onClick={() => {

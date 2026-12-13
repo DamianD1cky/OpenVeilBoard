@@ -44,6 +44,7 @@ import { NoteProjection } from "./NoteProjection.js";
 import {
   HOVER_DEPLOY,
   MapProjection3D,
+  PARKED_DEPLOY,
   SCREEN_LATCH_THRESHOLDS,
   projectWorldPointToMapUv,
   resolveMapProjectionSceneRules,
@@ -494,14 +495,16 @@ export class CounterScene {
     if (this.dice?.object) this.dice.object.visible = !next;
     if (this.projection?.object) this.projection.object.visible = !next;
     if (this.mapProjection?.object) {
-      this.mapProjection.object.visible = resolveMapProjectionSceneRules({
+      const mapRules = resolveMapProjectionSceneRules({
         terminalOsMode: next,
         routeActive: this.routeActive,
         uiActive: this.uiActive,
         uiInspect: this.uiInspect,
         mapProjectionState: this.mapProjectionState,
         projectionShouldBeVisible: Boolean(this.mapProjection.shouldBeVisible?.()),
-      }).projectionVisible;
+      });
+      this.mapProjection.setMounted?.(mapRules.mounted);
+      this.mapProjection.object.visible = mapRules.projectionVisible;
     }
     this.syncWellVisibility();
     if (this.counter?.slotModule?.object) this.counter.slotModule.object.visible = !next;
@@ -576,6 +579,7 @@ export class CounterScene {
     active = false,
     opacity = 0.92,
     peek = false,
+    hoverDeploy = null,
     immediate = false,
   } = {}) {
     const nextActive = Boolean(active);
@@ -590,11 +594,12 @@ export class CounterScene {
     if (nextActive && !wasActive) {
       this.resetView();
     }
-    if (!nextActive) {
+    if (!nextActive && !this.pullBarDragging) {
       this.pullBarDragging = false;
       if (this.pullBarHovered && this.app?.canvas) {
         this.pullBarHovered = false;
         this.app.canvas.style.cursor = "";
+        this.mapProjection?.setPullBarHovered?.(false);
       }
     }
     const rules = resolveMapProjectionSceneRules({
@@ -604,7 +609,8 @@ export class CounterScene {
       uiInspect: this.uiInspect,
       mapProjectionState: this.mapProjectionState,
     });
-    const hideStamps = this.routeActive || nextActive;
+    this.mapProjection?.setMounted?.(rules.mounted);
+    const hideStamps = this.routeActive || (nextActive && !nextPeek);
     this.syncFieldMode();
     this.syncWellVisibility();
     this.field.setSwept(rules.sweepField);
@@ -652,6 +658,7 @@ export class CounterScene {
       active: nextActive && !this.terminalOsMode,
       opacity,
       peek: nextPeek,
+      hoverDeploy,
       immediate,
     });
     this.app.invalidate();
@@ -1283,7 +1290,9 @@ export class CounterScene {
       uiInspect: this.uiInspect,
       mapProjectionState: this.mapProjectionState,
     });
-    const hideStamps = this.routeActive || mapActive;
+    this.mapProjection?.setMounted?.(rules.mounted);
+    const hideStamps =
+      this.routeActive || (mapActive && !this.mapProjectionState.peek);
     this.field.setSwept(rules.sweepField);
     this.dice?.setSwept(rules.sweepDice);
     this.rope.setVisible(!rules.sweepField);
@@ -1541,17 +1550,61 @@ export class CounterScene {
   hitPullBarAtClient(clientX, clientY) {
     const bar = this.mapProjection?.getPullBarBounds?.();
     const bounds = this.mapProjection?.getPlaneBounds?.();
-    if (!bar || !bounds || !this.mapProjectionState.active || (bounds.deploy ?? 0) < 0.02) {
+    if (
+      !bar ||
+      !bounds ||
+      !this.mapProjection?.object?.visible ||
+      (!this.mapProjection?.mounted && !this.mapProjectionState.active)
+    ) {
       return null;
     }
     const hit = this.intersectMapPlaneAtClient(clientX, clientY, bar.y);
     if (!hit) return null;
-    const ringDist = Math.hypot(hit.x, hit.z - (bar.z + 0.039));
-    const onRing = ringDist <= (bar.ringRadius ?? 0.072);
+    const ringDist = Math.hypot(hit.x, hit.z - (bar.z + 0.043));
+    const onRing = ringDist <= (bar.ringRadius ?? 0.092);
     const onRod =
       Math.abs(hit.x) <= bar.halfWidth &&
-      Math.abs(hit.z - bar.z) <= (bar.halfDepth ?? 0.062);
+      Math.abs(hit.z - bar.z) <= (bar.halfDepth ?? 0.076);
     return onRing || onRod ? hit : null;
+  }
+  getMapScreenRect() {
+    const bounds = this.mapProjection?.getPlaneBounds?.();
+    const canvas = this.app?.canvas;
+    const camera = this.app?.camera;
+    if (!bounds || !canvas || !camera) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return null;
+    const y = bounds.floorY;
+    const hw = bounds.screenWidth * 0.5;
+    const topZ = bounds.topZ;
+    const bottomZ = bounds.topZ + bounds.screenHeight;
+    const corners = [
+      new Vector3(-hw, y, topZ),
+      new Vector3(hw, y, topZ),
+      new Vector3(hw, y, bottomZ),
+      new Vector3(-hw, y, bottomZ),
+    ];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const pt of corners) {
+      pt.project(camera);
+      const px = rect.left + (pt.x * 0.5 + 0.5) * rect.width;
+      const py = rect.top + (-pt.y * 0.5 + 0.5) * rect.height;
+      minX = Math.min(minX, px);
+      maxX = Math.max(maxX, px);
+      minY = Math.min(minY, py);
+      maxY = Math.max(maxY, py);
+    }
+    if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+    return {
+      left: Math.max(0, Math.round(minX)),
+      top: Math.max(0, Math.round(minY)),
+      width: Math.min(window.innerWidth, Math.round(maxX - minX)),
+      height: Math.min(window.innerHeight, Math.round(maxY - minY)),
+      radius: 4,
+    };
   }
   setMapInputHandler(handler) {
     this.mapInputHandler = typeof handler === "function" ? handler : null;
@@ -1562,9 +1615,20 @@ export class CounterScene {
   setMapPeekHandler(handler) {
     this.mapPeekHandler = typeof handler === "function" ? handler : null;
   }
+  setPullScreenHandler(handler) {
+    this.pullScreenHandler = typeof handler === "function" ? handler : null;
+  }
   bindMapProjectionInput() {
     const canvas = this.app?.canvas;
     if (!canvas) return;
+    const isPullScreenMounted = () =>
+      Boolean(
+        !this.terminalOsMode &&
+          !this.routeActive &&
+          !this.uiInspect &&
+          this.uiActive &&
+          this.mapProjection?.mounted,
+      );
     const isProjectionInputActive = () =>
       Boolean(
         this.mapInputHandler &&
@@ -1580,34 +1644,43 @@ export class CounterScene {
       this.mapInputHandler({ type, event, uv });
     };
     const onPointerDown = (event) => {
-      if (!isProjectionInputActive()) return;
       if (this.field?.downState) return;
-      if (event.button === 0 && this.hitPullBarAtClient(event.clientX, event.clientY)) {
+      if (
+        event.button === 0 &&
+        (isPullScreenMounted() || isProjectionInputActive()) &&
+        this.hitPullBarAtClient(event.clientX, event.clientY)
+      ) {
         event.preventDefault();
         event.stopImmediatePropagation();
         this.pullBarDragging = true;
         this.pullBarHovered = true;
         this.pullBarStartClientY = event.clientY;
+        this.pullBarStartActive = Boolean(this.mapProjectionState.active);
         this.pullBarStartPeek = Boolean(this.mapProjectionState.peek);
         this.pullBarMoved = false;
         this.pullBarLastDeploy =
           this.mapProjection?.getDeployProgress?.() ??
-          (this.pullBarStartPeek ? HOVER_DEPLOY : 1);
+          (this.pullBarStartActive
+            ? this.pullBarStartPeek
+              ? HOVER_DEPLOY
+              : 1
+            : PARKED_DEPLOY);
         canvas.style.cursor = "grabbing";
+        this.mapProjection?.setPullBarHovered?.(true);
         this.syncFieldMode();
         this.projectionDimTween?.kill?.();
-        if (!this.pullBarStartPeek) {
+        if (this.pullBarStartActive && !this.pullBarStartPeek) {
           this.mapPeekHandler?.(true);
         }
         return;
       }
+      if (!isProjectionInputActive()) return;
       const uv = this.projectClientToMapUv(event.clientX, event.clientY);
       if (!uv || !uv.inside) return;
       this.mapPointerActive = true;
       this.mapInputHandler({ type: "pointerdown", event, uv });
     };
     const onPointerMove = (event) => {
-      if (!isProjectionInputActive()) return;
       if (this.field?.downState) return;
       if (this.pullBarDragging) {
         const bounds = this.mapProjection?.getPlaneBounds?.();
@@ -1622,7 +1695,7 @@ export class CounterScene {
           this.pullBarMoved = true;
         }
         const ratio = Math.max(
-          HOVER_DEPLOY,
+          PARKED_DEPLOY,
           Math.min(1, (hit.z - bounds.topZ) / bounds.screenHeight),
         );
         this.pullBarLastDeploy = ratio;
@@ -1633,38 +1706,104 @@ export class CounterScene {
         this.dust?.setProjectionBoost?.(dimLevel);
         return;
       }
-      if (!this.mapPointerActive) {
+      if (!this.mapPointerActive && (isPullScreenMounted() || isProjectionInputActive())) {
         const overBar = Boolean(this.hitPullBarAtClient(event.clientX, event.clientY));
         if (overBar !== this.pullBarHovered) {
           this.pullBarHovered = overBar;
           canvas.style.cursor = overBar ? "grab" : "";
+          this.mapProjection?.setPullBarHovered?.(overBar);
         }
         if (overBar) return;
       }
+      if (!isProjectionInputActive()) return;
       dispatch("pointermove", event, this.mapPointerActive);
     };
     const onPointerUp = (event) => {
       if (this.pullBarDragging) {
+        const wasActive = Boolean(this.pullBarStartActive);
         const wasHover = Boolean(this.pullBarStartPeek);
         const moved = Boolean(this.pullBarMoved);
         const lastDeploy =
           this.pullBarLastDeploy ??
           this.mapProjection?.getDeployProgress?.() ??
-          (wasHover ? HOVER_DEPLOY : 1);
-        const nextHover = !moved
-          ? !wasHover
-          : wasHover
-            ? lastDeploy <= SCREEN_LATCH_THRESHOLDS.toDeploy
-            : lastDeploy < SCREEN_LATCH_THRESHOLDS.toHover;
+          (wasActive ? (wasHover ? HOVER_DEPLOY : 1) : PARKED_DEPLOY);
         this.pullBarDragging = false;
         this.pullBarHovered = false;
         canvas.style.cursor = "";
-        this.mapPeekHandler?.(nextHover);
-        this.setMapProjection({
-          active: this.mapProjectionState.active,
-          opacity: this.mapProjectionState.opacity,
-          peek: nextHover,
-        });
+        this.mapProjection?.setPullBarHovered?.(false);
+        if (!wasActive) {
+          // Started from parked top cassette on clue board
+          const shouldOpen =
+            !moved || lastDeploy >= SCREEN_LATCH_THRESHOLDS.openFromParked;
+          if (shouldOpen) {
+            this.mapPeekHandler?.(false);
+            this.pullScreenHandler?.(true);
+            this.setMapProjection({
+              active: true,
+              opacity: this.mapProjectionState.opacity,
+              peek: false,
+            });
+          } else {
+            this.setMapProjection({
+              active: false,
+              opacity: this.mapProjectionState.opacity,
+              peek: false,
+            });
+          }
+          return;
+        }
+        // Started while map screen was active (deployed or mid-hover)
+        if (!moved) {
+          if (wasHover) {
+            this.mapPeekHandler?.(false);
+            this.setMapProjection({
+              active: true,
+              opacity: this.mapProjectionState.opacity,
+              peek: false,
+            });
+          } else {
+            this.mapPeekHandler?.(false);
+            this.pullScreenHandler?.(false);
+            this.setMapProjection({
+              active: false,
+              opacity: this.mapProjectionState.opacity,
+              peek: false,
+            });
+          }
+          return;
+        }
+        if (lastDeploy < SCREEN_LATCH_THRESHOLDS.retractToParked) {
+          // Pulled all the way back to top cassette -> cleanly park & return to full clue board
+          this.mapPeekHandler?.(false);
+          this.pullScreenHandler?.(false);
+          this.setMapProjection({
+            active: false,
+            opacity: this.mapProjectionState.opacity,
+            peek: false,
+          });
+        } else if (
+          lastDeploy <
+          (wasHover
+            ? SCREEN_LATCH_THRESHOLDS.toDeploy
+            : SCREEN_LATCH_THRESHOLDS.toHover)
+        ) {
+          // Stopped partway -> latch & hover right at user's chosen height, zero buttons
+          this.mapPeekHandler?.(true);
+          this.setMapProjection({
+            active: true,
+            opacity: this.mapProjectionState.opacity,
+            peek: true,
+            hoverDeploy: lastDeploy,
+          });
+        } else {
+          // Pulled down -> full deploy & ignite projector lamp
+          this.mapPeekHandler?.(false);
+          this.setMapProjection({
+            active: true,
+            opacity: this.mapProjectionState.opacity,
+            peek: false,
+          });
+        }
         return;
       }
       if (!this.mapPointerActive) return;

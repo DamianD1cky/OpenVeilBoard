@@ -873,16 +873,24 @@ export function TacticalMapView({
     setLivingJsonNotice(`已应用改造包：${file.name}`);
   };
 
+  const activeScreenRect = useMemo(() => {
+    if (!framed) return null;
+    if (use3dProjection) {
+      return scene3d?.getMapScreenRect?.() ?? indentRect;
+    }
+    return indentRect;
+  }, [framed, use3dProjection, scene3d, indentRect, open]);
+
   const stageStyle: CSSProperties | undefined =
-    framed && indentRect
+    framed && activeScreenRect
       ? {
-          left: `${indentRect.left}px`,
-          top: `${indentRect.top}px`,
-          width: `${indentRect.width}px`,
-          height: `${indentRect.height}px`,
+          left: `${activeScreenRect.left}px`,
+          top: `${activeScreenRect.top}px`,
+          width: `${activeScreenRect.width}px`,
+          height: `${activeScreenRect.height}px`,
           right: "auto",
           bottom: "auto",
-          borderRadius: `${indentRect.radius}px`,
+          borderRadius: `${activeScreenRect.radius}px`,
         }
       : undefined;
 
@@ -933,34 +941,6 @@ export function TacticalMapView({
       aria-label="战术地图桌面"
       aria-hidden={!open}
     >
-      {open && framed && indentRect && projectionPeek && (
-        <div
-          className="tmap-hover-latch-bar"
-          role="toolbar"
-          aria-label="白幕悬停控制"
-        >
-          <span className="tmap-hover-latch-tag">
-            <i className="tmap-hover-latch-dot" aria-hidden="true" />
-            白幕已悬停
-          </span>
-          <button
-            type="button"
-            className="tmap-pill tmap-hover-latch-drop"
-            onClick={() => setProjectionPeek(false)}
-            title="拉下白幕并恢复地图投影（快捷键 Space / `，或向下拖顶部黄铜拉环）"
-          >
-            拉下白幕
-          </button>
-          <button
-            type="button"
-            className="tmap-pill tmap-hover-latch-close"
-            onClick={onClose}
-            title="收起白幕退出地图 (Esc)"
-          >
-            收起
-          </button>
-        </div>
-      )}
       {fallbackProjected2d && <div className="tmap-proj-optics" aria-hidden="true" />}
       {isDiorama ? (
         <canvas
@@ -1044,15 +1024,17 @@ export function TacticalMapView({
       {/* Top Bar */}
       <div className="tmap-top-bar">
         <div className="tmap-cluster">
-          <button
-            type="button"
-            className="tmap-pill tmap-proj-power"
-            onClick={onClose}
-            title="熄灯并收起桌面投影白幕返回线索板 (Esc / Shift+M)"
-          >
-            <i className="tmap-lamp-dot" aria-hidden="true" />
-            收起白幕
-          </button>
+          {!use3dProjection && (
+            <button
+              type="button"
+              className="tmap-pill tmap-proj-power"
+              onClick={onClose}
+              title="关闭地图返回线索板 (Esc / Shift+M)"
+            >
+              <i className="tmap-lamp-dot" aria-hidden="true" />
+              返回台面
+            </button>
+          )}
           <button
             type="button"
             className={`tmap-pill tmap-scene-btn ${libraryOpen ? "active" : ""}`}
@@ -1115,14 +1097,6 @@ export function TacticalMapView({
                 onChange={(e) => setProjectionOpacity(Number(e.target.value))}
                 title="调节投影灯泡亮度"
               />
-              <button
-                type="button"
-                className={`tmap-pill ${projectionPeek ? "active" : ""}`}
-                onClick={() => setProjectionPeek((v) => !v)}
-                title="将白幕上拉悬停在顶部，完整查看并操作下方台面线索（快捷键 Space / `，或拖底部黄铜拉环上拉悬停）"
-              >
-                {projectionPeek ? "拉下白幕" : "悬停看桌"}
-              </button>
             </div>
           )}
           {!isDiorama && isGm && scene.gmSrc && !playerPreview && (

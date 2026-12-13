@@ -11,6 +11,7 @@ import {
 import {
   HOVER_DEPLOY,
   MapProjection3D,
+  PARKED_DEPLOY,
   SCREEN_LATCH_THRESHOLDS,
   SCREEN_MASK_BORDERS,
   projectWorldPointToMapUv,
@@ -111,12 +112,21 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
     counter: {
       subscribe: () => () => unsubCalls.push("counter"),
       get: () => ({
-        layout: { indentWidth: 3.4, indentHeight: 2.0, indentRadius: 0.08 },
+        layout: {
+          view: { width: 5.8, height: 3.6 },
+          indentWidth: 3.4,
+          indentHeight: 2.0,
+          indentRadius: 0.08,
+          thickness: 0.055,
+          indentDepth: 0.059,
+          bevelThickness: 0.04,
+        },
         zone: { x: 1.1, z: 0.65, width: 0.45, height: 0.25, radius: 0.04 },
         floorY: 0,
       }),
     },
     counterObject: { trayTextures: { normalMap: null } },
+    controls: { camera: { height: 6.4 } },
     scene: { motionPreference },
   };
 
@@ -144,7 +154,8 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.equal(proj.isAnimating(), false);
   assert.equal(proj.shouldBeVisible(), true);
   const bounds = proj.getPlaneBounds();
-  assert.ok(bounds.floorY > 0.02, "white screen sits elevated above tabletop rim");
+  assert.ok(bounds.floorY > 0.15, "white screen mounts cleanly above outer wooden frame top surface");
+  assert.ok(bounds.screenWidth > 3.4, "white screen spans wider than inner recessed tray to cover outer wooden frame");
   assert.ok(bounds.width < bounds.screenWidth, "aperture width excludes left/right black borders");
   assert.ok(bounds.height < bounds.screenHeight, "aperture height excludes top/bottom black borders");
 
@@ -160,14 +171,14 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.equal(proj.material.projUniforms.uDeploy.value, 1);
   assert.equal(proj.material.projUniforms.uLamp.value, 1);
 
-  // Manual brass pull-ring drag adjusts deploy & can latch into hover or spring back down
+  // Manual brass pull-ring drag adjusts deploy & can latch into arbitrary mid-hover or spring back down
   proj.setManualPullDeploy(0.42);
   assert.ok(Math.abs(proj.getDeployProgress() - 0.42) < 1e-6);
   assert.equal(proj.material.projUniforms.uLamp.value, 0);
   assert.equal(proj.isAnimating(), true);
   assert.ok(0.42 < SCREEN_LATCH_THRESHOLDS.toHover);
-  proj.releaseManualPull(true);
-  assert.ok(Math.abs(proj.getDeployProgress() - HOVER_DEPLOY) < 1e-6);
+  proj.releaseManualPull(true, 0.42);
+  assert.ok(Math.abs(proj.getDeployProgress() - 0.42) < 1e-6, "mid-pull release hovers at chosen height");
   assert.equal(proj.material.projUniforms.uLamp.value, 0);
   assert.equal(proj.peek, true);
   proj.setManualPullDeploy(0.75);
@@ -177,9 +188,12 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.equal(proj.material.projUniforms.uLamp.value, 1);
   assert.equal(proj.peek, false);
 
-  // Close and re-open with normal motion -> verifies deploy-first-then-lamp-on timeline ordering
+  // Close returns cleanly to parked top cassette (mounted hardware stays visible)
   proj.setState({ active: false, immediate: true });
-  assert.equal(proj.object.visible, false);
+  assert.equal(proj.object.visible, true, "roller cassette & brass pull-ring stay mounted above frame when parked");
+  assert.ok(Math.abs(proj.getDeployProgress() - PARKED_DEPLOY) < 1e-6);
+  assert.equal(proj.mesh.visible, false, "cloth hides inside top cassette when parked");
+  assert.equal(proj.bottomBarGroup.visible, true, "top brass pull-ring remains visible for manual pull-down");
   motionPreference.matches = false;
   proj.setState({ active: true, opacity: 0.92, peek: false });
   assert.ok(proj.sequenceTimeline !== null, "open creates sequential deploy->lamp timeline");
@@ -197,7 +211,8 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.equal(proj.material.projUniforms.uLamp.value, 0, "lamp cuts off first on close");
   assert.ok(proj.material.projUniforms.uDeploy.value > 0.2, "screen is still rolling back up after lamp cuts");
   proj.sequenceTimeline.seek(proj.sequenceTimeline.duration(), false);
-  assert.equal(proj.object.visible, false);
+  assert.ok(Math.abs(proj.getDeployProgress() - PARKED_DEPLOY) < 1e-6);
+  assert.equal(proj.object.visible, true);
 
   // Re-open immediately for frame / uTime / texture checks
   motionPreference.matches = true;
