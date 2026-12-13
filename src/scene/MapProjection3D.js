@@ -30,9 +30,9 @@ const FLOOR_ROT_X = -Math.PI / 2;
 const CLOTH_SEGMENTS_X = 36;
 const CLOTH_SEGMENTS_Y = 28;
 const CLOTH_PLANE = new PlaneGeometry(1, 1, CLOTH_SEGMENTS_X, CLOTH_SEGMENTS_Y);
-const SCREEN_SIDE_MARGIN = 0.036;
+const SCREEN_SIDE_MARGIN = 0.058;
 const SCREEN_TOP_MARGIN = 0.078;
-const SCREEN_BOTTOM_MARGIN = 0.088;
+const SCREEN_BOTTOM_MARGIN = 0.094;
 const SCREEN_Y = 0.072;
 export const HOVER_DEPLOY = 0.045;
 export const SCREEN_LATCH_THRESHOLDS = Object.freeze({
@@ -42,9 +42,9 @@ export const SCREEN_LATCH_THRESHOLDS = Object.freeze({
 
 const PBR_MAP_URLS = Object.freeze({
   cloth: {
-    diffuse: "/textures/surfaces/terlenka_screen/diff-1k.webp",
-    normal: "/textures/surfaces/terlenka_screen/nor_gl-1k.webp",
-    roughness: "/textures/surfaces/terlenka_screen/rough-1k.webp",
+    diffuse: "/textures/surfaces/rough_linen/diff-1k.webp",
+    normal: "/textures/surfaces/rough_linen/nor_gl-1k.webp",
+    roughness: "/textures/surfaces/rough_linen/rough-1k.webp",
   },
   darkMetal: {
     diffuse: "/textures/surfaces/brushed_steel/diff-1k.webp",
@@ -311,12 +311,12 @@ const WHITE_SCREEN_VERTEX = `
   let sideSigned = (uv.x - 0.5) * 2.0;
   let sideDist = abs(sideSigned);
   let rollerRamp = max(0.0, 1.0 - tTop / 0.085);
-  let rollerCurve = 0.006 * rollerRamp * rollerRamp;
+  let rollerCurve = 0.0085 * rollerRamp * rollerRamp;
   let edgeCurlMask = smoothstep(0.76, 1.0, sideDist);
-  let edgeCurl = edgeCurlMask * 0.0042 * clampEnds * deploy;
-  let sag = -0.0018 * clampEnds * (1.0 - sideDist * sideDist) * deploy;
+  let edgeCurl = edgeCurlMask * 0.0068 * clampEnds * deploy;
+  let sag = -0.003 * clampEnds * (1.0 - sideDist * sideDist) * deploy;
   let tensionFold =
-    (sin(uv.x * 15.0 + 0.35) * 0.00055 + sin(uv.x * 29.0 - 0.8) * 0.00026) *
+    (sin(uv.x * 13.0 + 0.4) * 0.0011 + sin(uv.x * 27.0 - 0.7) * 0.00055) *
     clampEnds *
     deploy;
   let settleWave =
@@ -327,19 +327,19 @@ const WHITE_SCREEN_VERTEX = `
   positionLocal.z = rollerCurve + edgeCurl + sag + tensionFold + settleWave;
 
   let dCurlDu =
-    select(0.0, sign(sideSigned) * 0.022 * smoothstep(0.74, 0.98, sideDist), sideDist > 0.74) *
+    select(0.0, sign(sideSigned) * 0.036 * smoothstep(0.74, 0.98, sideDist), sideDist > 0.74) *
     clampEnds *
     deploy;
-  let dSagDu = 0.0072 * sideSigned * clampEnds * deploy;
+  let dSagDu = 0.012 * sideSigned * clampEnds * deploy;
   let dFoldDu =
-    (cos(uv.x * 15.0 + 0.35) * 0.00825 + cos(uv.x * 29.0 - 0.8) * 0.00754) *
+    (cos(uv.x * 13.0 + 0.4) * 0.0143 + cos(uv.x * 27.0 - 0.7) * 0.01485) *
     clampEnds *
     deploy;
   let dzDu = dCurlDu + dSagDu + dFoldDu;
 
-  let dRollerDt = select(0.0, -0.141 * rollerRamp, tTop < 0.085);
+  let dRollerDt = select(0.0, -0.2 * rollerRamp, tTop < 0.085);
   let dClampDt = 3.14159265 * cos(tTop * 3.14159265);
-  let dBodyDt = (edgeCurlMask * 0.0042 - 0.0018 * (1.0 - sideDist * sideDist)) * dClampDt * deploy;
+  let dBodyDt = (edgeCurlMask * 0.0068 - 0.003 * (1.0 - sideDist * sideDist)) * dClampDt * deploy;
   let dRippleDt =
     cos(tTop * 11.0 - material.uTime * 13.0) *
     0.0242 *
@@ -399,31 +399,30 @@ fn evalWhiteProjectionScreen(
   let seamDistX = min(abs(screenUv.x - uMin), abs(screenUv.x - uMax));
   let seamDistY = min(abs(screenUv.y - vMin), abs(screenUv.y - vMax));
   let seamDist = min(seamDistX, seamDistY);
-  let seamShade = 1.0 - (1.0 - smoothstep(0.0, 0.0065, seamDist)) * 0.14;
+  let seamShade = 1.0 - (1.0 - smoothstep(0.0, 0.0075, seamDist)) * 0.19;
 
-  // Poly Haven Terlenka fine matte woven cloth PBR diffuse + roughness maps (rigid cloth UV)
-  let clothTexUv = screenUv * material.uSize * 3.8;
+  // Poly Haven woven matte white linen canvas PBR diffuse + roughness maps (rigid cloth UV)
+  let clothTexUv = screenUv * material.uSize * 1.55;
   let clothDiffSample = textureSample(clothDiff, clothDiff_sampler, clothTexUv).rgb;
   let clothRoughSample = textureSample(clothRough, clothRough_sampler, clothTexUv).y;
   let clothLuma = dot(clothDiffSample, vec3f(0.299, 0.587, 0.114));
-  let clothDelta = clamp((clothLuma - 0.56) * 0.42, -0.055, 0.055);
+  let clothDelta = clamp((clothLuma - 0.401) * 2.15, -0.14, 0.14);
   let weaveMod = 1.0 + clothDelta;
 
-  // Soft overhang shadow from top metal cassette & subtle shading above bottom weighted bar
-  let topHoodShadow = mix(0.62, 1.0, smoothstep(0.0, 0.072, clothT));
-  let bottomHemShadow = mix(0.84, 1.0, smoothstep(1.0, 0.945, clothT));
+  // Physical overhang contact shadow under top metal cassette & hem crease above weighted bar
+  let topHoodShadow = mix(0.42, 1.0, smoothstep(0.0, 0.092, clothT));
+  let bottomHemShadow = mix(0.76, 1.0, smoothstep(1.0, 0.935, clothT));
   let hardwareAO = topHoodShadow * bottomHemShadow;
 
   // Gentle natural cloth tone variation toward outer edges
   let screenCenterDist = length((screenUv - vec2f(0.5)) * vec2f(1.0, 1.1));
   let clothEdgeTone = 1.0 - smoothstep(0.35, 0.85, screenCenterDist) * 0.065;
 
-  let whiteCloth = vec3f(0.845, 0.832, 0.804) * weaveMod * clothEdgeTone * seamShade * hardwareAO;
-  let blackMaskBorder = vec3f(0.024, 0.025, 0.029) * (1.0 + clothDelta * 1.4) * hardwareAO;
-  let baseAlbedo = mix(blackMaskBorder, whiteCloth, apertureMask);
-  let clothRoughness = mix(0.88, 0.79, apertureMask) * (0.90 + clothRoughSample * 0.18);
+  let whiteCloth = vec3f(0.89, 0.875, 0.842) * weaveMod * clothEdgeTone * seamShade * hardwareAO;
+  let blackMaskBorder = vec3f(0.022, 0.023, 0.027) * (1.0 + clothDelta * 1.6) * hardwareAO;
+  let clothRoughness = mix(0.91, 0.84, apertureMask) * (0.88 + clothRoughSample * 0.22);
 
-  // Optical projector throw onto the matte-white inner aperture (independent uLamp)
+  // Optical projector throw onto the physical matte-white linen aperture (preserves real PBR light & shadows)
   let lamp = clamp(material.uLamp, 0.0, 1.0);
   let lampPower = smoothstep(0.0, 1.0, lamp);
   let focus = clamp(material.uFocus, 0.0, 1.0);
@@ -431,6 +430,7 @@ fn evalWhiteProjectionScreen(
   let centered = (apUv - vec2f(0.5)) * 2.0;
   let radial = clamp(length(centered * vec2f(0.92, 0.98)), 0.0, 1.42);
 
+  var litClothAlbedo = whiteCloth;
   var projectedLight = vec3f(0.0);
   if (lampPower > 0.001 && apertureMask > 0.001) {
     let caStrength = 0.00055 + 0.0018 * radial * radial + defocus * 0.0032;
@@ -447,14 +447,21 @@ fn evalWhiteProjectionScreen(
       vec3f(1.0, 0.992, 0.974),
       smoothstep(0.0, 0.72, lamp)
     );
-    let hotspot = 1.0 + (1.0 - smoothstep(0.0, 0.95, radial)) * 0.055;
+    let hotspot = 1.0 + (1.0 - smoothstep(0.0, 0.95, radial)) * 0.045;
     let vignette = 1.0 - smoothstep(0.56, 1.42, radial) * material.uVignette;
-    let blackFloor = vec3f(0.012, 0.0115, 0.0105) * lampPower;
-    let opticalBeam = (mediaRgb * 0.96 + blackFloor) * warmupTint * hotspot * vignette;
-    let clothResponse = vec3f(0.97, 0.955, 0.928) * weaveMod * seamShade * hardwareAO;
-    let gain = material.uBrightness * clamp(material.uOpacity, 0.2, 1.0) * lampPower;
-    projectedLight = opticalBeam * clothResponse * gain * apertureMask;
+    let lampStrength = clamp(material.uOpacity, 0.25, 1.0) * lampPower;
+    // Drive PBR-lit linen reflectance with map color so directional light, normal-mapped weave & shadows shade the map
+    let mappedCloth = whiteCloth * (mediaRgb * 0.93 + vec3f(0.045)) * warmupTint * vignette;
+    litClothAlbedo = mix(whiteCloth, mappedCloth, lampStrength);
+    // Subtle self-luminous projector beam boost keeps map legible even inside deep tree/room shadows
+    let blackFloor = vec3f(0.008, 0.0075, 0.007) * lampPower;
+    let opticalBeam = (mediaRgb * 0.94 + blackFloor) * warmupTint * hotspot * vignette;
+    let clothResponse = vec3f(0.95, 0.935, 0.905) * weaveMod * seamShade * hardwareAO;
+    let beamGain = material.uBrightness * lampStrength * 0.36;
+    projectedLight = opticalBeam * clothResponse * beamGain * apertureMask;
   }
+
+  let baseAlbedo = mix(blackMaskBorder, litClothAlbedo, apertureMask);
 
   // Very faint stray light spill on the inner lip of the black masking border when lamp is lit
   let borderSpill = (1.0 - apertureMask) * (1.0 - smoothstep(0.0, 0.012, seamDist)) * 0.006 * lampPower;
@@ -472,7 +479,7 @@ fn evalWhiteProjectionScreen(
 
 const WHITE_SCREEN_NORMAL = `
   {
-    let clothNormUv = v.screenUv * material.uSize * 3.8;
+    let clothNormUv = v.screenUv * material.uSize * 1.55;
     let mapN = textureSample(clothNormal, clothNormal_sampler, clothNormUv).xyz * 2.0 - vec3f(1.0);
     let q0 = dpdx(positionView);
     let q1 = dpdy(positionView);
@@ -486,7 +493,7 @@ const WHITE_SCREEN_NORMAL = `
     let scaleF = select(inverseSqrt(detF), 0.0, detF == 0.0);
     let tangentView = Tf * scaleF * faceDirection;
     let bitangentView = Bf * scaleF * faceDirection;
-    let clothNormScale = mix(0.26, 0.13, clamp(material.uLamp, 0.0, 1.0));
+    let clothNormScale = mix(0.88, 0.56, clamp(material.uLamp, 0.0, 1.0));
     let TBN = mat3x3f(tangentView, bitangentView, normalView);
     normalView = normalize(TBN * vec3f(mapN.xy * clothNormScale, mapN.z));
   }
@@ -503,7 +510,7 @@ const WHITE_SCREEN_SURFACE = `
 `;
 
 const WHITE_SCREEN_OUTPUT = `
-  let roomAtten = mix(1.0, 0.065, screenEval.lampPower * screenEval.apertureMask);
+  let roomAtten = mix(1.0, 0.72, screenEval.lampPower * screenEval.apertureMask);
   outputColor = vec4f(outputColor.rgb * roomAtten + screenEval.projectedLight, outputColor.a);
 `;
 
@@ -646,7 +653,7 @@ export class MapProjection3D {
     enableShadows(this.mesh, true, true);
     this.mesh.userData.projectMediaCoverage = 0;
     this.mesh.userData.projectMediaClean = 0;
-    this.mesh.userData.projectMediaGoboRelease = 0.22;
+    this.mesh.userData.projectMediaGoboRelease = 0;
     this.object.add(this.mesh);
 
     // Top dark brushed-metal roller cassette & mounting brackets
@@ -1355,7 +1362,7 @@ export class MapProjection3D {
     // Keep projectMediaCoverage = 0 so opaque white screen participates cleanly in canCacheAmbient() without forced bloom
     this.mesh.userData.projectMediaCoverage = 0;
     this.mesh.userData.projectMediaClean = 0;
-    this.mesh.userData.projectMediaGoboRelease = 0.18 + lamp * 0.58;
+    this.mesh.userData.projectMediaGoboRelease = lamp * 0.24;
   }
 
   isVisible() {

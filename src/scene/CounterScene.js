@@ -620,7 +620,7 @@ export class CounterScene {
       return;
     }
 
-    const targetDim = nextActive ? (nextPeek ? 0 : 0.84) : 0;
+    const targetDim = nextActive ? (nextPeek ? 0 : 0.3) : 0;
     const dimDelay =
       nextActive && !wasActive && !nextPeek && !immediate ? whenMotion(0.32) : 0;
     const dimDur =
@@ -1627,7 +1627,7 @@ export class CounterScene {
         );
         this.pullBarLastDeploy = ratio;
         this.mapProjection?.setManualPullDeploy?.(ratio);
-        const dimLevel = 0.84 * Math.max(0, (ratio - 0.42) / 0.58);
+        const dimLevel = 0.3 * Math.max(0, (ratio - 0.42) / 0.58);
         this.projectionDim.level = dimLevel;
         this.applyProjectionDimToLights();
         this.dust?.setProjectionBoost?.(dimLevel);
