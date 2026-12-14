@@ -1911,6 +1911,7 @@ function BoardInner({
           hovered={hovered}
           disabled={activeModal}
           avoidZone={activeAvoidZones}
+          renderStyle={renderStyle}
         />
       )}
       {shellKind === "counter3d" && (
