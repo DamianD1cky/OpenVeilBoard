@@ -81,11 +81,8 @@ export class CounterScene {
     this.surfaceExposure = { scale: 1 };
     this.surfaceSwitchToken = 0;
     this.baseLightingRig = null;
-    this.projectionDim = { level: 0 };
-    this.projectionDimTween = null;
     this.mapProjectionState = {
       active: false,
-      opacity: 0.92,
       peek: false,
     };
     this._camCrisisOffset = {
@@ -577,32 +574,8 @@ export class CounterScene {
   markMapProjectionDirty() {
     this.mapProjection?.markDirty();
   }
-  applyProjectionDimToLights() {
-    if (!this.baseLightingRig) return;
-    const isTerminal = Boolean(this.counter?.theme?.tray?.terminalMode);
-    if (!isTerminal && this.clockAtmosphere?.applyLightingToScene) {
-      this.clockAtmosphere.applyLightingToScene();
-      this.app.invalidate();
-      return;
-    }
-    const rig = this.baseLightingRig;
-    const dim = this.projectionDim?.level ?? 0;
-    if (this.keyLight) {
-      this.keyLight.intensity = rig.key.intensity * (1 - 0.22 * dim);
-    }
-    if (this.fillLight) {
-      this.fillLight.intensity = rig.fill.intensity * (1 - 0.42 * dim);
-    }
-    if (this.ambientLight) {
-      this.ambientLight.intensity = rig.ambient.intensity * (1 - 0.48 * dim);
-    }
-    this.app.scene.environmentIntensity =
-      rig.environment.intensity * (1 - 0.45 * dim);
-    this.app.invalidate();
-  }
   setMapProjection({
     active = false,
-    opacity = 0.92,
     peek = false,
     hoverDeploy = null,
     immediate = false,
@@ -610,10 +583,8 @@ export class CounterScene {
     const nextActive = Boolean(active);
     const nextPeek = this.pullBarDragging && nextActive ? true : Boolean(peek);
     const wasActive = this.mapProjectionState.active;
-    const wasPeek = this.mapProjectionState.peek;
     this.mapProjectionState = {
       active: nextActive,
-      opacity,
       peek: nextPeek,
     };
     if (nextActive && !wasActive) {
@@ -645,24 +616,14 @@ export class CounterScene {
     this.surfaceMenu?.setRouteHidden?.(hideStamps);
     this.eventClock?.setRouteHidden(hideStamps);
 
-    // While user is physically dragging the 3D brass pull-ring, let manual drag drive deploy & room dim directly
+    // While user is physically dragging the 3D brass pull-ring, let manual drag drive deploy directly
     if (this.pullBarDragging && nextActive) {
       this.app.invalidate();
       return;
     }
 
-    // Printed linen wall-map scroll uses natural room light & tree shadows without artificial projector dimming
-    this.projectionDimTween?.kill?.();
-    this.projectionDimTween = null;
-    if (this.projectionDim.level !== 0) {
-      this.projectionDim.level = 0;
-      this.applyProjectionDimToLights();
-      this.dust?.setProjectionBoost?.(0);
-    }
-
     this.mapProjection?.setState({
       active: nextActive && !this.terminalOsMode,
-      opacity,
       peek: nextPeek,
       hoverDeploy,
       immediate,
@@ -724,20 +685,19 @@ export class CounterScene {
     const { app, ctx } = this;
     const c = ctx.controls;
     this.baseLightingRig = rig;
-    const dim = this.projectionDim?.level ?? 0;
     if (this.keyLight) {
       this.keyLight.position.set(rig.key.x, rig.key.y, rig.key.z);
       this.keyLight.color.set(rig.key.color);
-      this.keyLight.intensity = rig.key.intensity * (1 - 0.22 * dim);
+      this.keyLight.intensity = rig.key.intensity;
     }
     if (this.fillLight) {
       this.fillLight.position.set(rig.fill.x, rig.fill.y, rig.fill.z);
       this.fillLight.color.set(rig.fill.color);
-      this.fillLight.intensity = rig.fill.intensity * (1 - 0.42 * dim);
+      this.fillLight.intensity = rig.fill.intensity;
     }
     if (this.ambientLight) {
       this.ambientLight.color.set(rig.ambient.color);
-      this.ambientLight.intensity = rig.ambient.intensity * (1 - 0.48 * dim);
+      this.ambientLight.intensity = rig.ambient.intensity;
     }
     c.key.x = rig.key.x;
     c.key.y = rig.key.y;
@@ -752,7 +712,7 @@ export class CounterScene {
     c.ambient.color = rig.ambient.color;
     c.ambient.intensity = rig.ambient.intensity;
     c.environment.intensity = rig.environment.intensity;
-    app.scene.environmentIntensity = rig.environment.intensity * (1 - 0.45 * dim);
+    app.scene.environmentIntensity = rig.environment.intensity;
     this.baseExposure = rig.post.exposure;
     app.renderer.exposure = this.baseExposure * this.surfaceExposure.scale;
     ctx.post.bloomSettings.strength = rig.post.bloomStrength;
@@ -1353,7 +1313,7 @@ export class CounterScene {
       view.zoom !== view.targetZoom || view.panX !== view.targetPanX || view.panZ !== view.targetPanZ ||
       this.field.downState || this.rope.active.size || this.rope.snapping.size ||
       this.dice.state === "rolling" || this.dice.exiting.size ||
-      this.mapProjection?.isAnimating?.() || this.projectionDimTween?.isActive?.() ||
+      this.mapProjection?.isAnimating?.() ||
       (clock.clock && !clock.routeHidden && clock.clock.segments - clock.clock.value === 1)) return true;
     for (const card of this.field.cards.values()) {
       if (card.hasMotion) return true;
@@ -1369,7 +1329,7 @@ export class CounterScene {
     const view = this.viewCam;
     return !this.opening.active && !this.field.downState && !this.lightingTween &&
       !this.projection.object.visible && !this.mapProjection?.isVisible?.() &&
-      !this.projectionDimTween?.isActive?.() && !this.rope.active.size && !this.rope.snapping.size &&
+      !this.rope.active.size && !this.rope.snapping.size &&
       this.dice.state !== "rolling" && !this.dice.exiting.size &&
       !this.clockAtmosphere?.isAnimating?.() &&
       view.zoom === view.targetZoom && view.panX === view.targetPanX && view.panZ === view.targetPanZ;
@@ -1476,8 +1436,6 @@ export class CounterScene {
     this.disposed = true;
     this.lightingTween?.kill?.();
     this.lightingTween = null;
-    this.projectionDimTween?.kill?.();
-    this.projectionDimTween = null;
     gsap.killTweensOf(this.surfaceExposure);
     this.cleanups.forEach((fn) => fn());
     this.dice?.dispose();
@@ -1687,7 +1645,6 @@ export class CounterScene {
         canvas.style.cursor = "grabbing";
         this.mapProjection?.setPullBarHovered?.(true);
         this.syncFieldMode();
-        this.projectionDimTween?.kill?.();
         if (!this.pullBarStartActive) {
           // Mount & render live map canvas immediately on grab so the very first millimeter unrolls with map ink
           this.mapProjectionState.active = true;
@@ -1801,7 +1758,6 @@ export class CounterScene {
             this.pullScreenHandler?.(true);
             this.setMapProjection({
               active: true,
-              opacity: this.mapProjectionState.opacity,
               peek: false,
             });
           } else if (lastDeploy >= SCREEN_LATCH_THRESHOLDS.retractToParked) {
@@ -1810,7 +1766,6 @@ export class CounterScene {
             this.pullScreenHandler?.(true);
             this.setMapProjection({
               active: true,
-              opacity: this.mapProjectionState.opacity,
               peek: true,
               hoverDeploy: lastDeploy,
             });
@@ -1819,7 +1774,6 @@ export class CounterScene {
             this.pullScreenHandler?.(false);
             this.setMapProjection({
               active: false,
-              opacity: this.mapProjectionState.opacity,
               peek: false,
             });
           }
@@ -1831,7 +1785,6 @@ export class CounterScene {
             this.mapPeekHandler?.(false);
             this.setMapProjection({
               active: true,
-              opacity: this.mapProjectionState.opacity,
               peek: false,
             });
           } else {
@@ -1839,7 +1792,6 @@ export class CounterScene {
             this.pullScreenHandler?.(false);
             this.setMapProjection({
               active: false,
-              opacity: this.mapProjectionState.opacity,
               peek: false,
             });
           }
@@ -1851,7 +1803,6 @@ export class CounterScene {
           this.pullScreenHandler?.(false);
           this.setMapProjection({
             active: false,
-            opacity: this.mapProjectionState.opacity,
             peek: false,
           });
         } else if (
@@ -1864,16 +1815,14 @@ export class CounterScene {
           this.mapPeekHandler?.(true);
           this.setMapProjection({
             active: true,
-            opacity: this.mapProjectionState.opacity,
             peek: true,
             hoverDeploy: lastDeploy,
           });
         } else {
-          // Pulled down -> full deploy & ignite projector lamp
+          // Pulled down -> full deploy
           this.mapPeekHandler?.(false);
           this.setMapProjection({
             active: true,
-            opacity: this.mapProjectionState.opacity,
             peek: false,
           });
         }

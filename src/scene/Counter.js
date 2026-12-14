@@ -118,7 +118,6 @@ export class Counter {
     this.ctx.eventClock?.refreshInk?.();
     this.ctx.field?.refreshSurfaceTheme?.();
     this.ctx.rope?.refreshSurfaceTheme?.();
-    this.ctx.mapProjection?.refreshSurfaceTexture?.();
     this.well?.refreshFonts?.();
     this.well?.setArchived?.(this.archivedNotes ?? []);
   }
@@ -171,7 +170,6 @@ export class Counter {
     this.ctx.eventClock?.refreshInk?.();
     this.ctx.field?.refreshSurfaceTheme?.();
     this.ctx.rope?.refreshSurfaceTheme?.();
-    this.ctx.mapProjection?.refreshSurfaceTexture?.();
     this.well?.refreshFonts?.();
   }
 

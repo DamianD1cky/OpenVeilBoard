@@ -146,7 +146,6 @@ export function resolveMapProjectionSceneRules({
   return {
     hideWell,
     fieldEnabled,
-    overlayOnlyCards: false,
     projectionVisible,
     mounted,
     sweepField,
@@ -511,13 +510,8 @@ function createWhiteScreenMaterial(initialTexture) {
 
   const uniforms = {
     uDeploy: uniform(0),
-    uLamp: uniform(0),
-    uFocus: uniform(1),
     uRipple: uniform(0),
     uTime: uniform(0),
-    uOpacity: uniform(0.92),
-    uBrightness: uniform(1.04),
-    uVignette: uniform(0.16),
     uSize: uniform(new Vector2(2, 1.2)),
     uBorders: uniform(
       new Vector4(
@@ -621,7 +615,6 @@ export class MapProjection3D {
       screenHeight: 1.2,
       topZ: -0.6,
       deploy: PARKED_DEPLOY,
-      lamp: 0,
     };
     this.pullBarBounds = {
       y: 0.18,
@@ -770,11 +763,6 @@ export class MapProjection3D {
     this.sourceCanvas = null;
     this.canvasTexture = null;
     this.sequenceTimeline = null;
-    this.deployTween = null;
-    this.lampTween = null;
-    this.focusTween = null;
-    this.rippleTween = null;
-    this.opacityTween = null;
     this.disposed = false;
 
     this.cleanups = [
@@ -826,7 +814,6 @@ export class MapProjection3D {
   getPlaneBounds() {
     const uniforms = this.material.projUniforms;
     this.planeBounds.deploy = uniforms.uDeploy.value;
-    this.planeBounds.lamp = uniforms.uLamp.value;
     return this.planeBounds;
   }
 
@@ -836,10 +823,6 @@ export class MapProjection3D {
 
   getDeployProgress() {
     return this.material.projUniforms.uDeploy.value;
-  }
-
-  isLampLit() {
-    return this.material.projUniforms.uDeploy.value > PARKED_DEPLOY + 0.02;
   }
 
   shouldBeVisible() {
@@ -866,10 +849,6 @@ export class MapProjection3D {
     this.pullBarHovered = next;
     this.syncHardwarePositions();
     this.app.invalidate();
-  }
-
-  refreshSurfaceTexture() {
-    // Matte-white projection cloth uses its own woven fiberglass micro-relief rather than tabletop tray normals.
   }
 
   syncHardwarePositions() {
@@ -930,7 +909,6 @@ export class MapProjection3D {
       screenHeight: screenH,
       topZ,
       deploy: this.material.projUniforms.uDeploy.value,
-      lamp: this.material.projUniforms.uLamp.value,
     };
 
     this.mesh.position.set(0, screenY, screenCenterZ);
@@ -1047,14 +1025,6 @@ export class MapProjection3D {
   killMotionTweens() {
     this.sequenceTimeline?.kill?.();
     this.sequenceTimeline = null;
-    this.deployTween?.kill?.();
-    this.deployTween = null;
-    this.lampTween?.kill?.();
-    this.lampTween = null;
-    this.focusTween?.kill?.();
-    this.focusTween = null;
-    this.rippleTween?.kill?.();
-    this.rippleTween = null;
   }
 
   setManualPullDeploy(deployRatio) {
@@ -1068,26 +1038,13 @@ export class MapProjection3D {
     );
     const uniforms = this.material.projUniforms;
     uniforms.uDeploy.value = clamped;
-    uniforms.uLamp.value = clamped > PARKED_DEPLOY + 0.01 ? 1 : 0;
     uniforms.uRipple.value = 0;
     this.syncHardwarePositions();
     this.app.invalidate();
   }
 
-  releaseManualPull(shouldHover = false, hoverDeploy = null) {
-    if (this.disposed || !this.active) return;
-    this.manualDragging = false;
-    this.setState({
-      active: true,
-      peek: Boolean(shouldHover),
-      hoverDeploy,
-      opacity: this.material.projUniforms.uOpacity.value,
-    });
-  }
-
   setState({
     active = false,
-    opacity = 0.92,
     peek = false,
     hoverDeploy = null,
     immediate = false,
@@ -1113,19 +1070,6 @@ export class MapProjection3D {
     const instant = Boolean(immediate || this.isReducedMotion());
 
     const uniforms = this.material.projUniforms;
-    const clampedOpacity = Math.max(0.25, Math.min(1, Number(opacity) || 0.92));
-
-    this.opacityTween?.kill?.();
-    if (instant) {
-      uniforms.uOpacity.value = clampedOpacity;
-    } else {
-      this.opacityTween = gsap.to(uniforms.uOpacity, {
-        value: clampedOpacity,
-        duration: whenMotion(0.2),
-        ease: "power2.out",
-        onUpdate: () => this.app.invalidate(),
-      });
-    }
 
     if (nextActive && !wasActive) {
       this.layout();
@@ -1137,8 +1081,6 @@ export class MapProjection3D {
       if (!immediate) {
         playSound("scene.transition", { volume: 0.17 });
       }
-      uniforms.uLamp.value = 1;
-      uniforms.uFocus.value = 1;
       if (instant) {
         uniforms.uDeploy.value = targetDeploy;
         uniforms.uRipple.value = 0;
@@ -1195,8 +1137,6 @@ export class MapProjection3D {
     ) {
       this.killMotionTweens();
       this.object.visible = true;
-      uniforms.uLamp.value = 1;
-      uniforms.uFocus.value = 1;
       if (nextPeek) {
         // Physical ratchet latch-hover: settle scroll cleanly at chosen height with live printed map
         const targetHover = this.hoverDeployTarget;
@@ -1294,7 +1234,6 @@ export class MapProjection3D {
         playSound("ui.close", { volume: 0.2 });
       }
       if (instant) {
-        uniforms.uLamp.value = 0;
         uniforms.uDeploy.value = PARKED_DEPLOY;
         uniforms.uRipple.value = 0;
         this.syncHardwarePositions();
@@ -1307,7 +1246,6 @@ export class MapProjection3D {
           onComplete: () => {
             if (this.sequenceTimeline === tl) this.sequenceTimeline = null;
             if (!this.active) {
-              uniforms.uLamp.value = 0;
               this.object.visible = this.mounted;
               this.app.invalidate();
             }
@@ -1329,7 +1267,6 @@ export class MapProjection3D {
         );
       }
     } else if (!nextActive && !this.sequenceTimeline) {
-      uniforms.uLamp.value = 0;
       uniforms.uDeploy.value = PARKED_DEPLOY;
       uniforms.uRipple.value = 0;
       this.syncHardwarePositions();
@@ -1365,11 +1302,6 @@ export class MapProjection3D {
   isAnimating() {
     return Boolean(
       this.sequenceTimeline?.isActive?.() ||
-        this.deployTween?.isActive?.() ||
-        this.lampTween?.isActive?.() ||
-        this.focusTween?.isActive?.() ||
-        this.rippleTween?.isActive?.() ||
-        this.opacityTween?.isActive?.() ||
         this.manualDragging,
     );
   }
@@ -1381,7 +1313,6 @@ export class MapProjection3D {
     this.manualDragging = false;
     this.object.visible = false;
     this.killMotionTweens();
-    this.opacityTween?.kill?.();
     this.cleanups.forEach((fn) => fn());
     this.cleanups = [];
     if (this.canvasTexture) {

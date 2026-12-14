@@ -7526,9 +7526,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tmap-stage.tmap-projected-3d {
   background: transparent;
   pointer-events: none;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 242, 212, 0.14),
-    inset 0 0 36px rgba(255, 234, 188, 0.05);
+  box-shadow: none;
 }
 .tmap-stage.tmap-projected-3d.tmap-open {
   animation: tmap-proj-lamp-on 280ms ease-out both;
@@ -11406,22 +11404,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tmap-stage.tmap-projected.tmap-peeking .tmap-proj-optics {
   opacity: 0.1;
   transition: opacity 180ms ease;
-}
-.tmap-stage.tmap-projected.tmap-deploying .tmap-hud-shell,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-reg-mark {
-  opacity: 0;
-  pointer-events: none !important;
-}
-.tmap-stage.tmap-projected.tmap-deploying .tmap-cluster,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-dock,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-diorama-rail,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-clue-rail,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-library,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-inspector,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-subbar,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-status,
-.tmap-stage.tmap-projected.tmap-deploying .tmap-zoom-pill {
-  pointer-events: none !important;
 }
 .tmap-stage.tmap-projected .tmap-hud-shell,
 .tmap-stage.tmap-projected .tmap-reg-mark {

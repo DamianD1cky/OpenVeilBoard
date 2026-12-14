@@ -124,7 +124,6 @@ export function TacticalMapView({
   const [framed, setFramed] = useState(true);
   const [projectionOpacity, setProjectionOpacity] = useState(0.92);
   const [projectionPeek, setProjectionPeek] = useState(false);
-  const [screenDeploying, setScreenDeploying] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [rulerText, setRulerText] = useState<string | null>(null);
@@ -477,28 +476,22 @@ export function TacticalMapView({
   }, [scene3d, use3dProjection, isDiorama]);
 
   useEffect(() => {
-    if (!use3dProjection) {
-      setScreenDeploying(false);
-      return;
-    }
+    if (!use3dProjection) return;
     const initialPeek = Boolean(
       scene3d?.getMapProjectionState?.()?.peek || scene3d?.isPullBarDragging?.(),
     );
     setProjectionPeek(initialPeek);
-    setScreenDeploying(false);
   }, [scene3d, use3dProjection]);
 
   useEffect(() => {
     if (!scene3d?.setMapProjection) return;
     scene3d.setMapProjection({
       active: use3dProjection,
-      opacity: projectionOpacity,
       peek: projectionPeek,
     });
   }, [
     scene3d,
     use3dProjection,
-    projectionOpacity,
     projectionPeek,
   ]);
 
@@ -1016,7 +1009,7 @@ export function TacticalMapView({
 
   return (
     <div
-      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${screenDeploying ? "tmap-deploying" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
+      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
       style={stageStyle}
       role="region"
       aria-label="战术地图桌面"
@@ -1232,9 +1225,9 @@ export function TacticalMapView({
               type="button"
               className="tmap-pill"
               onClick={() => setFramed((v) => !v)}
-              title="切换全屏战术视图与 3D 台面光学投影"
+              title="切换全屏战术视图与幕布卷轴"
             >
-              {framed ? "全屏" : "投台面"}
+              {framed ? "全屏" : "回幕布"}
             </button>
           )}
         </div>

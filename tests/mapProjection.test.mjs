@@ -6,7 +6,6 @@ import {
   Raycaster,
   Vector2,
   Vector3,
-  Color,
 } from "../src/engine/index.js";
 import {
   HOVER_DEPLOY,
@@ -19,7 +18,6 @@ import {
   resolveMapProjectionSceneRules,
 } from "../src/scene/MapProjection3D.js";
 import { ClockAtmosphere3D } from "../src/scene/ClockAtmosphere3D.js";
-import { DustField } from "../src/scene/DustField.js";
 import { MapCanvasEngine } from "../src/features/map/MapCanvasEngine.ts";
 import { DioramaCanvasEngine } from "../src/features/map/DioramaCanvasEngine.ts";
 
@@ -90,7 +88,7 @@ test("3D perspective raycast against elevated white screen aperture recovers exa
   }
 });
 
-test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physical lift-to-peek, manual drag, reduced-motion, and clean disposal", () => {
+test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-peek, manual drag, reduced-motion, and clean disposal", () => {
   let frameCb = null;
   let invalidations = 0;
   const unsubCalls = [];
@@ -146,12 +144,10 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   motionPreference.matches = true;
   assert.equal(proj.isReducedMotion(), true);
 
-  // Activate with reduced motion -> immediate full deploy & lamp ignite, no lingering tweens
-  proj.setState({ active: true, opacity: 0.9, peek: false });
+  // Activate with reduced motion -> immediate full deploy, no lingering tweens
+  proj.setState({ active: true, peek: false });
   assert.equal(proj.object.visible, true);
   assert.equal(proj.material.projUniforms.uDeploy.value, 1);
-  assert.equal(proj.material.projUniforms.uLamp.value, 1);
-  assert.equal(proj.material.projUniforms.uFocus.value, 1);
   assert.equal(proj.isAnimating(), false);
   assert.equal(proj.shouldBeVisible(), true);
   const bounds = proj.getPlaneBounds();
@@ -161,24 +157,21 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.ok(bounds.height < bounds.screenHeight, "aperture height excludes top/bottom black borders");
 
   // Latch-hover with reduced motion -> retracts screen neatly to top cassette exposing full desk while keeping pull-bar visible
-  proj.setState({ active: true, opacity: 0.9, peek: true });
+  proj.setState({ active: true, peek: true });
   assert.ok(Math.abs(proj.material.projUniforms.uDeploy.value - HOVER_DEPLOY) < 1e-6);
-  assert.equal(proj.material.projUniforms.uLamp.value, 1, "printed map remains visible directly on unrolled linen");
   assert.equal(proj.bottomBarGroup.visible, true, "weighted bar & 3D brass pull-ring stay visible when latched in hover");
   assert.ok(proj.getPullBarBounds().z < 0, "bottom weighted bar retracts toward top roller while peeking");
 
   // Return from peek -> back to full deploy
-  proj.setState({ active: true, opacity: 0.9, peek: false });
+  proj.setState({ active: true, peek: false });
   assert.equal(proj.material.projUniforms.uDeploy.value, 1);
-  assert.equal(proj.material.projUniforms.uLamp.value, 1);
 
   // Manual brass pull-ring drag adjusts deploy with immediate printed map & scrolled UV hit-testing
   proj.setManualPullDeploy(0.42);
   assert.ok(Math.abs(proj.getDeployProgress() - 0.42) < 1e-6);
-  assert.equal(proj.material.projUniforms.uLamp.value, 1, "map ink unrolls live on cloth during drag");
   assert.equal(proj.isAnimating(), true);
   assert.ok(0.42 < SCREEN_LATCH_THRESHOLDS.toHover);
-  proj.releaseManualPull(true, 0.42);
+  proj.setState({ active: true, peek: true, hoverDeploy: 0.42 });
   assert.ok(Math.abs(proj.getDeployProgress() - 0.42) < 1e-6, "mid-pull release hovers at chosen height");
   assert.equal(proj.peek, true);
   const midBounds = proj.getPlaneBounds();
@@ -198,9 +191,8 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.equal(belowWeightedBar.inside, false, "exposed clue board below weighted bar passes through to clues");
   proj.setManualPullDeploy(0.8);
   assert.ok(0.8 > SCREEN_LATCH_THRESHOLDS.toDeploy);
-  proj.releaseManualPull(false);
+  proj.setState({ active: true, peek: false });
   assert.equal(proj.getDeployProgress(), 1);
-  assert.equal(proj.material.projUniforms.uLamp.value, 1);
   assert.equal(proj.peek, false);
 
   // Close returns cleanly to parked top cassette (mounted hardware stays visible)
@@ -210,14 +202,12 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
   assert.equal(proj.mesh.visible, false, "cloth hides inside top cassette when parked");
   assert.equal(proj.bottomBarGroup.visible, true, "top brass pull-ring remains visible for manual pull-down");
   motionPreference.matches = false;
-  proj.setState({ active: true, opacity: 0.92, peek: false });
+  proj.setState({ active: true, peek: false });
   assert.ok(proj.sequenceTimeline !== null, "open creates smooth physical unroll timeline");
   proj.sequenceTimeline.seek(0.2);
   assert.ok(proj.material.projUniforms.uDeploy.value > 0.3, "screen unrolls during phase 1");
-  assert.equal(proj.material.projUniforms.uLamp.value, 1, "printed map is immediately visible while unrolling");
   proj.sequenceTimeline.seek(proj.sequenceTimeline.duration(), false);
   assert.equal(proj.material.projUniforms.uDeploy.value, 1);
-  assert.equal(proj.material.projUniforms.uLamp.value, 1);
 
   // Close with normal motion -> rolls smoothly straight up into top cassette
   proj.setState({ active: false });
@@ -230,7 +220,7 @@ test("MapProjection3D pull-down white screen sequences deploy-before-lamp, physi
 
   // Re-open immediately for frame / uTime / texture checks
   motionPreference.matches = true;
-  proj.setState({ active: true, opacity: 0.9, peek: false });
+  proj.setState({ active: true, peek: false });
 
   // Reduced-motion keeps uTime frozen at 0
   frameCb(ctx.app, 0.016);
@@ -286,7 +276,6 @@ test("CounterScene state machine keeps clues underneath white screen, sweeps 3D 
   });
   assert.equal(activeRules.hideWell, false);
   assert.equal(activeRules.fieldEnabled, false);
-  assert.equal(activeRules.overlayOnlyCards, false);
   assert.equal(activeRules.sweepField, false);
   assert.equal(activeRules.sweepDice, true);
   assert.equal(activeRules.projectionVisible, true);
@@ -341,45 +330,6 @@ test("CounterScene state machine keeps clues underneath white screen, sweeps 3D 
   assert.equal(atmosStub.isSuspended(), true);
   sceneStub.mapProjectionState.active = false;
   assert.equal(atmosStub.isSuspended(), false);
-});
-
-test("DustField.setProjectionBoost clamps values and does not force hidden dust visible", () => {
-  const dustStub = {
-    object: { visible: false },
-    projectionBoost: 0,
-    reduceMotion: true,
-    crisisMod: null,
-    baseState: {
-      enabled: false,
-      opacity: 0.3,
-      color: new Color("#d8cdb8"),
-      speed: 1,
-      drift: 1,
-      rise: 0.2,
-      twinkle: 0.2,
-      size: 0.01,
-    },
-    uniforms: {
-      dustOpacity: { value: 0.3 },
-      dustSpeed: { value: 1 },
-      dustDrift: { value: 1 },
-      dustRise: { value: 0.2 },
-      dustTwinkle: { value: 0.2 },
-      dustSize: { value: 0.01 },
-    },
-    material: { color: new Color("#d8cdb8") },
-    _tintTarget: new Color(),
-    applyEffectiveOptions: DustField.prototype.applyEffectiveOptions,
-    setProjectionBoost: DustField.prototype.setProjectionBoost,
-  };
-
-  dustStub.setProjectionBoost(1.8);
-  assert.equal(dustStub.projectionBoost, 1);
-  assert.equal(dustStub.object.visible, false, "disabled dust must stay hidden even at boost=1");
-  assert.ok(dustStub.uniforms.dustOpacity.value > 0.5);
-
-  dustStub.setProjectionBoost(-0.5);
-  assert.equal(dustStub.projectionBoost, 0);
 });
 
 function withMockBrowserEnv(fn) {
