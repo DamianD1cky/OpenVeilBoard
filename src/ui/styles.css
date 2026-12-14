@@ -4085,6 +4085,28 @@ body:has(.note-lightbox-overlay) .corner-bar,
   opacity: 0.5;
 }
 
+.dice-result.over-map {
+  padding: 5px 14px;
+  background: rgba(244, 239, 228, 0.9);
+  border: 1px solid rgba(34, 29, 23, 0.22);
+  border-radius: 3px;
+  color: rgba(28, 23, 18, 0.9);
+  text-shadow: none;
+  mix-blend-mode: normal;
+  opacity: 1;
+}
+.dice-result.over-map .dice-result-readout,
+.dice-result.over-map strong,
+.dice-result.over-map button {
+  color: rgba(24, 20, 15, 0.94);
+}
+.dice-result.over-map .dice-result-sep {
+  background: rgba(34, 29, 23, 0.24);
+}
+.dice-result.over-map button {
+  border-bottom-color: rgba(34, 29, 23, 0.36);
+}
+
 /* ---------- In-Tray Event Clock Control Bar & Linear Segmented Gauge ---------- */
 #ui-root > .tray-event-clock-stage {
   pointer-events: none;
@@ -10978,63 +11000,36 @@ body:has(.note-lightbox-overlay) .corner-bar,
 }
 
 /* =========================================================================
-   Scroll-Map Linen HUD (Clean Borderless Cartographic Controls)
+   Scroll-Map Linen Silkscreen Ink HUD (Stamped Directly Onto White Cloth)
    ========================================================================= */
 .tmap-stage.tmap-projected {
-  --tmap-inset-x: 22px;
-  --tmap-inset-top: 20px;
-  --tmap-inset-bottom: 20px;
-  --proj-ink: rgba(246, 240, 228, 0.94);
-  --proj-muted: rgba(226, 217, 198, 0.72);
-  --proj-accent: #e4be73;
-  --proj-rule: rgba(242, 228, 198, 0.24);
-  --proj-glow: rgba(14, 16, 20, 0.45);
-  --proj-active-bg: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(228, 190, 115, 0.2),
-    rgba(228, 190, 115, 0.04) 72%,
-    transparent 100%
-  );
-  --proj-hover-bg: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(248, 241, 224, 0.12),
-    transparent 76%
-  );
-  --proj-film-bg: rgba(18, 20, 24, 0.8);
-  --proj-strip-bg: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(16, 18, 22, 0.52) 14%,
-    rgba(16, 18, 22, 0.56) 86%,
-    transparent 100%
-  );
+  --tmap-inset-x: 28px;
+  --tmap-inset-top: 22px;
+  --tmap-inset-bottom: 22px;
+  --proj-ink: rgba(238, 229, 211, 0.8);
+  --proj-ink-strong: rgba(252, 246, 233, 0.96);
+  --proj-muted: rgba(214, 204, 184, 0.66);
+  --proj-accent: #e0be7a;
+  --proj-warn: #e46c58;
+  --proj-rule: rgba(238, 229, 211, 0.24);
+  --proj-halo: 0 1px 2px rgba(8, 7, 5, 0.54);
+  --proj-film-bg: rgba(20, 21, 24, 0.84);
+  --proj-silk-blend: normal;
+  --proj-silk-opacity: 0.94;
+  --proj-silk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='white' fill-opacity='0.94'/%3E%3Cpath d='M0 1h8M0 5h8' stroke='white' stroke-opacity='0.84' stroke-width='1'/%3E%3Cpath d='M2 0v8M6 0v8' stroke='white' stroke-opacity='0.86' stroke-width='1'/%3E%3Crect x='1' y='2' width='1' height='1' fill='white' fill-opacity='0.78'/%3E%3Crect x='5' y='6' width='1' height='1' fill='white' fill-opacity='0.78'/%3E%3C/svg%3E");
 }
 
 .tmap-stage.tmap-projected.tmap-diorama:not(.tmap-diorama-night) {
-  --proj-ink: rgba(24, 31, 29, 0.94);
-  --proj-muted: rgba(42, 52, 47, 0.74);
-  --proj-accent: #1d4638;
-  --proj-rule: rgba(26, 38, 33, 0.24);
-  --proj-glow: rgba(245, 240, 229, 0.65);
-  --proj-active-bg: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(36, 86, 68, 0.18),
-    rgba(36, 86, 68, 0.04) 72%,
-    transparent 100%
-  );
-  --proj-hover-bg: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(36, 86, 68, 0.1),
-    transparent 76%
-  );
-  --proj-film-bg: rgba(245, 241, 231, 0.88);
-  --proj-strip-bg: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(241, 237, 227, 0.7) 14%,
-    rgba(241, 237, 227, 0.74) 86%,
-    transparent 100%
-  );
+  --proj-ink: rgba(34, 29, 23, 0.86);
+  --proj-ink-strong: rgba(18, 15, 11, 0.95);
+  --proj-muted: rgba(58, 50, 41, 0.74);
+  --proj-accent: #1d4235;
+  --proj-warn: #9c3828;
+  --proj-rule: rgba(34, 29, 23, 0.22);
+  --proj-halo: 0 1px 0 rgba(248, 243, 232, 0.44);
+  --proj-film-bg: rgba(244, 239, 228, 0.9);
+  --proj-silk-blend: multiply;
+  --proj-silk-opacity: 0.93;
 }
 
 .tmap-proj-optics {
@@ -11059,13 +11054,26 @@ body:has(.note-lightbox-overlay) .corner-bar,
   );
 }
 
-/* Scroll-Map Top Bar */
+/* Silkscreen Stamped Top Bar */
+.tmap-stage.tmap-projected-3d .tmap-top-bar,
+.tmap-stage.tmap-projected-3d .tmap-dock,
+.tmap-stage.tmap-projected-3d .tmap-status,
+.tmap-stage.tmap-projected-3d .tmap-zoom-pill {
+  mix-blend-mode: var(--proj-silk-blend);
+  opacity: var(--proj-silk-opacity);
+  -webkit-mask-image: var(--proj-silk-grain);
+  mask-image: var(--proj-silk-grain);
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-size: 8px 8px;
+  mask-size: 8px 8px;
+}
 .tmap-stage.tmap-projected .tmap-top-bar {
-  padding: 5px 10px 8px;
-  background: linear-gradient(180deg, rgba(14, 17, 21, 0.44), rgba(14, 17, 21, 0.12) 72%, transparent);
+  padding: 4px 2px 7px;
+  background: transparent;
 }
 .tmap-stage.tmap-projected.tmap-diorama:not(.tmap-diorama-night) .tmap-top-bar {
-  background: linear-gradient(180deg, rgba(242, 238, 228, 0.68), rgba(242, 238, 228, 0.2) 74%, transparent);
+  background: transparent;
 }
 .tmap-stage.tmap-projected .tmap-top-bar::after {
   content: "";
@@ -11077,112 +11085,113 @@ body:has(.note-lightbox-overlay) .corner-bar,
   background: linear-gradient(
     90deg,
     transparent 0%,
-    var(--proj-rule) 8%,
-    var(--proj-rule) 92%,
+    var(--proj-rule) 6%,
+    var(--proj-rule) 94%,
     transparent 100%
   );
-  opacity: 0.65;
+  opacity: 0.52;
   pointer-events: none;
 }
 .tmap-stage.tmap-projected .tmap-cluster {
-  gap: 2px;
+  gap: clamp(10px, 1.3vw, 18px);
 }
 
-/* Borderless Projected Typography Buttons */
+/* Silkscreen Stamped Typography Buttons (Matches Tabletop SurfaceMenu3D) */
 .tmap-stage.tmap-projected .tmap-pill,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-pill {
   position: relative;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 2px;
+  border: 0;
+  border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
   color: var(--proj-ink);
-  padding: 5px 10px;
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
-  text-shadow: 0 0 7px var(--proj-glow);
-  transition: color 0.16s ease, background 0.16s ease, text-shadow 0.16s ease, opacity 0.16s ease;
+  padding: 4px 2px 5px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-shadow: var(--proj-halo);
+  transition: color 0.16s ease, opacity 0.16s ease;
 }
-.tmap-stage.tmap-projected .tmap-pill::before,
+.tmap-stage.tmap-projected .tmap-pill::before {
+  display: none;
+}
 .tmap-stage.tmap-projected .tmap-pill::after {
   content: "";
   position: absolute;
-  left: 8px;
-  right: 8px;
-  height: 1px;
+  left: 1px;
+  right: 1px;
+  bottom: 0;
+  height: 1.5px;
+  background: currentColor;
+  box-shadow: none;
   opacity: 0;
+  transform: scaleX(0.6);
   transition: opacity 0.16s ease, transform 0.16s ease;
   pointer-events: none;
 }
-.tmap-stage.tmap-projected .tmap-pill::before {
-  top: 1px;
-  background: linear-gradient(90deg, transparent, var(--proj-accent), transparent);
-  transform: scaleX(0.4);
-}
-.tmap-stage.tmap-projected .tmap-pill::after {
-  bottom: 1px;
-  background: linear-gradient(90deg, transparent, var(--proj-accent), transparent);
-  box-shadow: 0 0 6px var(--proj-glow);
-  transform: scaleX(0.4);
-}
 .tmap-stage.tmap-projected .tmap-pill:hover,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-pill:hover {
-  background: var(--proj-hover-bg);
+  background: transparent;
   border-color: transparent;
-  color: var(--proj-accent);
+  color: var(--proj-ink-strong);
 }
 .tmap-stage.tmap-projected .tmap-pill:hover::after {
-  opacity: 0.65;
-  transform: scaleX(0.85);
+  opacity: 0.42;
+  transform: scaleX(1);
 }
 .tmap-stage.tmap-projected .tmap-pill.active,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-pill.active,
 .tmap-stage.tmap-projected.tmap-diorama.tmap-diorama-night .tmap-pill.active {
-  background: var(--proj-active-bg);
+  background: transparent;
   border-color: transparent;
-  color: var(--proj-accent);
+  color: var(--proj-ink-strong);
   font-weight: 600;
-  text-shadow: 0 0 9px var(--proj-glow);
+  text-shadow: var(--proj-halo);
 }
-.tmap-stage.tmap-projected .tmap-pill.active::before,
 .tmap-stage.tmap-projected .tmap-pill.active::after {
+  height: 2px;
   opacity: 0.92;
   transform: scaleX(1);
 }
 .tmap-stage.tmap-projected .tmap-pill.warn,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-pill.warn {
-  background: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(220, 74, 54, 0.24),
-    transparent 76%
-  );
-  color: #e66654;
+  background: transparent;
+  color: var(--proj-warn);
   border-color: transparent;
 }
 .tmap-stage.tmap-projected .tmap-pill.warn::after {
-  opacity: 0.95;
+  height: 2px;
+  opacity: 0.9;
   transform: scaleX(1);
-  background: linear-gradient(90deg, transparent, #e66654, transparent);
+  background: currentColor;
 }
 .tmap-stage.tmap-projected .tmap-scene-tag,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-scene-tag {
   background: transparent;
   border: 1px solid var(--proj-rule);
-  color: var(--proj-accent);
-  border-radius: 2px;
+  color: var(--proj-muted);
+  border-radius: 1px;
   padding: 1px 5px;
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+.tmap-stage.tmap-projected .tmap-pill.active .tmap-scene-tag,
+.tmap-stage.tmap-projected .tmap-pill:hover .tmap-scene-tag {
+  border-color: currentColor;
+  color: var(--proj-ink-strong);
 }
 .tmap-stage.tmap-projected .tmap-badge {
   background: transparent;
   border: 0;
   color: var(--proj-muted);
-  text-shadow: 0 0 6px var(--proj-glow);
+  font-family: var(--font-body);
+  letter-spacing: 0.06em;
+  text-shadow: var(--proj-halo);
 }
 
-/* Projected Intensity Slider & Control Group (No Box Frame) */
+/* Silkscreen Slider & Control Group */
 .tmap-stage.tmap-projected .tmap-proj-controls,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-proj-controls,
 .tmap-stage.tmap-projected .tmap-gm-switch {
@@ -11192,41 +11201,41 @@ body:has(.note-lightbox-overlay) .corner-bar,
   border-right: 1px solid var(--proj-rule);
   border-radius: 0;
   backdrop-filter: none;
-  padding: 0 8px;
-  margin: 0 4px;
-  gap: 4px;
+  padding: 0 10px;
+  margin: 0 2px;
+  gap: 8px;
 }
 .tmap-stage.tmap-projected .tmap-proj-controls input[type="range"],
 .tmap-stage.tmap-projected .tmap-gm-switch input[type="range"] {
   appearance: none;
   -webkit-appearance: none;
   width: 68px;
-  height: 2px;
-  min-height: 2px;
+  height: 1.5px;
+  min-height: 1.5px;
   padding: 0;
   margin: 0 2px;
   border: 0;
-  background: linear-gradient(90deg, var(--proj-rule), var(--proj-accent));
-  border-radius: 999px;
+  background: var(--proj-rule);
+  border-radius: 0;
   outline: none;
-  box-shadow: 0 0 6px var(--proj-glow);
+  box-shadow: none;
 }
 .tmap-stage.tmap-projected .tmap-proj-controls input[type="range"]::-webkit-slider-runnable-track,
 .tmap-stage.tmap-projected .tmap-gm-switch input[type="range"]::-webkit-slider-runnable-track {
-  height: 2px;
+  height: 1.5px;
   background: transparent;
   border: 0;
 }
 .tmap-stage.tmap-projected .tmap-proj-controls input[type="range"]::-webkit-slider-thumb,
 .tmap-stage.tmap-projected .tmap-gm-switch input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
-  margin-top: -3.5px;
-  width: 9px;
-  height: 9px;
+  margin-top: -3.25px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--proj-accent);
-  border: 1px solid rgba(255, 250, 236, 0.85);
-  box-shadow: 0 0 8px var(--proj-glow);
+  background: var(--proj-ink-strong);
+  border: 0;
+  box-shadow: none;
   cursor: pointer;
 }
 .tmap-stage.tmap-projected .tmap-lamp-dot {
@@ -11245,23 +11254,23 @@ body:has(.note-lightbox-overlay) .corner-bar,
   }
 }
 
-/* Scroll-Map Bottom Tool Dock */
+/* Silkscreen Stamped Bottom Tool Dock */
 .tmap-stage.tmap-projected .tmap-dock,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-dock {
-  background: var(--proj-strip-bg);
+  background: transparent;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
-  padding: 5px 18px;
-  gap: 2px;
+  padding: 6px 4px 2px;
+  gap: clamp(8px, 1.1vw, 14px);
 }
-.tmap-stage.tmap-projected .tmap-dock::before,
-.tmap-stage.tmap-projected .tmap-dock::after {
+.tmap-stage.tmap-projected .tmap-dock::before {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
+  top: 0;
   height: 1px;
   background: linear-gradient(
     90deg,
@@ -11270,70 +11279,71 @@ body:has(.note-lightbox-overlay) .corner-bar,
     var(--proj-rule) 88%,
     transparent 100%
   );
+  opacity: 0.55;
   pointer-events: none;
 }
-.tmap-stage.tmap-projected .tmap-dock::before {
-  top: 0;
-}
 .tmap-stage.tmap-projected .tmap-dock::after {
-  bottom: 0;
+  display: none;
 }
 .tmap-stage.tmap-projected .tmap-tool,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-tool {
   position: relative;
   background: transparent;
   border: 0;
-  border-radius: 2px;
+  border-radius: 0;
   color: var(--proj-ink);
-  padding: 5px 10px;
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
-  text-shadow: 0 0 7px var(--proj-glow);
-  transition: color 0.16s ease, background 0.16s ease, text-shadow 0.16s ease;
+  padding: 4px 2px 5px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-shadow: var(--proj-halo);
+  transition: color 0.16s ease, opacity 0.16s ease;
 }
 .tmap-stage.tmap-projected .tmap-tool::after {
   content: "";
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 1px;
+  left: 1px;
+  right: 1px;
+  bottom: 0;
   height: 1.5px;
-  background: linear-gradient(90deg, transparent, var(--proj-accent), transparent);
-  box-shadow: 0 0 7px var(--proj-glow);
+  background: currentColor;
+  box-shadow: none;
   opacity: 0;
-  transform: scaleX(0.35);
+  transform: scaleX(0.6);
   transition: opacity 0.16s ease, transform 0.16s ease;
   pointer-events: none;
 }
 .tmap-stage.tmap-projected .tmap-tool:hover:not(:disabled),
 .tmap-stage.tmap-projected.tmap-diorama .tmap-tool:hover:not(:disabled) {
-  background: var(--proj-hover-bg);
-  color: var(--proj-accent);
+  background: transparent;
+  color: var(--proj-ink-strong);
 }
 .tmap-stage.tmap-projected .tmap-tool:hover:not(:disabled)::after {
-  opacity: 0.6;
-  transform: scaleX(0.8);
+  opacity: 0.42;
+  transform: scaleX(1);
 }
 .tmap-stage.tmap-projected .tmap-tool.active,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-tool.active,
 .tmap-stage.tmap-projected.tmap-diorama.tmap-diorama-night .tmap-tool.active {
-  background: var(--proj-active-bg);
-  color: var(--proj-accent);
+  background: transparent;
+  color: var(--proj-ink-strong);
   font-weight: 600;
-  text-shadow: 0 0 9px var(--proj-glow);
+  text-shadow: var(--proj-halo);
 }
 .tmap-stage.tmap-projected .tmap-tool.active::after {
-  opacity: 1;
+  height: 2px;
+  opacity: 0.94;
   transform: scaleX(1);
 }
 .tmap-stage.tmap-projected .tmap-sep,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-sep {
-  height: 13px;
+  height: 11px;
   background: var(--proj-rule);
-  opacity: 0.72;
+  opacity: 0.68;
 }
 
-/* Scroll-Map Bottom Telemetry: Status & Zoom */
+/* Silkscreen Stamped Bottom Telemetry: Status & Zoom */
 .tmap-stage.tmap-projected .tmap-status,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-status,
 .tmap-stage.tmap-projected .tmap-zoom-pill,
@@ -11344,21 +11354,28 @@ body:has(.note-lightbox-overlay) .corner-bar,
   box-shadow: none;
   backdrop-filter: none;
   color: var(--proj-muted);
-  text-shadow: 0 0 6px var(--proj-glow);
+  font-family: var(--font-body);
+  letter-spacing: 0.06em;
+  text-shadow: var(--proj-halo);
 }
 .tmap-stage.tmap-projected .tmap-zoom-pill .tmap-mini-btn,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-zoom-pill .tmap-mini-btn {
   border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--proj-ink);
-  text-shadow: 0 0 6px var(--proj-glow);
+  font-family: var(--font-body);
+  letter-spacing: 0.06em;
+  text-shadow: var(--proj-halo);
 }
 .tmap-stage.tmap-projected .tmap-zoom-pill .tmap-mini-btn:hover {
-  background: var(--proj-hover-bg);
-  color: var(--proj-accent);
+  background: transparent;
+  color: var(--proj-ink-strong);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-/* Translucent Linen-Overlay Side Panels & Drawers */
+/* Matte Printed-Paper Side Panels & Drawers */
 .tmap-stage.tmap-projected .tmap-paper-card,
 .tmap-stage.tmap-projected .tmap-library,
 .tmap-stage.tmap-projected .tmap-clue-rail,
@@ -11370,25 +11387,26 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-subbar {
   background: var(--proj-film-bg);
   border: 1px solid var(--proj-rule);
-  border-radius: 4px;
-  box-shadow:
-    0 8px 22px rgba(18, 20, 22, 0.14),
-    inset 0 0 18px rgba(255, 244, 214, 0.04);
-  backdrop-filter: blur(5px);
+  border-radius: 2px;
+  box-shadow: 0 6px 18px rgba(18, 20, 22, 0.12);
+  backdrop-filter: blur(4px);
 }
 .tmap-stage.tmap-projected .tmap-diorama-rail button,
 .tmap-stage.tmap-projected .tmap-season-chip {
   background: transparent;
   border-color: var(--proj-rule);
   color: var(--proj-ink);
+  font-family: var(--font-body);
+  letter-spacing: 0.05em;
 }
 .tmap-stage.tmap-projected .tmap-diorama-rail button.active,
 .tmap-stage.tmap-projected.tmap-diorama .tmap-season-chip.active,
 .tmap-stage.tmap-projected.tmap-diorama.tmap-diorama-night .tmap-season-chip.active {
-  background: var(--proj-active-bg);
-  border-color: var(--proj-accent);
-  color: var(--proj-accent);
-  text-shadow: 0 0 8px var(--proj-glow);
+  background: transparent;
+  border-color: var(--proj-ink-strong);
+  color: var(--proj-ink-strong);
+  font-weight: 600;
+  text-shadow: var(--proj-halo);
 }
 .tmap-stage.tmap-projected .tmap-view-select {
   border: 0;
@@ -11396,10 +11414,13 @@ body:has(.note-lightbox-overlay) .corner-bar,
   border-radius: 0;
   background: transparent;
   color: var(--proj-ink);
-  padding: 4px 10px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  padding: 4px 6px;
   min-width: max-content;
   width: auto;
-  text-shadow: 0 0 6px var(--proj-glow);
+  text-shadow: var(--proj-halo);
 }
 .tmap-stage.tmap-projected.tmap-peeking .tmap-proj-optics {
   opacity: 0.1;

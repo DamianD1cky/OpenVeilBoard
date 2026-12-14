@@ -1120,6 +1120,7 @@ export class TableDiceLayer {
         duration: whenMotion(swept ? 0.36 : 0.44),
         delay: whenMotion(i * 0.015),
         ease: swept ? "power3.in" : "power3.out",
+        onUpdate: () => this.ctx.app.invalidate(),
       });
     });
   }

@@ -304,6 +304,8 @@ function BoardInner({
         setOverlay(null);
         setEdge(null);
         setReaderNoteId(null);
+        setResult(null);
+        scene.dice?.tidyToCorner?.();
         setMapMounted(true);
         setMapOpen(true);
       } else {
@@ -2742,13 +2744,13 @@ function BoardInner({
       )}
       {resultPresence.mounted && resultShown?.result && shellKind === "counter3d" && (
         <div
-          className={`dice-result ${resultPresence.state === "exiting" ? "exiting" : ""}`}
+          className={`dice-result${mapOpen ? " over-map" : ""}${resultPresence.state === "exiting" ? " exiting" : ""}`}
           role="status"
           style={
             activeIndentRect
               ? {
                   left: `${activeIndentRect.left + Math.round(activeIndentRect.width * 0.5)}px`,
-                  bottom: `${Math.max(20, window.innerHeight - (activeIndentRect.top + activeIndentRect.height) + 18)}px`,
+                  bottom: `${Math.max(20, window.innerHeight - (activeIndentRect.top + activeIndentRect.height) + (mapOpen ? 62 : 18))}px`,
                 }
               : undefined
           }

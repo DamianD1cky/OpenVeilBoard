@@ -142,7 +142,7 @@ export function resolveMapProjectionSceneRules({
   const mounted = Boolean(!terminalOsMode && !routeActive);
   const projectionVisible = Boolean(mounted || (!terminalOsMode && projectionShouldBeVisible));
   const sweepField = Boolean(routeActive);
-  const sweepDice = Boolean(routeActive || (active && !hovered));
+  const sweepDice = Boolean(routeActive);
   return {
     hideWell,
     fieldEnabled,
@@ -866,14 +866,19 @@ export class MapProjection3D {
   }
 
   layout() {
-    const { layout } = this.ctx.counter.get();
+    const { layout, floorY } = this.ctx.counter.get();
     if (!layout) return;
-    // Mount roller cassette & cloth cleanly ABOVE the entire outer wooden frame
+    // Mount roller cassette & cloth cleanly ABOVE the outer wooden frame and the tallest settled tabletop die
     const frameTopY =
       (layout.thickness ?? 0.055) +
       Math.max(layout.bevelThickness ?? 0.04, layout.indentDepth ?? 0.059) +
       0.01;
-    const screenY = frameTopY + FRAME_CLEARANCE_Y;
+    const trayFloorY = Number.isFinite(floorY)
+      ? floorY
+      : -(layout.indentDepth ?? 0.059) + 0.0016;
+    const maxDieScale = Math.min(0.245, (layout.indentWidth ?? 3.4) * 0.104);
+    const diceClearanceY = trayFloorY + maxDieScale * 1.52 + 0.025;
+    const screenY = Math.max(frameTopY + FRAME_CLEARANCE_Y, diceClearanceY);
     const camHeight = this.ctx.controls?.camera?.height ?? 6.4;
     const frustumScale = Math.max(0.5, (camHeight - screenY) / Math.max(camHeight, 1));
     const viewW = (layout.view?.width ?? layout.indentWidth * 1.12) * frustumScale;

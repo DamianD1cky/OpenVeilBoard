@@ -151,7 +151,10 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
   assert.equal(proj.isAnimating(), false);
   assert.equal(proj.shouldBeVisible(), true);
   const bounds = proj.getPlaneBounds();
-  assert.ok(bounds.floorY > 0.15, "white screen mounts cleanly above outer wooden frame top surface");
+  assert.ok(
+    bounds.floorY > 0.35,
+    `white screen mounts cleanly above outer wooden frame and tallest tabletop die, got ${bounds.floorY}`,
+  );
   assert.ok(bounds.screenWidth > 3.4, "white screen spans wider than inner recessed tray to cover outer wooden frame");
   assert.ok(bounds.width < bounds.screenWidth, "aperture width excludes left/right black borders");
   assert.ok(bounds.height < bounds.screenHeight, "aperture height excludes top/bottom black borders");
@@ -264,8 +267,8 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
   assert.ok(invalidations > 0);
 });
 
-test("CounterScene state machine keeps clues underneath white screen, sweeps 3D dice, prevents terminalOsMode self-lock, and suspends ClockAtmosphere3D", () => {
-  // Active white screen leaves clue cards & archive well physically underneath, disables NoteField clicks, and sweeps 3D dice
+test("CounterScene state machine keeps clues and dice underneath white screen without sweeping through cloth, prevents terminalOsMode self-lock, and suspends ClockAtmosphere3D", () => {
+  // Active white screen leaves clue cards, dice & archive well physically underneath and disables NoteField clicks
   const activeRules = resolveMapProjectionSceneRules({
     terminalOsMode: false,
     routeActive: false,
@@ -277,7 +280,7 @@ test("CounterScene state machine keeps clues underneath white screen, sweeps 3D 
   assert.equal(activeRules.hideWell, false);
   assert.equal(activeRules.fieldEnabled, false);
   assert.equal(activeRules.sweepField, false);
-  assert.equal(activeRules.sweepDice, true);
+  assert.equal(activeRules.sweepDice, false);
   assert.equal(activeRules.projectionVisible, true);
 
   // Enter terminalOsMode -> hides projection; exit -> restores projection (no self-lock!)
