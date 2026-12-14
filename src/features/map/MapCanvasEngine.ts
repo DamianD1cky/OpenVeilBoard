@@ -8,10 +8,16 @@ import {
   worldToCell,
   type Point2D,
 } from "./gridMath.ts";
+import {
+  calibrateSquareGrid,
+  normalizeCalibrationCells,
+  type GridCalibrationState,
+} from "./gridCalibration.ts";
 import type {
   AoEKind,
   DrawingItem,
   MapItem,
+  MapGridConfig,
   MapPing,
   MapScene,
   MapTool,
@@ -39,11 +45,8 @@ export interface MapEngineCallbacks {
   onAddPin: (x: number, y: number) => void;
   onAddFog: (mode: "reveal" | "cover", a: Point2D, b: Point2D) => void;
   onPing: (x: number, y: number) => void;
-  onGridCalibrate: (patch: {
-    sizePx?: number;
-    offsetX?: number;
-    offsetY?: number;
-  }) => void;
+  onGridCalibrate: (patch: Partial<MapGridConfig>) => void;
+  onCalibrationChange?: (state: GridCalibrationState | null) => void;
   onActivatePin: (pin: PinItem) => void;
   onRulerReadout: (text: string | null) => void;
   onZoomChange: (zoomPercent: number) => void;
@@ -116,6 +119,8 @@ export class MapCanvasEngine {
   private disposed = false;
   private externalInput = false;
   private projectedScreenPt: Point2D | null = null;
+  private calibration: GridCalibrationState | null = null;
+  private calibrationPointer: Point2D | null = null;
   private resizeObserver: ResizeObserver;
 
   constructor(canvas: HTMLCanvasElement, callbacks: MapEngineCallbacks) {
@@ -134,6 +139,7 @@ export class MapCanvasEngine {
 
   private bindEvents() {
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    this.canvas.addEventListener("pointerleave", this.onPointerLeave);
     window.addEventListener("pointermove", this.onPointerMove);
     window.addEventListener("pointerup", this.onPointerUp);
     this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
@@ -173,6 +179,7 @@ export class MapCanvasEngine {
       this.drag = null;
       this.hoveredPinId = null;
       this.projectedScreenPt = null;
+      this.calibrationPointer = null;
       this.callbacks.onRulerReadout(null);
       if (this.rafId) {
         cancelAnimationFrame(this.rafId);
@@ -248,6 +255,7 @@ export class MapCanvasEngine {
     if (!scene) {
       this.scene = null;
       this.drag = null;
+      this.clearCalibration();
       this.callbacks.onRulerReadout(null);
       this.dirty = true;
       if (!this.paused) {
@@ -262,6 +270,8 @@ export class MapCanvasEngine {
     if (scene.gmSrc) this.ensureImage(scene.gmSrc);
     if (changed || refit) {
       this.drag = null;
+      this.clearCalibration();
+      if (this.opts.tool === "grid-calibrate") this.restartCalibration();
       this.callbacks.onRulerReadout(null);
       this.fitToScreen();
     }
@@ -274,9 +284,112 @@ export class MapCanvasEngine {
   }
 
   public setOptions(patch: Partial<MapEngineOptions>) {
+    const previousTool = this.opts.tool;
     Object.assign(this.opts, patch);
+    if (previousTool !== this.opts.tool) {
+      this.drag = null;
+      if (this.opts.tool === "grid-calibrate") this.restartCalibration();
+      else this.clearCalibration();
+    }
     this.dirty = true;
   }
+
+  private clearCalibration() {
+    this.calibration = null;
+    this.calibrationPointer = null;
+    this.callbacks.onCalibrationChange?.(null);
+    this.dirty = true;
+  }
+
+  private publishCalibration() {
+    this.callbacks.onCalibrationChange?.(this.calibration ? { ...this.calibration } : null);
+    this.dirty = true;
+  }
+
+  public restartCalibration() {
+    if (!this.scene || this.opts.tool !== "grid-calibrate") return;
+    this.calibration = {
+      mode: isHexGrid(this.scene.grid.type) ? "manual" : "points",
+      cells: this.calibration?.cells ?? 5,
+      start: null,
+      end: null,
+      grid: null,
+      error: null,
+    };
+    this.calibrationPointer = null;
+    this.drag = null;
+    this.publishCalibration();
+  }
+
+  public setCalibrationCells(cells: number) {
+    if (!this.calibration) return;
+    this.calibration = { ...this.calibration, cells: normalizeCalibrationCells(cells) };
+    if (this.calibration.start && this.calibration.end && this.scene) {
+      const result = calibrateSquareGrid(
+        this.calibration.start, this.calibration.end, this.calibration.cells, this.scene.grid,
+      );
+      this.calibration = { ...this.calibration, ...result };
+    }
+    this.publishCalibration();
+  }
+
+  public setCalibrationMode(mode: GridCalibrationState["mode"]) {
+    if (!this.calibration || !this.scene) return;
+    if (mode === "points" && isHexGrid((this.calibration.grid ?? this.scene.grid).type)) return;
+    this.calibration = { ...this.calibration, mode, start: null, end: null, error: null };
+    this.calibrationPointer = null;
+    this.drag = null;
+    this.publishCalibration();
+  }
+
+  public previewCalibrationGrid(patch: Partial<MapGridConfig>) {
+    if (!this.calibration || !this.scene) return;
+    this.calibration = {
+      ...this.calibration,
+      mode: "manual",
+      grid: { ...(this.calibration.grid ?? this.scene.grid), ...patch },
+      start: null,
+      end: null,
+      error: null,
+    };
+    this.publishCalibration();
+  }
+
+  public confirmCalibration(): boolean {
+    if (!this.calibration?.grid || !this.opts.isGm || this.paused) return false;
+    this.callbacks.onGridCalibrate({ ...this.calibration.grid });
+    this.clearCalibration();
+    return true;
+  }
+
+  public cancelCalibration() {
+    this.drag = null;
+    this.clearCalibration();
+  }
+
+  public hideCalibrationPointer() {
+    if (!this.calibrationPointer) return;
+    this.calibrationPointer = null;
+    this.dirty = true;
+  }
+
+  private pickCalibrationPoint(point: Point2D) {
+    if (!this.calibration || !this.scene || !this.opts.isGm) return;
+    if (point.x < 0 || point.y < 0 || point.x > this.scene.width || point.y > this.scene.height) {
+      this.calibration = { ...this.calibration, error: "请在地图图片范围内点选交点。" };
+    } else if (!this.calibration.start || this.calibration.grid) {
+      this.calibration = { ...this.calibration, start: point, end: null, grid: null, error: null };
+    } else {
+      const result = calibrateSquareGrid(this.calibration.start, point, this.calibration.cells, this.scene.grid);
+      this.calibration = { ...this.calibration, end: point, ...result };
+    }
+    this.publishCalibration();
+  }
+
+  private onPointerLeave = () => {
+    if (this.externalInput) return;
+    this.hideCalibrationPointer();
+  };
 
   public fitToScreen() {
     if (!this.scene) return;
@@ -442,23 +555,25 @@ export class MapCanvasEngine {
   }
 
   private getCalibrationBox(): { x: number; y: number; w: number; h: number } | null {
-    if (!this.scene || this.scene.grid.type === "none") return null;
-    const s = Math.max(12, this.scene.grid.sizePx);
+    if (!this.scene) return null;
+    const grid = this.calibration?.grid ?? this.scene.grid;
+    if (grid.type === "none") return null;
+    const s = Math.max(12, grid.sizePx);
     const cols = 4;
     const rows = 4;
-    const cellH = isHexGrid(this.scene.grid.type) ? (s / SQRT3) * 1.5 : s;
+    const cellH = isHexGrid(grid.type) ? (s / SQRT3) * 1.5 : s;
     // Place calibration box near center of map, snapped to grid origin
     const centerCol = Math.max(
       0,
-      Math.floor((this.scene.width * 0.5 - this.scene.grid.offsetX) / s) - 2,
+      Math.floor((this.scene.width * 0.5 - grid.offsetX) / s) - 2,
     );
     const centerRow = Math.max(
       0,
-      Math.floor((this.scene.height * 0.5 - this.scene.grid.offsetY) / cellH) - 2,
+      Math.floor((this.scene.height * 0.5 - grid.offsetY) / cellH) - 2,
     );
     return {
-      x: this.scene.grid.offsetX + centerCol * s,
-      y: this.scene.grid.offsetY + centerRow * cellH,
+      x: grid.offsetX + centerCol * s,
+      y: grid.offsetY + centerRow * cellH,
       w: cols * s,
       h: rows * cellH,
     };
@@ -510,6 +625,12 @@ export class MapCanvasEngine {
     }
 
     if (tool === "grid-calibrate") {
+      if (!this.opts.isGm) return;
+      if (this.calibration?.mode === "points") {
+        this.pickCalibrationPoint(w);
+        return;
+      }
+      const grid = this.calibration?.grid ?? this.scene.grid;
       const box = this.getCalibrationBox();
       if (box) {
         const handleDist = Math.hypot(w.x - (box.x + box.w), w.y - (box.y + box.h));
@@ -517,9 +638,9 @@ export class MapCanvasEngine {
           this.drag = {
             kind: "calibrate-resize",
             startWorld: w,
-            offX0: this.scene.grid.offsetX,
-            offY0: this.scene.grid.offsetY,
-            size0: this.scene.grid.sizePx,
+            offX0: grid.offsetX,
+            offY0: grid.offsetY,
+            size0: grid.sizePx,
           };
           this.tryCapturePointer(e.pointerId);
           return;
@@ -528,9 +649,9 @@ export class MapCanvasEngine {
           this.drag = {
             kind: "calibrate-move",
             startWorld: w,
-            offX0: this.scene.grid.offsetX,
-            offY0: this.scene.grid.offsetY,
-            size0: this.scene.grid.sizePx,
+            offX0: grid.offsetX,
+            offY0: grid.offsetY,
+            size0: grid.sizePx,
           };
           this.tryCapturePointer(e.pointerId);
           return;
@@ -642,6 +763,12 @@ export class MapCanvasEngine {
     const w = this.screenToWorld(scr.x, scr.y);
 
     if (!this.drag) {
+      if (this.calibration?.mode === "points") {
+        this.calibrationPointer = w.x >= 0 && w.y >= 0 && w.x <= this.scene.width && w.y <= this.scene.height ? w : null;
+        this.canvas.style.cursor = "crosshair";
+        this.dirty = true;
+        return;
+      }
       const hit = this.hitTestItem(w);
       const nextPin = hit?.kind === "pin" ? hit.id : null;
       if (nextPin !== this.hoveredPinId) {
@@ -669,7 +796,7 @@ export class MapCanvasEngine {
     if (this.drag.kind === "calibrate-move") {
       const dx = w.x - this.drag.startWorld.x;
       const dy = w.y - this.drag.startWorld.y;
-      this.callbacks.onGridCalibrate({
+      this.previewCalibrationGrid({
         offsetX: Math.round((this.drag.offX0 + dx) * 10) / 10,
         offsetY: Math.round((this.drag.offY0 + dy) * 10) / 10,
       });
@@ -680,7 +807,7 @@ export class MapCanvasEngine {
     if (this.drag.kind === "calibrate-resize") {
       const dx = (w.x - this.drag.startWorld.x) / 4;
       const nextSize = Math.max(16, Math.min(400, this.drag.size0 + dx));
-      this.callbacks.onGridCalibrate({
+      this.previewCalibrationGrid({
         sizePx: Math.round(nextSize * 100) / 100,
       });
       this.dirty = true;
@@ -931,7 +1058,10 @@ export class MapCanvasEngine {
   };
 
   private render() {
-    const { ctx, cssW, cssH, dpr, scene } = this;
+    const { ctx, cssW, cssH, dpr } = this;
+    const scene = this.scene && this.calibration?.grid
+      ? { ...this.scene, grid: this.calibration.grid }
+      : this.scene;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // In 3D white-screen mode, keep backdrop transparent so real woven linen & tabletop lighting shine through
@@ -1007,7 +1137,9 @@ export class MapCanvasEngine {
     // Layer 2: GRID (Viewport-culled Square / Hex Even-R / Hex Odd-R)
     // -----------------------------------------------------------------------
     const gridOpacity =
-      this.opts.tool === "grid-calibrate"
+      this.calibration?.mode === "points" && !this.calibration.grid
+        ? 0
+        : this.opts.tool === "grid-calibrate"
         ? Math.max(0.42, scene.grid.opacity)
         : scene.grid.opacity;
     if (scene.grid.type !== "none" && gridOpacity > 0.005) {
@@ -1124,7 +1256,7 @@ export class MapCanvasEngine {
     ctx.translate(this.tx, this.ty);
     ctx.scale(this.scale, this.scale);
 
-    if (this.opts.tool === "grid-calibrate") {
+    if (this.opts.tool === "grid-calibrate" && this.calibration?.mode === "manual") {
       const box = this.getCalibrationBox();
       if (box) {
         ctx.strokeStyle = "#f2c15a";
@@ -1208,7 +1340,110 @@ export class MapCanvasEngine {
     }
 
     ctx.restore();
+    this.drawCalibrationOverlay();
     this.callbacks.onFrameRendered?.(this.canvas);
+  }
+
+  private drawCalibrationOverlay() {
+    const calibration = this.calibration;
+    if (!calibration || calibration.mode !== "points") return;
+    const { ctx } = this;
+    const toScreen = (point: Point2D) => ({
+      x: point.x * this.scale + this.tx,
+      y: point.y * this.scale + this.ty,
+    });
+    const pointer = this.calibrationPointer ? toScreen(this.calibrationPointer) : null;
+    ctx.save();
+    ctx.strokeStyle = "#274d3d";
+    ctx.fillStyle = "#274d3d";
+    ctx.lineWidth = 1.5;
+    if (pointer && this.calibrationPointer && this.scene && !calibration.grid) {
+      const radius = 54;
+      const diameter = radius * 2;
+      const zoom = Math.min(12, Math.max(3, 2 / this.scale));
+      const lensX = Math.max(radius + 8, Math.min(this.cssW - radius - 8,
+        pointer.x + (pointer.x + diameter + 22 < this.cssW ? radius + 22 : -radius - 22)));
+      const reservedTop = this.cssW <= 800 ? 178 : 116;
+      const lensY = Math.max(radius + reservedTop, Math.min(this.cssH - radius - 48, pointer.y - radius - 18));
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(lensX, lensY, radius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = "#f3eee2";
+      ctx.fillRect(lensX - radius, lensY - radius, diameter, diameter);
+      const scene = this.scene;
+      const point = this.calibrationPointer;
+      const lensScale = this.scale * zoom;
+      ctx.translate(lensX, lensY);
+      ctx.scale(lensScale, lensScale);
+      ctx.translate(-point.x, -point.y);
+      const base = this.ensureImage(scene.playerSrc);
+      if (base) ctx.drawImage(base, 0, 0, scene.width, scene.height);
+      if (scene.tiles) {
+        const { tileSize, cols, rows, basePath, memoryTiles } = scene.tiles;
+        const reach = radius / lensScale;
+        const firstCol = Math.max(0, Math.floor((point.x - reach) / tileSize));
+        const lastCol = Math.min(cols - 1, Math.floor((point.x + reach) / tileSize));
+        const firstRow = Math.max(0, Math.floor((point.y - reach) / tileSize));
+        const lastRow = Math.min(rows - 1, Math.floor((point.y + reach) / tileSize));
+        for (let row = firstRow; row <= lastRow; row++) {
+          for (let col = firstCol; col <= lastCol; col++) {
+            const tile = memoryTiles ? memoryTiles.get(`${col}_${row}`) : this.ensureTile(
+              `${scene.id}:${col}_${row}`, `${basePath}/${col}_${row}.jpg`,
+            );
+            if (tile) ctx.drawImage(tile, col * tileSize, row * tileSize,
+              Math.min(tileSize, scene.width - col * tileSize),
+              Math.min(tileSize, scene.height - row * tileSize));
+          }
+        }
+      }
+      if (this.isEffectiveGmView() && scene.gmSrc && this.opts.gmOpacity > 0.01) {
+        const gmImage = this.ensureImage(scene.gmSrc);
+        if (gmImage) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, this.opts.gmOpacity));
+          ctx.drawImage(gmImage, 0, 0, scene.width, scene.height);
+        }
+      }
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(lensX, lensY, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(lensX - 16, lensY); ctx.lineTo(lensX + 16, lensY);
+      ctx.moveTo(lensX, lensY - 16); ctx.lineTo(lensX, lensY + 16);
+      ctx.stroke();
+    }
+    const end = calibration.end ?? this.calibrationPointer;
+    if (calibration.start && end) {
+      const startScreen = toScreen(calibration.start);
+      const endScreen = toScreen(end);
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(startScreen.x, startScreen.y);
+      ctx.lineTo(endScreen.x, startScreen.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (calibration.grid) {
+        for (let index = 0; index <= calibration.cells; index++) {
+          const tickX = startScreen.x + (endScreen.x - startScreen.x) * index / calibration.cells;
+          ctx.beginPath();
+          ctx.moveTo(tickX, startScreen.y - 5); ctx.lineTo(tickX, startScreen.y + 5);
+          ctx.stroke();
+        }
+      }
+    }
+    for (const point of [calibration.start, calibration.end, this.calibrationPointer]) {
+      if (!point) continue;
+      const screen = toScreen(point);
+      ctx.beginPath();
+      ctx.moveTo(screen.x - 10, screen.y); ctx.lineTo(screen.x + 10, screen.y);
+      ctx.moveTo(screen.x, screen.y - 10); ctx.lineTo(screen.x, screen.y + 10);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private drawGrid(
@@ -1666,6 +1901,7 @@ export class MapCanvasEngine {
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("wheel", this.onWheel);

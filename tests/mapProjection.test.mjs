@@ -565,6 +565,82 @@ test("MapCanvasEngine blocks window pointer events when paused, clears drag stat
   });
 });
 
+test("两点校准在 2D 与 3D UV 输入中仅预览，确认一次提交，取消与切图不写回", () => {
+  withMockBrowserEnv(({ makeMockCanvas, rafCallbacks }) => {
+    const canvas = makeMockCanvas(800, 500);
+    const writes = [];
+    let state = null;
+    const engine = new MapCanvasEngine(canvas, {
+      onSelectIds() {}, onMoveItems() {}, onAddDrawing() {}, onAddPin() {},
+      onAddFog() {}, onPing() {}, onActivatePin() {}, onRulerReadout() {}, onZoomChange() {},
+      onGridCalibrate: (grid) => writes.push(grid),
+      onCalibrationChange: (value) => { state = value; },
+    });
+    const scene = {
+      id: "calibration", title: "Grid Map", subtitle: "", folder: "Default", systemTag: "Custom", playerSrc: "",
+      width: 1000, height: 600,
+      grid: { type: "square", sizePx: 60, offsetX: 0, offsetY: 0, color: "#2b241c",
+        opacity: 0.28, unitPerCell: 5, unitLabel: "ft", measurement: "chebyshev" },
+      items: [], fogEnabled: false, fogShapes: [],
+    };
+    const original = structuredClone(scene);
+    engine.setScene(scene);
+    engine.setOptions({ tool: "grid-calibrate" });
+    const click = (point, projected = false) => {
+      const screen = { x: point.x * engine.scale + engine.tx, y: point.y * engine.scale + engine.ty };
+      const event = { button: 0, pointerId: 1, clientX: screen.x, clientY: screen.y };
+      if (projected) engine.handleProjectedInput("pointerdown", event, { u: screen.x / 800, v: screen.y / 500 });
+      else canvas.dispatch("pointerdown", event);
+    };
+    click({ x: 25, y: 35 });
+    assert.equal(state.grid, null);
+    click({ x: 275, y: 35 });
+    assert.ok(Math.abs(state.grid.sizePx - 50) < 1e-8);
+    assert.equal(writes.length, 0);
+    assert.deepEqual(scene, original);
+    engine.setCalibrationCells(10);
+    assert.ok(Math.abs(state.grid.sizePx - 25) < 1e-8);
+    engine.cancelCalibration();
+    assert.equal(state, null);
+    assert.equal(writes.length, 0);
+
+    engine.restartCalibration();
+    engine.setExternalInput(true);
+    engine.handleProjectedInput("pointermove", { clientX: 0, clientY: 0 }, { u: 0.4, v: 0.4 });
+    for (const callback of [...rafCallbacks.values()].slice(0, 1)) callback(0);
+    click({ x: 25, y: 35 }, true);
+    click({ x: 275, y: 35 }, true);
+    assert.equal(writes.length, 0);
+    assert.equal(engine.confirmCalibration(), true);
+    assert.equal(writes.length, 1);
+    assert.equal(engine.confirmCalibration(), false);
+    assert.equal(canvas.captureCalls, 0);
+
+    engine.restartCalibration();
+    click({ x: 25, y: 35 }, true);
+    click({ x: 275, y: 150 }, true);
+    assert.match(state.error, /同一横线/);
+    assert.equal(engine.confirmCalibration(), false);
+    click({ x: 275, y: 35 }, true);
+    assert.ok(state.grid);
+    engine.previewCalibrationGrid({ sizePx: 42, offsetX: 12, type: "square" });
+    assert.equal(state.mode, "manual");
+    assert.equal(writes.length, 1);
+    engine.setOptions({ tool: "select" });
+    assert.equal(state, null);
+    assert.deepEqual(scene, original);
+
+    engine.setOptions({ tool: "grid-calibrate" });
+    engine.previewCalibrationGrid({ sizePx: 44 });
+    engine.setScene({ ...scene, id: "another-map" });
+    assert.equal(state.grid, null);
+    engine.setPaused(true);
+    assert.equal(engine.confirmCalibration(), false);
+    assert.equal(writes.length, 1);
+    engine.dispose();
+  });
+});
+
 test("DioramaCanvasEngine stops idle rAF texture uploads when static and clears drag on pause", () => {
   withMockBrowserEnv(({ makeMockCanvas, rafCallbacks }) => {
     const canvas = makeMockCanvas(800, 500);

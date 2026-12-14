@@ -21,6 +21,7 @@ import {
 } from "../features/map/DioramaCanvasEngine";
 import { createTacticalMapStore } from "../features/map/mapStore";
 import { isHexGrid } from "../features/map/gridMath";
+import type { GridCalibrationState } from "../features/map/gridCalibration";
 import type {
   DioramaSeasonId,
   DrawingItem,
@@ -110,6 +111,8 @@ export function TacticalMapView({
   const dioramaData = isDiorama && scene ? scene.diorama! : null;
 
   const [tool, setTool] = useState<MapTool>("select");
+  const [calibration, setCalibration] = useState<GridCalibrationState | null>(null);
+  const [gridAdvancedOpen, setGridAdvancedOpen] = useState(false);
   const [drawColor, setDrawColor] = useState(PALETTE[0]);
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [gmOpacity, setGmOpacity] = useState(0);
@@ -163,6 +166,22 @@ export function TacticalMapView({
   const [savingClue, setSavingClue] = useState(false);
   const [clueNotice, setClueNotice] = useState<string | null>(null);
   const [dragOverCanvas, setDragOverCanvas] = useState(false);
+
+  const cancelGridCalibration = () => {
+    engineRef.current?.cancelCalibration();
+    setTool("select");
+  };
+  const confirmGridCalibration = () => {
+    if (engineRef.current?.confirmCalibration()) setTool("select");
+  };
+  useEffect(() => {
+    setGridAdvancedOpen(false);
+    if (tool === "grid-calibrate") {
+      setLibraryOpen(false);
+      setAddingToken(false);
+      setImporting(false);
+    }
+  }, [tool, scene?.id]);
 
   const activeNotes = useMemo(
     () =>
@@ -279,6 +298,7 @@ export function TacticalMapView({
       onGridCalibrate: (patch) => {
         cbRef.current.store.updateGrid(patch);
       },
+      onCalibrationChange: setCalibration,
       onActivatePin: (pin) => {
         if (pin.targetMapId) {
           cbRef.current.store.setActiveScene(pin.targetMapId);
@@ -385,6 +405,8 @@ export function TacticalMapView({
     engineRef.current?.setPaused(!open);
     dioramaEngineRef.current?.setPaused(!open);
     if (!open) {
+      engineRef.current?.cancelCalibration();
+      setTool("select");
       setProjectionPeek(false);
       setLibraryOpen(false);
       setAddingToken(false);
@@ -411,6 +433,18 @@ export function TacticalMapView({
     engineRef.current?.setExternalInput(use3dProjection);
     dioramaEngineRef.current?.setExternalInput(use3dProjection);
   }, [use3dProjection, isDiorama]);
+
+  useEffect(() => {
+    if (!use3dProjection || tool !== "grid-calibrate") return;
+    const sceneCanvas = scene3d?.getCanvas?.();
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.target !== sceneCanvas || !scene3d.projectClientToMapUv?.(event.clientX, event.clientY)?.inside) {
+        engineRef.current?.hideCalibrationPointer();
+      }
+    };
+    window.addEventListener("pointermove", onPointerMove, true);
+    return () => window.removeEventListener("pointermove", onPointerMove, true);
+  }, [use3dProjection, tool, scene3d]);
 
   useEffect(() => {
     if (!scene3d?.setMapInputHandler) return;
@@ -560,6 +594,10 @@ export function TacticalMapView({
     200,
     hasDismissStack && open && !modalBlocked,
     () => {
+      if (tool === "grid-calibrate") {
+        cancelGridCalibration();
+        return;
+      }
       if (projectionPeek) {
         onClose();
         return;
@@ -607,14 +645,24 @@ export function TacticalMapView({
         }
         return;
       }
+      if (tool === "grid-calibrate" && e.key === "Enter") {
+        e.preventDefault();
+        confirmGridCalibration();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
+        if (tool === "grid-calibrate") {
+          engineRef.current?.restartCalibration();
+          return;
+        }
         if (e.shiftKey) store.redo();
         else store.undo();
         return;
       }
       if (e.key === "Escape" && !hasDismissStack) {
-        if (libraryOpen) setLibraryOpen(false);
+        if (tool === "grid-calibrate") cancelGridCalibration();
+        else if (libraryOpen) setLibraryOpen(false);
         else if (addingToken) setAddingToken(false);
         else if (importing) setImporting(false);
         else if (tool !== "select") setTool("select");
@@ -622,7 +670,7 @@ export function TacticalMapView({
         else onClose();
         return;
       }
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedIds.length && canInteract) {
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedIds.length && canInteract && tool !== "grid-calibrate") {
         e.preventDefault();
         store.removeItems(selectedIds);
         setSelectedIds([]);
@@ -891,8 +939,9 @@ export function TacticalMapView({
       }
     : undefined;
 
-  const estimatedCols = scene
-    ? Math.max(1, Math.round(scene.width / Math.max(8, scene.grid.sizePx)))
+  const calibrationGrid = calibration?.grid ?? scene?.grid;
+  const estimatedCols = scene && calibrationGrid
+    ? Math.max(1, Math.round(scene.width / Math.max(8, calibrationGrid.sizePx)))
     : 1;
 
   const activeSeasonConfig =
@@ -912,7 +961,7 @@ export function TacticalMapView({
   // Grid Calibration > Selection Inspector > Clue Rail.
   const activeRightPanel: "grid" | "inspector" | "clues" | null =
     scene && !isDiorama && tool === "grid-calibrate" && isGm
-      ? "grid"
+      ? gridAdvancedOpen ? "grid" : null
       : selectedItem && tool !== "grid-calibrate"
         ? "inspector"
         : cluePanelOpen
@@ -954,13 +1003,59 @@ export function TacticalMapView({
 
   return (
     <div
-      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""}`}
+      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""} ${tool === "grid-calibrate" ? "tmap-calibrating" : ""}`}
       style={stageStyle}
       role="region"
       aria-label="战术地图桌面"
       aria-hidden={!open}
+      onKeyDownCapture={(event) => {
+        if (tool !== "grid-calibrate") return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelGridCalibration();
+        } else if (event.key === "Enter" && /INPUT|SELECT/.test((event.target as HTMLElement).tagName)) {
+          event.preventDefault();
+          event.stopPropagation();
+          confirmGridCalibration();
+        }
+      }}
     >
       {fallbackProjected2d && <div className="tmap-proj-optics" aria-hidden="true" />}
+      {tool === "grid-calibrate" && scene && isGm && (
+        <div className="tmap-calibration-strip" aria-label="两点定格">
+          <span aria-live="polite">
+            {calibration?.error ?? (calibration?.grid
+              ? `预览 · 单格 ${calibration.grid.sizePx.toFixed(2)} px`
+              : calibration?.mode === "manual"
+                ? "高级微调 · 调整后确认保存"
+                : calibration?.start
+                  ? "点终点 · 选同一横线上的交点"
+                  : "点起点 → 点终点 · 两点定格")}
+          </span>
+          <label>
+            跨
+            <input type="number" aria-label="跨格数" min={1} max={100} step={1}
+              value={calibration?.cells ?? 5}
+              disabled={calibration?.mode === "manual"}
+              onChange={(event) => engineRef.current?.setCalibrationCells(Number(event.target.value))} />
+            格
+          </label>
+          <button type="button" className="tmap-pill" onClick={() => {
+            engineRef.current?.restartCalibration();
+            if (calibrationGrid && !isHexGrid(calibrationGrid.type)) engineRef.current?.setCalibrationMode("points");
+          }}>重新取点</button>
+          <button type="button" className={`tmap-pill ${gridAdvancedOpen ? "active" : ""}`}
+            onClick={() => {
+              if (!gridAdvancedOpen) engineRef.current?.setCalibrationMode("manual");
+              setGridAdvancedOpen((previous) => !previous);
+            }}>高级微调</button>
+          <button type="button" className="tmap-pill" disabled={!calibration?.grid || Boolean(calibration.error)}
+            onClick={confirmGridCalibration}>确认</button>
+          <button type="button" className="tmap-pill" onClick={cancelGridCalibration}>取消</button>
+          <small>Enter 确认 · Esc 取消</small>
+        </div>
+      )}
       {isDiorama ? (
         <canvas
           ref={dioramaCanvasRef}
@@ -1152,7 +1247,7 @@ export function TacticalMapView({
                   prev === "grid-calibrate" ? "select" : "grid-calibrate",
                 )
               }
-              title="网格对齐与比例尺校准 (G)"
+              title="两点定格：同一横线选两个交点 (G)"
             >
               网格对齐
             </button>
@@ -1456,7 +1551,7 @@ export function TacticalMapView({
       <div className="tmap-hud-right">
 
       {/* Contextual Grid Calibration Popover (G) */}
-      {activeRightPanel === "grid" && scene && (
+      {activeRightPanel === "grid" && scene && calibrationGrid && (
         <aside
           className="tmap-inspector"
           aria-label="网格对齐设置"
@@ -1467,21 +1562,32 @@ export function TacticalMapView({
             <button
               type="button"
               className="tmap-mini-btn"
-              onClick={() => setTool("select")}
+              onClick={() => setGridAdvancedOpen(false)}
             >
-              完成
+              收起
             </button>
           </div>
           <p className="tmap-note-tip">
-            可直接拖动地图中央的金色 4×4 校准框平移偏移，拖动右下角手柄缩放格宽。
+            修改仅作预览，点击白幕上的「确认」才保存。也可拖动 4×4 校准框与右下角手柄微调。
           </p>
+          <label className="tmap-field">
+            <span>横向共几格（无印刷网格时快速铺格）</span>
+            <input type="number" min={1} max={500} step={1} value={estimatedCols}
+              onChange={(event) => {
+                const columns = Math.max(1, Math.min(500, Math.round(Number(event.target.value) || 1)));
+                engineRef.current?.previewCalibrationGrid({
+                  type: "square", measurement: "chebyshev",
+                  sizePx: Math.max(12, scene.width / columns), offsetX: 0, offsetY: 0,
+                });
+              }} />
+          </label>
           <label className="tmap-field">
             <span>网格类型</span>
             <select
-              value={scene.grid.type}
+              value={calibrationGrid.type}
               onChange={(e) => {
                 const nextType = e.target.value as MapGridType;
-                store.updateGrid({
+                engineRef.current?.previewCalibrationGrid({
                   type: nextType,
                   measurement: isHexGrid(nextType) ? "hex" : "chebyshev",
                 });
@@ -1493,34 +1599,18 @@ export function TacticalMapView({
               <option value="hex-odd-r">六边形 · 奇行错位 (Hex Odd-R)</option>
             </select>
           </label>
-          {scene.grid.type !== "none" && (
+          {calibrationGrid.type !== "none" && (
             <>
               <div className="tmap-field-row">
-                <label className="tmap-field">
-                  <span>按横格数反算</span>
-                  <input
-                    type="number"
-                    min={4}
-                    max={120}
-                    value={estimatedCols}
-                    onChange={(e) => {
-                      const cols = Math.max(4, Number(e.target.value) || 15);
-                      store.updateGrid({
-                        sizePx: Math.round((scene.width / cols) * 100) / 100,
-                      });
-                    }}
-                  />
-                </label>
                 <label className="tmap-field">
                   <span>单格像素 (px)</span>
                   <input
                     type="number"
                     step={0.5}
                     min={12}
-                    max={400}
-                    value={Math.round(scene.grid.sizePx * 100) / 100}
+                    value={Math.round(calibrationGrid.sizePx * 100) / 100}
                     onChange={(e) =>
-                      store.updateGrid({
+                      engineRef.current?.previewCalibrationGrid({
                         sizePx: Math.max(12, Number(e.target.value) || 60),
                       })
                     }
@@ -1533,9 +1623,9 @@ export function TacticalMapView({
                   <input
                     type="number"
                     step={1}
-                    value={scene.grid.offsetX}
+                    value={Math.round(calibrationGrid.offsetX * 100) / 100}
                     onChange={(e) =>
-                      store.updateGrid({ offsetX: Number(e.target.value) || 0 })
+                      engineRef.current?.previewCalibrationGrid({ offsetX: Number(e.target.value) || 0 })
                     }
                   />
                 </label>
@@ -1544,9 +1634,9 @@ export function TacticalMapView({
                   <input
                     type="number"
                     step={1}
-                    value={scene.grid.offsetY}
+                    value={Math.round(calibrationGrid.offsetY * 100) / 100}
                     onChange={(e) =>
-                      store.updateGrid({ offsetY: Number(e.target.value) || 0 })
+                      engineRef.current?.previewCalibrationGrid({ offsetY: Number(e.target.value) || 0 })
                     }
                   />
                 </label>
@@ -1560,9 +1650,9 @@ export function TacticalMapView({
                 type="number"
                 step={1}
                 min={0.5}
-                value={scene.grid.unitPerCell}
+                value={calibrationGrid.unitPerCell}
                 onChange={(e) =>
-                  store.updateGrid({
+                  engineRef.current?.previewCalibrationGrid({
                     unitPerCell: Math.max(0.1, Number(e.target.value) || 1),
                   })
                 }
@@ -1571,18 +1661,18 @@ export function TacticalMapView({
             <label className="tmap-field">
               <span>单位</span>
               <input
-                value={scene.grid.unitLabel}
-                onChange={(e) => store.updateGrid({ unitLabel: e.target.value })}
+                value={calibrationGrid.unitLabel}
+                onChange={(e) => engineRef.current?.previewCalibrationGrid({ unitLabel: e.target.value })}
               />
             </label>
           </div>
-          {scene.grid.type === "square" && (
+          {calibrationGrid.type === "square" && (
             <label className="tmap-field">
               <span>方格对角线测距规则</span>
               <select
-                value={scene.grid.measurement}
+                value={calibrationGrid.measurement}
                 onChange={(e) =>
-                  store.updateGrid({
+                  engineRef.current?.previewCalibrationGrid({
                     measurement: e.target.value as GridMeasurement,
                   })
                 }
@@ -1594,15 +1684,15 @@ export function TacticalMapView({
             </label>
           )}
           <label className="tmap-field">
-            <span>叠加网格透明度 ({Math.round(scene.grid.opacity * 100)}%)</span>
+            <span>叠加网格透明度 ({Math.round(calibrationGrid.opacity * 100)}%)</span>
             <input
               type="range"
               min={0}
               max={0.75}
               step={0.02}
-              value={scene.grid.opacity}
+              value={calibrationGrid.opacity}
               onChange={(e) =>
-                store.updateGrid({ opacity: Number(e.target.value) })
+                engineRef.current?.previewCalibrationGrid({ opacity: Number(e.target.value) })
               }
             />
           </label>
