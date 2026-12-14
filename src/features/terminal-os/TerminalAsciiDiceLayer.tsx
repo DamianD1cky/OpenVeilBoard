@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type { DiceRoll } from "../dice/types";
 import { prefersReducedMotion } from "../../ui/usePresence";
 import { playSound } from "../audio/audioEngine.js";
@@ -366,6 +367,8 @@ export function TerminalAsciiDiceLayer({
   canSave,
   saving,
   interactive = true,
+  hidden = false,
+  barPortalTarget = null,
   onReroll,
   onSaveNote,
   onClear,
@@ -374,6 +377,8 @@ export function TerminalAsciiDiceLayer({
   canSave: boolean;
   saving: boolean;
   interactive?: boolean;
+  hidden?: boolean;
+  barPortalTarget?: HTMLElement | null;
   onReroll: (notation: string, label: string) => void;
   onSaveNote: (roll: DiceRoll) => void;
   onClear: () => void;
@@ -381,6 +386,8 @@ export function TerminalAsciiDiceLayer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bodiesRef = useRef<AsciiDieBody[]>([]);
   const activeRollIdRef = useRef<string | null>(null);
+  const onClearRef = useRef(onClear);
+  onClearRef.current = onClear;
   const dissolveRef = useRef<{ active: boolean; alpha: number }>({
     active: false,
     alpha: 1,
@@ -396,6 +403,7 @@ export function TerminalAsciiDiceLayer({
       bodiesRef.current = [];
       activeRollIdRef.current = null;
       setSettled(false);
+      setHitTargets([]);
       return;
     }
     if (roll.id === activeRollIdRef.current) return;
@@ -425,9 +433,32 @@ export function TerminalAsciiDiceLayer({
     bodiesRef.current = bodies;
   }, [roll]);
 
+  // When temporarily hidden (e.g. Find/Search modal opens), preserve activeRollIdRef
+  // and settle any in-flight bodies so closing the modal never re-throws the same roll.
+  useEffect(() => {
+    if (!hidden || !roll?.result) return;
+    if (dissolveRef.current.active) {
+      dissolveRef.current = { active: false, alpha: 1 };
+      bodiesRef.current = [];
+      onClearRef.current();
+      return;
+    }
+    const bodies = bodiesRef.current;
+    if (bodies.length > 0 && !bodies.every((b) => b.settled)) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const w = rect?.width || window.innerWidth * 0.9;
+      const h = rect?.height || window.innerHeight * 0.65;
+      settleAsciiDiceBodiesNow(bodies, w, h);
+      setSettled(true);
+      setHitTargets(
+        bodies.map((b) => ({ id: b.id, x: b.x, y: b.y, r: b.radius })),
+      );
+    }
+  }, [hidden, roll]);
+
   // Animation loop for live 3D ASCII physics & CRT phosphor flicker
   useEffect(() => {
-    if (!roll?.result) return;
+    if (!roll?.result || hidden) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -477,7 +508,7 @@ export function TerminalAsciiDiceLayer({
         );
         if (dissolveRef.current.alpha <= 0.01) {
           bodiesRef.current = [];
-          onClear();
+          onClearRef.current();
           return;
         }
       }
@@ -517,11 +548,11 @@ export function TerminalAsciiDiceLayer({
 
     rafId = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [roll, onClear]);
+  }, [roll, hidden]);
 
   const triggerClear = () => {
     if (prefersReducedMotion()) {
-      onClear();
+      onClearRef.current();
       return;
     }
     setHitTargets([]);
@@ -540,7 +571,7 @@ export function TerminalAsciiDiceLayer({
   };
 
   useEffect(() => {
-    if (!interactive || !roll?.result || settled) return;
+    if (!interactive || hidden || !roll?.result || settled) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -559,81 +590,92 @@ export function TerminalAsciiDiceLayer({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [interactive, roll, settled]);
+  }, [interactive, hidden, roll, settled]);
 
   if (!roll?.result) return null;
 
-  return (
+  const isDocked = Boolean(barPortalTarget);
+  const diceBar = !hidden ? (
     <div
-      className={`term-ascii-dice-overlay${interactive ? "" : " non-interactive"}`}
-      aria-live="polite"
+      className={`term-ascii-dice-bar ${settled ? "settled" : "rolling"}${isDocked ? " docked" : ""}`}
+      role="status"
+      onPointerDown={(e) => e.stopPropagation()}
     >
-      <canvas
-        ref={canvasRef}
-        className={`term-ascii-dice-canvas ${settled ? "settled" : "rolling"}`}
-        onClick={interactive && !settled ? skipAnimation : undefined}
-      />
-
-      {interactive && settled &&
-        hitTargets.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className="term-ascii-die-hit"
-            style={{
-              left: `${t.x}px`,
-              top: `${t.y}px`,
-              width: `${t.r * 2}px`,
-              height: `${t.r * 2}px`,
-            }}
-            title="点击 ASCII 实体骰子直接重投"
-            aria-label="点击重投 ASCII 骰子"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onReroll(roll.notation, roll.label || "");
-            }}
-          />
-        ))}
-
-      <div
-        className={`term-ascii-dice-bar ${settled ? "settled" : "rolling"}`}
-        role="status"
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        <span className="term-ascii-dice-readout">
-          <em>{roll.label ? `[${roll.label}] ` : ""}</em>
-          <span>{roll.notation}</span>
-          <span> = </span>
-          <strong>{roll.result.total}</strong>
-          <small> ({roll.result.output})</small>
-        </span>
-        <div className="term-ascii-dice-actions">
-          {!settled && (
-            <button type="button" onClick={skipAnimation}>
-              [ 跳过动画 ]
-            </button>
-          )}
+      <span className="term-ascii-dice-readout">
+        <em>{roll.label ? `[${roll.label}] ` : ""}</em>
+        <span>{roll.notation}</span>
+        <span> = </span>
+        <strong>{roll.result.total}</strong>
+        <small> ({roll.result.output})</small>
+      </span>
+      <div className="term-ascii-dice-actions">
+        {!settled && (
+          <button type="button" onClick={skipAnimation}>
+            [ 跳过动画 ]
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => onReroll(roll.notation, roll.label || "")}
+        >
+          [ 重投 ]
+        </button>
+        {canSave && (
           <button
             type="button"
-            onClick={() => onReroll(roll.notation, roll.label || "")}
+            disabled={saving}
+            onClick={() => onSaveNote(roll)}
           >
-            [ 重投 ]
+            {saving ? "[ 写入中… ]" : "[ 贴成档案 ]"}
           </button>
-          {canSave && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => onSaveNote(roll)}
-            >
-              {saving ? "[ 写入中… ]" : "[ 贴成档案 ]"}
-            </button>
-          )}
-          <button type="button" onClick={triggerClear}>
-            [ 清除 ]
-          </button>
-        </div>
+        )}
+        <button type="button" onClick={triggerClear}>
+          [ 清除 ]
+        </button>
       </div>
     </div>
+  ) : null;
+
+  return (
+    <>
+      <div
+        className={`term-ascii-dice-overlay${interactive ? "" : " non-interactive"}${hidden ? " hidden" : ""}`}
+        aria-live="polite"
+        aria-hidden={hidden || undefined}
+      >
+        <canvas
+          ref={canvasRef}
+          className={`term-ascii-dice-canvas ${settled ? "settled" : "rolling"}`}
+          onClick={interactive && !hidden && !settled ? skipAnimation : undefined}
+        />
+
+        {interactive && !hidden && settled &&
+          hitTargets.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="term-ascii-die-hit"
+              style={{
+                left: `${t.x}px`,
+                top: `${t.y}px`,
+                width: `${t.r * 2}px`,
+                height: `${t.r * 2}px`,
+              }}
+              title="点击 ASCII 实体骰子直接重投"
+              aria-label="点击重投 ASCII 骰子"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onReroll(roll.notation, roll.label || "");
+              }}
+            />
+          ))}
+
+        {!isDocked && diceBar}
+      </div>
+      {isDocked && barPortalTarget && diceBar
+        ? createPortal(diceBar, barPortalTarget)
+        : null}
+    </>
   );
 }

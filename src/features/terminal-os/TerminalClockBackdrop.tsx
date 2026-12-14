@@ -66,6 +66,7 @@ export const CALM_SCREEN_FX: TerminalScreenGlitchState = Object.freeze({
 interface TerminalClockBackdropProps {
   clock: TerminalClockInput | null;
   activeModal: boolean;
+  suppressed?: boolean;
   onScreenFxChange?: (fx: TerminalScreenGlitchState) => void;
   onInterruptChange?: (
     payload: TerminalInterruptPayload | null,
@@ -113,6 +114,7 @@ function computeShake(
 export function TerminalClockBackdrop({
   clock,
   activeModal,
+  suppressed = false,
   onScreenFxChange,
   onInterruptChange,
 }: TerminalClockBackdropProps) {
@@ -166,6 +168,7 @@ export function TerminalClockBackdrop({
       fx.glitchActive &&
       motionAllowed &&
       !activeModal &&
+      !suppressed &&
       panicPhase === "none",
   );
 
@@ -360,6 +363,7 @@ export function TerminalClockBackdrop({
     clock &&
       fx.glitchActive &&
       motionAllowed &&
+      !suppressed &&
       (panicPhase !== "none" ||
         fx.severity === "drift" ||
         fx.severity === "critical" ||
@@ -644,7 +648,7 @@ export function TerminalClockBackdrop({
         </div>
       </div>
 
-      {fx.glitchActive && (
+      {fx.glitchActive && !suppressed && (
         <div
           className={`term-glitch-overlay severity-${fx.severity} ${pulseClass} ${activeModal && panicPhase === "none" ? "muted-by-modal" : ""}`}
           style={

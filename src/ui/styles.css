@@ -7364,6 +7364,19 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .term-ascii-dice-overlay.non-interactive * {
   pointer-events: none !important;
 }
+.term-ascii-dice-overlay.hidden,
+.term-ascii-dice-overlay.hidden * {
+  visibility: hidden;
+  pointer-events: none !important;
+}
+.term-ascii-dice-dock {
+  position: relative;
+  z-index: 101;
+  flex-shrink: 0;
+}
+.term-ascii-dice-dock:empty {
+  display: none;
+}
 .term-ascii-dice-canvas {
   position: absolute;
   inset: 0;
@@ -7407,6 +7420,23 @@ body:has(.note-lightbox-overlay) .corner-bar,
   font-family: var(--font-mono);
   font-size: 11.5px;
   animation: in-frame-enter 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.term-ascii-dice-bar.docked {
+  position: static;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  max-width: none;
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 5px calc(12px + var(--right-rail-inset, 0px)) 5px 12px;
+  border: 0;
+  border-top: 1px dashed var(--term-ink, #3dff7f);
+  box-shadow: none;
+  animation: none;
 }
 .term-ascii-dice-readout {
   display: inline-flex;

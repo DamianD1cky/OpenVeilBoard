@@ -1856,7 +1856,8 @@ function BoardInner({
           lastRoll={state.roll}
           recentRolls={rollHistory}
           chatMessages={terminalChatMessages}
-          activeDiceRoll={result?.result && !activeModal && !isArchiveView ? result : null}
+          activeDiceRoll={result?.result ? result : null}
+          diceOverlayHidden={Boolean(activeModal || isArchiveView)}
           savingRollNote={savingRollNote}
           musicPlaying={Boolean(state.music.playing && state.music.activeTrackId)}
           musicMuted={!audioPrefs.enabled || audioPrefs.musicVolume <= 0.001}

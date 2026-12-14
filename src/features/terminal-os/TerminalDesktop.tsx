@@ -99,6 +99,7 @@ interface TerminalDesktopProps {
   recentRolls: DiceRoll[];
   chatMessages?: TerminalChatMessage[];
   activeDiceRoll: DiceRoll | null;
+  diceOverlayHidden?: boolean;
   savingRollNote: boolean;
   musicPlaying: boolean;
   musicMuted: boolean;
@@ -189,6 +190,7 @@ export function TerminalDesktop({
   recentRolls,
   chatMessages = [],
   activeDiceRoll,
+  diceOverlayHidden = false,
   savingRollNote,
   musicPlaying,
   musicMuted,
@@ -259,6 +261,7 @@ export function TerminalDesktop({
   const [linkCursor, setLinkCursor] = useState<{ x: number; y: number } | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 1200, height: 640 });
   const clockMenuRef = useRef<HTMLDivElement>(null);
+  const [diceBarDockEl, setDiceBarDockEl] = useState<HTMLDivElement | null>(null);
 
   const logCounter = useRef(0);
   const makeEntry = useCallback(
@@ -1433,6 +1436,7 @@ export function TerminalDesktop({
             <TerminalClockBackdrop
               clock={activeFloorClock}
               activeModal={activeModal}
+              suppressed={cadMapOpen}
               onScreenFxChange={setScreenFx}
               onInterruptChange={(payload, resolveInterrupt) => {
                 setInterruptAlert(payload);
@@ -1797,6 +1801,8 @@ export function TerminalDesktop({
               canSave={room.role !== "observer"}
               saving={savingRollNote}
               interactive={!cadMapOpen}
+              hidden={diceOverlayHidden}
+              barPortalTarget={cadMapOpen ? diceBarDockEl : null}
               onReroll={(notation, label) => void onDosRoll(notation, label)}
               onSaveNote={onSaveRollNote}
               onClear={onClearDiceRoll}
@@ -1813,6 +1819,12 @@ export function TerminalDesktop({
               />
             )}
           </main>
+
+          <div
+            ref={setDiceBarDockEl}
+            className="term-ascii-dice-dock"
+            onPointerDown={(e) => e.stopPropagation()}
+          />
 
           {/* Bottom Docked DOS Command Console */}
           <section
