@@ -923,6 +923,23 @@ export function TacticalMapView({
         activeLiving.style !== "none" &&
         (livingStyleMeta?.isNightUi || livingAtmoMeta?.nightLike)),
   );
+  const activeLeftPanel: "library" | "diorama" | "living" | null = libraryOpen
+    ? "library"
+    : isDiorama && dioramaData && dioramaRailOpen
+      ? "diorama"
+      : !isDiorama && livingRailOpen
+        ? "living"
+        : null;
+  // Right drawer is strictly single-column mutually exclusive:
+  // Grid Calibration > Selection Inspector > Clue Rail.
+  const activeRightPanel: "grid" | "inspector" | "clues" | null =
+    !isDiorama && tool === "grid-calibrate" && isGm
+      ? "grid"
+      : selectedItem && tool !== "grid-calibrate"
+        ? "inspector"
+        : cluePanelOpen
+          ? "clues"
+          : null;
 
   return (
     <div
@@ -967,51 +984,18 @@ export function TacticalMapView({
         />
       )}
 
-      {isDiorama && dioramaData && (
+      {((isDiorama && dioramaData) ||
+        (!isDiorama && activeLiving && activeLiving.style !== "none")) && (
         <>
           <i className="tmap-reg-mark m1" aria-hidden="true" />
           <i className="tmap-reg-mark m2" aria-hidden="true" />
           <i className="tmap-reg-mark m3" aria-hidden="true" />
           <i className="tmap-reg-mark m4" aria-hidden="true" />
-          <div className="tmap-sheet-code" aria-hidden="true">
-            {dioramaData.code} · {dioramaTelemetry.yawDeg}° / {dioramaTelemetry.pitchDeg}°
-          </div>
-          <div
-            className="tmap-compass"
-            aria-hidden="true"
-            title="沙盘指北针（随视角旋转）"
-          >
-            <svg viewBox="0 0 64 64">
-              <circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1" />
-              <g transform={`rotate(${dioramaTelemetry.compassDeg} 32 32)`}>
-                <polygon points="32,8 37,32 32,27 27,32" fill="#b44c37" />
-                <polygon points="32,56 37,32 32,37 27,32" fill="currentColor" fillOpacity="0.45" />
-              </g>
-              <text x="32" y="12" textAnchor="middle" fontSize="7" fontFamily="ui-monospace,monospace" fill="#b44c37" fontWeight="700">
-                N
-              </text>
-            </svg>
-          </div>
-          <div className="tmap-scale-bar" aria-hidden="true">
-            <span>{dioramaTelemetry.scaleBarMeters} m</span>
-            <i style={{ width: `${dioramaTelemetry.scaleBarPx}px` }} />
-          </div>
         </>
       )}
 
-      {!isDiorama && activeLiving && activeLiving.style !== "none" && (
-        <>
-          <i className="tmap-reg-mark m1" aria-hidden="true" />
-          <i className="tmap-reg-mark m2" aria-hidden="true" />
-          <i className="tmap-reg-mark m3" aria-hidden="true" />
-          <i className="tmap-reg-mark m4" aria-hidden="true" />
-          <div className="tmap-sheet-code" aria-hidden="true">
-            {activeLiving.sheetCode ?? "SHEET · LIVING 2D"} ·{" "}
-            {livingAtmoMeta?.label ?? "明昼"}
-          </div>
-        </>
-      )}
-
+      <div className="tmap-hud-shell">
+      <div className="tmap-hud-top">
       {/* Top Bar */}
       <div className="tmap-top-bar">
         <div className="tmap-cluster">
@@ -1041,24 +1025,35 @@ export function TacticalMapView({
           {isDiorama && (
             <button
               type="button"
-              className={`tmap-pill ${dioramaRailOpen ? "active" : ""}`}
-              onClick={() => setDioramaRailOpen((v) => !v)}
+              className={`tmap-pill ${activeLeftPanel === "diorama" ? "active" : ""}`}
+              onClick={() => {
+                if (activeLeftPanel === "diorama") {
+                  setDioramaRailOpen(false);
+                } else {
+                  setLibraryOpen(false);
+                  setDioramaRailOpen(true);
+                }
+              }}
               title="展开或收起沙盘手账与季节面板"
             >
-              {dioramaRailOpen ? "收起手账" : "沙盘手账"}
+              {activeLeftPanel === "diorama" ? "收起手账" : "沙盘手账"}
             </button>
           )}
           {!isDiorama && (
             <button
               type="button"
-              className={`tmap-pill ${livingRailOpen || activeLiving ? "active" : ""}`}
+              className={`tmap-pill ${activeLeftPanel === "living" || activeLiving ? "active" : ""}`}
               onClick={() => {
-                setLivingRailOpen((v) => !v);
-                setLibraryOpen(false);
+                if (activeLeftPanel === "living") {
+                  setLivingRailOpen(false);
+                } else {
+                  setLibraryOpen(false);
+                  setLivingRailOpen(true);
+                }
               }}
               title="用纸模手账、昼夜光源、水域涟漪与天气粒子无损改造任意 2D 跑团地图"
             >
-              {livingRailOpen
+              {activeLeftPanel === "living"
                 ? "收起活地图"
                 : activeLiving
                   ? "活地图工坊 · 已启"
@@ -1144,8 +1139,16 @@ export function TacticalMapView({
           </button>
           <button
             type="button"
-            className={`tmap-pill ${cluePanelOpen ? "active" : ""}`}
-            onClick={() => setCluePanelOpen((v) => !v)}
+            className={`tmap-pill ${activeRightPanel === "clues" ? "active" : ""}`}
+            onClick={() => {
+              if (activeRightPanel === "clues") {
+                setCluePanelOpen(false);
+              } else {
+                if (tool === "grid-calibrate") setTool("select");
+                if (selectedIds.length) setSelectedIds([]);
+                setCluePanelOpen(true);
+              }
+            }}
             title="显示或收起线索板关联列表"
           >
             线索 ({activeNotes.length})
@@ -1163,9 +1166,13 @@ export function TacticalMapView({
           )}
         </div>
       </div>
+      </div>
+
+      <div className="tmap-hud-workspace">
+      <div className="tmap-hud-left">
 
       {/* Left Pocket-Diorama Cartographic Field Rail */}
-      {isDiorama && dioramaData && dioramaRailOpen && !libraryOpen && (
+      {activeLeftPanel === "diorama" && dioramaData && (
         <aside className="tmap-diorama-rail" aria-label="微缩沙盘手账与季相">
           <section className="tmap-paper-card">
             <div className="tmap-stamp-line">
@@ -1263,7 +1270,7 @@ export function TacticalMapView({
       )}
 
       {/* Left 2D Living-Map Craft Rail */}
-      {!isDiorama && livingRailOpen && !libraryOpen && (
+      {activeLeftPanel === "living" && (
         <aside className="tmap-diorama-rail" aria-label="2D 活地图改造工坊">
           <section className="tmap-paper-card">
             <div className="tmap-stamp-line">
@@ -1451,7 +1458,7 @@ export function TacticalMapView({
       )}
 
       {/* Left Map Library Drawer (Grouped by Campaign Folder) */}
-      {libraryOpen && (
+      {activeLeftPanel === "library" && (
         <aside className="tmap-library" aria-label="战役地图集">
           <div className="tmap-library-head">
             <strong>战役地图集</strong>
@@ -1552,9 +1559,47 @@ export function TacticalMapView({
           </div>
         </aside>
       )}
+      </div>
+
+      <div className="tmap-hud-center" aria-hidden="true">
+        {isDiorama && dioramaData && (
+          <>
+            <div className="tmap-sheet-code">
+              {dioramaData.code} · {dioramaTelemetry.yawDeg}° / {dioramaTelemetry.pitchDeg}°
+            </div>
+            <div
+              className="tmap-compass"
+              title="沙盘指北针（随视角旋转）"
+            >
+              <svg viewBox="0 0 64 64">
+                <circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1" />
+                <g transform={`rotate(${dioramaTelemetry.compassDeg} 32 32)`}>
+                  <polygon points="32,8 37,32 32,27 27,32" fill="#b44c37" />
+                  <polygon points="32,56 37,32 32,37 27,32" fill="currentColor" fillOpacity="0.45" />
+                </g>
+                <text x="32" y="12" textAnchor="middle" fontSize="7" fontFamily="ui-monospace,monospace" fill="#b44c37" fontWeight="700">
+                  N
+                </text>
+              </svg>
+            </div>
+            <div className="tmap-scale-bar">
+              <span>{dioramaTelemetry.scaleBarMeters} m</span>
+              <i style={{ width: `${dioramaTelemetry.scaleBarPx}px` }} />
+            </div>
+          </>
+        )}
+        {!isDiorama && activeLiving && activeLiving.style !== "none" && (
+          <div className="tmap-sheet-code">
+            {activeLiving.sheetCode ?? "SHEET · LIVING 2D"} ·{" "}
+            {livingAtmoMeta?.label ?? "明昼"}
+          </div>
+        )}
+      </div>
+
+      <div className="tmap-hud-right">
 
       {/* Contextual Grid Calibration Popover (G) */}
-      {!isDiorama && tool === "grid-calibrate" && isGm && (
+      {activeRightPanel === "grid" && (
         <aside className="tmap-inspector" aria-label="网格对齐设置">
           <div className="tmap-inspector-head">
             <strong>网格对齐与比例尺</strong>
@@ -1704,7 +1749,7 @@ export function TacticalMapView({
       )}
 
       {/* Right Persistent Clue-Board Bridge Drawer */}
-      {cluePanelOpen && !libraryOpen && (
+      {activeRightPanel === "clues" && (
         <aside className="tmap-clue-rail" aria-label="可见线索与地图图钉">
           <div className="tmap-clue-head">
             <div>
@@ -1859,7 +1904,7 @@ export function TacticalMapView({
       )}
 
       {/* Contextual Selection Inspector (Token / Pin / Drawing) */}
-      {selectedItem && tool !== "grid-calibrate" && (
+      {activeRightPanel === "inspector" && selectedItem && (
         <aside className="tmap-inspector" aria-label="选中对象属性">
           {selectedItem.kind === "token" && (
             <>
@@ -2140,6 +2185,24 @@ export function TacticalMapView({
           )}
         </aside>
       )}
+      </div>
+      </div>
+
+      <div className="tmap-hud-bottom">
+      {/* Bottom Left Status / Live Ruler */}
+      <div className={`tmap-status ${rulerText ? "has-ruler" : ""}`}>
+        {rulerText ? (
+          <strong>{rulerText}</strong>
+        ) : isDiorama ? (
+          <span>拖动旋转 · 右键平移 · 双击图钉跳转</span>
+        ) : (
+          <span>
+            滚轮缩放 · 空格/右键平移 · Shift+右键信号 · 双击图钉跳转
+          </span>
+        )}
+      </div>
+
+      <div className="tmap-hud-bottom-center">
 
       {/* Contextual Sub-toolbar above Bottom Dock (Draw / AoE / Fog / Add Token) */}
       {!isDiorama && (isDrawGroup || isAoeGroup || isFogGroup) && (
@@ -2495,18 +2558,6 @@ export function TacticalMapView({
           </>
         )}
       </div>
-
-      {/* Bottom Left Status / Live Ruler */}
-      <div className="tmap-status">
-        {rulerText ? (
-          <strong>{rulerText}</strong>
-        ) : isDiorama ? (
-          <span>拖动旋转 · 右键平移 · 双击图钉跳转</span>
-        ) : (
-          <span>
-            滚轮缩放 · 空格/右键平移 · Shift+右键信号 · 双击图钉跳转
-          </span>
-        )}
       </div>
 
       {/* Bottom Right Zoom & Snap Controls */}
@@ -2558,6 +2609,8 @@ export function TacticalMapView({
         >
           ＋
         </button>
+      </div>
+      </div>
       </div>
     </div>
   );
