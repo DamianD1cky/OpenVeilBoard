@@ -108,7 +108,8 @@ export class Counter {
       prev.stampHoverInk === next.stampHoverInk &&
       prev.wellInk === next.wellInk &&
       prev.dangerInk === next.dangerInk &&
-      prev.stampShadow === next.stampShadow
+      prev.stampShadow === next.stampShadow &&
+      prev.renderStyle === next.renderStyle
     ) {
       return;
     }
@@ -141,8 +142,10 @@ export class Counter {
 
   async setSurfaceTheme(nextTheme) {
     const resolved = resolveSurfaceTheme(nextTheme);
-    const nextKey = `${resolved.frameId}|${resolved.trayId}`;
-    const desiredKey = this.requestedThemeKey ?? `${this.theme.frameId}|${this.theme.trayId}`;
+    const nextKey = `${resolved.frameId}|${resolved.trayId}|${resolved.renderStyle}`;
+    const desiredKey =
+      this.requestedThemeKey ??
+      `${this.theme.frameId}|${this.theme.trayId}|${this.theme.renderStyle ?? "default"}`;
     if (
       nextKey === this.appliedThemeKey &&
       nextKey === desiredKey &&
@@ -300,7 +303,7 @@ export class Counter {
       );
       this.slab.material = this.slabSurface.material;
       this.floor.material = this.floorSurface.material;
-      this.appliedThemeKey = `${this.theme.frameId}|${this.theme.trayId}`;
+      this.appliedThemeKey = `${this.theme.frameId}|${this.theme.trayId}|${this.theme.renderStyle ?? "default"}`;
     } else {
       this.slabSurface.update(this.theme.frame, extent, rim, {
         bump: this.theme.frame.kind !== "plaster",
@@ -309,7 +312,7 @@ export class Counter {
       this.floorSurface.update(this.theme.tray, extent, cavity, {
         wear: worn,
       });
-      this.appliedThemeKey = `${this.theme.frameId}|${this.theme.trayId}`;
+      this.appliedThemeKey = `${this.theme.frameId}|${this.theme.trayId}|${this.theme.renderStyle ?? "default"}`;
     }
     paintWearUniforms.amount.value =
       this.theme.tray.wearMode === "plaster" ? controls.wear.text : 0.16;

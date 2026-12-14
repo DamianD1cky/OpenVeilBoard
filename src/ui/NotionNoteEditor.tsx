@@ -5,6 +5,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Highlight from "@tiptap/extension-highlight";
 import type { CapabilityType } from "../domain/types";
+import { useDismissStackEntry } from "./dismissStack";
 import {
   MAX_NOTE_BODY_LENGTH,
   markdownToTiptapHtml,
@@ -334,12 +335,6 @@ export function NotionNoteEditor({
             }
             return true;
           }
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            setSlash((prev) => ({ ...prev, open: false }));
-            return true;
-          }
         }
         void view;
         return false;
@@ -368,6 +363,16 @@ export function NotionNoteEditor({
       }, 120);
     },
   });
+
+  useDismissStackEntry(
+    "notion-note-editor-popover",
+    1050,
+    slash.open || bubble.open,
+    () => {
+      if (slash.open) setSlash((prev) => ({ ...prev, open: false }));
+      else if (bubble.open) setBubble((prev) => ({ ...prev, open: false }));
+    },
+  );
 
   useEffect(() => {
     if (!editor) return;

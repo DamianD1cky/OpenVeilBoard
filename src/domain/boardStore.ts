@@ -7,14 +7,16 @@ import type {
   CardStyle,
   BoardRepository,
   BoardSnapshot,
+  Member,
   Note,
   NoteEdge,
   NotePatch,
+  RoomSurfaceMode,
 } from "./types";
 export function createBoardStore(
   repository: BoardRepository,
   campaignId: string,
-  actor: { id: string; name: string },
+  actor: { id: string; name: string; role?: Member["role"] },
   placement?: (
     style: CardStyle,
     preferred?: { x: number; y: number },
@@ -257,6 +259,32 @@ export function createBoardStore(
   const unsubscribe = repository.subscribe(
     () => void refresh(),
     (roll) => emit({ roll }),
+    {
+      onMemberEvent(event) {
+        const existing = state.members.find((m) => m.userId === event.userId);
+        if (existing && event.active && existing.role === event.role) {
+          if (existing.name !== event.name) {
+            emit({
+              members: state.members.map((m) =>
+                m.userId === event.userId ? { ...m, name: event.name } : m,
+              ),
+            });
+          }
+          return;
+        }
+        void refresh();
+      },
+      onRuleSystemChange(ruleSystem) {
+        if (state.ruleSystem !== ruleSystem) {
+          emit({ ruleSystem });
+        }
+      },
+      onSurfaceModeChange(surfaceMode) {
+        if (state.surfaceMode !== surfaceMode) {
+          emit({ surfaceMode });
+        }
+      },
+    },
   );
   return {
     getSnapshot: () => state,
@@ -317,6 +345,28 @@ export function createBoardStore(
       emit({ music: normalizeRoomMusic(saved) });
       return saved;
     },
+    async setSurfaceMode(mode: RoomSurfaceMode) {
+      const callerRole =
+        state.members.find((m) => m.userId === actor.id)?.role ?? actor.role;
+      if (callerRole !== "gm") {
+        const err = new Error("CAMPAIGN_ROLE_REQUIRED");
+        emit({ error: errorText(err) });
+        throw err;
+      }
+      const normalized: RoomSurfaceMode =
+        mode === "terminal" ? "terminal" : "physical";
+      try {
+        const saved = repository.setSurfaceMode
+          ? await repository.setSurfaceMode(normalized)
+          : normalized;
+        savedVersion++;
+        emit({ surfaceMode: saved, error: "" });
+        return saved;
+      } catch (cause) {
+        emit({ error: errorText(cause) });
+        throw cause;
+      }
+    },
     async roll(notation: string, label = "") {
       const roll = await repository.roll(notation, label);
       emit({ roll });
@@ -339,6 +389,8 @@ export function errorText(cause: unknown) {
     return "服务器尚未部署 VeilBoard 增量迁移。";
   if (/NOT_EDITABLE|ROLE_REQUIRED/.test(text))
     return "你没有修改这项内容的权限。";
+  if (/INVALID_SURFACE_MODE/.test(text))
+    return "无效的房间台面模式。";
   if (/notes_card_style_check/.test(text))
     return "远端数据库尚未执行证件卡样式迁移（20261130000000_notes_id_card_style.sql）。";
   return text;

@@ -363,9 +363,35 @@ export class NoteField {
       this.callbacks.onRestore?.(card.note.id);
     });
   }
-  setAvoidanceZone(zone) {
-    this.avoidZone = zone ?? null;
+  setAvoidanceZone(zones) {
+    const normalized = Array.isArray(zones)
+      ? zones.filter(Boolean)
+      : zones
+        ? [zones]
+        : [];
+    const prev = Array.isArray(this.avoidZone)
+      ? this.avoidZone
+      : this.avoidZone
+        ? [this.avoidZone]
+        : [];
+    if (
+      prev.length === normalized.length &&
+      prev.every((item, idx) => {
+        const nextItem = normalized[idx];
+        return (
+          item.left === nextItem.left &&
+          item.right === nextItem.right &&
+          item.top === nextItem.top &&
+          item.bottom === nextItem.bottom &&
+          item.preferDir === nextItem.preferDir
+        );
+      })
+    ) {
+      return false;
+    }
+    this.avoidZone = normalized.length ? normalized : null;
     this.applyAvoidance(true);
+    return true;
   }
   applyAvoidance(withSound = false) {
     const { layout, zone: well } = this.ctx.counter.get();

@@ -34,7 +34,8 @@ export function ClueSearchOverlay({
   edges,
   userId,
   role,
-  isTerminalMode,
+  shellKind = "counter3d",
+  noteNoun = "便签",
   onClose,
   onFocusNote,
   onOpenNote,
@@ -45,13 +46,15 @@ export function ClueSearchOverlay({
   edges: NoteEdge[];
   userId: string;
   role: "gm" | "player" | "observer";
-  isTerminalMode: boolean;
+  shellKind?: "counter3d" | "terminal2d";
+  noteNoun?: string;
   onClose: () => void;
   onFocusNote?: (noteId: string) => void;
   onOpenNote: (noteId: string) => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
 }) {
+  const isTerminalShell = shellKind === "terminal2d";
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -94,7 +97,7 @@ export function ClueSearchOverlay({
   );
 
   const triggerPrimaryAction = (note: Note) => {
-    if (isTerminalMode || note.archivedAt || !onFocusNote) {
+    if (isTerminalShell || note.archivedAt || !onFocusNote) {
       onOpenNote(note.id);
       return;
     }
@@ -130,7 +133,7 @@ export function ClueSearchOverlay({
   return (
     <TrayOverlay
       menu="search"
-      title={isTerminalMode ? "SEARCH.SYS // 线索与关系检索" : "线索检索"}
+      title={isTerminalShell ? "SEARCH.SYS // 线索与关系检索" : `${noteNoun}检索`}
       onClose={onClose}
       indentRect={indentRect}
       exiting={exiting}
@@ -242,7 +245,7 @@ export function ClueSearchOverlay({
               </small>
             </div>
             <div className="clue-search-detail-actions">
-              {!isTerminalMode && !selected.archived && onFocusNote && (
+              {!isTerminalShell && !selected.archived && onFocusNote && (
                 <button
                   type="button"
                   className="tray-chip"
@@ -256,7 +259,7 @@ export function ClueSearchOverlay({
                 className="tray-primary-btn"
                 onClick={() => onOpenNote(selected.note.id)}
               >
-                {isTerminalMode ? "打开档案" : "阅读线索"}
+                {isTerminalShell ? `打开${noteNoun}` : `阅读${noteNoun}`}
               </button>
             </div>
           </div>
@@ -274,7 +277,7 @@ export function ClueSearchOverlay({
                     type="button"
                     className="clue-search-rel-chip"
                     onClick={() => {
-                      if (!isTerminalMode && !rel.otherArchived && onFocusNote) {
+                      if (!isTerminalShell && !rel.otherArchived && onFocusNote) {
                         onFocusNote(rel.otherId);
                       } else {
                         onOpenNote(rel.otherId);
@@ -283,7 +286,7 @@ export function ClueSearchOverlay({
                     title={
                       rel.otherArchived
                         ? `打开已归档线索「${rel.otherTitle}」`
-                        : `${isTerminalMode ? "打开" : "聚焦"}「${rel.otherTitle}」`
+                        : `${isTerminalShell ? "打开" : "聚焦"}「${rel.otherTitle}」`
                     }
                   >
                     <span className="clue-search-rel-arrow">
@@ -297,7 +300,7 @@ export function ClueSearchOverlay({
             )}
           </div>
           <p className="clue-search-kbd-hint">
-            ↑↓ 选择 · Enter {isTerminalMode ? "打开档案" : "定位卡片"} ·
+            ↑↓ 选择 · Enter {isTerminalShell ? `打开${noteNoun}` : "定位卡片"} ·
             Shift+Enter 直接阅读 · Esc 关闭
           </p>
         </div>

@@ -59,6 +59,7 @@ export function FallbackBoard2D({
   hovered,
   disabled,
   avoidZone = null,
+  renderStyle = "default",
 }: {
   notes: Note[];
   edges: NoteEdge[];
@@ -67,7 +68,8 @@ export function FallbackBoard2D({
   onEdge: (edge: NoteEdge) => void;
   hovered: string | null;
   disabled: boolean;
-  avoidZone?: NormalizedRect | null;
+  avoidZone?: NormalizedRect | readonly NormalizedRect[] | null;
+  renderStyle?: "default" | "noir_comic";
 }) {
   const table = useRef<HTMLDivElement>(null);
   const [moving, setMoving] = useState<{
@@ -369,7 +371,7 @@ export function FallbackBoard2D({
               {note.cardStyle === "id_card" ? (
                 <img
                   className="id-card-surface"
-                  src={renderNotePreviewDataUrl(note)}
+                  src={renderNotePreviewDataUrl(note, null, { renderStyle })}
                   alt={note.title}
                   draggable={false}
                 />

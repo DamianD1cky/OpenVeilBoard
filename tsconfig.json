@@ -21,6 +21,8 @@
     "src/features/access/data",
     "src/features/access/hooks",
     "src/features/campaign/domain",
+    "src/features/sheets",
+    "src/features/terminal-blueprint",
     "src/lib",
     "src/main.tsx"
   ]

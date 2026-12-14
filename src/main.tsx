@@ -43,6 +43,7 @@ import {
   getAudioPreferences,
   subscribeAudioPreferences,
 } from "./features/audio/audioPreferences.js";
+import { readRegisteredDiagnostics } from "./lib/diagnosticsRegistry";
 import "./ui/styles.css";
 declare global {
   interface Window {
@@ -68,6 +69,7 @@ const demoRoom: ActiveCampaignAccess = {
   role: "gm",
   characterName: "守秘人",
   jobTitle: "主持人",
+  surfaceMode: "physical",
   joinedAt: new Date().toISOString(),
 };
 function Application({
@@ -99,8 +101,42 @@ function Application({
   }, [scene]);
   useEffect(() => {
     let disposed = false,
-      live: any;
+      live: any = null;
     const root = document.getElementById("scene-root")!;
+    window.__veilboardDiagnostics = () => {
+      const sceneDiag = live?.diagnostics?.() ?? null;
+      const registered = readRegisteredDiagnostics();
+      const theme = registered.theme
+        ? {
+            ...registered.theme,
+            surfaceVersion:
+              sceneDiag?.surface?.surfaceVersion ??
+              registered.theme.surfaceVersion ??
+              0,
+            compositeMode:
+              sceneDiag?.render?.compositeMode ??
+              registered.theme.compositeMode ??
+              registered.theme.renderStyle,
+          }
+        : sceneDiag
+          ? {
+              worldId: sceneDiag.surface?.worldId ?? "physical",
+              renderStyle: sceneDiag.surface?.renderStyle ?? "default",
+              surfaceVersion: sceneDiag.surface?.surfaceVersion ?? 0,
+              compositeMode: sceneDiag.render?.compositeMode ?? "default",
+            }
+          : null;
+      return {
+        ...(sceneDiag ?? {}),
+        scene: sceneDiag,
+        sheets: registered.sheets,
+        theme,
+        surfaceMode: registered.surfaceMode,
+        surfaceModeSource: registered.surfaceModeSource,
+        blueprint: registered.blueprint,
+        lastRpcError: registered.lastRpcError,
+      };
+    };
     const start = async () => {
       try {
         window.__webgpu =
@@ -116,16 +152,17 @@ function Application({
         live = await CounterScene.create(root, {
           onLost: () => {
             live?.dispose();
+            live = null;
             setScene(null);
             document.documentElement.setAttribute("data-scene-fallback", "");
           },
         });
         if (disposed) {
           live.dispose();
+          live = null;
           return;
         }
         setScene(live);
-        window.__veilboardDiagnostics = () => live?.diagnostics();
       } catch (cause) {
         console.error("VeilBoard scene unavailable", cause);
         document.documentElement.setAttribute("data-scene-fallback", "");
@@ -144,6 +181,7 @@ function Application({
     return () => {
       disposed = true;
       live?.dispose();
+      live = null;
       delete window.__veilboardDiagnostics;
       unsubAudio();
       window.removeEventListener("pointerdown", unlock);

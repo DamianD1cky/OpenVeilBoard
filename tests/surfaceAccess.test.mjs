@@ -1,0 +1,233 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  extractCampaignSurfaceMode,
+  isMissingSurfaceModeColumnError,
+  queryWithSurfaceModeFallback,
+} from "../src/features/access/domain/surfaceAccess.ts";
+import { createBoardStore } from "../src/domain/boardStore.ts";
+import { defaultCampaignClock } from "../src/features/campaign/domain/campaignClock.ts";
+import { defaultRoomMusic } from "../src/features/audio/roomMusic.ts";
+import {
+  DEFAULT_NOIR_COMIC_THEME,
+  DEFAULT_SURFACE_THEME,
+  DEFAULT_TERMINAL_THEME,
+  loadThemeForRoomSurfaceMode,
+  resolveSurfaceTheme,
+  saveScopedSurfaceTheme,
+} from "../src/scene/surfacePresets.js";
+
+function installMemoryStorage() {
+  const map = new Map();
+  const storage = {
+    get length() {
+      return map.size;
+    },
+    key(index) {
+      return [...map.keys()][index] ?? null;
+    },
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    setItem(key, value) {
+      map.set(String(key), String(value));
+    },
+    removeItem(key) {
+      map.delete(key);
+    },
+    clear() {
+      map.clear();
+    },
+  };
+  globalThis.localStorage = storage;
+  return map;
+}
+
+test("extractCampaignSurfaceMode parses object, array, null, and unknown values", () => {
+  assert.equal(
+    extractCampaignSurfaceMode({ campaign_settings: { surface_mode: "terminal" } }),
+    "terminal",
+  );
+  assert.equal(
+    extractCampaignSurfaceMode({ campaign_settings: [{ surface_mode: "terminal" }] }),
+    "terminal",
+  );
+  assert.equal(
+    extractCampaignSurfaceMode({ campaign_settings: { surface_mode: "physical" } }),
+    "physical",
+  );
+  assert.equal(extractCampaignSurfaceMode({ campaign_settings: null }), "physical");
+  assert.equal(extractCampaignSurfaceMode({}), "physical");
+  assert.equal(
+    extractCampaignSurfaceMode({ campaign_settings: { surface_mode: "bogus" } }),
+    "physical",
+  );
+});
+
+test("queryWithSurfaceModeFallback falls back only on missing surface_mode column (42703)", async () => {
+  let fallbackWarned = false;
+  const res = await queryWithSurfaceModeFallback(
+    async () => ({
+      data: null,
+      error: { code: "42703", message: 'column campaign_settings.surface_mode does not exist' },
+    }),
+    async () => ({
+      data: [{ campaign_id: "c-1", campaign: { name: "Legacy Room" } }],
+      error: null,
+    }),
+    () => {
+      fallbackWarned = true;
+    },
+  );
+  assert.equal(res.usedFallback, true);
+  assert.equal(fallbackWarned, true);
+  assert.equal(res.data.length, 1);
+
+  assert.equal(
+    isMissingSurfaceModeColumnError({ code: "42501", message: "permission denied" }),
+    false,
+  );
+  await assert.rejects(
+    queryWithSurfaceModeFallback(
+      async () => ({
+        data: null,
+        error: { code: "42501", message: "permission denied" },
+      }),
+      async () => ({ data: [], error: null }),
+    ),
+    (err) => err?.code === "42501",
+  );
+});
+
+test("boardStore.setSurfaceMode enforces GM role and applies realtime onSurfaceModeChange", async () => {
+  let subscribedHooks = null;
+  const savedModes = [];
+  const repo = {
+    async load() {
+      return {
+        notes: [],
+        edges: [],
+        clock: defaultCampaignClock(),
+        music: defaultRoomMusic(),
+        surfaceMode: "physical",
+        members: [
+          { userId: "gm-1", name: "GM", role: "gm" },
+          { userId: "pl-1", name: "PL", role: "player" },
+        ],
+      };
+    },
+    async create(note) {
+      return note;
+    },
+    async save(note) {
+      return note;
+    },
+    async remove() {},
+    async saveEdge(edge) {
+      return edge;
+    },
+    async removeEdge() {},
+    async saveClock(clock) {
+      return clock;
+    },
+    async setSurfaceMode(mode) {
+      savedModes.push(mode);
+      return mode;
+    },
+    async roll() {
+      throw new Error("unused");
+    },
+    subscribe(_onChange, _onRoll, hooks) {
+      subscribedHooks = hooks;
+      return () => {};
+    },
+    async imageUrl(path) {
+      return path;
+    },
+    async comment() {
+      throw new Error("unused");
+    },
+    async upload() {
+      return "";
+    },
+  };
+
+  const playerStore = createBoardStore(repo, "room-1", {
+    id: "pl-1",
+    name: "PL",
+    role: "player",
+  });
+  await playerStore.refresh();
+  await assert.rejects(
+    playerStore.setSurfaceMode("terminal"),
+    /CAMPAIGN_ROLE_REQUIRED/,
+  );
+  assert.deepEqual(savedModes, []);
+
+  subscribedHooks?.onSurfaceModeChange?.("terminal");
+  assert.equal(playerStore.getSnapshot().surfaceMode, "terminal");
+  playerStore.dispose();
+
+  const gmStore = createBoardStore(repo, "room-1", {
+    id: "gm-1",
+    name: "GM",
+    role: "gm",
+  });
+  await gmStore.refresh();
+  const next = await gmStore.setSurfaceMode("terminal");
+  assert.equal(next, "terminal");
+  assert.equal(gmStore.getSnapshot().surfaceMode, "terminal");
+  assert.deepEqual(savedModes, ["terminal"]);
+  gmStore.dispose();
+});
+
+test("saveScopedSurfaceTheme isolates per-room preferences without polluting LAST_SURFACE_KEY", () => {
+  const map = installMemoryStorage();
+  map.set("veilboard:surface:last", JSON.stringify(DEFAULT_SURFACE_THEME));
+  map.set("veilboard:view-mode:last", "physical");
+
+  const amberTerminal = {
+    presetId: "amber_terminal",
+    framePreset: "blue_metal_plate",
+    trayPreset: "crt_phosphor_amber",
+  };
+  saveScopedSurfaceTheme("room-term", "terminal", amberTerminal);
+
+  assert.equal(
+    map.get("veilboard:surface:last"),
+    JSON.stringify(DEFAULT_SURFACE_THEME),
+    "LAST_SURFACE_KEY must remain untouched",
+  );
+  assert.equal(
+    map.get("veilboard:view-mode:last"),
+    "physical",
+    "LAST_VIEW_MODE_KEY must remain untouched",
+  );
+
+  const loadedTerm = loadThemeForRoomSurfaceMode("room-term", "terminal");
+  assert.equal(loadedTerm.trayPreset, "crt_phosphor_amber");
+  assert.equal(resolveSurfaceTheme(loadedTerm).shellKind, "terminal2d");
+
+  const loadedPhys = loadThemeForRoomSurfaceMode("room-phys", "physical");
+  assert.equal(resolveSurfaceTheme(loadedPhys).shellKind, "counter3d");
+
+  // Mismatched theme writes are ignored
+  saveScopedSurfaceTheme("room-phys", "physical", DEFAULT_TERMINAL_THEME);
+  assert.equal(
+    resolveSurfaceTheme(loadThemeForRoomSurfaceMode("room-phys", "physical")).shellKind,
+    "counter3d",
+  );
+
+  // Physical rooms allow switching locally between physical and noir_comic
+  saveScopedSurfaceTheme("room-phys", "physical", DEFAULT_NOIR_COMIC_THEME);
+  const loadedNoir = loadThemeForRoomSurfaceMode("room-phys", "physical");
+  assert.equal(resolveSurfaceTheme(loadedNoir).worldId, "noir_comic");
+  assert.equal(resolveSurfaceTheme(loadedNoir).shellKind, "counter3d");
+
+  // Terminal rooms reject physical/noir_comic saves
+  saveScopedSurfaceTheme("room-term", "terminal", DEFAULT_NOIR_COMIC_THEME);
+  assert.equal(
+    loadThemeForRoomSurfaceMode("room-term", "terminal").trayPreset,
+    "crt_phosphor_amber",
+  );
+});

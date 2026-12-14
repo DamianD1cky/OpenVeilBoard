@@ -1,6 +1,10 @@
-import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, type CSSProperties, type ReactNode } from "react";
 import type { NormalizedRect } from "../domain/avoidance";
 import type { IndentRect } from "./PaperDialog";
+import {
+  useDismissStackEntry,
+  useHasDismissStackProvider,
+} from "./dismissStack";
 
 export type TrayMenuKey =
   | "roomMenu"
@@ -87,6 +91,7 @@ export function TrayOverlay({
   hideHeader = false,
   headerContent,
   exiting = false,
+  dismissPriority,
   children,
 }: {
   menu: TrayMenuKey;
@@ -96,16 +101,26 @@ export function TrayOverlay({
   hideHeader?: boolean;
   headerContent?: ReactNode;
   exiting?: boolean;
+  dismissPriority?: number;
   children: ReactNode;
 }) {
+  const dismissId = useId();
+  const hasDismissStack = useHasDismissStackProvider();
+  const resolvedPriority = dismissPriority ?? (menu === "reader" ? 1000 : 800);
+  useDismissStackEntry(
+    `tray-overlay-${menu}-${dismissId}`,
+    resolvedPriority,
+    hasDismissStack && !exiting,
+    onClose,
+  );
   useEffect(() => {
-    if (exiting) return;
+    if (exiting || hasDismissStack) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, exiting]);
+  }, [onClose, exiting, hasDismissStack]);
 
   const zone = TRAY_MENU_ZONES[menu];
   const stageStyle: CSSProperties | undefined = indentRect

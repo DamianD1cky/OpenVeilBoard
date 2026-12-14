@@ -1,12 +1,17 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { prefersReducedMotion } from "./usePresence";
+import {
+  useDismissStackEntry,
+  useHasDismissStackProvider,
+} from "./dismissStack";
 export interface IndentRect {
   left: number;
   top: number;
@@ -38,6 +43,8 @@ export function PaperDialog({
   indentRect?: IndentRect | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const dismissId = useId();
+  const hasDismissStack = useHasDismissStackProvider();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const [exiting, setExiting] = useState(false);
@@ -62,6 +69,12 @@ export function PaperDialog({
       }
     };
   }, []);
+  useDismissStackEntry(
+    `paper-dialog-${dismissId}`,
+    900,
+    hasDismissStack && !exiting,
+    requestClose,
+  );
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
     const node = ref.current!;
@@ -69,7 +82,7 @@ export function PaperDialog({
       node.querySelector("input,button,select,textarea") as HTMLElement
     )?.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !hasDismissStack) {
         e.preventDefault();
         requestClose();
       }
@@ -95,7 +108,7 @@ export function PaperDialog({
       document.removeEventListener("keydown", key);
       previous?.focus();
     };
-  }, [page, requestClose]);
+  }, [page, requestClose, hasDismissStack]);
   if (page) {
     const stageStyle: CSSProperties = indentRect
       ? ({

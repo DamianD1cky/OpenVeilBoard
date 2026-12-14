@@ -1463,6 +1463,10 @@ function drawNoteToCanvas(canvas, note, image = null, options = {}) {
     drawTerminalFileCardToCanvas(canvas, note, image, options);
     return;
   }
+  if (options?.renderStyle === "noir_comic") {
+    drawNoirComicCardToCanvas(canvas, note, image, options);
+    return;
+  }
   if (note?.cardStyle === "id_card") {
     drawIdCardToCanvas(canvas, note, image);
     return;
@@ -1849,9 +1853,10 @@ export function createNoteTexture(note, image = null, options = {}) {
 /**
  * @param {any} note
  * @param {HTMLImageElement | null} [image]
+ * @param {any} [options]
  * @returns {string}
  */
-export function renderNotePreviewDataUrl(note, image = null) {
+export function renderNotePreviewDataUrl(note, image = null, options = {}) {
   const aspect = cardAspect(note);
   const isIdCard = note?.cardStyle === "id_card";
   const width = isIdCard ? 512 : 384;
@@ -1860,13 +1865,553 @@ export function renderNotePreviewDataUrl(note, image = null) {
   const full = document.createElement("canvas");
   full.width = fullW;
   full.height = Math.round(fullW / aspect);
-  drawNoteToCanvas(full, note, image);
+  drawNoteToCanvas(full, note, image, options);
   const thumb = document.createElement("canvas");
   thumb.width = width;
   thumb.height = height;
   const tctx = thumb.getContext("2d", { colorSpace: "srgb" });
   tctx.drawImage(full, 0, 0, width, height);
   return thumb.toDataURL("image/webp", 0.9);
+}
+
+export function buildNoteCardTextureKey(note, activeClockCapId, surfaceInk) {
+  return JSON.stringify([
+    note.title,
+    note.body,
+    note.cardStyle,
+    note.color,
+    note.capabilities,
+    note.imageUrl,
+    activeClockCapId,
+    surfaceInk?.terminalMode ?? null,
+    surfaceInk?.renderStyle ?? "default",
+  ]);
+}
+
+function paintNoirHalftoneBand(ctx, x, y, w, h, dotColor, spacing = 10, radius = 2.1) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = dotColor;
+  const diag = Math.hypot(w, h);
+  const cx = x + w * 0.5;
+  const cy = y + h * 0.5;
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.PI / 4);
+  for (let gx = -diag; gx <= diag; gx += spacing) {
+    for (let gy = -diag; gy <= diag; gy += spacing) {
+      ctx.beginPath();
+      ctx.arc(gx, gy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function applyNoirDuotoneToRect(ctx, x, y, w, h) {
+  const ix = Math.max(0, Math.floor(x));
+  const iy = Math.max(0, Math.floor(y));
+  const iw = Math.min(ctx.canvas.width - ix, Math.ceil(w));
+  const ih = Math.min(ctx.canvas.height - iy, Math.ceil(h));
+  if (iw <= 0 || ih <= 0) return;
+  try {
+    const img = ctx.getImageData(ix, iy, iw, ih);
+    const data = img.data;
+    for (let idx = 0; idx < data.length; idx += 4) {
+      const luma =
+        (0.2126 * data[idx] + 0.7152 * data[idx + 1] + 0.0722 * data[idx + 2]) /
+        255;
+      const contrast = Math.max(0, Math.min(1, (luma - 0.5) * 1.25 + 0.5));
+      data[idx] = Math.round(22 + (232 - 22) * contrast);
+      data[idx + 1] = Math.round(26 + (228 - 26) * contrast);
+      data[idx + 2] = Math.round(36 + (216 - 36) * contrast);
+    }
+    ctx.putImageData(img, ix, iy);
+  } catch {
+    ctx.save();
+    ctx.fillStyle = "rgba(22, 26, 36, 0.24)";
+    ctx.fillRect(ix, iy, iw, ih);
+    ctx.restore();
+  }
+}
+
+function drawNoirWedgeDial(ctx, cx, cy, radius, value, segments, accentColor) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = "#f2ede2";
+  ctx.fill();
+  const step = (Math.PI * 2) / Math.max(2, segments);
+  for (let idx = 0; idx < segments; idx++) {
+    const start = -Math.PI / 2 + idx * step;
+    const end = start + step;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius - 1.5, start, end);
+    ctx.closePath();
+    ctx.fillStyle = idx < value ? accentColor : "#ebe5d8";
+    ctx.fill();
+    ctx.strokeStyle = "#0d1018";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = "#0d1018";
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNoirIdCardToCanvas(canvas, note, image = null) {
+  const width = canvas.width;
+  const height = canvas.height;
+  const ctx = canvas.getContext("2d", { colorSpace: "srgb" });
+  const fields = parseIdCardFields(note);
+  const cornerR = Math.round(height * 0.056);
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  drawRoundedRectPath(ctx, 14, 14, width - 18, height - 18, cornerR);
+  ctx.fillStyle = "#0b0e14";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRectPath(ctx, 4, 4, width - 20, height - 20, cornerR);
+  ctx.clip();
+  ctx.fillStyle = "#efeae0";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "#121622";
+  ctx.fillRect(0, 0, width, 128);
+  paintNoirHalftoneBand(ctx, 0, 0, width, 128, "rgba(56, 189, 248, 0.28)", 12, 2.3);
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillRect(0, 120, width, 10);
+
+  ctx.fillStyle = "#f2ede2";
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  ctx.font = `700 44px ${FONT_WENKAI}`;
+  ctx.fillText(fields.org, 44, 72, 600);
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = `700 18px ${FONT_WENKAI_MONO}`;
+  ctx.fillText(`PRESS BADGE // ${fields.en}`, 44, 106, 620);
+
+  const leftX = 48;
+  const leftMaxW = 540;
+  const holderName = String(note?.title || "未命名持证人").trim();
+  ctx.fillStyle = "#0d1018";
+  let nameSize = 52;
+  ctx.font = `700 ${nameSize}px ${FONT_WENKAI}`;
+  while (nameSize > 28 && ctx.measureText(holderName).width > leftMaxW) {
+    nameSize -= 2;
+    ctx.font = `700 ${nameSize}px ${FONT_WENKAI}`;
+  }
+  ctx.fillText(holderName, leftX, 232, leftMaxW);
+
+  ctx.fillStyle = "#333c4e";
+  ctx.font = `700 28px ${FONT_WENKAI_MONO}`;
+  ctx.fillText(fields.idNo, leftX, 290, leftMaxW);
+
+  ctx.fillStyle = "#141824";
+  ctx.font = `600 30px ${FONT_WENKAI}`;
+  ctx.fillText(fields.line1, leftX, 372, leftMaxW);
+  ctx.fillText(fields.line2, leftX, 420, leftMaxW);
+  if (fields.enrolledAt) {
+    ctx.fillStyle = "#3b4456";
+    ctx.font = `600 24px ${FONT_WENKAI_MONO}`;
+    ctx.fillText(fields.enrolledAt, leftX, 478, leftMaxW);
+  }
+
+  ctx.fillStyle = "#0d1018";
+  ctx.fillRect(leftX, 530, 310, 44);
+  ctx.fillStyle = "#f5b942";
+  ctx.font = `700 24px ${FONT_WENKAI_MONO}`;
+  ctx.fillText(fields.kind, leftX + 14, 560, 282);
+
+  const photoX = 648;
+  const photoY = 158;
+  const photoW = 296;
+  const photoH = 342;
+  ctx.fillStyle = "#0b0e14";
+  ctx.fillRect(photoX + 8, photoY + 8, photoW, photoH);
+  ctx.fillStyle = "#e8e4d8";
+  ctx.fillRect(photoX, photoY, photoW, photoH);
+  if (image) {
+    const scale = Math.max(photoW / image.width, photoH / image.height);
+    const dw = image.width * scale;
+    const dh = image.height * scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(photoX, photoY, photoW, photoH);
+    ctx.clip();
+    ctx.drawImage(
+      image,
+      photoX + (photoW - dw) / 2,
+      photoY + (photoH - dh) / 2,
+      dw,
+      dh,
+    );
+    ctx.restore();
+    applyNoirDuotoneToRect(ctx, photoX, photoY, photoW, photoH);
+  } else {
+    drawIdPortraitPlaceholder(ctx, photoX, photoY, photoW, photoH);
+  }
+  ctx.strokeStyle = "#0d1018";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(photoX, photoY, photoW, photoH);
+  drawIdBarcode(ctx, 648, 524, 296, 56, fields.idNo, "#0d1018");
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRectPath(ctx, 4, 4, width - 20, height - 20, cornerR);
+  ctx.strokeStyle = "#0d1018";
+  ctx.lineWidth = 10;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNoirComicCardToCanvas(canvas, note, image = null, options = {}) {
+  if (note?.cardStyle === "id_card") {
+    drawNoirIdCardToCanvas(canvas, note, image);
+    return;
+  }
+  const width = canvas.width;
+  const height = canvas.height;
+  const ctx = canvas.getContext("2d", { colorSpace: "srgb" });
+  const style = note?.cardStyle || "note";
+  const isPolaroid = style === "polaroid";
+  const paletteByStyle = {
+    note: {
+      paper: "#f3efe4",
+      accent: "#f5b942",
+      bandBg: "#171c28",
+      bandInk: "#f5b942",
+      tag: "CLUE // 线索",
+    },
+    polaroid: {
+      paper: "#ede8dc",
+      accent: "#38bdf8",
+      bandBg: "#121723",
+      bandInk: "#38bdf8",
+      tag: "PHOTO PANEL // 影像",
+    },
+    dossier: {
+      paper: "#ede7f4",
+      accent: "#c084fc",
+      bandBg: "#1b1429",
+      bandInk: "#d8b4fe",
+      tag: `DOSSIER // ${String(note?.id ?? "NEW").slice(-6).toUpperCase()}`,
+    },
+    urgent: {
+      paper: "#f7eaec",
+      accent: "#f43f5e",
+      bandBg: "#260f16",
+      bandInk: "#fb7185",
+      tag: "URGENT // 危险线索",
+    },
+  };
+  const pal = paletteByStyle[style] ?? paletteByStyle.note;
+  const frameX = 10;
+  const frameY = 10;
+  const frameW = width - 26;
+  const frameH = height - 26;
+
+  ctx.fillStyle = "#161a24";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "#080a0f";
+  ctx.fillRect(frameX + 12, frameY + 12, frameW, frameH);
+
+  ctx.fillStyle = pal.paper;
+  ctx.fillRect(frameX, frameY, frameW, frameH);
+
+  const headerH = isPolaroid ? 48 : 66;
+  ctx.fillStyle = pal.bandBg;
+  ctx.fillRect(frameX, frameY, frameW, headerH);
+  paintNoirHalftoneBand(
+    ctx,
+    frameX,
+    frameY,
+    frameW,
+    headerH,
+    "rgba(255, 255, 255, 0.14)",
+    10,
+    2.0,
+  );
+  ctx.fillStyle = pal.accent;
+  ctx.fillRect(frameX, frameY + headerH - 7, frameW, 7);
+
+  ctx.fillStyle = pal.bandInk;
+  ctx.font = `700 ${isPolaroid ? 19 : 23}px ${FONT_WENKAI_MONO}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(pal.tag, frameX + 24, frameY + (headerH - 7) * 0.52);
+
+  const clockList = getClockStepUvRectsList(note);
+  const clockCap = clockList.items[0]?.cap ?? null;
+  const diceBtn = getDiceButtonUvRect(note);
+
+  if (style === "dossier") {
+    ctx.strokeStyle = "rgba(192, 132, 252, 0.25)";
+    ctx.lineWidth = 2;
+    const ruleStop =
+      height -
+      (clockList.items.length >= 2
+        ? 182
+        : clockCap || diceBtn
+          ? 114
+          : 44);
+    for (let y = 196; y < ruleStop; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(frameX + 28, y);
+      ctx.lineTo(frameX + frameW - 28, y);
+      ctx.stroke();
+    }
+  }
+
+  let top = frameY + headerH + 46;
+
+  if (image || isPolaroid) {
+    const padX = isPolaroid ? Math.round(width * 0.068) : 44;
+    const padTop = isPolaroid ? frameY + headerH + 18 : frameY + headerH + 20;
+    const availW = width - padX * 2 - 12;
+    const photoH = isPolaroid
+      ? Math.round(height * 0.62)
+      : Math.round(height * 0.34);
+
+    ctx.fillStyle = "#0b0e14";
+    ctx.fillRect(padX + 7, padTop + 7, availW, photoH);
+    if (image) {
+      const scale = Math.max(availW / image.width, photoH / image.height);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padX, padTop, availW, photoH);
+      ctx.clip();
+      ctx.drawImage(
+        image,
+        padX + (availW - image.width * scale) / 2,
+        padTop + (photoH - image.height * scale) / 2,
+        image.width * scale,
+        image.height * scale,
+      );
+      ctx.restore();
+      applyNoirDuotoneToRect(ctx, padX, padTop, availW, photoH);
+    } else {
+      ctx.fillStyle = "#161a24";
+      ctx.fillRect(padX, padTop, availW, photoH);
+      paintNoirHalftoneBand(
+        ctx,
+        padX,
+        padTop,
+        availW,
+        photoH,
+        "rgba(232, 228, 216, 0.14)",
+        14,
+        2.2,
+      );
+      ctx.fillStyle = "#e8e4d8";
+      ctx.font = `700 24px ${FONT_WENKAI}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("点击投射线索影像", padX + availW * 0.5, padTop + photoH * 0.5);
+    }
+    ctx.strokeStyle = "#0d1018";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(padX, padTop, availW, photoH);
+    top = padTop + photoH + (isPolaroid ? 52 : 50);
+  }
+
+  const enabledCaps = (note?.capabilities ?? []).filter((cap) => cap.enabled);
+  const hasSecretCap = enabledCaps.some(
+    (cap) => cap.type === "secret" && cap.data?.scope !== "all",
+  );
+  const isSealedStub = note?.title === "机密便签" && !note?.body && hasSecretCap;
+
+  if (hasSecretCap) {
+    ctx.save();
+    const stripY = frameY + headerH + 6;
+    ctx.fillStyle = "#0d1018";
+    ctx.fillRect(frameX + frameW - 228, stripY, 212, 30);
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(frameX + frameW - 228, stripY, 8, 30);
+    ctx.fillStyle = "#f2ede2";
+    ctx.font = `700 15px ${FONT_WENKAI_MONO}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("REDACTED // 机密", frameX + frameW - 210, stripY + 16);
+    ctx.restore();
+  }
+
+  if (isSealedStub) {
+    ctx.save();
+    ctx.translate(width * 0.5, height * 0.54);
+    ctx.rotate(-0.2);
+    ctx.fillStyle = "#0d1018";
+    ctx.fillRect(-218, -60, 436, 120);
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(-212, -54, 424, 108);
+    ctx.fillStyle = "#f43f5e";
+    ctx.font = `700 48px ${FONT_WENKAI}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("机密封条", 0, -8);
+    ctx.fillStyle = "#f2ede2";
+    ctx.font = `700 18px ${FONT_WENKAI_MONO}`;
+    ctx.fillText("REDACTED // EYES ONLY", 0, 34);
+    ctx.restore();
+  }
+
+  if (clockList.items.length > 0 && !isPolaroid) {
+    const activeCapId =
+      typeof options?.activeClockCapId === "string"
+        ? options.activeClockCapId
+        : options?.clockProjected
+          ? clockList.items[0]?.cap?.id ?? null
+          : null;
+    const drawStepBtn = (rect, glyph, disabled) => {
+      ctx.save();
+      ctx.globalAlpha = disabled ? 0.35 : 1;
+      ctx.fillStyle = "#0d1018";
+      ctx.fillRect(rect.x + 3, rect.y + 3, rect.w, rect.h);
+      ctx.fillStyle = pal.paper;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = "#0d1018";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.fillStyle = "#0d1018";
+      ctx.font = `700 ${rect.h <= 44 ? 28 : 30}px ${FONT_WENKAI_MONO}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(glyph, rect.x + rect.w * 0.5, rect.y + rect.h * 0.52);
+      ctx.restore();
+    };
+
+    for (const clockLayout of clockList.items) {
+      const cap = clockLayout.cap;
+      const segs = Math.max(2, Math.min(24, Number(cap.data?.segments) || 6));
+      const val = Math.max(0, Math.min(segs, Number(cap.data?.value) || 0));
+      const barH = clockList.items.length >= 2 ? 16 : 18;
+      const by = clockLayout.btnY + clockLayout.btnSize - barH - 4;
+      const segGap = segs > 10 ? 3 : 5;
+      const dialR = clockList.items.length >= 2 ? 15 : 18;
+      const dialCx = clockLayout.barX + dialR;
+      const dialCy = clockLayout.btnY + clockLayout.btnSize * 0.5;
+      drawNoirWedgeDial(ctx, dialCx, dialCy, dialR, val, segs, pal.accent);
+      const barStartX = clockLayout.barX + dialR * 2 + 12;
+      const barAvailW = Math.max(80, clockLayout.barW - dialR * 2 - 12);
+      const sw = (barAvailW - segGap * (segs - 1)) / segs;
+      const isProjected = Boolean(activeCapId && cap.id === activeCapId);
+
+      ctx.save();
+      const clockLabel = String(cap.data?.name || "事件钟").trim();
+      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px ${FONT_WENKAI}`;
+      ctx.fillStyle = "#0d1018";
+      ctx.textBaseline = "bottom";
+      ctx.textAlign = "left";
+      const prefix = isProjected ? "● " : "";
+      let shownName = `${prefix}${clockLabel}`;
+      const maxNameW = barAvailW - 56;
+      while (shownName.length > 3 && ctx.measureText(shownName).width > maxNameW) {
+        shownName = `${shownName.slice(0, -2)}…`;
+      }
+      ctx.fillText(shownName, barStartX, by - 5);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#0d1018";
+      ctx.font = `700 ${clockList.items.length >= 2 ? 18 : 20}px ${FONT_WENKAI_MONO}`;
+      ctx.fillText(`${val}/${segs}`, barStartX + barAvailW, by - 5);
+
+      for (let idx = 0; idx < segs; idx++) {
+        const sx = barStartX + idx * (sw + segGap);
+        ctx.fillStyle = idx < val ? pal.accent : "#ffffff";
+        ctx.fillRect(sx, by, sw, barH);
+        ctx.strokeStyle = "#0d1018";
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(sx, by, sw, barH);
+      }
+      drawStepBtn(clockLayout.minus, "−", val <= 0);
+      drawStepBtn(clockLayout.plus, "+", val >= segs);
+      ctx.restore();
+    }
+  }
+
+  ctx.save();
+  ctx.fillStyle = "#0d1018";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  if (isPolaroid) {
+    ctx.font = `700 44px ${FONT_WENKAI}`;
+    const titleLines = wrapText(ctx, note.title, width - 110, 1);
+    titleLines.forEach((line, idx) => ctx.fillText(line, 48, top + idx * 52));
+  } else {
+    ctx.font = `700 50px ${FONT_WENKAI}`;
+    const titleLines = wrapText(ctx, note.title, width - 104, 2);
+    titleLines.forEach((line, idx) => ctx.fillText(line, 44, top + idx * 58));
+    top += titleLines.length * 58 + 20;
+    const footerReserve =
+      clockList.items.length >= 2
+        ? 182
+        : clockCap || diceBtn
+          ? 116
+          : 46;
+    const maxLines = Math.max(
+      0,
+      Math.min(5, Math.floor((height - top - footerReserve) / 54)),
+    );
+    drawRichBody(ctx, note.body, {
+      x: 44,
+      y: top,
+      maxW: width - 108,
+      maxLines,
+      lineH: 54,
+      dark: false,
+    });
+  }
+  ctx.restore();
+
+  if (diceBtn) {
+    const notation = String(diceBtn.cap.data?.notation || "2d6").trim();
+    const label = String(diceBtn.cap.data?.label || "").trim();
+    const last = diceBtn.cap.data?.last;
+    const primaryText = label ? `${label} · ${notation}` : `投掷 ${notation}`;
+    const pillText = last != null ? `${primaryText} (${last})` : primaryText;
+    ctx.save();
+    ctx.font = `700 ${isPolaroid ? 22 : 24}px ${FONT_WENKAI}`;
+    const drawnW = Math.min(
+      diceBtn.w,
+      Math.max(180, ctx.measureText(pillText).width + 76),
+    );
+    ctx.fillStyle = "#0d1018";
+    ctx.fillRect(diceBtn.x + 4, diceBtn.y + 4, drawnW, diceBtn.h);
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(diceBtn.x, diceBtn.y, drawnW, diceBtn.h);
+    ctx.strokeStyle = "#0d1018";
+    ctx.lineWidth = 3.2;
+    ctx.strokeRect(diceBtn.x, diceBtn.y, drawnW, diceBtn.h);
+    ctx.fillStyle = "#0d1018";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillText("⚄", diceBtn.x + 14, diceBtn.y + diceBtn.h * 0.52);
+    let shownText = pillText;
+    const maxTextW = drawnW - 56;
+    while (shownText.length > 3 && ctx.measureText(shownText).width > maxTextW) {
+      shownText = `${shownText.slice(0, -2)}…`;
+    }
+    ctx.fillText(shownText, diceBtn.x + 44, diceBtn.y + diceBtn.h * 0.52);
+    ctx.restore();
+  }
+
+  ctx.strokeStyle = "#0d1018";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(frameX, frameY, frameW, frameH);
+  if (style === "urgent") {
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(frameX + 10, frameY + 10, frameW - 20, frameH - 20);
+  }
 }
 
 const roughMaps = new Map();

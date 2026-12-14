@@ -10,6 +10,10 @@ import type { Note } from "../domain/types";
 import { canReadNote } from "../domain/capabilityRegistry";
 import { formatShortNoteId, stripNotePreview } from "../domain/noteSearch";
 import type { IndentRect } from "./PaperDialog";
+import {
+  useDismissStackEntry,
+  useHasDismissStackProvider,
+} from "./dismissStack";
 import { MapCanvasEngine } from "../features/map/MapCanvasEngine";
 import {
   DioramaCanvasEngine,
@@ -49,6 +53,13 @@ const PALETTE = [
 
 const QUICK_CONDITIONS = ["高地", "掩体", "倒地", "过热", "锁定", "隐身"];
 
+function isTypingOrDrawerElement(node: EventTarget | Element | null): boolean {
+  if (!(node instanceof Element)) return false;
+  if (/INPUT|TEXTAREA|SELECT/.test(node.tagName)) return true;
+  if ((node as HTMLElement).isContentEditable) return true;
+  return Boolean(node.closest("[data-sheet-drawer]"));
+}
+
 export function TacticalMapView({
   campaignId,
   role,
@@ -59,6 +70,9 @@ export function TacticalMapView({
   open = true,
   modalBlocked = false,
   scene3d = null,
+  collapseMapRightPanelsToken = 0,
+  onRightPanelsWidthChange,
+  onFocusRightPanel,
   onClose,
   onOpenNote,
   onOpenDice,
@@ -73,6 +87,9 @@ export function TacticalMapView({
   open?: boolean;
   modalBlocked?: boolean;
   scene3d?: any;
+  collapseMapRightPanelsToken?: number;
+  onRightPanelsWidthChange?: (widthPx: number) => void;
+  onFocusRightPanel?: () => void;
   onClose: () => void;
   onOpenNote: (noteId: string) => void;
   onOpenDice: () => void;
@@ -80,6 +97,7 @@ export function TacticalMapView({
 }) {
   const isGm = role === "gm";
   const canInteract = role !== "observer";
+  const hasDismissStack = useHasDismissStackProvider();
 
   const store = useMemo(
     () => createTacticalMapStore(campaignId),
@@ -568,6 +586,24 @@ export function TacticalMapView({
   ]);
 
   // Keyboard shortcuts (Owlbear muscle memory)
+  useDismissStackEntry(
+    "tactical-map-view",
+    200,
+    hasDismissStack && open && !modalBlocked,
+    () => {
+      if (projectionPeek) {
+        onClose();
+        return;
+      }
+      if (libraryOpen) setLibraryOpen(false);
+      else if (addingToken) setAddingToken(false);
+      else if (importing) setImporting(false);
+      else if (tool !== "select") setTool("select");
+      else if (selectedIds.length) setSelectedIds([]);
+      else onClose();
+    },
+  );
+
   useEffect(() => {
     if (!open) {
       setProjectionPeek(false);
@@ -577,7 +613,10 @@ export function TacticalMapView({
       return;
     }
     const onKey = (e: KeyboardEvent) => {
-      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? "")) {
+      if (
+        isTypingOrDrawerElement(e.target) ||
+        isTypingOrDrawerElement(document.activeElement)
+      ) {
         return;
       }
       const isSpacePeek =
@@ -594,7 +633,7 @@ export function TacticalMapView({
         return;
       }
       if (projectionPeek) {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && !hasDismissStack) {
           onClose();
         }
         return;
@@ -605,7 +644,7 @@ export function TacticalMapView({
         else store.undo();
         return;
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !hasDismissStack) {
         if (libraryOpen) setLibraryOpen(false);
         else if (addingToken) setAddingToken(false);
         else if (importing) setImporting(false);
@@ -660,6 +699,7 @@ export function TacticalMapView({
     isGm,
     isDiorama,
     onClose,
+    hasDismissStack,
   ]);
 
   const selectedItem: MapItem | null =
@@ -940,6 +980,39 @@ export function TacticalMapView({
         : cluePanelOpen
           ? "clues"
           : null;
+
+  const reportedRightPanelWidth =
+    !open || !activeRightPanel
+      ? 0
+      : activeRightPanel === "clues"
+        ? 268
+        : 276;
+
+  useEffect(() => {
+    onRightPanelsWidthChange?.(reportedRightPanelWidth);
+    return () => {
+      onRightPanelsWidthChange?.(0);
+    };
+  }, [reportedRightPanelWidth, onRightPanelsWidthChange]);
+
+  const prevActiveRightPanelRef = useRef<typeof activeRightPanel>(null);
+  useEffect(() => {
+    if (open && activeRightPanel && !prevActiveRightPanelRef.current) {
+      onFocusRightPanel?.();
+    }
+    prevActiveRightPanelRef.current = open ? activeRightPanel : null;
+  }, [open, activeRightPanel, onFocusRightPanel]);
+
+  const prevCollapseTokenRef = useRef(collapseMapRightPanelsToken);
+  useEffect(() => {
+    if (collapseMapRightPanelsToken === prevCollapseTokenRef.current) return;
+    prevCollapseTokenRef.current = collapseMapRightPanelsToken;
+    if (collapseMapRightPanelsToken > 0) {
+      if (tool === "grid-calibrate") setTool("select");
+      setSelectedIds([]);
+      setCluePanelOpen(false);
+    }
+  }, [collapseMapRightPanelsToken, tool]);
 
   return (
     <div
@@ -1600,7 +1673,11 @@ export function TacticalMapView({
 
       {/* Contextual Grid Calibration Popover (G) */}
       {activeRightPanel === "grid" && (
-        <aside className="tmap-inspector" aria-label="网格对齐设置">
+        <aside
+          className="tmap-inspector"
+          aria-label="网格对齐设置"
+          onPointerDown={() => onFocusRightPanel?.()}
+        >
           <div className="tmap-inspector-head">
             <strong>网格对齐与比例尺</strong>
             <button
@@ -1750,7 +1827,11 @@ export function TacticalMapView({
 
       {/* Right Persistent Clue-Board Bridge Drawer */}
       {activeRightPanel === "clues" && (
-        <aside className="tmap-clue-rail" aria-label="可见线索与地图图钉">
+        <aside
+          className="tmap-clue-rail"
+          aria-label="可见线索与地图图钉"
+          onPointerDown={() => onFocusRightPanel?.()}
+        >
           <div className="tmap-clue-head">
             <div>
               <strong>房间线索 ({activeNotes.length})</strong>
@@ -1905,7 +1986,11 @@ export function TacticalMapView({
 
       {/* Contextual Selection Inspector (Token / Pin / Drawing) */}
       {activeRightPanel === "inspector" && selectedItem && (
-        <aside className="tmap-inspector" aria-label="选中对象属性">
+        <aside
+          className="tmap-inspector"
+          aria-label="选中对象属性"
+          onPointerDown={() => onFocusRightPanel?.()}
+        >
           {selectedItem.kind === "token" && (
             <>
               <div className="tmap-inspector-head">

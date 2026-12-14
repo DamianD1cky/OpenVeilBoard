@@ -16,6 +16,7 @@ import type {
   CampaignJoinRequest,
 } from "../features/access/domain/types";
 import { getAccessErrorMessage } from "../features/access/domain/account";
+import type { RoomSurfaceMode } from "../domain/types";
 import type { IndentRect } from "./PaperDialog";
 
 export function RoomLobby({
@@ -39,6 +40,7 @@ export function RoomLobby({
     [gm, setGm] = useState<GmAccess | null>(null),
     [pending, setPending] = useState<CampaignJoinRequest | null>(null);
   const [tab, setTab] = useState("join"),
+    [surfaceMode, setSurfaceMode] = useState<RoomSurfaceMode>("physical"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [loaded, setLoaded] = useState(false);
@@ -89,6 +91,7 @@ export function RoomLobby({
           characterName: String(data.get("characterName")),
           jobTitle: "主持人",
           themePack: "veil",
+          surfaceMode,
         });
         const list = await getActiveCampaigns();
         const room = list.find((r) => r.campaignId === id);
@@ -175,7 +178,12 @@ export function RoomLobby({
                   onClick={() => onEnter(room)}
                 >
                   <span>{room.name}</span>
-                  <small>{room.role.toUpperCase()} →</small>
+                  <small className="tray-room-meta">
+                    <span className={`tray-surface-badge mode-${room.surfaceMode}`}>
+                      {room.surfaceMode === "terminal" ? "2D 终端" : "3D 台面"}
+                    </span>
+                    <span>{room.role.toUpperCase()} →</span>
+                  </small>
                 </button>
               ))}
             </div>
@@ -290,6 +298,37 @@ export function RoomLobby({
                   maxLength={80}
                 />
               </label>
+              {tab === "create" && (
+                <div className="tray-field">
+                  <span>台面模式（全桌锁定）</span>
+                  <div
+                    className="tray-surface-picker"
+                    role="radiogroup"
+                    aria-label="选择房间台面模式"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={surfaceMode === "physical"}
+                      className={`tray-surface-option ${surfaceMode === "physical" ? "active" : ""}`}
+                      onClick={() => setSurfaceMode("physical")}
+                    >
+                      <strong>真实 3D 台面</strong>
+                      <small>实体桌板 / 幕布地图 / 黑漫风格</small>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={surfaceMode === "terminal"}
+                      className={`tray-surface-option ${surfaceMode === "terminal" ? "active" : ""}`}
+                      onClick={() => setSurfaceMode("terminal")}
+                    >
+                      <strong>复古 2D 终端</strong>
+                      <small>CRT OS / DOS 命令行 / 工程蓝图</small>
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="tray-auth-actions">
                 <button
                   className="tray-submit-btn"

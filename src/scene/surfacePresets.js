@@ -546,7 +546,170 @@ export const SURFACE_MATERIALS = {
     halo: "0 1px 2px rgba(0, 0, 0, 0.48)",
     slotBaseColor: "#11100e",
   },
+  noir_ink_frame: {
+    id: "noir_ink_frame",
+    label: "黑曜石分镜框",
+    kind: "procedural",
+    generator: "noir_ink_frame",
+    model: "standard",
+    color: "#ffffff",
+    roughness: 0.94,
+    metalness: 0.04,
+    clearcoat: 0,
+    envMapIntensity: 0.65,
+    repeat: 2.0,
+    normalScale: 0.24,
+    sheen: 0,
+    wearMode: "none",
+    cavityColor: "#090a0e",
+    cavityOpacity: 0.78,
+    isDark: true,
+    worldId: "noir_comic",
+    renderStyle: "noir_comic",
+    stampInk: "#e8e4d8",
+    stampHoverInk: "#f5b942",
+    wellInk: "#c4c9d4",
+    dangerInk: "#f43f5e",
+    stampShadow: "rgba(0, 0, 0, 0.72)",
+    selectBg: "#14161c",
+    halo: "0 1px 2px rgba(0, 0, 0, 0.7)",
+    slotBaseColor: "#0a0c11",
+  },
+  noir_neon_frame: {
+    id: "noir_neon_frame",
+    label: "冷钢分镜框",
+    kind: "procedural",
+    generator: "noir_neon_frame",
+    model: "standard",
+    color: "#ffffff",
+    roughness: 0.88,
+    metalness: 0.14,
+    clearcoat: 0,
+    envMapIntensity: 0.72,
+    repeat: 2.2,
+    normalScale: 0.26,
+    sheen: 0,
+    wearMode: "none",
+    cavityColor: "#090d16",
+    cavityOpacity: 0.78,
+    isDark: true,
+    worldId: "noir_comic",
+    renderStyle: "noir_comic",
+    stampInk: "#e8edf8",
+    stampHoverInk: "#38bdf8",
+    wellInk: "#9cb1cc",
+    dangerInk: "#f43f5e",
+    stampShadow: "rgba(0, 0, 0, 0.72)",
+    selectBg: "#151a27",
+    halo: "0 1px 2px rgba(0, 0, 0, 0.72)",
+    slotBaseColor: "#0b0e18",
+  },
+  mist_ink_paper: {
+    id: "mist_ink_paper",
+    label: "灰墨网点台面",
+    kind: "procedural",
+    generator: "mist_ink_paper",
+    model: "standard",
+    color: "#ffffff",
+    roughness: 0.94,
+    metalness: 0.0,
+    clearcoat: 0,
+    envMapIntensity: 0.65,
+    repeat: 2.6,
+    normalScale: 0.22,
+    sheen: 0,
+    wearMode: "none",
+    cavityColor: "#0d1016",
+    cavityOpacity: 0.74,
+    isDark: true,
+    worldId: "noir_comic",
+    renderStyle: "noir_comic",
+    stampInk: "#e8e4d8",
+    stampHoverInk: "#f5b942",
+    wellInk: "#c4c9d4",
+    dangerInk: "#f43f5e",
+    stampShadow: "rgba(0, 0, 0, 0.7)",
+    subtleAlpha: 0.86,
+    lineAlpha: 0.56,
+    selectBg: "#1b1f29",
+    halo: "0 1px 3px rgba(0, 0, 0, 0.72)",
+    slotBaseColor: "#11141b",
+  },
+  neon_rain_slate: {
+    id: "neon_rain_slate",
+    label: "靛蓝雨丝石板",
+    kind: "procedural",
+    generator: "neon_rain_slate",
+    model: "standard",
+    color: "#ffffff",
+    roughness: 0.91,
+    metalness: 0.04,
+    clearcoat: 0,
+    envMapIntensity: 0.7,
+    repeat: 2.4,
+    normalScale: 0.24,
+    sheen: 0,
+    wearMode: "none",
+    cavityColor: "#080b14",
+    cavityOpacity: 0.76,
+    isDark: true,
+    worldId: "noir_comic",
+    renderStyle: "noir_comic",
+    stampInk: "#e8edf8",
+    stampHoverInk: "#38bdf8",
+    wellInk: "#9cb1cc",
+    dangerInk: "#f43f5e",
+    stampShadow: "rgba(0, 0, 0, 0.72)",
+    subtleAlpha: 0.86,
+    lineAlpha: 0.56,
+    selectBg: "#121624",
+    halo: "0 1px 3px rgba(0, 0, 0, 0.74)",
+    slotBaseColor: "#0c0f1a",
+  },
 };
+
+export const SURFACE_WORLD_DESCRIPTORS = Object.freeze({
+  physical: Object.freeze({
+    worldId: "physical",
+    label: "物理桌面",
+    shellKind: "counter3d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
+    copy: Object.freeze({
+      noteNoun: "便签",
+      edgeNoun: "连线",
+      surfaceMenuTitle: "桌面材质与氛围",
+    }),
+  }),
+  terminal: Object.freeze({
+    worldId: "terminal",
+    label: "复古终端",
+    shellKind: "terminal2d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
+    copy: Object.freeze({
+      noteNoun: "档案",
+      edgeNoun: "LINK",
+      surfaceMenuTitle: "终端显像管配置",
+    }),
+  }),
+  noir_comic: Object.freeze({
+    worldId: "noir_comic",
+    label: "迷雾黑漫",
+    shellKind: "counter3d",
+    renderStyle: "noir_comic",
+    defaultLightingPresetId: "golden_hour",
+    copy: Object.freeze({
+      noteNoun: "分镜卡",
+      edgeNoun: "墨线关联",
+      surfaceMenuTitle: "黑漫分镜台面",
+    }),
+  }),
+});
+
+export function getSurfaceWorldDescriptor(worldId) {
+  return SURFACE_WORLD_DESCRIPTORS[worldId] ?? SURFACE_WORLD_DESCRIPTORS.physical;
+}
 
 export const DEFAULT_SURFACE_THEME = {
   presetId: "victorian_club",
@@ -560,6 +723,10 @@ export const PHYSICAL_THEME_PRESETS = [
     label: "维多利亚调查局",
     subtitle: "深胡桃木清漆 · 墨绿台球呢绒",
     mode: "physical",
+    worldId: "physical",
+    shellKind: "counter3d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
     frameId: "walnut",
     trayId: "baize_felt",
     swatches: ["#4a2c1a", "#1e3c2b"],
@@ -569,6 +736,10 @@ export const PHYSICAL_THEME_PRESETS = [
     label: "绯红沙龙",
     subtitle: "深胡桃木清漆 · 酒红丝绒",
     mode: "physical",
+    worldId: "physical",
+    shellKind: "counter3d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
     frameId: "walnut",
     trayId: "velour_velvet",
     swatches: ["#4a2c1a", "#6e1f2b"],
@@ -578,6 +749,10 @@ export const PHYSICAL_THEME_PRESETS = [
     label: "复古黄铜皮桌",
     subtitle: "包浆复古黄铜 · 复古棕色真皮",
     mode: "physical",
+    worldId: "physical",
+    shellKind: "counter3d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
     frameId: "aged_brass",
     trayId: "aged_leather",
     swatches: ["#b08c4f", "#4b2e1e"],
@@ -587,6 +762,10 @@ export const PHYSICAL_THEME_PRESETS = [
     label: "刑侦实验台",
     subtitle: "直向拉丝钢 · 深灰切割垫",
     mode: "physical",
+    worldId: "physical",
+    shellKind: "counter3d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
     frameId: "brushed_metal",
     trayId: "esd_mat",
     swatches: ["#aeb6be", "#2b3238"],
@@ -596,6 +775,10 @@ export const PHYSICAL_THEME_PRESETS = [
     label: "黑金古堡",
     subtitle: "黑金缟玛瑙 · 磨损深灰水泥",
     mode: "physical",
+    worldId: "physical",
+    shellKind: "counter3d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
     frameId: "nero_marble",
     trayId: "micro_cement",
     swatches: ["#1c1a18", "#4d4b48"],
@@ -608,6 +791,10 @@ export const TERMINAL_THEME_PRESETS = [
     label: "诺斯特罗莫 · 荧光绿",
     subtitle: "舰载烤漆钢板 · CRT P31 荧光绿屏",
     mode: "terminal",
+    worldId: "terminal",
+    shellKind: "terminal2d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
     frameId: "blue_metal_plate",
     trayId: "crt_phosphor_green",
     swatches: ["#30485e", "#072613"],
@@ -617,6 +804,10 @@ export const TERMINAL_THEME_PRESETS = [
     label: "深空主机 · 琥珀金",
     subtitle: "舰载烤漆钢板 · CRT P3 琥珀终端屏",
     mode: "terminal",
+    worldId: "terminal",
+    shellKind: "terminal2d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
     frameId: "blue_metal_plate",
     trayId: "crt_phosphor_amber",
     swatches: ["#30485e", "#2b1c04"],
@@ -626,15 +817,49 @@ export const TERMINAL_THEME_PRESETS = [
     label: "轨道雷达 · 冰蓝",
     subtitle: "舰载烤漆钢板 · CRT 轨道冰蓝屏",
     mode: "terminal",
+    worldId: "terminal",
+    shellKind: "terminal2d",
+    renderStyle: "default",
+    defaultLightingPresetId: null,
     frameId: "blue_metal_plate",
     trayId: "crt_phosphor_ice",
     swatches: ["#30485e", "#062130"],
   },
 ];
 
+export const NOIR_COMIC_THEME_PRESETS = [
+  {
+    id: "mist_alley_ink",
+    label: "迷雾暗巷 · 墨印",
+    subtitle: "黑曜石分镜框 · 灰墨网点台面",
+    mode: "noir_comic",
+    worldId: "noir_comic",
+    shellKind: "counter3d",
+    renderStyle: "noir_comic",
+    defaultLightingPresetId: "golden_hour",
+    frameId: "noir_ink_frame",
+    trayId: "mist_ink_paper",
+    swatches: ["#14161c", "#242830"],
+  },
+  {
+    id: "neon_rain_noir",
+    label: "霓虹雨夜 · 黑漫",
+    subtitle: "冷钢分镜框 · 靛蓝雨丝石板",
+    mode: "noir_comic",
+    worldId: "noir_comic",
+    shellKind: "counter3d",
+    renderStyle: "noir_comic",
+    defaultLightingPresetId: "golden_hour",
+    frameId: "noir_neon_frame",
+    trayId: "neon_rain_slate",
+    swatches: ["#191f2e", "#181d2c"],
+  },
+];
+
 export const SURFACE_THEME_PRESETS = [
   ...PHYSICAL_THEME_PRESETS,
   ...TERMINAL_THEME_PRESETS,
+  ...NOIR_COMIC_THEME_PRESETS,
 ];
 
 export const PHYSICAL_MATERIAL_IDS = [
@@ -667,6 +892,21 @@ export const TERMINAL_TRAY_MATERIAL_IDS = [
   "crt_phosphor_ice",
 ];
 
+export const NOIR_FRAME_MATERIAL_IDS = [
+  "noir_ink_frame",
+  "noir_neon_frame",
+  "nero_marble",
+  "brushed_metal",
+  "blue_metal_plate",
+];
+
+export const NOIR_TRAY_MATERIAL_IDS = [
+  "mist_ink_paper",
+  "neon_rain_slate",
+  "esd_mat",
+  "micro_cement",
+];
+
 export function resolveSurfaceTheme(theme) {
   const defaultPreset =
     SURFACE_THEME_PRESETS.find((p) => p.id === DEFAULT_SURFACE_THEME.presetId) ??
@@ -685,13 +925,33 @@ export function resolveSurfaceTheme(theme) {
   const matchedPreset = SURFACE_THEME_PRESETS.find(
     (p) => p.frameId === frameId && p.trayId === trayId,
   );
+  const frame = SURFACE_MATERIALS[frameId];
+  const tray = SURFACE_MATERIALS[trayId];
+  const worldId = tray.terminalMode
+    ? "terminal"
+    : tray.renderStyle === "noir_comic" ||
+        frame.renderStyle === "noir_comic" ||
+        matchedPreset?.worldId === "noir_comic" ||
+        preset.worldId === "noir_comic"
+      ? "noir_comic"
+      : "physical";
+  const descriptor = getSurfaceWorldDescriptor(worldId);
   return {
     presetId: matchedPreset ? matchedPreset.id : "custom",
     frameId,
     trayId,
-    frame: SURFACE_MATERIALS[frameId],
-    tray: SURFACE_MATERIALS[trayId],
+    frame,
+    tray,
+    worldId: descriptor.worldId,
+    shellKind: descriptor.shellKind,
+    renderStyle: descriptor.renderStyle,
+    defaultLightingPresetId: descriptor.defaultLightingPresetId,
+    copy: descriptor.copy,
   };
+}
+
+export function resolveSurfaceWorldId(theme) {
+  return resolveSurfaceTheme(theme).worldId;
 }
 
 const LAST_SURFACE_KEY = "veilboard:surface:last";
@@ -761,6 +1021,8 @@ const ROOM_PHYSICAL_SURFACE_PREFIX = "veilboard:surface:physical:";
 const LAST_PHYSICAL_SURFACE_KEY = "veilboard:surface:physical:last";
 const ROOM_TERMINAL_SURFACE_PREFIX = "veilboard:surface:terminal:";
 const LAST_TERMINAL_SURFACE_KEY = "veilboard:surface:terminal:last";
+const WORLD_SURFACE_PREFIX = "veilboard:surface:world:";
+const ROOM_PHYSICAL_WORLD_PREFIX = "veilboard:surface:physical-world:";
 const ROOM_VIEW_MODE_PREFIX = "veilboard:view-mode:";
 const LAST_VIEW_MODE_KEY = "veilboard:view-mode:last";
 
@@ -770,36 +1032,139 @@ export const DEFAULT_TERMINAL_THEME = Object.freeze({
   trayPreset: TERMINAL_THEME_PRESETS[0].trayId,
 });
 
+export const DEFAULT_NOIR_COMIC_THEME = Object.freeze({
+  presetId: NOIR_COMIC_THEME_PRESETS[0].id,
+  framePreset: NOIR_COMIC_THEME_PRESETS[0].frameId,
+  trayPreset: NOIR_COMIC_THEME_PRESETS[0].trayId,
+});
+
 export function isTerminalSurfaceTheme(theme) {
-  return Boolean(resolveSurfaceTheme(theme).tray.terminalMode);
+  return resolveSurfaceTheme(theme).shellKind === "terminal2d";
 }
 
-export function loadSavedPhysicalTheme(campaignId) {
+export function loadSavedWorldTheme(worldId, campaignId) {
+  const normalizedWorld =
+    worldId === "terminal" || worldId === "noir_comic" ? worldId : "physical";
+  const legacyKeys =
+    normalizedWorld === "physical"
+      ? [
+          campaignId ? `${ROOM_PHYSICAL_SURFACE_PREFIX}${campaignId}` : null,
+          LAST_PHYSICAL_SURFACE_KEY,
+        ]
+      : normalizedWorld === "terminal"
+        ? [
+            campaignId ? `${ROOM_TERMINAL_SURFACE_PREFIX}${campaignId}` : null,
+            LAST_TERMINAL_SURFACE_KEY,
+          ]
+        : [];
   const candidates = [
-    campaignId ? `${ROOM_PHYSICAL_SURFACE_PREFIX}${campaignId}` : null,
-    LAST_PHYSICAL_SURFACE_KEY,
+    campaignId
+      ? `${WORLD_SURFACE_PREFIX}${normalizedWorld}:${campaignId}`
+      : null,
+    `${WORLD_SURFACE_PREFIX}${normalizedWorld}:last`,
+    ...legacyKeys,
     campaignId ? `${ROOM_SURFACE_PREFIX}${campaignId}` : null,
     LAST_SURFACE_KEY,
   ].filter(Boolean);
   for (const key of candidates) {
     const found = readStoredSurfaceTheme(key);
-    if (found && !isTerminalSurfaceTheme(found)) return found;
+    if (found && resolveSurfaceWorldId(found) === normalizedWorld) {
+      return found;
+    }
   }
+  if (normalizedWorld === "terminal") return { ...DEFAULT_TERMINAL_THEME };
+  if (normalizedWorld === "noir_comic") return { ...DEFAULT_NOIR_COMIC_THEME };
   return { ...DEFAULT_SURFACE_THEME };
 }
 
+export function loadSavedPhysicalTheme(campaignId) {
+  return loadSavedWorldTheme("physical", campaignId);
+}
+
 export function loadSavedTerminalTheme(campaignId) {
-  const candidates = [
-    campaignId ? `${ROOM_TERMINAL_SURFACE_PREFIX}${campaignId}` : null,
-    LAST_TERMINAL_SURFACE_KEY,
-    campaignId ? `${ROOM_SURFACE_PREFIX}${campaignId}` : null,
-    LAST_SURFACE_KEY,
-  ].filter(Boolean);
-  for (const key of candidates) {
-    const found = readStoredSurfaceTheme(key);
-    if (found && isTerminalSurfaceTheme(found)) return found;
+  return loadSavedWorldTheme("terminal", campaignId);
+}
+
+export function loadSavedNoirComicTheme(campaignId) {
+  return loadSavedWorldTheme("noir_comic", campaignId);
+}
+
+export function loadThemeForRoomSurfaceMode(campaignId, roomSurfaceMode) {
+  if (roomSurfaceMode === "terminal") {
+    return loadSavedTerminalTheme(campaignId);
   }
-  return { ...DEFAULT_TERMINAL_THEME };
+  try {
+    if (typeof localStorage !== "undefined" && campaignId) {
+      const preferredWorld = localStorage.getItem(
+        `${ROOM_PHYSICAL_WORLD_PREFIX}${campaignId}`,
+      );
+      if (preferredWorld === "noir_comic") {
+        return loadSavedNoirComicTheme(campaignId);
+      }
+      if (preferredWorld === "physical") {
+        return loadSavedPhysicalTheme(campaignId);
+      }
+      const legacyRoom = readStoredSurfaceTheme(
+        `${ROOM_SURFACE_PREFIX}${campaignId}`,
+      );
+      if (legacyRoom) {
+        const legacyWorld = resolveSurfaceWorldId(legacyRoom);
+        if (legacyWorld === "physical" || legacyWorld === "noir_comic") {
+          return legacyRoom;
+        }
+      }
+    }
+  } catch {}
+  return loadSavedPhysicalTheme(campaignId);
+}
+
+export function saveScopedSurfaceTheme(campaignId, roomSurfaceMode, theme) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const normalized = normalizeSurfaceTheme(theme);
+    const worldId = resolveSurfaceWorldId(normalized);
+    const isTerminalRoom = roomSurfaceMode === "terminal";
+    if (isTerminalRoom && worldId !== "terminal") return;
+    if (!isTerminalRoom && worldId === "terminal") return;
+    const encoded = JSON.stringify(normalized);
+    if (campaignId) {
+      localStorage.setItem(
+        `${WORLD_SURFACE_PREFIX}${worldId}:${campaignId}`,
+        encoded,
+      );
+      if (worldId === "physical") {
+        localStorage.setItem(
+          `${ROOM_PHYSICAL_SURFACE_PREFIX}${campaignId}`,
+          encoded,
+        );
+      } else if (worldId === "terminal") {
+        localStorage.setItem(
+          `${ROOM_TERMINAL_SURFACE_PREFIX}${campaignId}`,
+          encoded,
+        );
+      }
+      if (!isTerminalRoom) {
+        localStorage.setItem(
+          `${ROOM_PHYSICAL_WORLD_PREFIX}${campaignId}`,
+          worldId,
+        );
+      }
+    }
+    localStorage.setItem(`${WORLD_SURFACE_PREFIX}${worldId}:last`, encoded);
+    if (worldId === "physical") {
+      localStorage.setItem(LAST_PHYSICAL_SURFACE_KEY, encoded);
+    } else if (worldId === "terminal") {
+      localStorage.setItem(LAST_TERMINAL_SURFACE_KEY, encoded);
+    }
+  } catch {}
+}
+
+export function savePhysicalTheme(campaignId, theme) {
+  saveScopedSurfaceTheme(campaignId, "physical", theme);
+}
+
+export function saveTerminalTheme(campaignId, theme) {
+  saveScopedSurfaceTheme(campaignId, "terminal", theme);
 }
 
 export function loadSavedViewMode(campaignId) {
@@ -808,14 +1173,24 @@ export function loadSavedViewMode(campaignId) {
       const roomMode = campaignId
         ? localStorage.getItem(`${ROOM_VIEW_MODE_PREFIX}${campaignId}`)
         : null;
-      if (roomMode === "terminal" || roomMode === "physical") return roomMode;
+      if (
+        roomMode === "terminal" ||
+        roomMode === "physical" ||
+        roomMode === "noir_comic"
+      ) {
+        return roomMode;
+      }
       const lastMode = localStorage.getItem(LAST_VIEW_MODE_KEY);
-      if (lastMode === "terminal" || lastMode === "physical") return lastMode;
+      if (
+        lastMode === "terminal" ||
+        lastMode === "physical" ||
+        lastMode === "noir_comic"
+      ) {
+        return lastMode;
+      }
     }
   } catch {}
-  return isTerminalSurfaceTheme(loadSavedSurfaceTheme(campaignId))
-    ? "terminal"
-    : "physical";
+  return resolveSurfaceWorldId(loadSavedSurfaceTheme(campaignId));
 }
 
 export function loadSavedSurfaceTheme(campaignId) {
@@ -834,24 +1209,36 @@ export function saveSurfaceTheme(campaignId, theme) {
     if (typeof localStorage === "undefined") return;
     const normalized = normalizeSurfaceTheme(theme);
     const encoded = JSON.stringify(normalized);
+    const worldId = resolveSurfaceWorldId(normalized);
     if (campaignId) {
       localStorage.setItem(`${ROOM_SURFACE_PREFIX}${campaignId}`, encoded);
-    }
-    localStorage.setItem(LAST_SURFACE_KEY, encoded);
-    const terminal = isTerminalSurfaceTheme(normalized);
-    const mode = terminal ? "terminal" : "physical";
-    if (campaignId) {
-      localStorage.setItem(`${ROOM_VIEW_MODE_PREFIX}${campaignId}`, mode);
       localStorage.setItem(
-        `${terminal ? ROOM_TERMINAL_SURFACE_PREFIX : ROOM_PHYSICAL_SURFACE_PREFIX}${campaignId}`,
+        `${WORLD_SURFACE_PREFIX}${worldId}:${campaignId}`,
         encoded,
       );
     }
-    localStorage.setItem(LAST_VIEW_MODE_KEY, mode);
-    localStorage.setItem(
-      terminal ? LAST_TERMINAL_SURFACE_KEY : LAST_PHYSICAL_SURFACE_KEY,
-      encoded,
-    );
+    localStorage.setItem(LAST_SURFACE_KEY, encoded);
+    localStorage.setItem(`${WORLD_SURFACE_PREFIX}${worldId}:last`, encoded);
+    if (campaignId) {
+      localStorage.setItem(`${ROOM_VIEW_MODE_PREFIX}${campaignId}`, worldId);
+      if (worldId === "physical") {
+        localStorage.setItem(
+          `${ROOM_PHYSICAL_SURFACE_PREFIX}${campaignId}`,
+          encoded,
+        );
+      } else if (worldId === "terminal") {
+        localStorage.setItem(
+          `${ROOM_TERMINAL_SURFACE_PREFIX}${campaignId}`,
+          encoded,
+        );
+      }
+    }
+    localStorage.setItem(LAST_VIEW_MODE_KEY, worldId);
+    if (worldId === "physical") {
+      localStorage.setItem(LAST_PHYSICAL_SURFACE_KEY, encoded);
+    } else if (worldId === "terminal") {
+      localStorage.setItem(LAST_TERMINAL_SURFACE_KEY, encoded);
+    }
   } catch {}
 }
 
@@ -1077,6 +1464,50 @@ export function renderProceduralCanvases(kind, makeCanvas = makeBrowserCanvas) {
         b = base * 0.92 + vein * 66 + subtleVein * 38;
         h = 0.5 + warp * 0.2 - vein * 0.35;
         rough = 74 + warp * 36 + vein * 48;
+      } else if (kind === "noir_ink_frame") {
+        normalStrength = 1.6;
+        const inkGrain = fbmTile(u, v, [n8, n16, n32]);
+        const brush = n64(u * 3.0, v * 0.6);
+        const base = 16 + inkGrain * 14 + brush * 6;
+        r = base;
+        g = base + 2;
+        b = base + 6;
+        h = 0.45 + inkGrain * 0.28 + brush * 0.12;
+        rough = 224 + (1 - inkGrain) * 20;
+      } else if (kind === "noir_neon_frame") {
+        normalStrength = 1.8;
+        const slate = fbmTile(u, v, [n8, n16, n32]);
+        const streak = n64(u * 0.8, v * 5.0);
+        r = 21 + slate * 14 + streak * 5;
+        g = 27 + slate * 16 + streak * 6;
+        b = 40 + slate * 20 + streak * 10;
+        h = 0.46 + slate * 0.24 + streak * 0.14;
+        rough = 208 + (1 - slate) * 24;
+      } else if (kind === "mist_ink_paper") {
+        normalStrength = 1.4;
+        const wash = fbmTile(u, v, [n4, n8, n16]);
+        const grain = n64(u * 2.0, v * 2.0);
+        const rotX = (x * 0.7071 + y * 0.7071) / 8.0;
+        const rotY = (-x * 0.7071 + y * 0.7071) / 8.0;
+        const cellX = rotX - Math.floor(rotX) - 0.5;
+        const cellY = rotY - Math.floor(rotY) - 0.5;
+        const dot = Math.hypot(cellX, cellY) < 0.19 ? 1 : 0;
+        const shade = wash * 14 + grain * 5 - dot * 7;
+        r = 34 + shade;
+        g = 38 + shade;
+        b = 46 + shade;
+        h = 0.5 + wash * 0.22 + grain * 0.1 - dot * 0.08;
+        rough = 230 + (1 - wash) * 16;
+      } else if (kind === "neon_rain_slate") {
+        normalStrength = 1.6;
+        const wash = fbmTile(u, v, [n4, n8, n16]);
+        const rain = n32(u * 5.5, v * 0.45);
+        const streak = rain > 0.76 ? (rain - 0.76) * 48 : 0;
+        r = 21 + wash * 12 + streak * 0.45;
+        g = 26 + wash * 14 + streak * 0.75;
+        b = 40 + wash * 18 + streak * 1.15;
+        h = 0.48 + wash * 0.2 + (streak > 0 ? 0.14 : 0);
+        rough = 218 + (1 - wash) * 20 - streak * 0.8;
       }
 
       dImg.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
@@ -1161,6 +1592,39 @@ export async function loadSurfaceTextureSet(slotConfig, anisotropy = 11, generat
   return textureSetCache.get(genKey);
 }
 
+function resolveSheetAccents(worldId, renderStyle, isDark) {
+  if (renderStyle === "noir_comic") {
+    return {
+      mythos: "#c084fc",
+      logos: "#f5b942",
+      status: "#38bdf8",
+      danger: "#f43f5e",
+    };
+  }
+  if (worldId === "terminal") {
+    return {
+      mythos: "var(--term-bright)",
+      logos: "var(--term-ink)",
+      status: "var(--term-dim)",
+      danger: "#ff6b57",
+    };
+  }
+  if (isDark) {
+    return {
+      mythos: "#b68df0",
+      logos: "#e6a94c",
+      status: "#66b8c4",
+      danger: "#ff8f7a",
+    };
+  }
+  return {
+    mythos: "#6b3fa0",
+    logos: "#a86416",
+    status: "#2c6e78",
+    danger: "#982b1d",
+  };
+}
+
 /**
  * Resolve unified ink tokens shared by both DOM overlays and 3D tabletop stamps.
  * @param {any} theme
@@ -1179,6 +1643,14 @@ export function resolveTrayInk(theme, lighting) {
   if (dimLighting && !tray.isDark) {
     return {
       isDark: true,
+      worldId: resolved.worldId,
+      shellKind: resolved.shellKind,
+      renderStyle: resolved.renderStyle,
+      sheetAccents: resolveSheetAccents(
+        resolved.worldId,
+        resolved.renderStyle,
+        true,
+      ),
       stampInk: coolDark ? "#dce6f5" : "#efe2c8",
       stampHoverInk: coolDark ? "#f5f9ff" : "#fff8e8",
       wellInk: coolDark ? "#b4c6df" : "#d8c4a0",
@@ -1193,6 +1665,14 @@ export function resolveTrayInk(theme, lighting) {
   }
   return {
     isDark,
+    worldId: resolved.worldId,
+    shellKind: resolved.shellKind,
+    renderStyle: resolved.renderStyle,
+    sheetAccents: resolveSheetAccents(
+      resolved.worldId,
+      resolved.renderStyle,
+      isDark,
+    ),
     terminalMode: tray.terminalMode ?? null,
     terminalPalette: tray.terminalPalette ?? null,
     stampInk: tray.stampInk ?? (isDark ? "#ecd5a1" : "#241d14"),
@@ -1221,6 +1701,7 @@ export function applyTrayInkTokens(theme, lighting) {
   const ink = resolveTrayInk(theme, lighting);
   const root = document.documentElement;
   root.dataset.trayTone = ink.isDark ? "dark" : "light";
+  root.dataset.surfaceStyle = ink.renderStyle;
   if (ink.terminalMode) {
     root.dataset.terminalMode = ink.terminalMode;
     const pal = ink.terminalPalette;
@@ -1253,4 +1734,8 @@ export function applyTrayInkTokens(theme, lighting) {
     "--tray-line-mix",
     `${Math.round(ink.lineAlpha * 100)}%`,
   );
+  root.style.setProperty("--sheet-accent-mythos", ink.sheetAccents.mythos);
+  root.style.setProperty("--sheet-accent-logos", ink.sheetAccents.logos);
+  root.style.setProperty("--sheet-accent-status", ink.sheetAccents.status);
+  root.style.setProperty("--sheet-accent-danger", ink.sheetAccents.danger);
 }

@@ -838,3 +838,151 @@ test("terminalClockFx builds VRAM corruptions, cascading ghost errors, oscillosc
   assert.ok(panicBeam.displacementScale > driftBeam.displacementScale);
   assert.ok(panicBeam.chromaticPx > driftBeam.chromaticPx);
 });
+
+test("DOS room surface lock blocks non-GM physical/tabletop/exit commands and completion", async () => {
+  assert.equal(completeDosInput("phy", sampleNotes), "physical ");
+  assert.equal(completeDosInput("exi", sampleNotes), "exit ");
+  assert.equal(
+    completeDosInput("phy", sampleNotes, { userId: "u-1", role: "gm" }),
+    "physical ",
+  );
+  assert.equal(
+    completeDosInput("phy", sampleNotes, { userId: "u-2", role: "player" }),
+    null,
+  );
+  assert.equal(
+    completeDosInput("exi", sampleNotes, { userId: "u-2", role: "player" }),
+    null,
+  );
+  assert.equal(
+    completeDosInput("phy", sampleNotes, { userId: "u-3", role: "observer" }),
+    null,
+  );
+  assert.equal(
+    completeDosInput("exi", sampleNotes, { userId: "u-3", role: "observer" }),
+    null,
+  );
+
+  const makeCtx = (role, exits) => ({
+    notes: sampleNotes,
+    edges: [],
+    roomName: "地下站控台",
+    joinCode: "SUB-01",
+    role,
+    userId: role === "gm" ? "u-1" : role === "player" ? "u-2" : "u-3",
+    userName: role.toUpperCase(),
+    clockText: "1983 · 02:10",
+    musicPlaying: false,
+    canEditNote: () => role !== "observer",
+    onOpenNote: () => {},
+    onEditNote: () => {},
+    onOpenNewNote: () => {},
+    onQuickCreateNote: async () => null,
+    onRoll: async () => null,
+    onLinkNotes: async () => ({ ok: true }),
+    onUnlinkNotes: async () => ({ ok: true }),
+    onStepClock: async () => ({ ok: true }),
+    onArchiveNote: async () => ({ ok: true }),
+    onDeleteNote: async () => ({ ok: true }),
+    onSwitchTerminalPreset: () => {},
+    onExitTerminal: () => exits.push(role),
+    onOpenOverlay: () => {},
+  });
+
+  for (const role of ["player", "observer"]) {
+    const exits = [];
+    const ctx = makeCtx(role, exits);
+    for (const cmd of ["physical", "tabletop", "exit"]) {
+      const res = await executeDosCommand(cmd, ctx);
+      assert.equal(exits.length, 0, `${role} must not trigger onExitTerminal via ${cmd}`);
+      assert.equal(res.lines[0]?.tone, "error");
+      assert.match(res.lines[0]?.text ?? "", /仅 GM/);
+    }
+    const helpRes = await executeDosCommand("help", ctx);
+    assert.equal(
+      helpRes.lines.some((line) => /physical \/ exit/.test(line.text)),
+      false,
+      `${role} help should hide physical / exit`,
+    );
+  }
+
+  const gmExits = [];
+  const gmCtx = makeCtx("gm", gmExits);
+  const gmRes = await executeDosCommand("physical", gmCtx);
+  assert.deepEqual(gmExits, ["gm"]);
+  assert.equal(gmRes.lines[0]?.tone, "ok");
+  const gmHelp = await executeDosCommand("help", gmCtx);
+  assert.equal(
+    gmHelp.lines.some((line) => /physical \/ exit/.test(line.text)),
+    true,
+  );
+});
+
+test("DOS map subcommands handle open, close, floor selection, missing floor, status, and completion", async () => {
+  assert.equal(completeDosInput("map c", sampleNotes), "map close");
+  assert.equal(completeDosInput("map st", sampleNotes), "map status");
+
+  const opened = [];
+  let closedCount = 0;
+  const floorSelections = [];
+
+  const ctx = {
+    notes: sampleNotes,
+    edges: [],
+    roomName: "7号掩体",
+    joinCode: "SUB-07",
+    role: "gm",
+    userId: "u-1",
+    userName: "GM",
+    clockText: "1983 · 02:10",
+    musicPlaying: false,
+    canEditNote: () => true,
+    onOpenNote: () => {},
+    onEditNote: () => {},
+    onOpenNewNote: () => {},
+    onQuickCreateNote: async () => null,
+    onRoll: async () => null,
+    onLinkNotes: async () => ({ ok: true }),
+    onUnlinkNotes: async () => ({ ok: true }),
+    onStepClock: async () => ({ ok: true }),
+    onArchiveNote: async () => ({ ok: true }),
+    onDeleteNote: async () => ({ ok: true }),
+    onSwitchTerminalPreset: () => {},
+    onExitTerminal: () => {},
+    onOpenOverlay: (target) => opened.push(target),
+    onCloseMap: () => {
+      closedCount += 1;
+    },
+    onSelectMapFloor: (code) => {
+      floorSelections.push(code);
+      if (code.toUpperCase() === "B1") {
+        return { ok: true, message: "CAD-MAP // 已切换至楼层 [B1] 站台层" };
+      }
+      return { ok: false, message: `未找到楼层 "${code.toUpperCase()}"（当前可用楼层：B1, B2）` };
+    },
+    getMapStatus: () => "CAD-MAP // MAP:7 号地铁掩体 · FLOOR:B1 · REV:3 · SYNC:SUBSCRIBED · QUEUE:0",
+  };
+
+  const resOpen = await executeDosCommand("map", ctx);
+  assert.deepEqual(opened, ["map"]);
+  assert.match(resOpen.lines[0]?.text ?? "", /CAD-MAP\.SYS/);
+
+  const resClose = await executeDosCommand("map close", ctx);
+  assert.equal(closedCount, 1);
+  assert.match(resClose.lines[0]?.text ?? "", /已收起工程蓝图/);
+
+  const resFloorOk = await executeDosCommand("map B1", ctx);
+  assert.deepEqual(floorSelections, ["B1"]);
+  assert.equal(resFloorOk.lines[0]?.tone, "ok");
+  assert.match(resFloorOk.lines[0]?.text ?? "", /\[B1\]/);
+
+  const resFloorMissing = await executeDosCommand("map B9", ctx);
+  assert.equal(resFloorMissing.lines[0]?.tone, "warn");
+  assert.match(resFloorMissing.lines[0]?.text ?? "", /未找到楼层/);
+
+  const resStatus = await executeDosCommand("map status", ctx);
+  assert.equal(resStatus.lines[0]?.tone, "ok");
+  assert.match(resStatus.lines[0]?.text ?? "", /FLOOR:B1/);
+  assert.ok(resStatus.lines.some((line) => /SURFACE\s+:/.test(line.text)));
+  assert.ok(resStatus.lines.some((line) => /BLUEPRINT:/.test(line.text)));
+});

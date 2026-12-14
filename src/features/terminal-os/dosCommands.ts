@@ -7,6 +7,7 @@ import {
   searchNotes,
   type SearchScope,
 } from "../../domain/noteSearch.ts";
+import { readRegisteredDiagnostics } from "../../lib/diagnosticsRegistry.ts";
 
 export type DosLogTone =
   | "sys"
@@ -103,6 +104,13 @@ export interface DosCommandContext {
   ) => Promise<DosWriteOutcome | boolean | void> | DosWriteOutcome | boolean | void;
   onSwitchTerminalPreset: (mode: "green" | "amber" | "ice") => void;
   onExitTerminal: () => void;
+  onCloseMap?: () => void;
+  onSelectMapFloor?: (
+    floorCode: string,
+  ) =>
+    | Promise<{ ok: boolean; message: string }>
+    | { ok: boolean; message: string };
+  getMapStatus?: () => string;
   onOpenOverlay: (
     target:
       | "clock"
@@ -173,6 +181,12 @@ const OBSERVER_BLOCKED_COMMANDS = new Set([
   "restore",
   "rm",
   "del",
+]);
+
+const NON_GM_BLOCKED_COMMANDS = new Set([
+  "physical",
+  "tabletop",
+  "exit",
 ]);
 
 function normalizeWriteOutcome(
@@ -456,10 +470,17 @@ export function completeDosInput(
   const activeNotes = sortDesktopNotes(notes);
   const hasTrailingSpace = /\s$/.test(raw);
   const parts = parseDosTokens(trimmedStart);
-  const availableCommands =
-    auth?.role === "observer"
-      ? DOS_COMMANDS.filter((c) => !OBSERVER_BLOCKED_COMMANDS.has(c))
-      : DOS_COMMANDS;
+  const availableCommands = !auth
+    ? DOS_COMMANDS
+    : auth.role === "observer"
+      ? DOS_COMMANDS.filter(
+          (c) =>
+            !OBSERVER_BLOCKED_COMMANDS.has(c) &&
+            !NON_GM_BLOCKED_COMMANDS.has(c),
+        )
+      : auth.role !== "gm"
+        ? DOS_COMMANDS.filter((c) => !NON_GM_BLOCKED_COMMANDS.has(c))
+        : DOS_COMMANDS;
   if (parts.length === 1 && !hasTrailingSpace) {
     const prefix = parts[0].toLowerCase();
     const hit = availableCommands.find((c) => c.startsWith(prefix) && c !== prefix);
@@ -468,6 +489,17 @@ export function completeDosInput(
   const cmd = parts[0].toLowerCase();
   if (auth?.role === "observer" && OBSERVER_BLOCKED_COMMANDS.has(cmd)) {
     return null;
+  }
+  if (auth && auth.role !== "gm" && NON_GM_BLOCKED_COMMANDS.has(cmd)) {
+    return null;
+  }
+  if (cmd === "map") {
+    const subPrefix = hasTrailingSpace ? "" : parts[parts.length - 1].toLowerCase();
+    const subCandidates = ["close", "status"];
+    const subHit = subCandidates.find(
+      (candidate) => candidate.startsWith(subPrefix) && candidate !== subPrefix,
+    );
+    return subHit ? `map ${subHit}` : null;
   }
   if (
     [
@@ -550,8 +582,11 @@ export async function executeDosCommand(
         { tone: "sys", text: "  archive <档案> [-y] / restore <档案>  归档或恢复档案" },
         { tone: "sys", text: "  rm <档案> -y             永久删除档案（支持 id: 前缀锁定）" },
         { tone: "sys", text: "  theme <green|amber|ice>  切换荧光屏配色" },
-        { tone: "sys", text: "  map / music / time / sys  打开地图、音频、时钟或系统设置" },
-        { tone: "sys", text: "  physical / exit          切回 3D 真实台面" },
+        { tone: "sys", text: "  map [close|status|楼层]  打开/关闭工程蓝图、查看状态或切楼层" },
+        { tone: "sys", text: "  music / time / sys       打开音频、时钟或系统设置" },
+        ...(ctx.role === "gm"
+          ? [{ tone: "sys" as const, text: "  physical / exit          切回 3D 真实台面（仅 GM）" }]
+          : []),
         { tone: "dim", text: "  TIP: Ctrl/⌘+K 快捷检索 · Tab 自动补全 · ↑↓ 历史命令 · clear 清屏" },
       ],
     };
@@ -1360,13 +1395,75 @@ export async function executeDosCommand(
   }
 
   if (cmd === "physical" || cmd === "tabletop" || cmd === "exit") {
+    if (ctx.role !== "gm") {
+      return {
+        lines: [
+          {
+            tone: "error",
+            text: "ERR: 房间台面模式已锁定，仅 GM 可切换台面模式。",
+          },
+        ],
+      };
+    }
     ctx.onExitTerminal();
     return { lines: [{ tone: "ok", text: "SHUTDOWN // 正在切换回 3D 真实台面…" }] };
   }
 
   if (cmd === "map") {
+    const sub = (args[0] || "").trim();
+    const subLower = sub.toLowerCase();
+    if (!sub) {
+      ctx.onOpenOverlay("map");
+      return { lines: [{ tone: "sys", text: "EXEC // LAUNCHING CAD-MAP.SYS" }] };
+    }
+    if (subLower === "close" || subLower === "exit") {
+      ctx.onCloseMap?.();
+      return {
+        lines: [{ tone: "sys", text: "CLOSE // 已收起工程蓝图，返回线索板" }],
+      };
+    }
+    if (subLower === "status") {
+      const diag = readRegisteredDiagnostics();
+      const summary = ctx.getMapStatus?.();
+      const bp = diag.blueprint;
+      const err = diag.lastRpcError;
+      const lines: Array<{ tone: DosLogTone; text: string }> = [
+        {
+          tone: "ok",
+          text: summary || "CAD-MAP.SYS // DIAGNOSTICS SNAPSHOT",
+        },
+        {
+          tone: "sys",
+          text: `  SURFACE  : mode=${diag.surfaceMode ?? "unknown"} · source=${diag.surfaceModeSource ?? "unknown"}`,
+        },
+        {
+          tone: "sys",
+          text: bp
+            ? `  BLUEPRINT: map=${bp.mapId ?? "-"} · floor=${bp.floorId ?? "-"} · rev=${bp.revision ?? 0} · sync=${bp.channelStatus} · pending=${bp.pendingWriteCount}`
+            : "  BLUEPRINT: NOT_INITIALIZED",
+        },
+        {
+          tone: err ? "warn" : "dim",
+          text: err
+            ? `  LAST_ERR : [${err.code}] ${err.rpcName} — ${err.message}`
+            : "  LAST_ERR : NONE",
+        },
+      ];
+      return { lines };
+    }
     ctx.onOpenOverlay("map");
-    return { lines: [{ tone: "sys", text: "EXEC // LAUNCHING TACTICAL_MAP.SYS" }] };
+    if (ctx.onSelectMapFloor) {
+      const switched = await ctx.onSelectMapFloor(sub);
+      return {
+        lines: [
+          {
+            tone: switched.ok ? "ok" : "warn",
+            text: switched.message,
+          },
+        ],
+      };
+    }
+    return { lines: [{ tone: "sys", text: "EXEC // LAUNCHING CAD-MAP.SYS" }] };
   }
   if (cmd === "music") {
     ctx.onOpenOverlay("music");

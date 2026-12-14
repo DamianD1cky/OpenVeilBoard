@@ -2,7 +2,13 @@ import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
-test("增量迁移保持旧接口、隔离机密并检测并发冲突", async () => {
+import {
+  createEmptyBitset,
+  encodeBitsetBase64,
+  fillRectBits,
+} from "../src/features/terminal-blueprint/bitset.ts";
+import { redactFloorForPlayer } from "../src/features/terminal-blueprint/autoTileKernel.ts";
+async function createMigratedDb() {
   const db = new PGlite();
   const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   async function user(n, fn) {
@@ -21,28 +27,51 @@ test("增量迁移保持旧接口、隔离机密并检测并发冲突", async ()
       throw cause;
     }
   }
-  const first = async (sql, args = []) => (await db.query(sql, args)).rows[0];
-  try {
-    await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
-      create schema auth;
-      create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,banned_until timestamptz,raw_user_meta_data jsonb default '{}');
-      create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-      create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
-      create schema storage;
-      create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-      create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner_id text);
-      alter table storage.objects enable row level security;
-      grant usage on schema auth,storage to authenticated;grant execute on all functions in schema auth to authenticated;`);
-    const directory = new URL("../supabase/migrations/", import.meta.url);
-    for (const filename of (await readdir(directory))
-      .filter((f) => f.endsWith(".sql"))
-      .sort()) {
-      try {
-        await db.exec(await readFile(new URL(filename, directory), "utf8"));
-      } catch (cause) {
-        throw new Error(`${filename}: ${cause.message}`, { cause });
-      }
+  async function anon(fn) {
+    await db.exec("begin");
+    try {
+      await db.query(
+        "select set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claims','{}',true)",
+      );
+      await db.exec("set local role anon");
+      const result = await fn();
+      await db.exec("commit");
+      return result;
+    } catch (cause) {
+      await db.exec("rollback");
+      throw cause;
     }
+  }
+  const first = async (sql, args = []) => (await db.query(sql, args)).rows[0];
+  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+    create schema auth;
+    create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,banned_until timestamptz,raw_user_meta_data jsonb default '{}');
+    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+    create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+    create schema storage;
+    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner_id text);
+    alter table storage.objects enable row level security;
+    grant usage on schema public,auth,storage to anon,authenticated;
+    grant execute on all functions in schema auth to anon,authenticated;
+    grant select,insert,update,delete on storage.objects to authenticated;
+    grant select on storage.objects to anon;`);
+  const directory = new URL("../supabase/migrations/", import.meta.url);
+  for (const filename of (await readdir(directory))
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
+    try {
+      await db.exec(await readFile(new URL(filename, directory), "utf8"));
+    } catch (cause) {
+      throw new Error(`${filename}: ${cause.message}`, { cause });
+    }
+  }
+  return { db, uuid, user, anon, first };
+}
+
+test("增量迁移保持旧接口、隔离机密并检测并发冲突", async () => {
+  const { db, uuid, user, first } = await createMigratedDb();
+  try {
     await db.exec("update private.runtime set business_writes=true");
     for (const n of [1, 2, 3]) {
       await db.query("insert into auth.users(id,email) values($1,$2)", [
@@ -308,6 +337,1298 @@ test("增量迁移保持旧接口、隔离机密并检测并发冲突", async ()
         ]),
       ),
       /NOTE_CONFLICT/,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("角色卡双层隔离、四角色 RLS、并发控制、归档只读与存储配额", async () => {
+  const { db, uuid, user, anon, first } = await createMigratedDb();
+  try {
+    await db.exec("update private.runtime set business_writes=true");
+    const profileIds = {};
+    for (const actorNum of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      await db.query("insert into auth.users(id,email) values($1,$2)", [
+        uuid(actorNum),
+        `u${actorNum}@gm.local`,
+      ]);
+      await user(actorNum, () => db.query("select public.ensure_actor()"));
+      profileIds[actorNum] = (
+        await first("select id from public.profiles where auth_user_id=$1", [
+          uuid(actorNum),
+        ])
+      ).id;
+    }
+    await user(1, () => db.query("select public.request_gm_access()"));
+    await db.query(
+      "update public.gm_access set status='approved' where user_id=$1",
+      [profileIds[1]],
+    );
+    const campaignId = (
+      await user(1, () =>
+        first("select (public.create_campaign('迷雾测试桌','主持人','GM')).id id"),
+      )
+    ).id;
+    for (const playerNum of [2, 3, 4, 5, 6]) {
+      await db.query(
+        "insert into public.campaign_members(campaign_id,user_id,role,character_name,job_title,profile_text) values($1,$2,'player',$3,'调查员',$4)",
+        [
+          campaignId,
+          profileIds[playerNum],
+          `调查员${playerNum}`,
+          `来自第${playerNum}街区`,
+        ],
+      );
+    }
+    await db.query(
+      "insert into public.campaign_members(campaign_id,user_id,role,character_name,job_title) values($1,$2,'observer','旁观者','记录员')",
+      [campaignId, profileIds[7]],
+    );
+
+    const initialGm = (
+      await user(1, () =>
+        first("select public.get_campaign_sheets($1) data", [campaignId]),
+      )
+    ).data;
+    assert.equal(initialGm.ruleSystem, "generic");
+    const crewSheet = initialGm.sheets.find((s) => s.kind === "crew");
+    const p1Sheet = initialGm.sheets.find(
+      (s) => s.kind === "pc" && s.ownerUserId === profileIds[2],
+    );
+    const p2Sheet = initialGm.sheets.find(
+      (s) => s.kind === "pc" && s.ownerUserId === profileIds[3],
+    );
+    assert.ok(crewSheet, "campaign creation seeds crew sheet");
+    assert.ok(p1Sheet, "active player insert seeds pc sheet");
+    assert.equal(p1Sheet.name, "调查员2");
+    assert.equal(p1Sheet.coreData.intro, "来自第2街区");
+    assert.equal(
+      initialGm.sheets.some((s) => s.ownerUserId === profileIds[7]),
+      false,
+      "observer does not receive a pc sheet",
+    );
+
+    await assert.rejects(
+      user(1, () =>
+        first(
+          "select public.create_campaign_sheet($1,'pc','revealed',$2)",
+          [campaignId, "超".repeat(41)],
+        ),
+      ),
+      /INVALID_SHEET_NAME/,
+    );
+    await assert.rejects(
+      user(2, () =>
+        first(
+          "select public.upsert_campaign_sheet_core($1,$2,null,$3,$4)",
+          [p1Sheet.id, "名".repeat(41), { intro: "x" }, p1Sheet.version],
+        ),
+      ),
+      /INVALID_SHEET_NAME/,
+    );
+    const renamedP1 = (
+      await user(2, () =>
+        first(
+          "select public.upsert_campaign_sheet_core($1,$2,null,$3,$4) data",
+          [p1Sheet.id, "林探员", { intro: "雨夜赴约" }, p1Sheet.version],
+        ),
+      )
+    ).data;
+    assert.equal(renamedP1.ok, true);
+    assert.equal(
+      (
+        await first(
+          "select character_name from public.campaign_members where campaign_id=$1 and user_id=$2",
+          [campaignId, profileIds[2]],
+        )
+      ).character_name,
+      "林探员",
+    );
+    await user(2, () =>
+      first("select public.update_member_profile($1,$2,$3,$4)", [
+        campaignId,
+        "林探员改名",
+        "侦探",
+        "简介",
+      ]),
+    );
+    const mirroredP1 = (
+      await user(2, () =>
+        first("select name,version from public.campaign_sheets where id=$1", [
+          p1Sheet.id,
+        ]),
+      )
+    );
+    assert.equal(mirroredP1.name, "林探员改名");
+
+    const staleCore = (
+      await user(2, () =>
+        first(
+          "select public.upsert_campaign_sheet_core($1,$2,null,$3,$4) data",
+          [p1Sheet.id, "旧版本覆盖", { intro: "old" }, renamedP1.sheet.version - 1],
+        ),
+      )
+    ).data;
+    assert.equal(staleCore.ok, false);
+    assert.equal(staleCore.status, 409);
+    assert.equal(staleCore.latestSheet.name, "林探员改名");
+
+    await assert.rejects(
+      user(3, () =>
+        first(
+          "select public.upsert_campaign_sheet_core($1,$2,null,$3,$4)",
+          [p1Sheet.id, "篡改队友", {}, mirroredP1.version],
+        ),
+      ),
+      /CAMPAIGN_ROLE_REQUIRED/,
+    );
+    await assert.rejects(
+      user(7, () =>
+        first(
+          "select public.upsert_campaign_sheet_core($1,$2,null,$3,$4)",
+          [crewSheet.id, "旁观篡改", {}, crewSheet.version],
+        ),
+      ),
+      /CAMPAIGN_ROLE_REQUIRED/,
+    );
+    await assert.rejects(
+      user(8, () =>
+        first("select public.get_campaign_sheets($1)", [campaignId]),
+      ),
+      /CAMPAIGN_ROLE_REQUIRED/,
+    );
+    await assert.rejects(
+      anon(() => first("select public.get_campaign_sheets($1)", [campaignId])),
+      /permission denied/i,
+    );
+    await assert.rejects(
+      anon(() => first("select * from public.campaign_sheets")),
+      /permission denied/i,
+    );
+    await assert.rejects(
+      user(1, () => first("select * from private.campaign_sheet_secrets")),
+      /permission denied/i,
+    );
+
+    const dangerCreated = (
+      await user(1, () =>
+        first(
+          "select public.create_campaign_sheet($1,'danger','gm_only',$2,$3,$4,$5,$6) data",
+          [
+            campaignId,
+            "迷雾幕后黑手".repeat(8),
+            { intro: "真实身份", threatTag: "高危" },
+            {
+              generic_attributes: {
+                items: { hurt: { label: "伤害", value: 4, v: 1 } },
+              },
+              com_themes: { keepMe: { nested: [1, 2, 3] } },
+            },
+            { gmNotes: "只有GM可见的秘密" },
+            {},
+          ],
+        ),
+      )
+    ).data;
+    const dangerId = dangerCreated.sheet.id;
+    assert.equal(dangerCreated.sheet.name, "未公开档案");
+    assert.equal(dangerCreated.sheet.secretOverlay.secretCore.gmNotes, "只有GM可见的秘密");
+
+    await assert.rejects(
+      user(1, () =>
+        first(
+          "select public.upsert_campaign_sheet_core($1,$2,null,$3,$4)",
+          [dangerId, "试图公写", {}, dangerCreated.sheet.version],
+        ),
+      ),
+      /SHEET_IS_GM_ONLY/,
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.patch_campaign_sheet_module($1,$2,$3)", [
+          dangerId,
+          "generic_attributes",
+          [{ op: "delta_value", itemId: "hurt", delta: 1 }],
+        ]),
+      ),
+      /SHEET_IS_GM_ONLY/,
+    );
+
+    const playerRows = (
+      await user(2, () =>
+        db.query("select id from public.campaign_sheets where campaign_id=$1", [
+          campaignId,
+        ]),
+      )
+    ).rows;
+    assert.equal(
+      playerRows.some((r) => r.id === dangerId),
+      false,
+      "player RLS hides gm_only sheets",
+    );
+    const playerSnapshot = (
+      await user(2, () =>
+        first("select public.get_campaign_sheets($1) data", [campaignId]),
+      )
+    ).data;
+    assert.equal(JSON.stringify(playerSnapshot).includes("只有GM可见"), false);
+    assert.equal(
+      playerSnapshot.sheets.every((s) => !("secretOverlay" in s)),
+      true,
+    );
+
+    const secretPortrait = `${campaignId}/sheet-${dangerId}/${uuid(501)}.webp`;
+    await user(1, () =>
+      db.query(
+        "insert into storage.objects(bucket_id,name,owner_id) values('campaign-portraits',$1,$2)",
+        [secretPortrait, uuid(1)],
+      ),
+    );
+    await user(1, () =>
+      first(
+        "select public.upsert_campaign_sheet_secret($1,$2,$3,$4) data",
+        [
+          dangerId,
+          secretPortrait,
+          dangerCreated.sheet.secretOverlay.secretCore,
+          dangerCreated.sheet.secretOverlay.secretModules,
+        ],
+      ),
+    );
+    assert.equal(
+      (
+        await user(2, () =>
+          first(
+            "select count(*)::int c from storage.objects where bucket_id='campaign-portraits' and name=$1",
+            [secretPortrait],
+          ),
+        )
+      ).c,
+      0,
+      "player cannot read hidden gm_only portrait",
+    );
+    assert.equal(
+      (
+        await anon(() =>
+          first(
+            "select count(*)::int c from storage.objects where bucket_id='campaign-portraits'",
+          ),
+        )
+      ).c,
+      0,
+      "anon sees zero portraits",
+    );
+
+    const revealed = (
+      await user(1, () =>
+        first("select public.reveal_campaign_sheet($1,'revealed',$2) data", [
+          dangerId,
+          ["name", "portrait", "intro", "threatTag", "modules"],
+        ]),
+      )
+    ).data;
+    assert.equal(revealed.sheet.visibility, "revealed");
+    assert.equal(revealed.sheet.portraitPath, secretPortrait);
+    assert.equal("gmNotes" in revealed.sheet.coreData, false);
+    assert.equal(
+      (
+        await user(7, () =>
+          first(
+            "select count(*)::int c from storage.objects where bucket_id='campaign-portraits' and name=$1",
+            [secretPortrait],
+          ),
+        )
+      ).c,
+      1,
+      "observer can read revealed portrait",
+    );
+
+    const beforeSecretTs = (
+      await first("select updated_at from public.campaign_sheets where id=$1", [
+        dangerId,
+      ])
+    ).updated_at;
+    await user(1, () =>
+      first("select public.upsert_campaign_sheet_secret($1,$2,$3,$4)", [
+        dangerId,
+        secretPortrait,
+        { gmNotes: "追加密注" },
+        {},
+      ]),
+    );
+    const afterSecretTs = (
+      await first("select updated_at from public.campaign_sheets where id=$1", [
+        dangerId,
+      ])
+    ).updated_at;
+    assert.equal(
+      new Date(beforeSecretTs).getTime(),
+      new Date(afterSecretTs).getTime(),
+      "secret write on revealed sheet does not bump public updated_at",
+    );
+
+    const editedRevealed = (
+      await user(1, () =>
+        first(
+          "select public.upsert_campaign_sheet_core($1,$2,$3,$4,$5) data",
+          [
+            dangerId,
+            "黑手已改名",
+            secretPortrait,
+            { intro: "公开期间的新线索", threatTag: "极危" },
+            revealed.sheet.version,
+          ],
+        ),
+      )
+    ).data;
+    assert.equal(editedRevealed.ok, true);
+
+    const reHidden = (
+      await user(1, () =>
+        first("select public.reveal_campaign_sheet($1,'gm_only',$2) data", [
+          dangerId,
+          [],
+        ]),
+      )
+    ).data;
+    assert.equal(reHidden.sheet.visibility, "gm_only");
+    assert.equal(reHidden.sheet.name, "未公开档案");
+    assert.equal(reHidden.sheet.portraitPath, null);
+    assert.equal(reHidden.secretOverlay.secretCore.name, "黑手已改名");
+    assert.equal(reHidden.secretOverlay.secretCore.intro, "公开期间的新线索");
+    assert.equal(reHidden.secretOverlay.secretCore.gmNotes, "追加密注");
+    assert.deepEqual(reHidden.secretOverlay.secretModules.com_themes, {
+      keepMe: { nested: [1, 2, 3] },
+    });
+    assert.equal(
+      (
+        await user(2, () =>
+          first(
+            "select count(*)::int c from storage.objects where bucket_id='campaign-portraits' and name=$1",
+            [secretPortrait],
+          ),
+        )
+      ).c,
+      0,
+      "re-hiding immediately revokes non-GM portrait SELECT",
+    );
+
+    const p1Portrait = `${campaignId}/sheet-${p1Sheet.id}/${uuid(502)}.webp`;
+    await user(2, () =>
+      db.query(
+        "insert into storage.objects(bucket_id,name,owner_id) values('campaign-portraits',$1,$2)",
+        [p1Portrait, uuid(2)],
+      ),
+    );
+    assert.equal(
+      (
+        await user(2, () =>
+          first(
+            "select count(*)::int c from storage.objects where bucket_id='campaign-portraits' and name=$1",
+            [p1Portrait],
+          ),
+        )
+      ).c,
+      1,
+      "uploader can read own pre-commit portrait via owner_id",
+    );
+    await assert.rejects(
+      user(2, () =>
+        db.query(
+          "insert into storage.objects(bucket_id,name,owner_id) values('campaign-portraits',$1,$2)",
+          [`${campaignId}/sheet-${p2Sheet.id}/${uuid(503)}.webp`, uuid(2)],
+        ),
+      ),
+      /row-level security/i,
+    );
+    await assert.rejects(
+      user(7, () =>
+        db.query(
+          "insert into storage.objects(bucket_id,name,owner_id) values('campaign-portraits',$1,$2)",
+          [`${campaignId}/sheet-${crewSheet.id}/${uuid(504)}.webp`, uuid(7)],
+        ),
+      ),
+      /row-level security/i,
+    );
+    await assert.rejects(
+      user(7, () =>
+        db.query(
+          "insert into storage.objects(bucket_id,name,owner_id) values('campaign-media',$1,$2)",
+          [`${campaignId}/note-observer-blocked.png`, uuid(7)],
+        ),
+      ),
+      /row-level security/i,
+    );
+    await user(2, () =>
+      db.query(
+        "insert into storage.objects(bucket_id,name,owner_id) values('campaign-media',$1,$2)",
+        [`${campaignId}/note-player-allowed.png`, uuid(2)],
+      ),
+    );
+
+    const sparePc = (
+      await user(1, () =>
+        first(
+          "select public.create_campaign_sheet($1,'pc','revealed','备用角色') data",
+          [campaignId],
+        ),
+      )
+    ).data.sheet;
+    const swapped = (
+      await user(1, () =>
+        first("select public.assign_campaign_sheet_owner($1,$2) data", [
+          sparePc.id,
+          profileIds[2],
+        ]),
+      )
+    ).data;
+    assert.equal(swapped.ok, true);
+    assert.equal(swapped.clearedSheetId, p1Sheet.id);
+    assert.equal(swapped.sheet.ownerUserId, profileIds[2]);
+    await assert.rejects(
+      user(1, () =>
+        first("select public.delete_campaign_sheet($1)", [crewSheet.id]),
+      ),
+      /SHEET_NOT_DELETABLE/,
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.delete_campaign_sheet($1)", [sparePc.id]),
+      ),
+      /SHEET_NOT_DELETABLE/,
+    );
+    const unassigned = (
+      await user(1, () =>
+        first("select public.assign_campaign_sheet_owner($1,null) data", [
+          sparePc.id,
+        ]),
+      )
+    ).data;
+    assert.equal(unassigned.sheet.ownerUserId, null);
+    await user(1, () =>
+      first("select public.assign_campaign_sheet_owner($1,$2)", [
+        p1Sheet.id,
+        profileIds[2],
+      ]),
+    );
+    const deletedSpare = (
+      await user(1, () =>
+        first("select public.delete_campaign_sheet($1) data", [sparePc.id]),
+      )
+    ).data;
+    assert.equal(deletedSpare.ok, true);
+    assert.equal(deletedSpare.deletedSheetId, sparePc.id);
+
+    await user(1, () =>
+      first("select public.patch_campaign_sheet_module($1,$2,$3)", [
+        crewSheet.id,
+        "com_themes",
+        [{ op: "upsert_item", itemId: "t1", fields: { name: "迷雾主题", value: 2 }, expectedItemVersion: null }],
+      ]),
+    );
+    await user(1, () =>
+      first("select public.patch_campaign_sheet_module($1,$2,$3)", [
+        crewSheet.id,
+        "generic_attributes",
+        [{ op: "upsert_item", itemId: "shared_pool", fields: { label: "团队点数", value: 0 }, expectedItemVersion: null }],
+      ]),
+    );
+
+    const sixActors = [1, 2, 3, 4, 5, 6];
+    for (const actorNum of sixActors) {
+      const res = (
+        await user(actorNum, () =>
+          first("select public.patch_campaign_sheet_module($1,$2,$3) data", [
+            crewSheet.id,
+            "generic_attributes",
+            [
+              {
+                op: "upsert_item",
+                itemId: `actor_${actorNum}`,
+                fields: { label: `属性${actorNum}`, value: actorNum },
+                expectedItemVersion: null,
+              },
+              { op: "delta_value", itemId: "shared_pool", delta: actorNum },
+            ],
+          ]),
+        )
+      ).data;
+      assert.equal(res.ok, true);
+    }
+    for (const actorNum of [...sixActors].reverse()) {
+      const res = (
+        await user(actorNum, () =>
+          first("select public.patch_campaign_sheet_module($1,$2,$3) data", [
+            crewSheet.id,
+            "generic_attributes",
+            [{ op: "delta_value", itemId: "shared_pool", delta: 1 }],
+          ]),
+        )
+      ).data;
+      assert.equal(res.ok, true);
+    }
+    const crewAfterSix = (
+      await user(2, () =>
+        first("select public.get_campaign_sheets($1) data", [campaignId]),
+      )
+    ).data.sheets.find((s) => s.id === crewSheet.id);
+    const itemsAfterSix = crewAfterSix.modules.generic_attributes.items;
+    assert.equal(itemsAfterSix.shared_pool.value, 1 + 2 + 3 + 4 + 5 + 6 + 6);
+    assert.equal(itemsAfterSix.shared_pool.v, 1 + 12);
+    for (const actorNum of sixActors) {
+      assert.equal(itemsAfterSix[`actor_${actorNum}`].value, actorNum);
+    }
+    assert.deepEqual(crewAfterSix.modules.com_themes, {
+      items: { t1: { name: "迷雾主题", value: 2, v: 1 } },
+    });
+
+    const itemConflict = (
+      await user(2, () =>
+        first("select public.patch_campaign_sheet_module($1,$2,$3) data", [
+          crewSheet.id,
+          "generic_attributes",
+          [
+            {
+              op: "upsert_item",
+              itemId: "shared_pool",
+              fields: { label: "冲突覆盖" },
+              expectedItemVersion: 1,
+            },
+          ],
+        ]),
+      )
+    ).data;
+    assert.equal(itemConflict.ok, false);
+    assert.equal(itemConflict.status, 409);
+    assert.equal(itemConflict.conflictItemId, "shared_pool");
+    assert.equal(itemConflict.latestItem.v, 13);
+
+    const ruleChanged = (
+      await user(1, () =>
+        first("select public.set_campaign_rule_system($1,'city_of_mist') data", [
+          campaignId,
+        ]),
+      )
+    ).data;
+    assert.deepEqual(ruleChanged, { ok: true, ruleSystem: "city_of_mist" });
+    assert.equal(
+      (
+        await user(2, () =>
+          first("select public.get_campaign_sheets($1) data", [campaignId]),
+        )
+      ).data.ruleSystem,
+      "city_of_mist",
+    );
+
+    await db.exec("update private.runtime set business_writes=false");
+    await assert.rejects(
+      user(1, () =>
+        first("select public.set_campaign_rule_system($1,'generic')", [
+          campaignId,
+        ]),
+      ),
+      /MAINTENANCE/,
+    );
+    assert.equal(
+      (
+        await user(2, () =>
+          first("select public.get_campaign_sheets($1) data", [campaignId]),
+        )
+      ).data.ruleSystem,
+      "city_of_mist",
+      "reads still succeed during maintenance",
+    );
+    await db.exec("update private.runtime set business_writes=true");
+
+    const currentSheetCount = (
+      await first(
+        "select count(*)::int c from public.campaign_sheets where campaign_id=$1",
+        [campaignId],
+      )
+    ).c;
+    for (let idx = currentSheetCount + 1; idx <= 60; idx += 1) {
+      await user(1, () =>
+        first(
+          "select public.create_campaign_sheet($1,'npc','revealed',$2)",
+          [campaignId, `档案-${idx}`],
+        ),
+      );
+    }
+    await assert.rejects(
+      user(1, () =>
+        first("select public.create_campaign_sheet($1,'npc','revealed','第61张')", [
+          campaignId,
+        ]),
+      ),
+      /SHEET_QUOTA_EXCEEDED/,
+    );
+
+    const currentPortraits = (
+      await first(
+        "select count(*)::int c from storage.objects where bucket_id='campaign-portraits' and name like $1",
+        [`${campaignId}/%`],
+      )
+    ).c;
+    let lastPortrait = "";
+    for (let idx = currentPortraits + 1; idx <= 80; idx += 1) {
+      lastPortrait = `${campaignId}/sheet-${crewSheet.id}/${uuid(1000 + idx)}.webp`;
+      await user(1, () =>
+        db.query(
+          "insert into storage.objects(bucket_id,name,owner_id) values('campaign-portraits',$1,$2)",
+          [lastPortrait, uuid(1)],
+        ),
+      );
+    }
+    await assert.rejects(
+      user(1, () =>
+        db.query(
+          "insert into storage.objects(bucket_id,name,owner_id) values('campaign-portraits',$1,$2)",
+          [`${campaignId}/sheet-${crewSheet.id}/${uuid(2081)}.webp`, uuid(1)],
+        ),
+      ),
+      /row-level security/i,
+    );
+    await user(2, () =>
+      db.query(
+        "delete from storage.objects where bucket_id='campaign-portraits' and name=$1",
+        [lastPortrait],
+      ),
+    );
+    await user(2, () =>
+      db.query(
+        "insert into storage.objects(bucket_id,name,owner_id) values('campaign-portraits',$1,$2)",
+        [`${campaignId}/sheet-${crewSheet.id}/${uuid(2082)}.webp`, uuid(2)],
+      ),
+    );
+
+    await db.query("update public.campaigns set status='archived' where id=$1", [
+      campaignId,
+    ]);
+    const archivedGm = (
+      await user(1, () =>
+        first("select public.get_campaign_sheets($1) data", [campaignId]),
+      )
+    ).data;
+    assert.ok(
+      archivedGm.sheets.some(
+        (s) => s.id === dangerId && s.secretOverlay?.secretCore?.gmNotes === "追加密注",
+      ),
+      "GM keeps read access to gm_only sheets and secrets in archived room",
+    );
+    const archivedPlayer = (
+      await user(2, () =>
+        first("select public.get_campaign_sheets($1) data", [campaignId]),
+      )
+    ).data;
+    assert.equal(
+      archivedPlayer.sheets.some((s) => s.id === dangerId),
+      false,
+      "player still cannot read gm_only sheet in archived room",
+    );
+    assert.equal(
+      (
+        await user(1, () =>
+          first(
+            "select count(*)::int c from storage.objects where bucket_id='campaign-portraits' and name=$1",
+            [secretPortrait],
+          ),
+        )
+      ).c,
+      1,
+      "GM keeps portrait read access in archived room",
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.set_campaign_rule_system($1,'generic')", [
+          campaignId,
+        ]),
+      ),
+      /CAMPAIGN_NOT_ACTIVE/,
+    );
+    await user(1, () =>
+      db.query(
+        "delete from storage.objects where bucket_id='campaign-portraits' and name=$1",
+        [secretPortrait],
+      ),
+    );
+    const stillThere = (
+      await first(
+        "select count(*)::int c from storage.objects where bucket_id='campaign-portraits' and name=$1",
+        [secretPortrait],
+      )
+    ).c;
+    assert.equal(stillThere, 1, "archived room blocks portrait DELETE via RLS");
+    await assert.rejects(
+      user(1, () =>
+        db.query(
+          "insert into storage.objects(bucket_id,name,owner_id) values('campaign-portraits',$1,$2)",
+          [`${campaignId}/sheet-${crewSheet.id}/${uuid(2099)}.webp`, uuid(1)],
+        ),
+      ),
+      /row-level security/i,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("character_sheets_smoke.sql 在独立数据库中可执行并干净回滚", async () => {
+  const { db } = await createMigratedDb();
+  try {
+    const smokeSql = await readFile(
+      new URL("../supabase/tests/character_sheets_smoke.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(smokeSql);
+  } finally {
+    await db.close();
+  }
+});
+
+test("房间台面模式锁：原子建房、GM 权限切换与 get_veilboard 返回 surfaceMode 且保留 music", async () => {
+  const { db, uuid, user, first } = await createMigratedDb();
+  try {
+    await db.exec("update private.runtime set business_writes=true");
+    for (const n of [1, 2, 3]) {
+      await db.query("insert into auth.users(id,email) values($1,$2)", [
+        uuid(n),
+        `surface-${n}@gm.local`,
+      ]);
+      await user(n, () => db.query("select public.ensure_actor()"));
+    }
+    const gm = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(1),
+      ])
+    ).id;
+    const player = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(2),
+      ])
+    ).id;
+    const observer = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(3),
+      ])
+    ).id;
+    await user(1, () => db.query("select public.request_gm_access()"));
+    await db.query(
+      "update public.gm_access set status='approved' where user_id=$1",
+      [gm],
+    );
+
+    const termRoom = await user(1, () =>
+      first(
+        "select * from public.create_campaign_with_surface('地铁站控台','站长','主持人','terminal')",
+      ),
+    );
+    assert.equal(termRoom.surface_mode, "terminal");
+    assert.ok(termRoom.id && termRoom.join_code);
+
+    await db.query(
+      "insert into public.campaign_members(campaign_id,user_id,role,character_name,job_title) values($1,$2,'player','勘探员','调查员'),($1,$3,'observer','记录员','旁观者')",
+      [termRoom.id, player, observer],
+    );
+
+    const boardTerminal = (
+      await user(2, () =>
+        first("select public.get_veilboard($1) data", [termRoom.id]),
+      )
+    ).data;
+    assert.equal(boardTerminal.surfaceMode, "terminal");
+    assert.ok(
+      Object.hasOwn(boardTerminal, "music"),
+      "get_veilboard must preserve music key alongside surfaceMode",
+    );
+
+    await assert.rejects(
+      user(1, () =>
+        first(
+          "select * from public.create_campaign_with_surface('坏模式','GM','主持人','invalid_mode')",
+        ),
+      ),
+      /INVALID_SURFACE_MODE/,
+    );
+    await assert.rejects(
+      user(2, () =>
+        first("select public.set_campaign_surface_mode($1,'physical')", [
+          termRoom.id,
+        ]),
+      ),
+      /CAMPAIGN_ROLE_REQUIRED/,
+    );
+    await assert.rejects(
+      user(3, () =>
+        first("select public.set_campaign_surface_mode($1,'physical')", [
+          termRoom.id,
+        ]),
+      ),
+      /CAMPAIGN_ROLE_REQUIRED/,
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.set_campaign_surface_mode($1,'noir_comic')", [
+          termRoom.id,
+        ]),
+      ),
+      /INVALID_SURFACE_MODE/,
+    );
+
+    const switched = await user(1, () =>
+      first("select public.set_campaign_surface_mode($1,'physical') mode", [
+        termRoom.id,
+      ]),
+    );
+    assert.equal(switched.mode, "physical");
+
+    const boardPhysical = (
+      await user(2, () =>
+        first("select public.get_veilboard($1) data", [termRoom.id]),
+      )
+    ).data;
+    assert.equal(boardPhysical.surfaceMode, "physical");
+
+    const legacyRoom = await user(1, () =>
+      first("select (public.create_campaign('旧接口桌','GM','主持人')).id id"),
+    );
+    const legacyBoard = (
+      await user(1, () =>
+        first("select public.get_veilboard($1) data", [legacyRoom.id]),
+      )
+    ).data;
+    assert.equal(legacyBoard.surfaceMode, "physical");
+  } finally {
+    await db.close();
+  }
+});
+
+test("CAD-MAP 蓝图迁移：双层隔离、暗区裁切 JS/SQL 逐字节一致、暗区编辑防侧信道与棋子移动鉴权", async () => {
+  const { db, uuid, user, first } = await createMigratedDb();
+  try {
+    await db.exec("update private.runtime set business_writes=true");
+    for (const n of [1, 2, 3, 4]) {
+      await db.query("insert into auth.users(id,email) values($1,$2)", [
+        uuid(n),
+        `${n}@bp.local`,
+      ]);
+      await user(n, () => db.query("select public.ensure_actor()"));
+    }
+    const p2 = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(2),
+      ])
+    ).id;
+    const p3 = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(3),
+      ])
+    ).id;
+    const p4 = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(4),
+      ])
+    ).id;
+    const gm = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(1),
+      ])
+    ).id;
+    await user(1, () => db.query("select public.request_gm_access()"));
+    await db.query(
+      "update public.gm_access set status='approved' where user_id=$1",
+      [gm],
+    );
+
+    const room = await user(1, () =>
+      first(
+        "select * from public.create_campaign_with_surface('7号掩体','GM','主持人','terminal')",
+      ),
+    );
+    await db.query(
+      "insert into public.campaign_members(campaign_id,user_id,role,character_name,job_title) values($1,$2,'player','阿尔法','工兵'),($1,$3,'player','贝塔','电讯兵'),($1,$4,'observer','记录员','旁观者')",
+      [room.id, p2, p3, p4],
+    );
+
+    // 1. Direct private table SELECT and public blueprint table DML must be rejected for authenticated
+    await assert.rejects(
+      user(2, () => db.query("select * from private.blueprint_floor_bodies")),
+      /permission denied/i,
+    );
+    await assert.rejects(
+      user(2, () => db.query("select * from private.blueprint_tokens")),
+      /permission denied/i,
+    );
+    await assert.rejects(
+      user(1, () =>
+        db.query(
+          "insert into public.blueprint_maps(campaign_id,title) values($1,'非法直写')",
+          [room.id],
+        ),
+      ),
+      /permission denied/i,
+    );
+    await assert.rejects(
+      user(2, () =>
+        db.query("delete from public.blueprint_sync where campaign_id=$1", [
+          room.id,
+        ]),
+      ),
+      /permission denied/i,
+    );
+
+    // 2. GM creates locked map & locked floor -> PL catalog hides them and get_blueprint_floor rejects BLUEPRINT_LOCKED
+    const savedMap = (
+      await user(1, () =>
+        first(
+          "select public.save_blueprint_map($1, null, '7 号地铁掩体', 0, false) data",
+          [room.id],
+        ),
+      )
+    ).data;
+    const mapId = savedMap.map.id;
+
+    const savedFloor = (
+      await user(1, () =>
+        first(
+          "select public.save_blueprint_floor_meta($1, null, 'B1', '站台层', 0, false, 24, 16) data",
+          [mapId],
+        ),
+      )
+    ).data;
+    const floorId = savedFloor.floorHeader.id;
+
+    const plCatalogLocked = (
+      await user(2, () =>
+        first("select public.list_blueprint_catalog($1) data", [room.id]),
+      )
+    ).data;
+    assert.equal(plCatalogLocked.maps.length, 0);
+    assert.equal(plCatalogLocked.floorHeaders.length, 0);
+
+    await assert.rejects(
+      user(2, () =>
+        first("select public.get_blueprint_floor($1, false) data", [floorId]),
+      ),
+      /BLUEPRINT_LOCKED/,
+    );
+
+    // 3. Unlock map & floor, save golden body with visible + dark zones, doors, stamps, labels
+    await user(1, () =>
+      first(
+        "select public.save_blueprint_map($1, $2, '7 号地铁掩体', 0, true) data",
+        [room.id, mapId],
+      ),
+    );
+    await user(1, () =>
+      first(
+        "select public.save_blueprint_floor_meta($1, $2, 'B1', '站台层', 0, true, 24, 16) data",
+        [mapId, floorId],
+      ),
+    );
+
+    const gridW = 24;
+    const gridH = 16;
+    const walkable = createEmptyBitset(gridW, gridH);
+    const revealed = createEmptyBitset(gridW, gridH);
+    // Visible corridor (2..8, 2..6) and secret dark chamber (14..20, 8..13)
+    fillRectBits(walkable, gridW, gridH, 2, 2, 8, 6, true);
+    fillRectBits(walkable, gridW, gridH, 14, 8, 20, 13, true);
+    fillRectBits(revealed, gridW, gridH, 2, 2, 8, 6, true);
+
+    const goldenBody = {
+      walkableBitsB64: encodeBitsetBase64(walkable, gridW, gridH),
+      revealedBitsB64: encodeBitsetBase64(revealed, gridW, gridH),
+      doors: [
+        { id: "d-vis", x: 5, y: 2, orientation: "h", state: "closed" },
+        { id: "d-dark", x: 16, y: 8, orientation: "h", state: "locked" },
+      ],
+      stamps: [
+        { id: "s-vis", kind: "elevator", x: 3, y: 3, rotation: 0 },
+        { id: "s-dark", kind: "radiation", x: 16, y: 10, rotation: 90 },
+      ],
+      labels: [
+        { id: "l-vis", x: 4, y: 4, text: "站台大厅", size: "md" },
+        { id: "l-dark", x: 17, y: 11, text: "机密反应堆", size: "sm" },
+      ],
+    };
+
+    const bodySaved = (
+      await user(1, () =>
+        first(
+          "select public.save_blueprint_floor_body($1, $2, $3::jsonb) data",
+          [floorId, savedFloor.floorHeader.revision, JSON.stringify(goldenBody)],
+        ),
+      )
+    ).data;
+    const rev1 = bodySaved.revision;
+    assert.equal(rev1, savedFloor.floorHeader.revision + 1);
+    const floorRevAfterVisible = bodySaved.floorRev;
+    assert.ok(floorRevAfterVisible >= 1);
+
+    // Add tokens: public owned by PL1 (visible), public in dark zone, hidden threat in visible zone
+    const tokVis = (
+      await user(1, () =>
+        first(
+          "select public.save_blueprint_token($1, null, $2, 'pc', '阿尔法', 'A', false, 4.5, 4.5) data",
+          [floorId, p2],
+        ),
+      )
+    ).data.token;
+    const tokDark = (
+      await user(1, () =>
+        first(
+          "select public.save_blueprint_token($1, null, $2, 'npc', '失踪工兵', 'N', false, 16.5, 10.5) data",
+          [floorId, p3],
+        ),
+      )
+    ).data.token;
+    const tokHidden = (
+      await user(1, () =>
+        first(
+          "select public.save_blueprint_token($1, null, null, 'threat', '潜伏体', 'X', true, 6.5, 4.5) data",
+          [floorId],
+        ),
+      )
+    ).data.token;
+    assert.equal(tokHidden.isHidden, true);
+
+    // 4. PL get_blueprint_floor redaction matches JS redactFloorForPlayer byte-for-byte
+    const gmFull = (
+      await user(1, () =>
+        first("select public.get_blueprint_floor($1, false) data", [floorId]),
+      )
+    ).data;
+    const plView = (
+      await user(2, () =>
+        first("select public.get_blueprint_floor($1, false) data", [floorId]),
+      )
+    ).data;
+    const gmPreview = (
+      await user(1, () =>
+        first("select public.get_blueprint_floor($1, true) data", [floorId]),
+      )
+    ).data;
+
+    assert.equal(gmFull.tokens.length, 3);
+    assert.deepEqual(plView, gmPreview);
+
+    const jsRedacted = redactFloorForPlayer(
+      gmFull,
+    );
+    assert.equal(plView.walkableBitsB64, jsRedacted.walkableBitsB64);
+    assert.equal(plView.revealedBitsB64, jsRedacted.revealedBitsB64);
+    assert.deepEqual(plView.doors, jsRedacted.doors);
+    assert.deepEqual(plView.stamps, jsRedacted.stamps);
+    assert.deepEqual(plView.labels, jsRedacted.labels);
+    assert.deepEqual(
+      plView.tokens.map((t) => t.id),
+      [tokVis.id],
+    );
+    assert.deepEqual(
+      jsRedacted.tokens.map((t) => t.id),
+      [tokVis.id],
+    );
+    assert.ok(tokDark.id && tokHidden.id);
+
+    // 5. Dark-zone-only edit must NOT bump blueprint_sync.floor_rev (side-channel protection)
+    const syncBeforeDark = (
+      await user(1, () =>
+        first(
+          "select floor_rev from public.blueprint_sync where campaign_id=$1",
+          [room.id],
+        ),
+      )
+    ).floor_rev;
+    const walkableDarkEdited = createEmptyBitset(gridW, gridH);
+    fillRectBits(walkableDarkEdited, gridW, gridH, 2, 2, 8, 6, true);
+    fillRectBits(walkableDarkEdited, gridW, gridH, 12, 8, 22, 14, true);
+    const darkOnlyBody = {
+      ...goldenBody,
+      walkableBitsB64: encodeBitsetBase64(walkableDarkEdited, gridW, gridH),
+      labels: [
+        ...goldenBody.labels,
+        { id: "l-dark-2", x: 19, y: 12, text: "暗区备忘", size: "sm" },
+      ],
+    };
+    const darkSave = (
+      await user(1, () =>
+        first(
+          "select public.save_blueprint_floor_body($1, $2, $3::jsonb) data",
+          [floorId, rev1, JSON.stringify(darkOnlyBody)],
+        ),
+      )
+    ).data;
+    const rev2 = darkSave.revision;
+    assert.equal(rev2, rev1 + 1);
+    assert.equal(darkSave.floorRev, syncBeforeDark);
+
+    // 6. Conflict, size limit, and malformed body validation
+    await assert.rejects(
+      user(1, () =>
+        first(
+          "select public.save_blueprint_floor_body($1, $2, $3::jsonb) data",
+          [floorId, rev1, JSON.stringify(darkOnlyBody)],
+        ),
+      ),
+      /BLUEPRINT_CONFLICT/,
+    );
+    const hugePayload = {
+      ...darkOnlyBody,
+      labels: Array.from({ length: 160 }, (_, idx) => ({
+        id: `lbl-${idx}`,
+        x: 3,
+        y: 3,
+        text: "X".repeat(500),
+        size: "sm",
+      })),
+    };
+    await assert.rejects(
+      user(1, () =>
+        first(
+          "select public.save_blueprint_floor_body($1, $2, $3::jsonb) data",
+          [floorId, rev2, JSON.stringify(hugePayload)],
+        ),
+      ),
+      /BLUEPRINT_TOO_LARGE/,
+    );
+    await assert.rejects(
+      user(1, () =>
+        first(
+          "select public.save_blueprint_floor_body($1, $2, $3::jsonb) data",
+          [
+            floorId,
+            rev2,
+            JSON.stringify({
+              ...darkOnlyBody,
+              stamps: [{ id: "bad", kind: "unknown_kind", x: 3, y: 3, rotation: 0 }],
+            }),
+          ],
+        ),
+      ),
+      /BLUEPRINT_INVALID_BODY/,
+    );
+
+    // 7. Token move authorization, bounds, fog/wall checks, conflict & GM hidden move
+    // Other player (p3) & observer (p4) cannot move p2's token
+    await assert.rejects(
+      user(3, () =>
+        first("select public.move_blueprint_token($1, 5.5, 4.5, $2) data", [
+          tokVis.id,
+          tokVis.revision,
+        ]),
+      ),
+      /TOKEN_NOT_OWNED/,
+    );
+    await assert.rejects(
+      user(4, () =>
+        first("select public.move_blueprint_token($1, 5.5, 4.5, $2) data", [
+          tokVis.id,
+          tokVis.revision,
+        ]),
+      ),
+      /TOKEN_NOT_OWNED/,
+    );
+    // Owner PL cannot move out of bounds, into solid wall, or into dark cell
+    await assert.rejects(
+      user(2, () =>
+        first("select public.move_blueprint_token($1, 99.0, 4.5, $2) data", [
+          tokVis.id,
+          tokVis.revision,
+        ]),
+      ),
+      /BLUEPRINT_OUT_OF_BOUNDS/,
+    );
+    await assert.rejects(
+      user(2, () =>
+        first("select public.move_blueprint_token($1, 0.5, 0.5, $2) data", [
+          tokVis.id,
+          tokVis.revision,
+        ]),
+      ),
+      /BLUEPRINT_INVALID_MOVE/,
+    );
+    await assert.rejects(
+      user(2, () =>
+        first("select public.move_blueprint_token($1, 16.5, 10.5, $2) data", [
+          tokVis.id,
+          tokVis.revision,
+        ]),
+      ),
+      /BLUEPRINT_INVALID_MOVE/,
+    );
+    // Owner PL valid move on revealed walkable cell succeeds & bumps revision
+    const moved = (
+      await user(2, () =>
+        first("select public.move_blueprint_token($1, 5.5, 5.5, $2) data", [
+          tokVis.id,
+          tokVis.revision,
+        ]),
+      )
+    ).data;
+    assert.equal(moved.token.revision, tokVis.revision + 1);
+    assert.equal(moved.token.x, 5.5);
+
+    // Stale revision rejects TOKEN_CONFLICT
+    await assert.rejects(
+      user(2, () =>
+        first("select public.move_blueprint_token($1, 6.0, 5.5, $2) data", [
+          tokVis.id,
+          tokVis.revision,
+        ]),
+      ),
+      /TOKEN_CONFLICT/,
+    );
+
+    // GM can move hidden token freely without bumping floor_rev
+    const revBeforeHiddenMove = moved.floorRev;
+    const movedHidden = (
+      await user(1, () =>
+        first("select public.move_blueprint_token($1, 16.5, 10.5, $2) data", [
+          tokHidden.id,
+          tokHidden.revision,
+        ]),
+      )
+    ).data;
+    assert.equal(movedHidden.token.revision, tokHidden.revision + 1);
+    assert.equal(movedHidden.floorRev, revBeforeHiddenMove);
+
+    // Locked floor blocks PL move with BLUEPRINT_LOCKED
+    await user(1, () =>
+      first(
+        "select public.save_blueprint_floor_meta($1, $2, 'B1', '站台层', 0, false, 24, 16) data",
+        [mapId, floorId],
+      ),
+    );
+    await assert.rejects(
+      user(2, () =>
+        first("select public.move_blueprint_token($1, 5.5, 5.5, $2) data", [
+          tokVis.id,
+          moved.token.revision,
+        ]),
+      ),
+      /BLUEPRINT_LOCKED/,
+    );
+
+    // Kicked member cannot move token
+    await user(1, () =>
+      first(
+        "select public.save_blueprint_floor_meta($1, $2, 'B1', '站台层', 0, true, 24, 16) data",
+        [mapId, floorId],
+      ),
+    );
+    await db.query(
+      "delete from public.campaign_members where campaign_id=$1 and user_id=$2",
+      [room.id, p2],
+    );
+    await assert.rejects(
+      user(2, () =>
+        first("select public.move_blueprint_token($1, 5.5, 5.5, $2) data", [
+          tokVis.id,
+          moved.token.revision,
+        ]),
+      ),
+      /TOKEN_NOT_OWNED|CAMPAIGN_MEMBER_REQUIRED/,
     );
   } finally {
     await db.close();

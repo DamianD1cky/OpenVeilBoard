@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useDismissStackEntry,
+  useHasDismissStackProvider,
+} from "./dismissStack";
 import type { IndentRect } from "./PaperDialog";
 import type { Note } from "../domain/types";
 import { errorText, type BoardStore } from "../domain/boardStore";
@@ -41,7 +45,8 @@ export function ArchiveDrawer({
   store,
   notes,
   scene = null,
-  isTerminalMode = false,
+  shellKind = "counter3d",
+  noteNoun = "便签",
   onClose,
   onInspect,
   userId,
@@ -52,7 +57,8 @@ export function ArchiveDrawer({
   store: BoardStore;
   notes: Note[];
   scene?: any;
-  isTerminalMode?: boolean;
+  shellKind?: "counter3d" | "terminal2d";
+  noteNoun?: string;
   onClose: () => void;
   onInspect: (id: string) => void;
   userId: string;
@@ -60,6 +66,9 @@ export function ArchiveDrawer({
   indentRect?: IndentRect | null;
   exiting?: boolean;
 }) {
+  const isTerminalShell = shellKind === "terminal2d";
+  void noteNoun;
+  const hasDismissStack = useHasDismissStackProvider();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
@@ -90,7 +99,7 @@ export function ArchiveDrawer({
     });
   }, [allArchived, archiveIndexMap, query, filter, userId, role]);
 
-  const pageSize = isTerminalMode ? TERMINAL_PAGE_SIZE : PAGE_SIZE;
+  const pageSize = isTerminalShell ? TERMINAL_PAGE_SIZE : PAGE_SIZE;
   const pageCount = Math.max(1, Math.ceil(archived.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
   const pageItems = useMemo(
@@ -122,8 +131,14 @@ export function ArchiveDrawer({
     };
   }, [scene]);
 
+  useDismissStackEntry(
+    "archive-drawer",
+    700,
+    hasDismissStack && !exiting,
+    onClose,
+  );
   useEffect(() => {
-    if (exiting) return;
+    if (exiting || hasDismissStack) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -132,7 +147,7 @@ export function ArchiveDrawer({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, exiting]);
+  }, [onClose, exiting, hasDismissStack]);
 
   const restore = async (id: string) => {
     if (restoringId) return;
@@ -147,7 +162,7 @@ export function ArchiveDrawer({
     }
   };
 
-  if (isTerminalMode) {
+  if (isTerminalShell) {
     const stageStyle: CSSProperties | undefined = indentRect
       ? {
           left: `${indentRect.left}px`,

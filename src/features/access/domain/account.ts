@@ -79,6 +79,14 @@ const accessErrorMessages: Array<[string[], string]> = [
   [["campaign_role_required"], "你没有本房间的操作权限。"],
   [["campaign_not_active"], "本次战役已结束，不能继续修改。"],
   [
+    ["invalid_surface_mode"],
+    "无效的房间台面模式，仅支持 3D 真实台面或 2D 复古终端。",
+  ],
+  [
+    ["pgrst202"],
+    "服务器尚未部署房间台面模式锁定数据库迁移，请更新后重试。",
+  ],
+  [
     ["one_active_campaign_per_player"],
     "你已经以玩家身份参与了一场进行中的战役，暂时不能同时加入第二场。",
   ],

@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PaperDialog, type IndentRect } from "./PaperDialog";
 import { NotionNoteEditor } from "./NotionNoteEditor";
+import {
+  useDismissStackEntry,
+  useHasDismissStackProvider,
+} from "./dismissStack";
 import { plugins } from "./capabilities/registry";
 import {
   capabilityRegistry,
@@ -84,6 +88,7 @@ export function Inspector({
   onEdge,
   indentRect = null,
   initialShowTools = false,
+  onOpenChange,
 }: {
   note: Note | null;
   store: BoardStore;
@@ -96,7 +101,13 @@ export function Inspector({
   onEdge?: (edge: NoteEdge) => void;
   indentRect?: IndentRect | null;
   initialShowTools?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
+  const hasDismissStack = useHasDismissStackProvider();
+  useEffect(() => {
+    onOpenChange?.(true);
+    return () => onOpenChange?.(false);
+  }, [onOpenChange]);
   const [draft, setDraft] = useState(() =>
     note
       ? { ...note, media: initialMedia(note), burn: note.burn ?? null }
@@ -240,9 +251,25 @@ export function Inspector({
     };
   }, [scene, indentRect, sealed, mediaItems.length]);
 
-  // Capture Escape when editor is expanded so it restores split view first
+  useDismissStackEntry(
+    "inspector-expanded-editor",
+    1020,
+    hasDismissStack && editorExpanded && !lightboxOpen,
+    () => setEditorExpanded(false),
+  );
+
+  useDismissStackEntry(
+    "inspector-lightbox",
+    1100,
+    hasDismissStack && lightboxOpen,
+    () => {
+      setLightboxOpen(false);
+      scene?.closeProjectionLightbox?.();
+    },
+  );
+
   useEffect(() => {
-    if (!editorExpanded || lightboxOpen) return;
+    if (!editorExpanded || lightboxOpen || hasDismissStack) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -252,13 +279,12 @@ export function Inspector({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [editorExpanded, lightboxOpen]);
+  }, [editorExpanded, lightboxOpen, hasDismissStack]);
 
-  // Capture Escape when lightbox is open so it returns to floor projection first
   useEffect(() => {
     if (!lightboxOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !hasDismissStack) {
         e.preventDefault();
         e.stopImmediatePropagation();
         setLightboxOpen(false);
@@ -277,7 +303,7 @@ export function Inspector({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [lightboxOpen, mediaItems.length, safeSlideIndex, scene]);
+  }, [lightboxOpen, mediaItems.length, safeSlideIndex, scene, hasDismissStack]);
 
   // Auto-size giant hero title textarea
   useEffect(() => {

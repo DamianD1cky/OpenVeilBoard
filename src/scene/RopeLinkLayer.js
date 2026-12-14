@@ -158,6 +158,10 @@ function createStringMaterial({ style, color }) {
   return material;
 }
 
+export function buildRopeTagKey(edge, surfaceInk) {
+  return `${edge.label || ""}|${edge.style || "rope"}|${edge.color || ""}|${surfaceInk?.terminalMode || ""}|${surfaceInk?.renderStyle || "default"}`;
+}
+
 class ClueLineTag {
   constructor(edge, surfaceInk = null) {
     this.edge = edge;
@@ -250,6 +254,41 @@ class ClueLineTag {
     this.material.emissiveIntensity = 1;
     this.material.needsUpdate = true;
 
+    if (this.surfaceInk?.renderStyle === "noir_comic") {
+      const isHostile = vis.doubleFrame;
+      const pillPaper = isHostile ? "#f7e5e8" : "#efe9dc";
+      const accentStrip = isHostile ? "#f43f5e" : "#f5b942";
+      ctx.fillStyle = "#0b0e14";
+      ctx.fillRect(10, 10, width - 14, height - 14);
+      ctx.fillStyle = pillPaper;
+      ctx.fillRect(4, 4, width - 14, height - 14);
+      ctx.fillStyle = accentStrip;
+      ctx.fillRect(4, 4, 16, height - 14);
+      ctx.strokeStyle = "#0d1018";
+      ctx.lineWidth = 4.2;
+      ctx.strokeRect(5, 5, width - 16, height - 16);
+
+      let display = this.text;
+      if (this.direction === "both") {
+        display = `↔ ${this.text} ↔`;
+      } else if (this.direction === "forward") {
+        display = this.flipped ? `← ${this.text}` : `${this.text} →`;
+      }
+      ctx.fillStyle = "#10141f";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      let size = Math.round(height * 0.5);
+      ctx.font = `700 ${size}px ${FONT_WENKAI}`;
+      const maxW = width * 0.74;
+      while (ctx.measureText(display).width > maxW && size > 14) {
+        size -= 2;
+        ctx.font = `700 ${size}px ${FONT_WENKAI}`;
+      }
+      ctx.fillText(display, width / 2 + 4, height / 2 - 1);
+      this.texture.needsUpdate = true;
+      return;
+    }
+
     // Aged cardstock slip base
     ctx.fillStyle = vis.paper;
     ctx.fillRect(4, 4, width - 8, height - 8);
@@ -324,7 +363,7 @@ class ClueLineTag {
         link.collarB.material = nextMat;
         link.materialKey = nextKey;
       }
-      link.tagKey = `${link.edge.label || ""}|${link.edge.style || "rope"}|${link.edge.color || ""}|${this.ctx.surfaceInk?.terminalMode || ""}`;
+      link.tagKey = buildRopeTagKey(link.edge, this.ctx.surfaceInk);
       link.label?.setSurfaceInk?.(this.ctx.surfaceInk);
     }
     this.ctx.app.invalidate?.();
@@ -440,7 +479,7 @@ export class RopeLinkLayer {
         link.materialKey = materialKey;
       }
       link.edge = edge;
-      const tagKey = `${edge.label || ""}|${edge.style || "rope"}|${edge.color || ""}|${this.ctx.surfaceInk?.terminalMode || ""}`;
+      const tagKey = buildRopeTagKey(edge, this.ctx.surfaceInk);
       if (tagKey !== link.tagKey) {
         link.label?.dispose();
         link.tagKey = tagKey;
@@ -967,7 +1006,7 @@ export class RopeLinkLayer {
         link.collarB.material = nextMat;
         link.materialKey = nextKey;
       }
-      link.tagKey = `${link.edge.label || ""}|${link.edge.style || "rope"}|${link.edge.color || ""}|${this.ctx.surfaceInk?.terminalMode || ""}`;
+      link.tagKey = buildRopeTagKey(link.edge, this.ctx.surfaceInk);
       link.label?.setSurfaceInk?.(this.ctx.surfaceInk);
     }
     this.ctx.app.invalidate?.();

@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
-const url = import.meta.env.VITE_SUPABASE_URL?.trim();
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+import { recordLastRpcError } from "../diagnosticsRegistry.ts";
+const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+const url = env?.VITE_SUPABASE_URL?.trim();
+const key = env?.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
 export const isSupabaseConfigured = Boolean(url && key);
 const storageKey = url ? `sb-${new URL(url).hostname.split(".")[0]}-auth-token` : "";
 export const supabase = url && key
@@ -23,12 +25,23 @@ export async function rpc<T>(
 ): Promise<T> {
   const { data, error } = await requireSupabase().rpc(name, args);
   if (error) {
+    const code = error.code ?? "RPC_ERROR";
+    recordLastRpcError({
+      rpcName: name,
+      code,
+      message: error.message,
+      at: new Date().toISOString(),
+    });
+    if (error.code === "PGRST202") {
+      console.warn(`[veilboard] RPC migration missing: ${name}`, error.message);
+    }
     const err = new Error(
       error.code === "PGRST202"
         ? "服务器尚未部署此功能所需的数据库更新，请更新后重试。"
         : error.message,
-    ) as Error & { code?: string };
+    ) as Error & { code?: string; rpcName?: string };
     err.code = error.code;
+    err.rpcName = name;
     throw err;
   }
   return data as T;

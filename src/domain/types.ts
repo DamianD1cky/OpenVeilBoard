@@ -86,12 +86,27 @@ export interface Member {
   name: string;
   role: "gm" | "player" | "observer";
 }
+export type RuleSystemId = "generic" | "city_of_mist";
+export type RoomSurfaceMode = "physical" | "terminal";
+export interface BoardMemberRealtimeEvent {
+  userId: string;
+  name: string;
+  role: Member["role"];
+  active: boolean;
+}
+export interface BoardSubscribeHooks {
+  onMemberEvent?: (member: BoardMemberRealtimeEvent) => void;
+  onRuleSystemChange?: (ruleSystem: RuleSystemId) => void;
+  onSurfaceModeChange?: (surfaceMode: RoomSurfaceMode) => void;
+}
 export interface BoardSnapshot {
   notes: Note[];
   edges: NoteEdge[];
   clock: CampaignClockConfig;
   music: RoomMusicConfig;
   members: Member[];
+  ruleSystem?: RuleSystemId;
+  surfaceMode?: RoomSurfaceMode;
   roll: DiceRoll | null;
   loading: boolean;
   error: string;
@@ -123,10 +138,15 @@ export interface BoardRepository {
   removeEdge(id: string): Promise<void>;
   saveClock(clock: CampaignClockConfig): Promise<CampaignClockConfig>;
   saveMusic?(music: RoomMusicConfig): Promise<RoomMusicConfig>;
+  setSurfaceMode?(mode: RoomSurfaceMode): Promise<RoomSurfaceMode>;
   uploadAudio?(file: File): Promise<{ path: string; url: string; mimeType: string; sizeBytes: number }>;
   removeAudio?(path: string): Promise<void>;
   roll(notation: string, label: string): Promise<DiceRoll>;
-  subscribe(onChange: () => void, onRoll: (roll: DiceRoll) => void): () => void;
+  subscribe(
+    onChange: () => void,
+    onRoll: (roll: DiceRoll) => void,
+    hooks?: BoardSubscribeHooks,
+  ): () => void;
   imageUrl(path: string): Promise<string>;
   upload(file: File): Promise<string>;
   comment(

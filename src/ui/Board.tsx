@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -12,6 +13,20 @@ import type {
 import { createBoardStore, errorText } from "../domain/boardStore";
 import { createSupabaseRepository } from "../data/supabaseRepository";
 import { createLocalRepository } from "../data/localRepository";
+import type { NormalizedRect } from "../domain/avoidance";
+import {
+  registerSheetsDiagnostics,
+  registerSurfaceDiagnostics,
+  registerThemeDiagnostics,
+} from "../lib/diagnosticsRegistry";
+import { createSheetStore } from "../features/sheets/domain/sheetStore";
+import { createSupabaseSheetRepository } from "../features/sheets/data/supabaseSheetRepository";
+import { createLocalSheetRepository } from "../features/sheets/data/localSheetRepository";
+import {
+  SheetDrawerShell,
+  type SheetDrawerDetent,
+} from "../features/sheets/ui/SheetDrawerShell";
+import { DismissStackProvider, useDismissStackEntry } from "./dismissStack";
 import { FallbackBoard2D, type BoardCallbacks } from "./FallbackBoard2D";
 import { Inspector } from "./Inspector";
 import { NoteReaderOverlay } from "./NoteReaderOverlay";
@@ -28,6 +43,10 @@ import {
 } from "./SurfaceThemeDrawer";
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
+import { createBlueprintStore } from "../features/terminal-blueprint/blueprintStore";
+import { createLocalBlueprintRepository } from "../features/terminal-blueprint/localBlueprintRepository";
+import { createSupabaseBlueprintRepository } from "../features/terminal-blueprint/supabaseBlueprintRepository";
+import type { BlueprintViewport } from "../features/terminal-blueprint/blueprintRenderer";
 import { PhysicalClockFxOverlay } from "./PhysicalClockFxOverlay";
 import {
   normalizePhysicalPreset,
@@ -54,10 +73,9 @@ import {
 } from "../features/audio/audioPreferences.js";
 import {
   applyTrayInkTokens,
-  loadSavedPhysicalTheme,
-  loadSavedSurfaceTheme,
+  loadThemeForRoomSurfaceMode,
   resolveSurfaceTheme,
-  saveSurfaceTheme,
+  saveScopedSurfaceTheme,
 } from "../scene/surfacePresets.js";
 import {
   loadSavedLighting,
@@ -69,7 +87,12 @@ import {
   navigateBoard,
   subscribeBoardRoute,
 } from "../shared/navigation";
-import type { LightingState, NoteEdge, SurfaceTheme } from "../domain/types";
+import type {
+  LightingState,
+  NoteEdge,
+  RoomSurfaceMode,
+  SurfaceTheme,
+} from "../domain/types";
 import type { DiceRoll } from "../features/dice/types";
 import {
   RELATION_PRESETS,
@@ -95,18 +118,7 @@ const DICE_MATERIALS = [
   { id: "jade", label: "深绿翡翠" },
 ];
 
-export function Board({
-  room,
-  session,
-  scene,
-  demo,
-  accountOpen = false,
-  canManageStagingCodes = false,
-  onRooms,
-  onAccount,
-  onCloseAccount,
-  onOpenStagingCodes,
-}: {
+interface BoardProps {
   room: ActiveCampaignAccess;
   session: AppSession;
   scene: any;
@@ -117,7 +129,28 @@ export function Board({
   onAccount: () => void;
   onCloseAccount?: () => void;
   onOpenStagingCodes?: () => void;
-}) {
+}
+
+export function Board(props: BoardProps) {
+  return (
+    <DismissStackProvider>
+      <BoardInner {...props} />
+    </DismissStackProvider>
+  );
+}
+
+function BoardInner({
+  room,
+  session,
+  scene,
+  demo,
+  accountOpen = false,
+  canManageStagingCodes = false,
+  onRooms,
+  onAccount,
+  onCloseAccount,
+  onOpenStagingCodes,
+}: BoardProps) {
   const placementScene = useRef(scene);
   placementScene.current = scene;
   const store = useMemo(
@@ -127,13 +160,65 @@ export function Board({
           ? createLocalRepository(room.campaignId)
           : createSupabaseRepository(room.campaignId),
         room.campaignId,
-        { id: session.user.id, name: session.user.displayName },
+        { id: session.user.id, name: session.user.displayName, role: room.role },
         (style, preferred) =>
           boardPlacement(style, placementScene.current, preferred),
       ),
-    [room.campaignId, session.user.id, demo],
+    [room.campaignId, session.user.id, room.role, demo],
   );
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const effectiveRole =
+    state.members.find((m) => m.userId === session.user.id)?.role ?? room.role;
+  const effectiveSurfaceMode: RoomSurfaceMode =
+    state.surfaceMode ?? room.surfaceMode ?? "physical";
+  const surfaceModeSource: "db" | "fallback" | "demo" = demo
+    ? "demo"
+    : state.surfaceMode
+      ? "db"
+      : "fallback";
+  const effectiveRoom = useMemo<ActiveCampaignAccess>(
+    () => ({
+      ...room,
+      role: effectiveRole,
+      surfaceMode: effectiveSurfaceMode,
+    }),
+    [room, effectiveRole, effectiveSurfaceMode],
+  );
+  const blueprintViewportRef = useRef<BlueprintViewport | null>(null);
+  const blueprintStore = useMemo(
+    () =>
+      createBlueprintStore({
+        campaignId: room.campaignId,
+        demo,
+        actor: {
+          id: session.user.id,
+          name: session.user.displayName,
+          role: room.role,
+        },
+        repository: demo
+          ? createLocalBlueprintRepository(room.campaignId)
+          : createSupabaseBlueprintRepository(room.campaignId),
+      }),
+    [room.campaignId, demo, session.user.id],
+  );
+  useEffect(() => {
+    blueprintStore.updateActor({
+      id: session.user.id,
+      name: session.user.displayName,
+      role: effectiveRole,
+    });
+  }, [blueprintStore, session.user.id, session.user.displayName, effectiveRole]);
+  useEffect(() => {
+    blueprintViewportRef.current = null;
+    return () => {
+      blueprintStore.dispose();
+    };
+  }, [blueprintStore]);
+  useEffect(() => {
+    if (effectiveSurfaceMode !== "terminal") {
+      blueprintStore.reset();
+    }
+  }, [blueprintStore, effectiveSurfaceMode]);
   const audioPrefs = useSyncExternalStore(
     subscribeAudioPreferences,
     getAudioPreferences,
@@ -145,17 +230,43 @@ export function Board({
   >(null);
   const [surfaceTab, setSurfaceTab] = useState<SurfaceDrawerTab>("surface");
   const [surfaceTheme, setSurfaceTheme] = useState<SurfaceTheme>(() =>
-    loadSavedSurfaceTheme(room.campaignId),
+    loadThemeForRoomSurfaceMode(room.campaignId, room.surfaceMode ?? "physical"),
   );
   const [lighting, setLighting] = useState<LightingState>(
     () => loadSavedLighting(room.campaignId) as LightingState,
   );
   const lightingImmediateRef = useRef(true);
+  const prevCampaignIdRef = useRef(room.campaignId);
+  const prevSurfaceModeRef = useRef<RoomSurfaceMode>(effectiveSurfaceMode);
   useEffect(() => {
-    setSurfaceTheme(loadSavedSurfaceTheme(room.campaignId));
+    setSurfaceTheme(
+      loadThemeForRoomSurfaceMode(room.campaignId, effectiveSurfaceMode),
+    );
     lightingImmediateRef.current = true;
     setLighting(loadSavedLighting(room.campaignId) as LightingState);
   }, [room.campaignId]);
+  useEffect(() => {
+    const campaignChanged = prevCampaignIdRef.current !== room.campaignId;
+    const modeChanged = prevSurfaceModeRef.current !== effectiveSurfaceMode;
+    prevCampaignIdRef.current = room.campaignId;
+    prevSurfaceModeRef.current = effectiveSurfaceMode;
+    if (!campaignChanged && !modeChanged) return;
+    setSurfaceTheme(
+      loadThemeForRoomSurfaceMode(room.campaignId, effectiveSurfaceMode),
+    );
+    if (!campaignChanged && modeChanged) {
+      setMapOpen(false);
+      setMapMounted(false);
+      if (getBoardRoute().kind === "map") {
+        navigateBoard("/", { replace: true });
+      }
+      setLinkStart(null);
+      setQuickEdge(null);
+      setEdge(null);
+      setReaderNoteId(null);
+      setOverlay(null);
+    }
+  }, [room.campaignId, effectiveSurfaceMode]);
   useEffect(() => {
     applyTrayInkTokens(surfaceTheme, lighting);
     void scene?.setSurfaceTheme?.(surfaceTheme);
@@ -169,15 +280,17 @@ export function Board({
   const [terminalViewportRect, setTerminalViewportRect] =
     useState<IndentRect | null>(null);
   const resolvedSurface = resolveSurfaceTheme(surfaceTheme);
+  const shellKind = resolvedSurface.shellKind as "counter3d" | "terminal2d";
+  const renderStyle = resolvedSurface.renderStyle as "default" | "noir_comic";
+  const surfaceCopy = resolvedSurface.copy;
   const terminalMode = (resolvedSurface.tray.terminalMode ?? null) as
     | "green"
     | "amber"
     | "ice"
     | null;
-  const isTerminalMode = Boolean(terminalMode);
   useEffect(() => {
-    scene?.setTerminalOsMode?.(isTerminalMode);
-  }, [scene, isTerminalMode]);
+    scene?.setSurfaceDescriptor?.({ shellKind, renderStyle });
+  }, [scene, shellKind, renderStyle]);
   useEffect(() => {
     if (!scene?.setPullScreenHandler) return;
     scene.setPullScreenHandler((shouldOpen: boolean | "prepare") => {
@@ -203,10 +316,10 @@ export function Board({
   }, [scene, onCloseAccount]);
   useEffect(() => {
     return () => {
-      scene?.setTerminalOsMode?.(false);
+      scene?.setSurfaceDescriptor?.({ shellKind: "counter3d", renderStyle: "default" });
     };
   }, [scene]);
-  const activeIndentRect = isTerminalMode
+  const activeIndentRect = shellKind === "terminal2d"
     ? (terminalViewportRect ?? indentRect)
     : indentRect;
   const [edge, setEdge] = useState<NoteEdge | null>(null),
@@ -233,6 +346,126 @@ export function Board({
     [zoomLevel, setZoomLevel] = useState(1),
     [mapOpen, setMapOpen] = useState(false),
     [mapMounted, setMapMounted] = useState(false);
+  const [drawerDetent, setDrawerDetent] = useState<SheetDrawerDetent>("parked");
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1440,
+  );
+  const [mapRightPanelsWidth, setMapRightPanelsWidth] = useState(0);
+  const [collapseMapRightPanelsToken, setCollapseMapRightPanelsToken] = useState(0);
+  const sheetDrawerRef = useRef<HTMLElement | null>(null);
+  const sheetStore = useMemo(
+    () =>
+      createSheetStore(
+        demo
+          ? createLocalSheetRepository(room.campaignId)
+          : createSupabaseSheetRepository(room.campaignId),
+      ),
+    [demo, room.campaignId],
+  );
+  useEffect(() => {
+    void sheetStore.refresh();
+    return () => {
+      sheetStore.dispose();
+    };
+  }, [sheetStore]);
+  useEffect(() => {
+    if (state.ruleSystem !== undefined) {
+      sheetStore.setRuleSystemFromBoard(state.ruleSystem);
+    }
+  }, [sheetStore, state.ruleSystem]);
+  useEffect(() => {
+    registerSheetsDiagnostics(() => sheetStore.getDiagnostics());
+    return () => {
+      registerSheetsDiagnostics(null);
+    };
+  }, [sheetStore]);
+  useEffect(() => {
+    registerThemeDiagnostics(() => ({
+      worldId: resolvedSurface.worldId,
+      shellKind,
+      renderStyle,
+      presetId: resolvedSurface.presetId,
+    }));
+    return () => {
+      registerThemeDiagnostics(null);
+    };
+  }, [resolvedSurface.worldId, shellKind, renderStyle, resolvedSurface.presetId]);
+  useEffect(() => {
+    registerSurfaceDiagnostics(() => ({
+      surfaceMode: effectiveSurfaceMode,
+      surfaceModeSource,
+    }));
+    return () => {
+      registerSurfaceDiagnostics(null);
+    };
+  }, [effectiveSurfaceMode, surfaceModeSource]);
+  useEffect(() => {
+    let timer: number | null = null;
+    const onResize = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        setViewportWidth(window.innerWidth);
+      }, 140);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, []);
+  const drawerWidthPx =
+    drawerDetent === "parked"
+      ? 0
+      : drawerDetent === "compact"
+        ? Math.min(280, Math.round(viewportWidth * 0.85))
+        : Math.min(420, Math.round(viewportWidth * 0.85));
+  const rightRailInsetPx =
+    drawerDetent !== "parked" && viewportWidth >= 1040 ? drawerWidthPx + 16 : 0;
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--right-rail-inset",
+      `${rightRailInsetPx}px`,
+    );
+    return () => {
+      document.documentElement.style.setProperty("--right-rail-inset", "0px");
+    };
+  }, [rightRailInsetPx]);
+  const handleSheetDetentChange = useCallback(
+    (next: SheetDrawerDetent) => {
+      setDrawerDetent(next);
+      if (next !== "parked" && mapOpen && mapRightPanelsWidth > 0) {
+        const nextWidth =
+          next === "compact"
+            ? Math.min(280, Math.round(viewportWidth * 0.85))
+            : Math.min(420, Math.round(viewportWidth * 0.85));
+        if (viewportWidth - nextWidth - mapRightPanelsWidth < 760) {
+          setCollapseMapRightPanelsToken((token) => token + 1);
+        }
+      }
+    },
+    [mapOpen, mapRightPanelsWidth, viewportWidth],
+  );
+  const handleExpandSheetFromParked = useCallback(() => {
+    const defaultDetent: SheetDrawerDetent =
+      mapOpen || viewportWidth < 1280 ? "compact" : "full";
+    handleSheetDetentChange(defaultDetent);
+  }, [mapOpen, viewportWidth, handleSheetDetentChange]);
+  const handleFocusMapRightPanel = useCallback(() => {
+    if (drawerDetent === "parked") return;
+    const competingWidth = Math.max(mapRightPanelsWidth, 268);
+    if (viewportWidth - drawerWidthPx - competingWidth < 760) {
+      setDrawerDetent("parked");
+    }
+  }, [drawerDetent, drawerWidthPx, mapRightPanelsWidth, viewportWidth]);
+  const handleInspectorOpenChange = useCallback(
+    (isOpen: boolean) => {
+      if (isOpen && drawerDetent !== "parked" && viewportWidth < 1280) {
+        setDrawerDetent("parked");
+      }
+    },
+    [drawerDetent, viewportWidth],
+  );
   const [error, setError] = useState(""),
     [formula, setFormula] = useState("1d20"),
     [diceLabel, setDiceLabel] = useState(""),
@@ -285,13 +518,15 @@ export function Board({
       setReaderNoteId(null);
     }
     if (route.kind === "map") {
-      setMapMounted(true);
+      if (effectiveSurfaceMode === "physical") {
+        setMapMounted(true);
+      }
       setMapOpen(true);
       navigateBoard("/", { replace: true });
     } else if (route.kind !== "home") {
       setMapOpen(false);
     }
-  }, [route.kind]);
+  }, [route.kind, effectiveSurfaceMode]);
   useEffect(() => {
     if (overlay || edge || roomMenu) {
       setReaderNoteId(null);
@@ -335,6 +570,7 @@ export function Board({
     const onMapHotkey = (e: KeyboardEvent) => {
       if (route.kind !== "home" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key.toLowerCase() !== "m") return;
+      if (effectiveSurfaceMode === "terminal" && mapOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -352,13 +588,17 @@ export function Board({
         setOverlay(null);
         setEdge(null);
         setReaderNoteId(null);
-        setMapMounted(true);
+        if (effectiveSurfaceMode === "physical") {
+          setMapMounted(true);
+        }
         setMapOpen((prev) => !prev);
         return;
       }
       if (!mapOpen && !readerNoteId && !overlay && !edge && !roomMenu && !accountOpen) {
         e.preventDefault();
-        setMapMounted(true);
+        if (effectiveSurfaceMode === "physical") {
+          setMapMounted(true);
+        }
         setMapOpen(true);
       }
     };
@@ -366,6 +606,7 @@ export function Board({
     return () => window.removeEventListener("keydown", onMapHotkey);
   }, [
     route.kind,
+    effectiveSurfaceMode,
     mapOpen,
     readerNoteId,
     overlay,
@@ -464,6 +705,7 @@ export function Board({
     label = "",
     noteId?: string,
     fromCorner = false,
+    options?: { closeOverlay?: boolean },
   ): Promise<DiceRoll | null> {
     sourceNote.current = noteId;
     rollFromCorner.current = fromCorner;
@@ -473,7 +715,9 @@ export function Board({
     setError("");
     try {
       const dice = await store.roll(notation, label);
-      close();
+      if (options?.closeOverlay !== false) {
+        close();
+      }
       if (noteId) {
         const note = store.getSnapshot().notes.find((n) => n.id === noteId);
         if (note && (note.authorId === session.user.id || room.role === "gm"))
@@ -499,7 +743,7 @@ export function Board({
     setSavingRollNote(true);
     setError("");
     try {
-      const snapshotFile = isTerminalMode
+      const snapshotFile = shellKind === "terminal2d"
         ? null
         : await scene?.captureDiceSnapshot?.().catch(() => null);
       let imagePath: string | null = null;
@@ -991,7 +1235,7 @@ export function Board({
       !otherModalOpen,
   );
   const activeModal = Boolean(otherModalOpen || readerOpen);
-  const activeAvoidZone = useMemo(() => {
+  const menuAvoidZone = useMemo<NormalizedRect | null>(() => {
     if (route.kind !== "home") return null;
     if (accountOpen) return TRAY_MENU_ZONES.account;
     if (readerOpen) return TRAY_MENU_ZONES.reader;
@@ -1004,9 +1248,43 @@ export function Board({
     if (roomMenu) return TRAY_MENU_ZONES.roomMenu;
     return null;
   }, [route.kind, accountOpen, readerOpen, overlay, edge, roomMenu]);
+  const drawerAvoidZone = useMemo<NormalizedRect | null>(() => {
+    if (route.kind !== "home" || mapOpen || drawerDetent === "parked") {
+      return null;
+    }
+    const drawerOuterWidth = drawerWidthPx + 12;
+    if (indentRect && indentRect.width > 0) {
+      const rectLeft = viewportWidth - drawerOuterWidth;
+      const rectRight = viewportWidth;
+      const left = Math.max(
+        -0.5,
+        Math.min(0.5, (rectLeft - indentRect.left) / indentRect.width - 0.5),
+      );
+      const right = Math.max(
+        -0.5,
+        Math.min(0.5, (rectRight - indentRect.left) / indentRect.width - 0.5),
+      );
+      if (right <= left) return null;
+      return { left, right, top: -0.5, bottom: 0.5, preferDir: "left" };
+    }
+    const frac = Math.min(0.95, drawerOuterWidth / Math.max(320, viewportWidth));
+    return {
+      left: Math.max(-0.5, 0.5 - frac),
+      right: 0.5,
+      top: -0.5,
+      bottom: 0.5,
+      preferDir: "left",
+    };
+  }, [route.kind, mapOpen, drawerDetent, drawerWidthPx, indentRect, viewportWidth]);
+  const activeAvoidZones = useMemo<NormalizedRect[] | null>(() => {
+    const zones: NormalizedRect[] = [];
+    if (menuAvoidZone) zones.push(menuAvoidZone);
+    if (drawerAvoidZone) zones.push(drawerAvoidZone);
+    return zones.length ? zones : null;
+  }, [menuAvoidZone, drawerAvoidZone]);
   useEffect(() => {
-    scene?.setAvoidanceZone?.(activeAvoidZone);
-  }, [scene, activeAvoidZone]);
+    scene?.setAvoidanceZone?.(activeAvoidZones);
+  }, [scene, activeAvoidZones]);
   useEffect(() => {
     if (activeModal) {
       setHoveredDice(null);
@@ -1017,18 +1295,15 @@ export function Board({
       setQuickEdge(null);
     }
   }, [activeModal]);
-  useEffect(() => {
-    if (!linkStart && !quickEdge) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setLinkStart(null);
-        setQuickEdge(null);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [linkStart, quickEdge]);
+  useDismissStackEntry(
+    "board-link-mode",
+    500,
+    Boolean(linkStart || quickEdge),
+    () => {
+      setLinkStart(null);
+      setQuickEdge(null);
+    },
+  );
   useEffect(() => {
     if (!scene?.onIndentRect) {
       setIndentRect(null);
@@ -1063,9 +1338,9 @@ export function Board({
     );
     const fromCorner = rollFromCorner.current;
     rollFromCorner.current = false;
-    if (scene && !isTerminalMode) scene.dice.throw(state.roll, material, { fromCorner });
+    if (scene && shellKind === "counter3d") scene.dice.throw(state.roll, material, { fromCorner });
     else setResult(state.roll);
-  }, [state.roll, scene, material, isTerminalMode]);
+  }, [state.roll, scene, material, shellKind]);
   const hoverNote = state.notes.find((n) => n.id === hovered) ?? null;
   const pullNote = archivePullId
     ? (state.notes.find((n) => n.id === archivePullId) ?? null)
@@ -1137,7 +1412,12 @@ export function Board({
       (lighting.brightness < 0.94 && lighting.contrast > 1.25),
   );
   const showCornerBar = route.kind === "home" && !mapOpen;
-  const roomMenuOpen = roomMenu && showCornerBar;
+  const cadMapOpen =
+    mapOpen && effectiveSurfaceMode === "terminal" && route.kind === "home";
+  const roomMenuOpen =
+    roomMenu &&
+    route.kind === "home" &&
+    (!mapOpen || effectiveSurfaceMode === "terminal");
   const roomMenuPresence = usePresence(roomMenuOpen, 185);
   const surfacePresence = usePresence(overlay === "surface", 185);
   const clockPresence = usePresence(overlay === "clock", 185);
@@ -1169,7 +1449,7 @@ export function Board({
   const zoomPillPresence = usePresence(zoomPillOpen, 150);
   const floorClockHidden =
     route.kind !== "home" ||
-    (mapOpen && isTerminalMode) ||
+    (mapOpen && shellKind === "terminal2d") ||
     Boolean(
       overlay === "clock" ||
         overlay === "music" ||
@@ -1184,11 +1464,11 @@ export function Board({
   useEffect(() => {
     scene?.setEventClock?.(floorClockHidden ? null : activeFloorClock);
   }, [scene, floorClockHidden, activeFloorClock]);
-  const prevTerminalModeRef = useRef(isTerminalMode);
+  const prevShellKindRef = useRef(shellKind);
   useEffect(() => {
-    const wasTerminal = prevTerminalModeRef.current;
-    prevTerminalModeRef.current = isTerminalMode;
-    if (wasTerminal && !isTerminalMode && scene) {
+    const prevShell = prevShellKindRef.current;
+    prevShellKindRef.current = shellKind;
+    if (prevShell === "terminal2d" && shellKind === "counter3d" && scene) {
       const targetId = readerNoteId ?? focusedNoteId;
       if (targetId) {
         const note = store.getSnapshot().notes.find((n) => n.id === targetId);
@@ -1197,7 +1477,7 @@ export function Board({
         }
       }
     }
-  }, [isTerminalMode, scene, readerNoteId, focusedNoteId, store]);
+  }, [shellKind, scene, readerNoteId, focusedNoteId, store]);
   const handleSurfaceMenu = (id: string) => {
     if (id === "room") {
       const next = !roomMenu;
@@ -1241,7 +1521,9 @@ export function Board({
       setOverlay(null);
       setEdge(null);
       setReaderNoteId(null);
-      setMapMounted(true);
+      if (effectiveSurfaceMode === "physical") {
+        setMapMounted(true);
+      }
       setMapOpen((prev) => !prev);
       return;
     }
@@ -1267,7 +1549,7 @@ export function Board({
     const list: Array<{ id: string; label: string; active: boolean }> = [];
     if (room.role !== "observer") {
       list.push(
-        { id: "new", label: "＋ 便签", active: false },
+        { id: "new", label: `＋ ${surfaceCopy.noteNoun}`, active: false },
         { id: "dice", label: "投骰", active: overlay === "dice" },
       );
     } else {
@@ -1275,14 +1557,14 @@ export function Board({
     }
     list.push(
       { id: "search", label: "检索", active: overlay === "search" },
-      ...(isTerminalMode ? [{ id: "map", label: "投影地图", active: mapOpen }] : []),
+      ...(shellKind === "terminal2d" ? [{ id: "map", label: "工程蓝图", active: cadMapOpen }] : []),
       { id: "surface", label: "台面", active: overlay === "surface" },
     );
     if (!demo) {
       list.push({ id: "account", label: "账号", active: accountOpen });
     }
     return list;
-  }, [room.role, overlay, accountOpen, demo, mapOpen, isTerminalMode]);
+  }, [room.role, overlay, accountOpen, demo, cadMapOpen, shellKind, surfaceCopy.noteNoun]);
   useEffect(() => {
     scene?.setSurfaceMenu?.({
       roomName: room.name,
@@ -1291,7 +1573,7 @@ export function Board({
     });
   }, [scene, room.name, roomMenu, surfaceMenuItems]);
   useEffect(() => {
-    if (!scene || !showCornerBar || !activeModal || isTerminalMode) return;
+    if (!scene || !showCornerBar || !activeModal || shellKind === "terminal2d") return;
     const onMove = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && target.classList.contains("tray-overlay-stage")) {
@@ -1352,12 +1634,31 @@ export function Board({
       trayPreset,
     };
     setSurfaceTheme(next);
-    saveSurfaceTheme(room.campaignId, next);
+    saveScopedSurfaceTheme(room.campaignId, "terminal", next);
+  };
+  const handleChangeRoomSurfaceMode = async (
+    nextMode: RoomSurfaceMode,
+    preferredTheme?: SurfaceTheme,
+  ) => {
+    if (preferredTheme) {
+      saveScopedSurfaceTheme(room.campaignId, nextMode, preferredTheme);
+    }
+    await store.setSurfaceMode(nextMode);
+    if (preferredTheme) {
+      setSurfaceTheme(preferredTheme);
+    }
   };
   const handleExitTerminal = () => {
-    const next = loadSavedPhysicalTheme(room.campaignId);
-    setSurfaceTheme(next);
-    saveSurfaceTheme(room.campaignId, next);
+    if (effectiveRole !== "gm") return;
+    const confirmed =
+      typeof window === "undefined" ||
+      window.confirm(
+        "确定将全房台面模式切换回「真实 3D 台面」吗？所有在线成员将立即同步切换；3D 幕布地图与 2D 工程蓝图相互独立存储，不会互相转换。",
+      );
+    if (!confirmed) return;
+    void store.setSurfaceMode("physical").catch((cause) => {
+      setError(errorText(cause));
+    });
   };
   const handleQuickCreateNote = async (title: string, body: string) => {
     try {
@@ -1489,6 +1790,16 @@ export function Board({
       bridge.current.onMusic?.();
     } else if (target === "archive") {
       bridge.current.onOpenArchive();
+    } else if (target === "map") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setOverlay(null);
+      setEdge(null);
+      setReaderNoteId(null);
+      if (effectiveSurfaceMode === "physical") {
+        setMapMounted(true);
+      }
+      setMapOpen(true);
     } else {
       handleSurfaceMenu(target);
     }
@@ -1534,9 +1845,9 @@ export function Board({
     : undefined;
   return (
     <>
-      {isTerminalMode && terminalMode && (
+      {shellKind === "terminal2d" && terminalMode && (
         <TerminalDesktop
-          room={room}
+          room={effectiveRoom}
           session={session}
           demo={demo}
           notes={state.notes}
@@ -1556,6 +1867,11 @@ export function Board({
           roomMenuOpen={roomMenu}
           accountOpen={accountOpen}
           activeModal={activeModal}
+          cadMapOpen={cadMapOpen}
+          blueprintStore={blueprintStore}
+          members={state.members}
+          blueprintViewportRef={blueprintViewportRef}
+          onCloseMap={() => setMapOpen(false)}
           linkStart={linkStart}
           quickEdgeId={quickEdge?.id ?? null}
           focusedNoteId={focusedNoteId}
@@ -1582,7 +1898,7 @@ export function Board({
           onSendTerminalChat={handleSendTerminalChat}
         />
       )}
-      {!scene && !isTerminalMode && (
+      {!scene && shellKind === "counter3d" && (
         <FallbackBoard2D
           notes={state.notes}
           edges={state.edges}
@@ -1591,10 +1907,11 @@ export function Board({
           onEdge={setEdge}
           hovered={hovered}
           disabled={activeModal}
-          avoidZone={activeAvoidZone}
+          avoidZone={activeAvoidZones}
+          renderStyle={renderStyle}
         />
       )}
-      {!isTerminalMode && (
+      {shellKind === "counter3d" && (
         <PhysicalClockFxOverlay
           clock={activeFloorClock}
           scene={scene}
@@ -1608,7 +1925,7 @@ export function Board({
           }}
         />
       )}
-      {showCornerBar && !scene && !isTerminalMode && (
+      {showCornerBar && !scene && shellKind === "counter3d" && (
         <div
           className={`corner-bar ${indentRect ? "in-tray" : ""} ${isDarkTray ? "on-dark" : "on-light"}`}
           style={cornerBarStyle}
@@ -1676,22 +1993,6 @@ export function Board({
             >
               检索
             </button>
-            {isTerminalMode && (
-              <button
-                aria-pressed={mapOpen}
-                onClick={() => {
-                  onCloseAccount?.();
-                  setRoomMenu(false);
-                  setOverlay(null);
-                  setEdge(null);
-                  setMapMounted(true);
-                  setMapOpen((prev) => !prev);
-                }}
-                title="开启/关闭桌面地图投影 (M / Shift+M)"
-              >
-                投影地图
-              </button>
-            )}
             <button
               aria-pressed={overlay === "surface"}
               onClick={() => {
@@ -1745,9 +2046,9 @@ export function Board({
                 setOverlay("surface");
               }}
             >
-              {isTerminalMode ? "终端外观" : "台面纹理"}
+              {surfaceCopy.surfaceMenuTitle}
             </button>
-            {!isTerminalMode && (
+            {shellKind === "counter3d" && (
               <button
                 role="menuitem"
                 onClick={() => {
@@ -1789,7 +2090,7 @@ export function Board({
           </div>
         </TrayOverlay>
       )}
-      {scene && !isTerminalMode && (
+      {scene && shellKind === "counter3d" && (
         <div className="scene-accessibility">
           <button onClick={() => handleSurfaceMenu("room")}>{room.name}</button>
           {surfaceMenuItems.map((item) => (
@@ -1808,7 +2109,7 @@ export function Board({
             ))}
         </div>
       )}
-      {!isTerminalMode && (
+      {shellKind === "counter3d" && (
         <HoverDeck
           note={hoverNote}
           edges={
@@ -1914,7 +2215,7 @@ export function Board({
           </form>
         </div>
       )}
-      {!isTerminalMode && dockHintPresence.mounted && dockHintShown && (
+      {shellKind === "counter3d" && dockHintPresence.mounted && dockHintShown && (
         <div
           className={`dice-dock-hint ${dockHintPresence.state === "exiting" ? "exiting" : ""}`}
           style={dockHintStyle}
@@ -1947,7 +2248,7 @@ export function Board({
           key={`${selectedId ?? "new"}:${inspectorOpenTools ? "tools" : "body"}`}
           note={currentNote}
           store={store}
-          scene={isTerminalMode ? null : scene}
+          scene={shellKind === "terminal2d" ? null : scene}
           userId={session.user.id}
           role={room.role}
           initialShowTools={inspectorOpenTools}
@@ -1966,6 +2267,7 @@ export function Board({
             setEdge(e);
           }}
           indentRect={activeIndentRect}
+          onOpenChange={handleInspectorOpenChange}
         />
       )}
       {route.kind === "note" && !currentNote && state.notes.length > 0 && (
@@ -1978,7 +2280,7 @@ export function Board({
           <p className="empty-box">这张便签可能已被移除或归属其他房间。</p>
         </PaperDialog>
       )}
-      {mapMounted && (
+      {mapMounted && effectiveSurfaceMode === "physical" && (
         <TacticalMapView
           campaignId={room.campaignId}
           role={room.role}
@@ -1990,7 +2292,10 @@ export function Board({
           modalBlocked={Boolean(
             overlay || readerNoteId || accountOpen || edge || roomMenu,
           )}
-          scene3d={isTerminalMode ? null : scene}
+          scene3d={shellKind === "terminal2d" ? null : scene}
+          collapseMapRightPanelsToken={collapseMapRightPanelsToken}
+          onRightPanelsWidthChange={setMapRightPanelsWidth}
+          onFocusRightPanel={handleFocusMapRightPanel}
           onClose={() => {
             setOverlay(null);
             setMapOpen(false);
@@ -2003,7 +2308,7 @@ export function Board({
               navigateBoard("/archive");
             }
             openReader(noteId);
-            if (!mapOpen && !isTerminalMode && target && !target.archivedAt) {
+            if (!mapOpen && shellKind === "counter3d" && target && !target.archivedAt) {
               scene?.focusNote?.(noteId);
             }
           }}
@@ -2019,8 +2324,9 @@ export function Board({
         <ArchiveDrawer
           notes={state.notes}
           store={store}
-          scene={isTerminalMode ? null : scene}
-          isTerminalMode={isTerminalMode}
+          scene={shellKind === "terminal2d" ? null : scene}
+          shellKind={shellKind}
+          noteNoun={surfaceCopy.noteNoun}
           userId={session.user.id}
           role={room.role}
           onClose={close}
@@ -2068,7 +2374,7 @@ export function Board({
           }}
           onDelete={(id) => {
             setReaderNoteId(null);
-            if (!isTerminalMode && scene?.burnNote && route.kind === "home") {
+            if (shellKind === "counter3d" && scene?.burnNote && route.kind === "home") {
               setTimeout(() => {
                 scene.burnNote(id, () => safe(store.remove(id)));
               }, 220);
@@ -2078,7 +2384,7 @@ export function Board({
           }}
         />
       )}
-      {!isTerminalMode && zoomPillPresence.mounted && (
+      {shellKind === "counter3d" && zoomPillPresence.mounted && (
         <div
           className={`tray-zoom-pill ${zoomPillPresence.state === "exiting" ? "exiting" : ""}`}
           style={
@@ -2124,9 +2430,19 @@ export function Board({
           onTabChange={setSurfaceTab}
           indentRect={activeIndentRect}
           exiting={surfacePresence.state === "exiting"}
+          role={effectiveRole}
+          roomSurfaceMode={effectiveSurfaceMode}
+          onChangeRoomSurfaceMode={handleChangeRoomSurfaceMode}
           onChange={(next) => {
+            const nextShell = resolveSurfaceTheme(next).shellKind;
+            if (
+              (effectiveSurfaceMode === "terminal" && nextShell !== "terminal2d") ||
+              (effectiveSurfaceMode === "physical" && nextShell === "terminal2d")
+            ) {
+              return;
+            }
             setSurfaceTheme(next);
-            saveSurfaceTheme(room.campaignId, next);
+            saveScopedSurfaceTheme(room.campaignId, effectiveSurfaceMode, next);
           }}
           onChangeLighting={(next, immediate = false) => {
             lightingImmediateRef.current = immediate;
@@ -2168,7 +2484,8 @@ export function Board({
           edges={state.edges}
           userId={session.user.id}
           role={room.role}
-          isTerminalMode={isTerminalMode}
+          shellKind={shellKind}
+          noteNoun={surfaceCopy.noteNoun}
           indentRect={activeIndentRect}
           exiting={searchPresence.state === "exiting"}
           onClose={() => setOverlay(null)}
@@ -2186,7 +2503,7 @@ export function Board({
               openReader(noteId);
               return;
             }
-            if (!isTerminalMode) {
+            if (shellKind === "counter3d") {
               scene?.focusNote?.(noteId);
             }
           }}
@@ -2200,7 +2517,7 @@ export function Board({
               navigateBoard("/");
             }
             openReader(noteId);
-            if (!mapOpen && !isTerminalMode && target && !target.archivedAt) {
+            if (!mapOpen && shellKind === "counter3d" && target && !target.archivedAt) {
               scene?.focusNote?.(noteId);
             }
           }}
@@ -2221,7 +2538,8 @@ export function Board({
           edge={edgeShown}
           store={store}
           role={room.role}
-          isTerminalMode={isTerminalMode}
+          shellKind={shellKind}
+          edgeNoun={surfaceCopy.edgeNoun}
           onClose={close}
           indentRect={activeIndentRect}
           exiting={edgePresence.state === "exiting"}
@@ -2232,10 +2550,10 @@ export function Board({
           menu="dice"
           title={
             room.role === "observer"
-              ? isTerminalMode
+              ? shellKind === "terminal2d"
                 ? "RNG_LOG // 投骰记录"
                 : "近期投骰记录"
-              : isTerminalMode
+              : shellKind === "terminal2d"
                 ? "RNG_SIM // 终端模拟骰子"
                 : "投掷骰子"
           }
@@ -2281,14 +2599,14 @@ export function Board({
                     value={diceLabel}
                     onChange={(e) => setDiceLabel(e.target.value)}
                     placeholder={
-                      isTerminalMode
+                      shellKind === "terminal2d"
                         ? "例如 侦查、理智检定、伤害（也可在下方 DOS 敲 r 1d20）"
                         : "例如 侦查、理智检定、伤害"
                     }
                     maxLength={48}
                   />
                 </label>
-                {!isTerminalMode && (
+                {shellKind === "counter3d" && (
                   <div className="tray-form-field">
                     <span>材质</span>
                     <div className="dice-material-pills">
@@ -2312,7 +2630,7 @@ export function Board({
                   </p>
                 )}
                 <div className="tray-overlay-footer">
-                  {!isTerminalMode && diceDocked && (
+                  {shellKind === "counter3d" && diceDocked && (
                     <button
                       type="button"
                       className="tray-ghost-btn"
@@ -2331,10 +2649,10 @@ export function Board({
                     disabled={rolling}
                   >
                     {rolling
-                      ? isTerminalMode
+                      ? shellKind === "terminal2d"
                         ? "采样中…"
                         : "投掷中…"
-                      : isTerminalMode
+                      : shellKind === "terminal2d"
                         ? "执行模拟投掷"
                         : "投掷"}
                   </button>
@@ -2410,7 +2728,7 @@ export function Board({
                           disabled={savingRollNote}
                           onClick={() => void saveRollAsPolaroid(item)}
                         >
-                          {isTerminalMode ? "贴成档案" : "贴成便签"}
+                          贴成{surfaceCopy.noteNoun}
                         </button>
                       </div>
                     )}
@@ -2421,7 +2739,7 @@ export function Board({
           </section>
         </TrayOverlay>
       )}
-      {resultPresence.mounted && resultShown?.result && !isTerminalMode && (
+      {resultPresence.mounted && resultShown?.result && shellKind === "counter3d" && (
         <div
           className={`dice-result ${resultPresence.state === "exiting" ? "exiting" : ""}`}
           role="status"
@@ -2459,6 +2777,28 @@ export function Board({
           </button>
         </div>
       )}
+      <SheetDrawerShell
+        store={sheetStore}
+        detent={drawerDetent}
+        onDetentChange={handleSheetDetentChange}
+        onExpandFromParked={handleExpandSheetFromParked}
+        role={room.role}
+        userId={session.user.id}
+        members={state.members}
+        demo={demo}
+        readOnly={room.status !== "active"}
+        drawerRef={sheetDrawerRef}
+        onFocusDrawer={() => {
+          if (drawerDetent !== "parked" && mapOpen && mapRightPanelsWidth > 0) {
+            if (viewportWidth - drawerWidthPx - mapRightPanelsWidth < 760) {
+              setCollapseMapRightPanelsToken((token) => token + 1);
+            }
+          }
+        }}
+        onRoll={({ notation, label }) => {
+          void roll(notation, label, undefined, false, { closeOverlay: false });
+        }}
+      />
     </>
   );
 }

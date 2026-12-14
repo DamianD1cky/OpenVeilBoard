@@ -1,6 +1,14 @@
 import { requireSupabase, rpc } from "../lib/supabase/client";
-import type { BoardRepository, Note } from "../domain/types";
+import type {
+  BoardRepository,
+  BoardSubscribeHooks,
+  Member,
+  Note,
+  RoomSurfaceMode,
+  RuleSystemId,
+} from "../domain/types";
 import type { DiceRoll } from "../features/dice/types";
+import { createSignedUrlCache } from "./signedUrlCache";
 import {
   normalizeCampaignClock,
   materializeCampaignClock,
@@ -15,7 +23,11 @@ import { validateDiceNotation } from "../features/dice/engine";
 import { legacyToNormalized } from "../domain/geometry.js";
 export function createSupabaseRepository(campaignId: string): BoardRepository {
   const client = requireSupabase();
-  const urlCache = new Map<string, { url: string; until: number }>();
+  const mediaUrlCache = createSignedUrlCache(
+    client.storage.from("campaign-media"),
+    { ttlSeconds: 1800, chunkSize: 50 },
+  );
+  const noteMediaPaths = new Map<string, string[]>();
   const audioUrlCache = new Map<string, { url: string; until: number }>();
   const extKey = `veilboard:note-ext:${campaignId}`;
   const musicFallbackKey = `veilboard:music-local:${campaignId}`;
@@ -166,17 +178,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     return local;
   }
   async function imageUrl(path: string) {
-    const cached = urlCache.get(path);
-    if (cached && cached.until > Date.now()) return cached.url;
-    const { data, error } = await client.storage
-      .from("campaign-media")
-      .createSignedUrl(path, 3600);
-    if (error) throw error;
-    urlCache.set(path, {
-      url: data.signedUrl,
-      until: Date.now() + 50 * 60_000,
-    });
-    return data.signedUrl;
+    return mediaUrlCache.get(path);
   }
   async function audioUrl(path: string): Promise<string | null> {
     if (!path) return null;
@@ -242,6 +244,15 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       rawCardStyle === "dossier" && storedExt?.cardStyle === "id_card"
         ? "id_card"
         : rawCardStyle;
+    const trackedPaths = [
+      ...new Set(
+        [coverPath, ...media.map((item) => item.path)].filter(
+          (path): path is string => Boolean(path),
+        ),
+      ),
+    ];
+    if (trackedPaths.length) noteMediaPaths.set(r.id, trackedPaths);
+    else noteMediaPaths.delete(r.id);
     return {
       id: r.id,
       campaignId,
@@ -274,8 +285,22 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       supportsRoomMusicRpc = Boolean(
         data && typeof data === "object" && "music" in data,
       );
+      const rawNotes = Array.isArray(data.notes) ? data.notes : [];
+      const prefetchPaths: string[] = [];
+      for (const item of rawNotes) {
+        if (item?.image_path) prefetchPaths.push(item.image_path);
+        if (Array.isArray(item?.media)) {
+          for (const mediaItem of item.media) {
+            if (mediaItem?.path) prefetchPaths.push(mediaItem.path);
+          }
+        }
+      }
+      if (prefetchPaths.length) {
+        await mediaUrlCache.getMany(prefetchPaths).catch(() => {});
+      }
+      noteMediaPaths.clear();
       return {
-        notes: await Promise.all((data.notes ?? []).map(mapNote)),
+        notes: await Promise.all(rawNotes.map(mapNote)),
         edges: (data.edges ?? []).map((e: any) => ({
           id: e.id,
           fromNoteId: e.from_note_id,
@@ -288,12 +313,21 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         music: await hydrateMusic(
           supportsRoomMusicRpc ? data.music : readLocalMusicFallback(),
         ),
+        surfaceMode:
+          data.surfaceMode === "terminal" ? "terminal" : "physical",
         members: (data.members ?? []).map((m: any) => ({
           userId: m.user_id,
           name: m.character_name,
           role: m.role,
         })),
       };
+    },
+    async setSurfaceMode(mode: RoomSurfaceMode) {
+      const saved = await rpc<string>("set_campaign_surface_mode", {
+        p_campaign_id: campaignId,
+        p_surface_mode: mode,
+      });
+      return saved === "terminal" ? "terminal" : "physical";
     },
     async create(note) {
       if (!supportsExtendedFields) {
@@ -322,7 +356,11 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         p_id: id,
       });
       deleteLocalExt(id);
-      urlCache.clear();
+      const paths = noteMediaPaths.get(id);
+      if (paths?.length) {
+        mediaUrlCache.evictMany(paths);
+      }
+      noteMediaPaths.delete(id);
     },
     async saveEdge(edge) {
       const r = await rpc<any>("save_veilboard_edge", {
@@ -444,16 +482,11 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         throw new Error(data?.error ?? error?.message ?? "投骰失败。");
       return data as DiceRoll;
     },
-    subscribe(onChange, onRoll) {
+    subscribe(onChange, onRoll, hooks?: BoardSubscribeHooks) {
       const channel = client.channel(
         `veilboard:${campaignId}:${crypto.randomUUID()}`,
       );
-      for (const table of [
-        "notes",
-        "note_links",
-        "campaign_settings",
-        "campaign_members",
-      ]) {
+      for (const table of ["notes", "note_links"]) {
         for (const event of ["INSERT", "UPDATE"] as const)
           channel.on(
             "postgres_changes",
@@ -465,13 +498,105 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
             },
             onChange,
           );
-        // Supabase cannot filter DELETE events by a non-primary-key column.
         channel.on(
           "postgres_changes",
           { event: "DELETE", schema: "public", table },
           onChange,
         );
       }
+      channel.on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "campaign_settings",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | null;
+          const rawRule = row?.rule_system;
+          if (rawRule === "generic" || rawRule === "city_of_mist") {
+            hooks?.onRuleSystemChange?.(rawRule as RuleSystemId);
+          }
+          const rawSurface = row?.surface_mode;
+          if (rawSurface === "physical" || rawSurface === "terminal") {
+            hooks?.onSurfaceModeChange?.(rawSurface);
+          }
+          onChange();
+        },
+      );
+      channel.on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "campaign_settings",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | null;
+          const rawRule = row?.rule_system;
+          if (rawRule === "generic" || rawRule === "city_of_mist") {
+            hooks?.onRuleSystemChange?.(rawRule as RuleSystemId);
+          }
+          const rawSurface = row?.surface_mode;
+          if (rawSurface === "physical" || rawSurface === "terminal") {
+            hooks?.onSurfaceModeChange?.(rawSurface);
+          }
+          onChange();
+        },
+      );
+      channel.on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "campaign_settings" },
+        onChange,
+      );
+      channel.on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "campaign_members",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onChange,
+      );
+      channel.on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "campaign_members",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | null;
+          if (
+            hooks?.onMemberEvent &&
+            row &&
+            typeof row.user_id === "string" &&
+            typeof row.character_name === "string" &&
+            (row.role === "gm" ||
+              row.role === "player" ||
+              row.role === "observer") &&
+            typeof row.active === "boolean"
+          ) {
+            hooks.onMemberEvent({
+              userId: row.user_id,
+              name: row.character_name,
+              role: row.role as Member["role"],
+              active: row.active,
+            });
+            return;
+          }
+          onChange();
+        },
+      );
+      channel.on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "campaign_members" },
+        onChange,
+      );
       channel.on(
         "postgres_changes",
         {
@@ -522,7 +647,8 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         }
         void client.removeChannel(musicChannel);
         void client.removeChannel(channel);
-        urlCache.clear();
+        mediaUrlCache.clear();
+        noteMediaPaths.clear();
         audioUrlCache.clear();
       };
     },

@@ -960,9 +960,19 @@ export class MapCanvasEngine {
     e.preventDefault();
   };
 
+  private isTypingOrDrawerElement(node: EventTarget | Element | null): boolean {
+    if (!(node instanceof Element)) return false;
+    if (/INPUT|TEXTAREA|SELECT/.test(node.tagName)) return true;
+    if ((node as HTMLElement).isContentEditable) return true;
+    return Boolean(node.closest("[data-sheet-drawer]"));
+  }
+
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.paused) return;
-    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? "")) {
+    if (
+      this.isTypingOrDrawerElement(e.target) ||
+      this.isTypingOrDrawerElement(document.activeElement)
+    ) {
       return;
     }
     if (e.code === "Space") {

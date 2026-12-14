@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
@@ -15,13 +16,20 @@ import type {
 } from "../access/domain/types";
 import type { CampaignClockConfig } from "../campaign/domain/campaignClock";
 import type { DiceRoll } from "../dice/types";
-import type { Note, NoteEdge } from "../../domain/types";
+import type { Member, Note, NoteEdge } from "../../domain/types";
+import { CadMapWindow } from "../terminal-blueprint/CadMapWindow";
+import type { BlueprintViewport } from "../terminal-blueprint/blueprintRenderer";
+import type { BlueprintStore } from "../terminal-blueprint/blueprintStore";
 import { visibleEdges } from "../../domain/geometry.js";
 import { canReadNote } from "../../domain/capabilityRegistry";
 import { parseEdgeLabel } from "../../domain/edgeRelations";
 import type { BoardCallbacks } from "../../ui/FallbackBoard2D";
 import type { IndentRect } from "../../ui/PaperDialog";
 import { useClockText } from "../../ui/useClockText";
+import {
+  useDismissStackEntry,
+  useHasDismissStackProvider,
+} from "../../ui/dismissStack";
 import { TerminalAsciiDiceLayer } from "./TerminalAsciiDiceLayer";
 import {
   CALM_SCREEN_FX,
@@ -101,6 +109,11 @@ interface TerminalDesktopProps {
   roomMenuOpen: boolean;
   accountOpen: boolean;
   activeModal: boolean;
+  cadMapOpen?: boolean;
+  blueprintStore?: BlueprintStore;
+  members?: Member[];
+  blueprintViewportRef?: MutableRefObject<BlueprintViewport | null>;
+  onCloseMap?: () => void;
   linkStart: string | null;
   quickEdgeId: string | null;
   focusedNoteId?: string | null;
@@ -186,6 +199,11 @@ export function TerminalDesktop({
   roomMenuOpen,
   accountOpen,
   activeModal,
+  cadMapOpen = false,
+  blueprintStore,
+  members = [],
+  blueprintViewportRef,
+  onCloseMap,
   linkStart,
   quickEdgeId,
   focusedNoteId = null,
@@ -222,6 +240,8 @@ export function TerminalDesktop({
 
   const [consoleExpanded, setConsoleExpanded] = useState(false);
   const [clockMenuOpen, setClockMenuOpen] = useState(false);
+  const [consoleFocused, setConsoleFocused] = useState(false);
+  const hasDismissStack = useHasDismissStackProvider();
   const [screenFx, setScreenFx] =
     useState<TerminalScreenGlitchState>(CALM_SCREEN_FX);
   const [interruptAlert, setInterruptAlert] =
@@ -368,6 +388,24 @@ export function TerminalDesktop({
     }
   }, [floorClocks, pushLogs]);
 
+  useDismissStackEntry(
+    "terminal-clock-menu",
+    500,
+    hasDismissStack && clockMenuOpen,
+    () => setClockMenuOpen(false),
+  );
+
+  useDismissStackEntry(
+    "terminal-dos-console",
+    500,
+    hasDismissStack && consoleFocused,
+    () => {
+      setCommandInput("");
+      inputRef.current?.blur();
+      setConsoleFocused(false);
+    },
+  );
+
   useEffect(() => {
     if (!clockMenuOpen) return;
     const onOutside = (e: PointerEvent) => {
@@ -377,7 +415,7 @@ export function TerminalDesktop({
       }
     };
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setClockMenuOpen(false);
+      if (e.key === "Escape" && !hasDismissStack) setClockMenuOpen(false);
     };
     window.addEventListener("pointerdown", onOutside);
     window.addEventListener("keydown", onEsc);
@@ -385,7 +423,7 @@ export function TerminalDesktop({
       window.removeEventListener("pointerdown", onOutside);
       window.removeEventListener("keydown", onEsc);
     };
-  }, [clockMenuOpen]);
+  }, [clockMenuOpen, hasDismissStack]);
 
   // Measure the CRT OS desktop viewport so every overlay (Reader, Inspector, Surface, Clock, Music, Edge, Map)
   // opens cleanly inside the monitor screen between the menubar and DOS console.
@@ -429,7 +467,7 @@ export function TerminalDesktop({
   // Global `/` or `` ` `` shortcut focuses the DOS command input when idle.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (activeModal) return;
+      if (activeModal || cadMapOpen) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (
@@ -452,7 +490,7 @@ export function TerminalDesktop({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeModal, zoom, pan]);
+  }, [activeModal, cadMapOpen, zoom, pan]);
 
   const activeNotes = useMemo(() => sortDesktopNotes(notes), [notes]);
   const activeFloorClockNote = useMemo(
@@ -698,7 +736,7 @@ export function TerminalDesktop({
   };
 
   const handleViewportPointerDown = (e: ReactPointerEvent) => {
-    if (activeModal || e.button !== 0) return;
+    if (activeModal || cadMapOpen || e.button !== 0) return;
     if (linkStart) {
       callbacks.onBlank();
       return;
@@ -744,7 +782,7 @@ export function TerminalDesktop({
   };
 
   const handleWheel = (e: ReactWheelEvent) => {
-    if (activeModal) return;
+    if (activeModal || cadMapOpen) return;
     if ((e.target as HTMLElement)?.closest(".term-os-console")) return;
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
@@ -886,6 +924,20 @@ export function TerminalDesktop({
         onSwitchTerminalPreset,
         onExitTerminal,
         onOpenOverlay,
+        onCloseMap,
+        onSelectMapFloor: async (floorCode: string) => {
+          if (!blueprintStore) {
+            return { ok: false, message: "CAD-MAP 模块尚未就绪" };
+          }
+          if (blueprintStore.getSnapshot().floorHeaders.length === 0) {
+            await blueprintStore.open();
+          }
+          return blueprintStore.selectFloorByCode(floorCode);
+        },
+        getMapStatus: () =>
+          blueprintStore
+            ? blueprintStore.getStatusSummary()
+            : "CAD-MAP // NOT_INITIALIZED",
       };
       const result = await executeDosCommand(commandText, ctx);
       if (result.clear) {
@@ -973,7 +1025,7 @@ export function TerminalDesktop({
       }
       return;
     }
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !hasDismissStack) {
       e.preventDefault();
       setCommandInput("");
       inputRef.current?.blur();
@@ -1076,13 +1128,13 @@ export function TerminalDesktop({
             </defs>
           </svg>
           <div
-            className={`term-os-screen-inner fx-${screenFx.phase} ${screenFx.beam.active ? "beam-active" : ""} ${screenFx.collapseFlash ? "beam-collapse" : ""}`}
+            className={`term-os-screen-inner fx-${cadMapOpen ? "idle" : screenFx.phase} ${!cadMapOpen && screenFx.beam.active ? "beam-active" : ""} ${!cadMapOpen && screenFx.collapseFlash ? "beam-collapse" : ""}`}
             style={
               {
-                "--screen-shake-x": `${screenFx.shakeX}px`,
-                "--screen-shake-y": `${screenFx.shakeY}px`,
-                "--screen-skew": `${screenFx.skewDeg}deg`,
-                "--screen-glitch-intensity": screenFx.intensity,
+                "--screen-shake-x": `${cadMapOpen ? 0 : screenFx.shakeX}px`,
+                "--screen-shake-y": `${cadMapOpen ? 0 : screenFx.shakeY}px`,
+                "--screen-skew": `${cadMapOpen ? 0 : screenFx.skewDeg}deg`,
+                "--screen-glitch-intensity": cadMapOpen ? 0 : screenFx.intensity,
               } as CSSProperties
             }
           >
@@ -1142,8 +1194,9 @@ export function TerminalDesktop({
                 </button>
                 <button
                   type="button"
-                  className="term-os-nav-btn"
+                  className={`term-os-nav-btn ${cadMapOpen ? "active" : ""}`}
                   onClick={() => onMenuAction("map")}
+                  title="打开/收起 CAD-MAP 工程蓝图"
                 >
                   地图
                 </button>
@@ -1743,15 +1796,27 @@ export function TerminalDesktop({
               roll={activeDiceRoll}
               canSave={room.role !== "observer"}
               saving={savingRollNote}
+              interactive={!cadMapOpen}
               onReroll={(notation, label) => void onDosRoll(notation, label)}
               onSaveNote={onSaveRollNote}
               onClear={onClearDiceRoll}
             />
+            {cadMapOpen && blueprintStore && blueprintViewportRef && (
+              <CadMapWindow
+                store={blueprintStore}
+                role={room.role}
+                userId={session.user.id}
+                members={members}
+                terminalMode={terminalMode}
+                viewportRef={blueprintViewportRef}
+                onCollapse={() => onCloseMap?.()}
+              />
+            )}
           </main>
 
           {/* Bottom Docked DOS Command Console */}
           <section
-            className={`term-os-console ${consoleExpanded ? "expanded" : "compact"}`}
+            className={`term-os-console ${consoleExpanded ? "expanded" : "compact"}${cadMapOpen && !consoleExpanded ? " compact-map-mode" : ""}`}
             aria-label="DOS 命令行终端"
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -1858,6 +1923,8 @@ export function TerminalDesktop({
                   className="term-os-input"
                   type="text"
                   value={commandInput}
+                  onFocus={() => setConsoleFocused(true)}
+                  onBlur={() => setConsoleFocused(false)}
                   onChange={(e) => {
                     setCommandInput(e.target.value);
                     setHistoryCursor(-1);

@@ -21,7 +21,8 @@ export function EdgeDialog({
   edge,
   store,
   role,
-  isTerminalMode = false,
+  shellKind = "counter3d",
+  edgeNoun = "连线",
   onClose,
   indentRect = null,
   exiting = false,
@@ -29,7 +30,8 @@ export function EdgeDialog({
   edge: NoteEdge;
   store: BoardStore;
   role: string;
-  isTerminalMode?: boolean;
+  shellKind?: "counter3d" | "terminal2d";
+  edgeNoun?: string;
   onClose: () => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
@@ -41,11 +43,12 @@ export function EdgeDialog({
   const [color, setColor] = useState(edge.color);
   const [error, setError] = useState("");
   const readonly = role === "observer";
+  const isTerminalShell = shellKind === "terminal2d";
 
   return (
     <TrayOverlay
       menu="edge"
-      title={isTerminalMode ? "关系标签" : "关系纸签"}
+      title={isTerminalShell ? `${edgeNoun} 标签` : `${edgeNoun}纸签`}
       onClose={onClose}
       exiting={exiting}
       indentRect={indentRect}
@@ -74,7 +77,7 @@ export function EdgeDialog({
         </div>
       )}
       <label className="tray-form-field">
-        <span>{isTerminalMode ? "关系标签" : "纸签文字"}</span>
+        <span>{isTerminalShell ? "关系标签" : "纸签文字"}</span>
         <input
           value={text}
           maxLength={100}
@@ -100,7 +103,7 @@ export function EdgeDialog({
           ))}
         </div>
       </div>
-      {!isTerminalMode && (
+      {!isTerminalShell && (
         <label className="tray-form-field">
           <span>线材</span>
           <select
@@ -138,7 +141,7 @@ export function EdgeDialog({
               }
             }}
           >
-            删除连线
+            删除{edgeNoun}
           </button>
           <button
             type="button"
@@ -157,7 +160,7 @@ export function EdgeDialog({
               }
             }}
           >
-            {isTerminalMode ? "保存标签" : "挂上纸签"}
+            {isTerminalShell ? "保存标签" : "挂上纸签"}
           </button>
         </div>
       )}

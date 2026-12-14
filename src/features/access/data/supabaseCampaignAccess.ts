@@ -10,6 +10,11 @@ import type {
   CampaignJoinRequest,
   ActiveCampaignAccess,
 } from "../domain/types";
+import type { RoomSurfaceMode } from "../../../domain/types";
+import {
+  extractCampaignSurfaceMode,
+  queryWithSurfaceModeFallback,
+} from "../domain/surfaceAccess";
 import type { EmployeePosition } from "../../campaign/domain/types";
 import {
   campaignThemePacks,
@@ -49,17 +54,8 @@ function toRequest(r: RemoteRequest): CampaignJoinRequest {
 }
 export async function getActiveCampaigns(): Promise<ActiveCampaignAccess[]> {
   const session = await requireSupabaseSession();
-  const { data, error } = await requireSupabase()
-    .from("campaign_members")
-    .select(
-      "campaign_id,role,character_name,job_title,joined_at,campaign:campaigns!inner(name,join_code,status)",
-    )
-    .eq("user_id", session.user.id)
-    .eq("active", true)
-    .eq("campaign.status", "active")
-    .order("joined_at", { ascending: false });
-  if (error) throw error;
-  const rows = data as unknown as Array<{
+  const supabase = requireSupabase();
+  type CampaignMemberRow = {
     campaign_id: string;
     role: ActiveCampaignAccess["role"];
     character_name: string;
@@ -69,9 +65,47 @@ export async function getActiveCampaigns(): Promise<ActiveCampaignAccess[]> {
       name: string;
       join_code: string;
       status: "active" | "archived";
+      campaign_settings?:
+        | { surface_mode?: string | null }
+        | Array<{ surface_mode?: string | null }>
+        | null;
     };
-  }>;
-  return rows.map((row) => ({
+  };
+  const { data: rows } = await queryWithSurfaceModeFallback<CampaignMemberRow[]>(
+    async () =>
+      (await supabase
+        .from("campaign_members")
+        .select(
+          "campaign_id,role,character_name,job_title,joined_at,campaign:campaigns!inner(name,join_code,status,campaign_settings(surface_mode))",
+        )
+        .eq("user_id", session.user.id)
+        .eq("active", true)
+        .eq("campaign.status", "active")
+        .order("joined_at", { ascending: false })) as unknown as {
+        data: CampaignMemberRow[] | null;
+        error: unknown;
+      },
+    async () =>
+      (await supabase
+        .from("campaign_members")
+        .select(
+          "campaign_id,role,character_name,job_title,joined_at,campaign:campaigns!inner(name,join_code,status)",
+        )
+        .eq("user_id", session.user.id)
+        .eq("active", true)
+        .eq("campaign.status", "active")
+        .order("joined_at", { ascending: false })) as unknown as {
+        data: CampaignMemberRow[] | null;
+        error: unknown;
+      },
+    (cause) => {
+      console.warn(
+        "[veilboard] campaign_settings.surface_mode missing; falling back to physical mode",
+        cause,
+      );
+    },
+  );
+  return (rows ?? []).map((row) => ({
     campaignId: row.campaign_id,
     name: row.campaign.name,
     joinCode: row.campaign.join_code,
@@ -80,6 +114,7 @@ export async function getActiveCampaigns(): Promise<ActiveCampaignAccess[]> {
     characterName: row.character_name,
     jobTitle: row.job_title,
     joinedAt: row.joined_at,
+    surfaceMode: extractCampaignSurfaceMode(row.campaign),
   }));
 }
 interface GmAccessRow {
@@ -151,14 +186,22 @@ export async function createCampaign(input: {
   characterName: string;
   jobTitle?: string;
   themePack?: CampaignThemePackId;
+  surfaceMode?: RoomSurfaceMode;
 }): Promise<string> {
   const pack = campaignThemePacks[input.themePack ?? "veil"];
   const jobTitle = input.jobTitle?.trim() || pack.gmJobTitle;
-  const row = await rpc<{ id: string }>("create_campaign", {
+  const surfaceMode: RoomSurfaceMode =
+    input.surfaceMode === "terminal" ? "terminal" : "physical";
+  const created = await rpc<
+    Array<{ id: string; join_code?: string; surface_mode?: string }> | { id: string }
+  >("create_campaign_with_surface", {
     p_name: input.name.trim(),
     p_character_name: input.characterName.trim(),
     p_job_title: jobTitle,
+    p_surface_mode: surfaceMode,
   });
+  const row = Array.isArray(created) ? created[0] : created;
+  if (!row?.id) throw new Error("创建房间失败，未返回房间 ID。");
   if ((input.themePack ?? "veil") === "crisis_diner") {
     await rpc("update_board_appearance", {
       p_campaign_id: row.id,

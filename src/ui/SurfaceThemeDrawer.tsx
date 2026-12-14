@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import {
   DEFAULT_SURFACE_THEME,
+  NOIR_COMIC_THEME_PRESETS,
+  NOIR_FRAME_MATERIAL_IDS,
+  NOIR_TRAY_MATERIAL_IDS,
   PHYSICAL_MATERIAL_IDS,
   PHYSICAL_THEME_PRESETS,
   SURFACE_MATERIALS,
   TERMINAL_FRAME_MATERIAL_IDS,
   TERMINAL_THEME_PRESETS,
   TERMINAL_TRAY_MATERIAL_IDS,
-  loadSavedPhysicalTheme,
-  loadSavedTerminalTheme,
+  loadSavedWorldTheme,
   resolveSurfaceTheme,
 } from "../scene/surfacePresets.js";
 import {
@@ -28,7 +30,13 @@ import {
   PHYSICAL_CLOCK_PRESETS,
   normalizePhysicalOverridePreset,
 } from "../scene/physicalClockFx";
-import type { GoboPattern, LightingState, SurfaceTheme } from "../domain/types";
+import type {
+  GoboPattern,
+  LightingState,
+  Member,
+  RoomSurfaceMode,
+  SurfaceTheme,
+} from "../domain/types";
 import type { IndentRect } from "./PaperDialog";
 import { TrayOverlay } from "./TrayOverlay";
 
@@ -39,6 +47,12 @@ const TERMINAL_FRAME_OPTIONS = TERMINAL_FRAME_MATERIAL_IDS.map(
   (id) => (SURFACE_MATERIALS as Record<string, any>)[id],
 ).filter(Boolean);
 const TERMINAL_TRAY_OPTIONS = TERMINAL_TRAY_MATERIAL_IDS.map(
+  (id) => (SURFACE_MATERIALS as Record<string, any>)[id],
+).filter(Boolean);
+const NOIR_FRAME_OPTIONS = NOIR_FRAME_MATERIAL_IDS.map(
+  (id) => (SURFACE_MATERIALS as Record<string, any>)[id],
+).filter(Boolean);
+const NOIR_TRAY_OPTIONS = NOIR_TRAY_MATERIAL_IDS.map(
   (id) => (SURFACE_MATERIALS as Record<string, any>)[id],
 ).filter(Boolean);
 
@@ -182,6 +196,9 @@ export function SurfaceThemeDrawer({
   onClose,
   indentRect = null,
   exiting = false,
+  role,
+  roomSurfaceMode,
+  onChangeRoomSurfaceMode,
 }: {
   campaignId?: string;
   theme: SurfaceTheme;
@@ -193,66 +210,129 @@ export function SurfaceThemeDrawer({
   onClose: () => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
+  role?: Member["role"];
+  roomSurfaceMode?: RoomSurfaceMode;
+  onChangeRoomSurfaceMode?: (
+    mode: RoomSurfaceMode,
+    preferredTheme?: SurfaceTheme,
+  ) => Promise<void> | void;
 }) {
   const [tab, setTab] = useState<SurfaceDrawerTab>(initialTab);
+  const [pendingRoomMode, setPendingRoomMode] = useState<{
+    targetWorld: "physical" | "terminal" | "noir_comic";
+    targetRoomMode: RoomSurfaceMode;
+  } | null>(null);
+  const [switchingMode, setSwitchingMode] = useState(false);
+  const [switchError, setSwitchError] = useState("");
   const crtPrefs = useSyncExternalStore(
     subscribeCrtPrefs,
     loadCrtPrefs,
     () => DEFAULT_CRT_PREFS,
   );
   const resolvedTheme = resolveSurfaceTheme(theme);
-  const isTerminalTray = Boolean(resolvedTheme.tray.terminalMode);
-  const lastPhysicalRef = useRef<SurfaceTheme>(
-    loadSavedPhysicalTheme(campaignId) ?? { ...DEFAULT_SURFACE_THEME },
-  );
-  const lastTerminalRef = useRef<SurfaceTheme>(
-    loadSavedTerminalTheme(campaignId),
-  );
+  const worldId = resolvedTheme.worldId as "physical" | "terminal" | "noir_comic";
+  const isTerminalShell = resolvedTheme.shellKind === "terminal2d";
+  const canSwitchRoomSurfaceMode = !roomSurfaceMode || role === "gm";
+  const visibleWorlds: Array<"physical" | "terminal" | "noir_comic"> =
+    !roomSurfaceMode || canSwitchRoomSurfaceMode
+      ? ["physical", "terminal", "noir_comic"]
+      : roomSurfaceMode === "terminal"
+        ? ["terminal"]
+        : ["physical", "noir_comic"];
+  const lastWorldThemeRef = useRef<Record<"physical" | "terminal" | "noir_comic", SurfaceTheme>>({
+    physical: loadSavedWorldTheme("physical", campaignId) ?? { ...DEFAULT_SURFACE_THEME },
+    terminal: loadSavedWorldTheme("terminal", campaignId),
+    noir_comic: loadSavedWorldTheme("noir_comic", campaignId),
+  });
   useEffect(() => {
-    lastPhysicalRef.current =
-      loadSavedPhysicalTheme(campaignId) ?? { ...DEFAULT_SURFACE_THEME };
-    lastTerminalRef.current = loadSavedTerminalTheme(campaignId);
+    lastWorldThemeRef.current = {
+      physical: loadSavedWorldTheme("physical", campaignId) ?? { ...DEFAULT_SURFACE_THEME },
+      terminal: loadSavedWorldTheme("terminal", campaignId),
+      noir_comic: loadSavedWorldTheme("noir_comic", campaignId),
+    };
   }, [campaignId]);
   useEffect(() => {
-    if (isTerminalTray) {
-      lastTerminalRef.current = {
-        presetId: resolvedTheme.presetId,
-        framePreset: resolvedTheme.frameId,
-        trayPreset: resolvedTheme.trayId,
-      };
-    } else {
-      lastPhysicalRef.current = {
-        presetId: resolvedTheme.presetId,
-        framePreset: resolvedTheme.frameId,
-        trayPreset: resolvedTheme.trayId,
-      };
+    lastWorldThemeRef.current[worldId] = {
+      presetId: resolvedTheme.presetId,
+      framePreset: resolvedTheme.frameId,
+      trayPreset: resolvedTheme.trayId,
+    };
+  }, [worldId, resolvedTheme.presetId, resolvedTheme.frameId, resolvedTheme.trayId]);
+  const switchThemeWorld = (targetWorld: "physical" | "terminal" | "noir_comic") => {
+    if (targetWorld === worldId) return;
+    const targetRoomMode: RoomSurfaceMode =
+      targetWorld === "terminal" ? "terminal" : "physical";
+    if (roomSurfaceMode && targetRoomMode !== roomSurfaceMode) {
+      if (!canSwitchRoomSurfaceMode) return;
+      setSwitchError("");
+      setPendingRoomMode({ targetWorld, targetRoomMode });
+      return;
     }
-  }, [isTerminalTray, resolvedTheme.presetId, resolvedTheme.frameId, resolvedTheme.trayId]);
-  const switchThemeWorld = (world: "physical" | "terminal") => {
-    if (world === "terminal" && !isTerminalTray) {
-      onChange({ ...loadSavedTerminalTheme(campaignId) });
-    } else if (world === "physical" && isTerminalTray) {
-      onChange({ ...loadSavedPhysicalTheme(campaignId) });
+    setPendingRoomMode(null);
+    setSwitchError("");
+    const nextTheme = { ...loadSavedWorldTheme(targetWorld, campaignId) };
+    onChange(nextTheme);
+    if (targetWorld === "noir_comic" && lighting.presetId !== "custom") {
+      const defaultPresetId = resolveSurfaceTheme(nextTheme).defaultLightingPresetId;
+      const preset = LIGHTING_PRESETS.find((item) => item.id === defaultPresetId);
+      if (preset) {
+        onChangeLighting({ ...preset.state } as LightingState, false);
+      }
     }
   };
-  const visiblePresets = isTerminalTray
-    ? TERMINAL_THEME_PRESETS
-    : PHYSICAL_THEME_PRESETS;
-  const frameOptions = isTerminalTray
-    ? TERMINAL_FRAME_OPTIONS
-    : PHYSICAL_MATERIAL_OPTIONS;
-  const trayOptions = isTerminalTray
-    ? TERMINAL_TRAY_OPTIONS
-    : PHYSICAL_MATERIAL_OPTIONS;
+  const confirmRoomSurfaceModeSwitch = async () => {
+    if (!pendingRoomMode || switchingMode) return;
+    const { targetWorld, targetRoomMode } = pendingRoomMode;
+    const nextTheme = { ...loadSavedWorldTheme(targetWorld, campaignId) };
+    setSwitchingMode(true);
+    setSwitchError("");
+    try {
+      if (onChangeRoomSurfaceMode) {
+        await onChangeRoomSurfaceMode(targetRoomMode, nextTheme);
+      } else {
+        onChange(nextTheme);
+      }
+      if (targetWorld === "noir_comic" && lighting.presetId !== "custom") {
+        const defaultPresetId = resolveSurfaceTheme(nextTheme).defaultLightingPresetId;
+        const preset = LIGHTING_PRESETS.find((item) => item.id === defaultPresetId);
+        if (preset) {
+          onChangeLighting({ ...preset.state } as LightingState, false);
+        }
+      }
+      setPendingRoomMode(null);
+    } catch (cause) {
+      setSwitchError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSwitchingMode(false);
+    }
+  };
+  const visiblePresets =
+    worldId === "terminal"
+      ? TERMINAL_THEME_PRESETS
+      : worldId === "noir_comic"
+        ? NOIR_COMIC_THEME_PRESETS
+        : PHYSICAL_THEME_PRESETS;
+  const frameOptions =
+    worldId === "terminal"
+      ? TERMINAL_FRAME_OPTIONS
+      : worldId === "noir_comic"
+        ? NOIR_FRAME_OPTIONS
+        : PHYSICAL_MATERIAL_OPTIONS;
+  const trayOptions =
+    worldId === "terminal"
+      ? TERMINAL_TRAY_OPTIONS
+      : worldId === "noir_comic"
+        ? NOIR_TRAY_OPTIONS
+        : PHYSICAL_MATERIAL_OPTIONS;
   useEffect(() => {
-    setTab(isTerminalTray ? "surface" : initialTab);
-  }, [initialTab, isTerminalTray]);
+    setTab(isTerminalShell ? "surface" : initialTab);
+  }, [initialTab, isTerminalShell]);
   const selectTab = (next: SurfaceDrawerTab) => {
-    if (isTerminalTray && next === "lighting") return;
+    if (isTerminalShell && next === "lighting") return;
     setTab(next);
     onTabChange?.(next);
   };
-  const effectiveTab: SurfaceDrawerTab = isTerminalTray ? "surface" : tab;
+  const effectiveTab: SurfaceDrawerTab = isTerminalShell ? "surface" : tab;
 
   const patchLighting = (
     patch: Partial<LightingState>,
@@ -292,7 +372,7 @@ export function SurfaceThemeDrawer({
     crtPrefs.physicalPreset,
   );
 
-  const headerTabs = isTerminalTray ? undefined : (
+  const headerTabs = isTerminalShell ? undefined : (
     <div className="tray-tabs" role="tablist" aria-label="台面与光影">
       <button
         type="button"
@@ -319,10 +399,10 @@ export function SurfaceThemeDrawer({
     <TrayOverlay
       menu="surface"
       title={
-        isTerminalTray
-          ? "终端外观"
+        isTerminalShell
+          ? resolvedTheme.copy.surfaceMenuTitle
           : effectiveTab === "surface"
-            ? "台面材质"
+            ? resolvedTheme.copy.surfaceMenuTitle
             : "光影氛围"
       }
       headerContent={headerTabs}
@@ -332,26 +412,94 @@ export function SurfaceThemeDrawer({
     >
       {effectiveTab === "surface" ? (
         <>
-          <div className="surface-world-switch" role="group" aria-label="主题体系切换">
-            <button
-              type="button"
-              className={`surface-world-btn ${!isTerminalTray ? "active" : ""}`}
-              aria-pressed={!isTerminalTray}
-              onClick={() => switchThemeWorld("physical")}
-            >
-              <strong>真实台面</strong>
-              <small>木 / 布 / 皮 / 实体纸卡</small>
-            </button>
-            <button
-              type="button"
-              className={`surface-world-btn ${isTerminalTray ? "active" : ""}`}
-              aria-pressed={isTerminalTray}
-              onClick={() => switchThemeWorld("terminal")}
-            >
-              <strong>复古终端</strong>
-              <small>复古 OS 桌面 / DOS 命令行</small>
-            </button>
+          <div
+            className="surface-world-switch"
+            role="group"
+            aria-label="主题体系切换"
+            style={{
+              gridTemplateColumns: `repeat(${visibleWorlds.length}, minmax(0, 1fr))`,
+            }}
+          >
+            {visibleWorlds.includes("physical") && (
+              <button
+                type="button"
+                className={`surface-world-btn ${worldId === "physical" ? "active" : ""}`}
+                aria-pressed={worldId === "physical"}
+                disabled={switchingMode}
+                onClick={() => switchThemeWorld("physical")}
+              >
+                <strong>物理桌面</strong>
+                <small>木 / 布 / 皮 / 实体纸卡</small>
+              </button>
+            )}
+            {visibleWorlds.includes("terminal") && (
+              <button
+                type="button"
+                className={`surface-world-btn ${worldId === "terminal" ? "active" : ""}`}
+                aria-pressed={worldId === "terminal"}
+                disabled={switchingMode}
+                onClick={() => switchThemeWorld("terminal")}
+              >
+                <strong>复古终端</strong>
+                <small>复古 OS 桌面 / DOS 命令行</small>
+              </button>
+            )}
+            {visibleWorlds.includes("noir_comic") && (
+              <button
+                type="button"
+                className={`surface-world-btn ${worldId === "noir_comic" ? "active" : ""}`}
+                aria-pressed={worldId === "noir_comic"}
+                disabled={switchingMode}
+                onClick={() => switchThemeWorld("noir_comic")}
+              >
+                <strong>迷雾黑漫</strong>
+                <small>墨线网点 / 百叶光影 / 漫画分镜</small>
+              </button>
+            )}
           </div>
+
+          {roomSurfaceMode && !canSwitchRoomSurfaceMode && (
+            <p className="surface-world-lock-note">
+              {roomSurfaceMode === "terminal"
+                ? "当前房间已锁定为复古 2D 终端模式（仅 GM 可切换台面体系）；你可自由调节个人荧光屏配色与机箱外框。"
+                : "当前房间已锁定为真实 3D 台面模式（仅 GM 可切换至终端）；你可在物理桌面与迷雾黑漫之间自由切换个人观感。"}
+            </p>
+          )}
+
+          {pendingRoomMode && (
+            <div className="surface-mode-confirm" role="alertdialog" aria-label="确认切换全房台面模式">
+              <p>
+                即将把全房台面模式切换为
+                {pendingRoomMode.targetRoomMode === "terminal"
+                  ? "「复古 2D 终端」"
+                  : "「真实 3D 台面」"}
+                ，所有在线成员将立即同步切换。3D 幕布地图与 2D 工程蓝图相互独立存储，不会互相转换。
+              </p>
+              {switchError && <p className="tray-auth-error">{switchError}</p>}
+              <div className="surface-mode-confirm-actions">
+                <button
+                  type="button"
+                  className="tray-ghost-btn"
+                  disabled={switchingMode}
+                  onClick={() => {
+                    setPendingRoomMode(null);
+                    setSwitchError("");
+                  }}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="tray-chip"
+                  aria-pressed="true"
+                  disabled={switchingMode}
+                  onClick={() => void confirmRoomSurfaceModeSwitch()}
+                >
+                  {switchingMode ? "切换中…" : "确认全房切换"}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="surface-floating-list">
             {visiblePresets.map((preset) => {
@@ -387,7 +535,7 @@ export function SurfaceThemeDrawer({
 
           <div className="surface-floating-mix">
             <label>
-              <span>{isTerminalTray ? "机箱外框" : "外框材质"}</span>
+              <span>{isTerminalShell ? "机箱外框" : worldId === "noir_comic" ? "分镜外框" : "外框材质"}</span>
               <select
                 value={resolvedTheme.frameId}
                 onChange={(e) =>
@@ -407,7 +555,7 @@ export function SurfaceThemeDrawer({
               </select>
             </label>
             <label>
-              <span>{isTerminalTray ? "荧光屏幕" : "内槽材质"}</span>
+              <span>{isTerminalShell ? "荧光屏幕" : worldId === "noir_comic" ? "分镜台面" : "内槽材质"}</span>
               <select
                 value={resolvedTheme.trayId}
                 onChange={(e) =>
@@ -428,7 +576,7 @@ export function SurfaceThemeDrawer({
             </label>
           </div>
 
-          {isTerminalTray && (
+          {isTerminalShell && (
             <div className="crt-prefs-row" role="group" aria-label="终端界面显示">
               <span className="crt-prefs-label">终端视效</span>
               <div className="crt-prefs-actions">

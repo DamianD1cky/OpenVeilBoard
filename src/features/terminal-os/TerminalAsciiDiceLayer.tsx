@@ -365,6 +365,7 @@ export function TerminalAsciiDiceLayer({
   roll,
   canSave,
   saving,
+  interactive = true,
   onReroll,
   onSaveNote,
   onClear,
@@ -372,6 +373,7 @@ export function TerminalAsciiDiceLayer({
   roll: DiceRoll | null;
   canSave: boolean;
   saving: boolean;
+  interactive?: boolean;
   onReroll: (notation: string, label: string) => void;
   onSaveNote: (roll: DiceRoll) => void;
   onClear: () => void;
@@ -538,7 +540,7 @@ export function TerminalAsciiDiceLayer({
   };
 
   useEffect(() => {
-    if (!roll?.result || settled) return;
+    if (!interactive || !roll?.result || settled) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -557,19 +559,22 @@ export function TerminalAsciiDiceLayer({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [roll, settled]);
+  }, [interactive, roll, settled]);
 
   if (!roll?.result) return null;
 
   return (
-    <div className="term-ascii-dice-overlay" aria-live="polite">
+    <div
+      className={`term-ascii-dice-overlay${interactive ? "" : " non-interactive"}`}
+      aria-live="polite"
+    >
       <canvas
         ref={canvasRef}
         className={`term-ascii-dice-canvas ${settled ? "settled" : "rolling"}`}
-        onClick={!settled ? skipAnimation : undefined}
+        onClick={interactive && !settled ? skipAnimation : undefined}
       />
 
-      {settled &&
+      {interactive && settled &&
         hitTargets.map((t) => (
           <button
             key={t.id}

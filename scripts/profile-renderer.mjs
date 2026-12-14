@@ -150,7 +150,11 @@ async function profile() {
   });
   page.on("pageerror", (error) => console.error(error));
   await page.goto(`${base}/?demo=1`);
-  await page.waitForFunction(() => (window.__veilboardDiagnostics?.()?.cards.length ?? 0) >= 4, null, { timeout: 30_000 });
+  await page.waitForFunction(
+    () => (window.__veilboardDiagnostics?.()?.scene?.cards?.length ?? 0) >= 4,
+    null,
+    { timeout: 30_000 },
+  );
   if (sceneOnly) {
     await page.evaluate(() => {
       const scene = window.profileScene;

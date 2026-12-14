@@ -55,19 +55,32 @@ function overlapArea(
  */
 export function computeAvoidanceOffsets(
   cards: readonly AvoidCardInput[],
-  zone: NormalizedRect | null,
+  zones: NormalizedRect | readonly NormalizedRect[] | null,
   well?: NormalizedRect | null,
 ): Map<string, AvoidOffset> {
   const result = new Map<string, AvoidOffset>();
-  if (!zone || !cards.length) return result;
+  const activeZones: NormalizedRect[] = Array.isArray(zones)
+    ? zones.filter((item): item is NormalizedRect => Boolean(item))
+    : zones
+      ? [zones as NormalizedRect]
+      : [];
+  if (!activeZones.length || !cards.length) return result;
 
   const pad = 0.024;
-  const paddedZone: NormalizedRect = {
+  const paddedZones: NormalizedRect[] = activeZones.map((zone) => ({
     left: zone.left - pad,
     right: zone.right + pad,
     top: zone.top - pad,
     bottom: zone.bottom + pad,
     preferDir: zone.preferDir,
+  }));
+
+  const totalZoneOverlap = (ax: number, ay: number, ahw: number, ahh: number) => {
+    let sum = 0;
+    for (const z of paddedZones) {
+      sum += overlapArea(ax, ay, ahw, ahh, z);
+    }
+    return sum;
   };
 
   interface WorkingCard {
@@ -102,29 +115,55 @@ export function computeAvoidanceOffsets(
   };
 
   const escapeZone = (c: WorkingCard) => {
-    if (!rectsOverlap(c.x, c.y, c.halfW, c.halfH, paddedZone)) return;
+    const hitZones = paddedZones.filter((z) =>
+      rectsOverlap(c.x, c.y, c.halfW, c.halfH, z),
+    );
+    if (!hitZones.length) return;
     c.moved = true;
     const minX = -0.485 + c.halfW;
     const maxX = 0.485 - c.halfW;
     const minY = -0.46 + c.halfH;
     const maxY = 0.485 - c.halfH;
 
-    const candidates: Array<{ dir: string; x: number; y: number }> = [
-      { dir: "left", x: paddedZone.left - c.halfW, y: c.y },
-      { dir: "right", x: paddedZone.right + c.halfW, y: c.y },
-      { dir: "down", x: c.x, y: paddedZone.bottom + c.halfH },
-      { dir: "up", x: c.x, y: paddedZone.top - c.halfH },
-    ];
+    const candidates: Array<{
+      dir: string;
+      x: number;
+      y: number;
+      preferDir?: NormalizedRect["preferDir"];
+    }> = [];
+    for (const pz of hitZones) {
+      candidates.push(
+        { dir: "left", x: pz.left - c.halfW, y: c.y, preferDir: pz.preferDir },
+        { dir: "right", x: pz.right + c.halfW, y: c.y, preferDir: pz.preferDir },
+        { dir: "down", x: c.x, y: pz.bottom + c.halfH, preferDir: pz.preferDir },
+        { dir: "up", x: c.x, y: pz.top - c.halfH, preferDir: pz.preferDir },
+      );
+    }
+    if (paddedZones.length > 1) {
+      const minLeft = Math.min(...paddedZones.map((z) => z.left));
+      const maxRight = Math.max(...paddedZones.map((z) => z.right));
+      const minTop = Math.min(...paddedZones.map((z) => z.top));
+      const maxBottom = Math.max(...paddedZones.map((z) => z.bottom));
+      for (const pz of paddedZones) {
+        candidates.push(
+          { dir: "left", x: minLeft - c.halfW, y: pz.bottom + c.halfH, preferDir: pz.preferDir },
+          { dir: "left", x: minLeft - c.halfW, y: pz.top - c.halfH, preferDir: pz.preferDir },
+          { dir: "right", x: maxRight + c.halfW, y: pz.bottom + c.halfH, preferDir: pz.preferDir },
+          { dir: "down", x: pz.left - c.halfW, y: maxBottom + c.halfH, preferDir: pz.preferDir },
+          { dir: "up", x: pz.left - c.halfW, y: minTop - c.halfH, preferDir: pz.preferDir },
+        );
+      }
+    }
 
     let best = candidates[0];
     let bestScore = Infinity;
     for (const cand of candidates) {
       const cx = Math.max(minX, Math.min(maxX, cand.x));
       const cy = Math.max(minY, Math.min(maxY, cand.y));
-      const stillInZone = overlapArea(cx, cy, c.halfW, c.halfH, paddedZone);
+      const stillInZone = totalZoneOverlap(cx, cy, c.halfW, c.halfH);
       const inWell = well ? overlapArea(cx, cy, c.halfW, c.halfH, well) : 0;
       const dist = Math.hypot(cx - c.ox, cy - c.oy);
-      const prefBonus = cand.dir === zone.preferDir ? -0.06 : 0;
+      const prefBonus = cand.dir === cand.preferDir ? -0.06 : 0;
       const score = dist + prefBonus + stillInZone * 18 + inWell * 6;
       if (score < bestScore) {
         bestScore = score;
@@ -187,9 +226,12 @@ export function computeAvoidanceOffsets(
   for (const [idx, c] of work.entries()) {
     if (!c.moved) continue;
     const cardArea = Math.max(1e-4, 4 * c.halfW * c.halfH);
-    const ratio = overlapArea(c.x, c.y, c.halfW, c.halfH, paddedZone) / cardArea;
+    const ratio = totalZoneOverlap(c.x, c.y, c.halfW, c.halfH) / cardArea;
     if (ratio > 0.14) {
-      const zoneCenterX = (zone.left + zone.right) * 0.5;
+      const primary =
+        paddedZones.find((z) => rectsOverlap(c.x, c.y, c.halfW, c.halfH, z)) ??
+        paddedZones[0];
+      const zoneCenterX = (primary.left + primary.right) * 0.5;
       c.x = zoneCenterX >= 0 ? -0.54 - c.halfW : 0.54 + c.halfW;
     }
     const dx = c.x - c.ox;

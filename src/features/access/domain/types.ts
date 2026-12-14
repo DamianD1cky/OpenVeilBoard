@@ -1,3 +1,4 @@
+import type { RoomSurfaceMode } from "../../../domain/types";
 import type {
   CampaignRole,
   EmployeePosition,
@@ -44,5 +45,6 @@ export interface ActiveCampaignAccess {
   role: CampaignRole;
   characterName: string;
   jobTitle: EmployeePosition;
+  surfaceMode: RoomSurfaceMode;
   joinedAt: string;
 }

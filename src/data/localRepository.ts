@@ -1,4 +1,4 @@
-import type { BoardRepository, Note } from "../domain/types";
+import type { BoardRepository, Note, RoomSurfaceMode } from "../domain/types";
 import { defaultCampaignClock } from "../features/campaign/domain/campaignClock";
 import {
   defaultRoomMusic,
@@ -9,85 +9,30 @@ import {
 } from "../features/audio/roomMusic";
 import { evaluateDice } from "../features/dice/engine";
 import { errorText } from "../domain/boardStore";
+import { createLocalBlobStore } from "./localBlobStore";
 
-const LOCAL_AUDIO_DB = "veilboard-local-audio";
-const LOCAL_AUDIO_STORE = "tracks";
-const blobUrlCache = new Map<string, string>();
+const localAudioBlobs = createLocalBlobStore("veilboard-local-audio", "tracks");
 
-function openLocalAudioDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === "undefined") return Promise.resolve(null);
-  return new Promise((resolve) => {
-    try {
-      const req = indexedDB.open(LOCAL_AUDIO_DB, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(LOCAL_AUDIO_STORE)) {
-          db.createObjectStore(LOCAL_AUDIO_STORE);
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-async function putLocalAudioBlob(path: string, blob: Blob): Promise<void> {
-  const db = await openLocalAudioDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(LOCAL_AUDIO_STORE, "readwrite");
-      tx.objectStore(LOCAL_AUDIO_STORE).put(blob, path);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
+async function putLocalAudioBlob(path: string, blob: Blob): Promise<string> {
+  try {
+    return await localAudioBlobs.put(path, blob);
+  } catch {
+    return URL.createObjectURL(blob);
+  }
 }
 
 async function getLocalAudioUrl(path: string): Promise<string | null> {
-  if (!path) return null;
-  if (blobUrlCache.has(path)) return blobUrlCache.get(path)!;
-  if (/^(blob:|data:|https?:\/\/|\/)/i.test(path)) return path;
-  const db = await openLocalAudioDb();
-  if (!db) return null;
-  const blob = await new Promise<Blob | null>((resolve) => {
-    try {
-      const tx = db.transaction(LOCAL_AUDIO_STORE, "readonly");
-      const req = tx.objectStore(LOCAL_AUDIO_STORE).get(path);
-      req.onsuccess = () => resolve((req.result as Blob) ?? null);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-  if (!blob) return null;
-  const url = URL.createObjectURL(blob);
-  blobUrlCache.set(path, url);
-  return url;
+  try {
+    return await localAudioBlobs.getUrl(path);
+  } catch {
+    return null;
+  }
 }
 
 async function deleteLocalAudioBlob(path: string): Promise<void> {
-  const cached = blobUrlCache.get(path);
-  if (cached) {
-    URL.revokeObjectURL(cached);
-    blobUrlCache.delete(path);
-  }
-  const db = await openLocalAudioDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(LOCAL_AUDIO_STORE, "readwrite");
-      tx.objectStore(LOCAL_AUDIO_STORE).delete(path);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
+  try {
+    await localAudioBlobs.remove(path);
+  } catch {}
 }
 export function createLocalRepository(campaignId: string): BoardRepository {
   const key = `veilboard:demo:${campaignId}`;
@@ -138,6 +83,7 @@ export function createLocalRepository(campaignId: string): BoardRepository {
           running: false,
         },
         music: defaultRoomMusic(),
+        surfaceMode: "physical" as RoomSurfaceMode,
         members: [{ userId: "demo", name: "守秘人", role: "gm" }],
       };
   };
@@ -160,7 +106,22 @@ export function createLocalRepository(campaignId: string): BoardRepository {
           })),
         );
       }
-      return { ...state, music };
+      return {
+        ...state,
+        music,
+        surfaceMode:
+          state.surfaceMode === "terminal"
+            ? ("terminal" as const)
+            : ("physical" as const),
+        ruleSystem: "generic" as const,
+      };
+    },
+    async setSurfaceMode(mode: RoomSurfaceMode) {
+      const s = read();
+      const next: RoomSurfaceMode = mode === "terminal" ? "terminal" : "physical";
+      s.surfaceMode = next;
+      write(s);
+      return next;
     },
     async create(note) {
       const state = read();
@@ -258,9 +219,7 @@ export function createLocalRepository(campaignId: string): BoardRepository {
     async uploadAudio(file) {
       const { extension, mimeType } = resolveAudioFileMeta(file);
       const path = `${campaignId}/audio-${crypto.randomUUID()}.${extension}`;
-      await putLocalAudioBlob(path, file);
-      const url = URL.createObjectURL(file);
-      blobUrlCache.set(path, url);
+      const url = await putLocalAudioBlob(path, file);
       return {
         path,
         url,
