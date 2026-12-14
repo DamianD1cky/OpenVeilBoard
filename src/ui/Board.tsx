@@ -928,9 +928,10 @@ export function Board({
     return () => {
       scene.setAvoidanceZone?.(null);
       scene.setEventClock?.(null);
+      scene.setSurfaceMenu?.({ roomName: "", roomActive: false, items: [] });
       scene.setRouteView?.(false);
       scene.setUI(false);
-      scene.sync({ notes: [], edges: [], clock: state.clock });
+      scene.sync({ notes: [], edges: [], clock: null });
       scene.dice.clear(true);
     };
   }, [scene, room.campaignId]);

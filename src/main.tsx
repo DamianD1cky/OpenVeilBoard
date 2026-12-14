@@ -188,6 +188,9 @@ function Application({
       void scene?.setSurfaceTheme?.(preRoomTheme);
       setAmbientTrack("ambient.home");
       scene?.setAvoidanceZone?.(null);
+      scene?.setEventClock?.(null);
+      scene?.setSurfaceMenu?.({ roomName: "", roomActive: false, items: [] });
+      scene?.sync?.({ notes: [], edges: [], clock: null });
       scene?.setUI(false, true, false);
     }
   }, [session?.user.id, room, scene, account]);

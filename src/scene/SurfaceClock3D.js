@@ -176,8 +176,20 @@ export class SurfaceClock3D {
     this.frame();
   }
   setClock(clock) {
-    this.clock = clock;
+    this.clock = clock ?? null;
     this.dirty = true;
+    if (!this.clock) {
+      this.drawKey = "";
+      this.clockHit = null;
+      this.musicHit = null;
+      this.hovered = false;
+      this.hoveredPart = null;
+      const { width, height } = this.stamp.canvas;
+      this.stamp.context.clearRect(0, 0, width, height);
+      this.stamp.texture.needsUpdate = true;
+      this.ctx.app.invalidate?.();
+      return;
+    }
     this.frame();
   }
   refreshInk() {

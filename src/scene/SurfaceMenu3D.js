@@ -93,6 +93,9 @@ export class SurfaceMenu3D {
     if (key === this.configKey) return;
     this.configKey = key;
     this.config = normalized;
+    if (!normalized.roomName && normalized.items.length === 0) {
+      this.hoveredId = null;
+    }
     this.dirty = true;
     this.frame();
   }
