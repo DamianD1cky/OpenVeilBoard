@@ -8,17 +8,10 @@ import {
   worldToCell,
   type Point2D,
 } from "./gridMath.ts";
-import {
-  LIVING_ATMOSPHERES,
-  LIVING_STYLES,
-  analyzeHtmlImageElementForLiving,
-} from "./livingLayer.ts";
 import type {
   AoEKind,
   DrawingItem,
-  MapAmbientWalker,
   MapItem,
-  MapLivingLayer,
   MapPing,
   MapScene,
   MapTool,
@@ -44,7 +37,6 @@ export interface MapEngineCallbacks {
   onMoveItems: (updates: Array<{ id: string; x: number; y: number }>) => void;
   onAddDrawing: (item: DrawingItem) => void;
   onAddPin: (x: number, y: number) => void;
-  onAddLight?: (x: number, y: number) => void;
   onAddFog: (mode: "reveal" | "cover", a: Point2D, b: Point2D) => void;
   onPing: (x: number, y: number) => void;
   onGridCalibrate: (patch: {
@@ -58,44 +50,11 @@ export interface MapEngineCallbacks {
   onFrameRendered?: (canvas: HTMLCanvasElement) => void;
 }
 
-interface LivingParticleSeed {
-  sx: number;
-  sy: number;
-  speed: number;
-  size: number;
-  phase: number;
-}
-
-function livingNoise(seed: number): number {
-  const val = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
-  return val - Math.floor(val);
-}
-
-function createLivingParticleSeeds(count: number): LivingParticleSeed[] {
-  const list: LivingParticleSeed[] = [];
-  for (let idx = 0; idx < count; idx += 1) {
-    list.push({
-      sx: livingNoise(idx * 1.19 + 0.3),
-      sy: livingNoise(idx * 2.71 + 1.4),
-      speed: 0.65 + livingNoise(idx * 4.13 + 0.8) * 0.85,
-      size: 0.6 + livingNoise(idx * 6.37 + 2.1) * 0.9,
-      phase: livingNoise(idx * 8.51 + 0.5) * Math.PI * 2,
-    });
-  }
-  return list;
-}
-
 export class MapCanvasEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private fogCanvas: HTMLCanvasElement;
   private fogCtx: CanvasRenderingContext2D;
-  private lightCanvas: HTMLCanvasElement;
-  private lightCtx: CanvasRenderingContext2D;
-  private paperPattern: CanvasPattern | null = null;
-  private livingParticles: LivingParticleSeed[] = createLivingParticleSeeds(84);
-  private simTime = 0;
-  private lastTickMs = 0;
   private callbacks: MapEngineCallbacks;
 
   private scene: MapScene | null = null;
@@ -161,53 +120,16 @@ export class MapCanvasEngine {
 
   constructor(canvas: HTMLCanvasElement, callbacks: MapEngineCallbacks) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d", { alpha: false })!;
+    this.ctx = canvas.getContext("2d", { alpha: true })!;
     this.fogCanvas = document.createElement("canvas");
     this.fogCtx = this.fogCanvas.getContext("2d")!;
-    this.lightCanvas = document.createElement("canvas");
-    this.lightCtx = this.lightCanvas.getContext("2d")!;
-    this.buildPaperPattern();
     this.callbacks = callbacks;
-    this.lastTickMs = performance.now();
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(canvas);
     this.handleResize();
     this.bindEvents();
     this.loop();
-  }
-
-  private buildPaperPattern() {
-    const tile = document.createElement("canvas");
-    tile.width = 96;
-    tile.height = 96;
-    const tileCtx = tile.getContext("2d");
-    if (!tileCtx) return;
-    const img = tileCtx.createImageData(tile.width, tile.height);
-    for (let idx = 0; idx < tile.width * tile.height; idx += 1) {
-      const grain = livingNoise(idx * 0.83 + 7.1) - 0.5;
-      const offset = idx * 4;
-      const warm = grain >= 0;
-      img.data[offset] = warm ? 255 : 88;
-      img.data[offset + 1] = warm ? 246 : 78;
-      img.data[offset + 2] = warm ? 224 : 66;
-      img.data[offset + 3] = Math.round(Math.abs(grain) * 26);
-    }
-    tileCtx.putImageData(img, 0, 0);
-    this.paperPattern = this.ctx.createPattern(tile, "repeat");
-  }
-
-  public analyzeCurrentImage(): MapLivingLayer | null {
-    const scene = this.scene;
-    if (!scene) return null;
-    const img = this.ensureImage(scene.playerSrc);
-    if (!img) return null;
-    return analyzeHtmlImageElementForLiving(
-      img,
-      scene.width,
-      scene.height,
-      scene.title,
-    );
   }
 
   private bindEvents() {
@@ -234,8 +156,6 @@ export class MapCanvasEngine {
     this.canvas.height = Math.round(this.cssH * this.dpr);
     this.fogCanvas.width = this.canvas.width;
     this.fogCanvas.height = this.canvas.height;
-    this.lightCanvas.width = this.canvas.width;
-    this.lightCanvas.height = this.canvas.height;
     if (prevW > 1 && prevH > 1) {
       this.tx += (this.cssW - prevW) * 0.5;
       this.ty += (this.cssH - prevH) * 0.5;
@@ -260,7 +180,6 @@ export class MapCanvasEngine {
       }
       return;
     }
-    this.lastTickMs = performance.now();
     this.handleResize();
     this.dirty = true;
     this.render();
@@ -275,6 +194,7 @@ export class MapCanvasEngine {
     if (!enabled) {
       this.projectedScreenPt = null;
     }
+    this.dirty = true;
   }
 
   public screenToMapFromUv(u: number, v: number): Point2D {
@@ -324,7 +244,18 @@ export class MapCanvasEngine {
     } catch {}
   }
 
-  public setScene(scene: MapScene, refit = false) {
+  public setScene(scene: MapScene | null, refit = false) {
+    if (!scene) {
+      this.scene = null;
+      this.drag = null;
+      this.callbacks.onRulerReadout(null);
+      this.dirty = true;
+      if (!this.paused) {
+        this.render();
+        this.dirty = false;
+      }
+      return;
+    }
     const changed = !this.scene || this.scene.id !== scene.id;
     this.scene = scene;
     this.ensureImage(scene.playerSrc);
@@ -575,11 +506,6 @@ export class MapCanvasEngine {
 
     if (tool === "pin") {
       this.callbacks.onAddPin(w.x, w.y);
-      return;
-    }
-
-    if (tool === "light-place") {
-      this.callbacks.onAddLight?.(w.x, w.y);
       return;
     }
 
@@ -997,16 +923,7 @@ export class MapCanvasEngine {
       this.rafId = 0;
       return;
     }
-    const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0, (now - this.lastTickMs) / 1000));
-    this.lastTickMs = now;
-    const livingActive = Boolean(
-      this.scene?.living?.enabled && this.scene.living.playing,
-    );
-    if (livingActive) {
-      this.simTime += dt;
-    }
-    if (this.dirty || this.pings.length > 0 || livingActive) {
+    if (this.dirty || this.pings.length > 0) {
       this.render();
       this.dirty = false;
     }
@@ -1017,55 +934,18 @@ export class MapCanvasEngine {
     const { ctx, cssW, cssH, dpr, scene } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const living = scene?.living?.enabled ? scene.living : null;
-    const styleMeta = LIVING_STYLES[living?.style ?? "none"];
-    const atmoMeta = living ? LIVING_ATMOSPHERES[living.atmosphere] : null;
-    const nightBackdrop = Boolean(
-      living && living.style !== "none" && atmoMeta?.nightLike && living.style !== "midnight-table",
-    );
-
-    ctx.fillStyle = nightBackdrop ? "#1d2430" : styleMeta.backdrop;
-    ctx.fillRect(0, 0, cssW, cssH);
-
-    const dotStep = living && living.style !== "none" ? 24 : 36;
-    ctx.fillStyle = nightBackdrop
-      ? "rgba(210,224,245,0.08)"
-      : styleMeta.dotColor;
-    for (let y = (this.ty % dotStep + dotStep) % dotStep; y < cssH; y += dotStep) {
-      for (let x = (this.tx % dotStep + dotStep) % dotStep; x < cssW; x += dotStep) {
-        ctx.fillRect(x, y, 1.5, 1.5);
-      }
-    }
-
-    if (living && living.style !== "none" && this.paperPattern) {
-      ctx.save();
-      ctx.globalAlpha = (living.paperGrain ?? 0.6) * (nightBackdrop ? 0.35 : 0.78);
-      ctx.fillStyle = this.paperPattern;
-      ctx.fillRect(0, 0, cssW, cssH);
-      ctx.restore();
-    }
-
-    if (living && living.style !== "none") {
-      const vignetteGrad = ctx.createRadialGradient(
-        cssW * 0.5,
-        cssH * 0.5,
-        Math.min(cssW, cssH) * 0.28,
-        cssW * 0.5,
-        cssH * 0.5,
-        Math.max(cssW, cssH) * 0.78,
-      );
-      vignetteGrad.addColorStop(0, "rgba(0,0,0,0)");
-      vignetteGrad.addColorStop(
-        1,
-        nightBackdrop || styleMeta.isNightUi
-          ? "rgba(6,10,18,0.44)"
-          : "rgba(116,96,68,0.16)",
-      );
-      ctx.fillStyle = vignetteGrad;
+    // In 3D white-screen mode, keep backdrop transparent so real woven linen & tabletop lighting shine through
+    if (this.externalInput) {
+      ctx.clearRect(0, 0, cssW, cssH);
+    } else {
+      ctx.fillStyle = "#ece6d9";
       ctx.fillRect(0, 0, cssW, cssH);
     }
 
-    if (!scene) return;
+    if (!scene) {
+      this.callbacks.onFrameRendered?.(this.canvas);
+      return;
+    }
 
     const gmView = this.isEffectiveGmView();
 
@@ -1082,17 +962,6 @@ export class MapCanvasEngine {
     // -----------------------------------------------------------------------
     // Layer 1: MAP (Base Preview + Spatial 1024px Tile Pyramid + GM Dual Layer)
     // -----------------------------------------------------------------------
-    if (living && living.style !== "none") {
-      this.drawLivingPaperCardBase(ctx, scene, living);
-    } else {
-      ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.55)";
-      ctx.shadowBlur = 32 / this.scale;
-      ctx.fillStyle = "#22252b";
-      ctx.fillRect(0, 0, scene.width, scene.height);
-      ctx.restore();
-    }
-
     const baseImg = this.ensureImage(scene.playerSrc);
     if (baseImg) {
       ctx.drawImage(baseImg, 0, 0, scene.width, scene.height);
@@ -1132,13 +1001,6 @@ export class MapCanvasEngine {
         ctx.drawImage(gmImg, 0, 0, scene.width, scene.height);
         ctx.restore();
       }
-    }
-
-    // -----------------------------------------------------------------------
-    // Layer 1.5: LIVING MAP ENHANCEMENT (Water ripples, Walkers, Atmosphere & Lights)
-    // -----------------------------------------------------------------------
-    if (living) {
-      this.drawLivingMapOverlay(ctx, scene, living, gmView);
     }
 
     // -----------------------------------------------------------------------
@@ -1359,449 +1221,6 @@ export class MapCanvasEngine {
     opacity: number,
   ) {
     this.drawGridImpl(ctx, scene, vx0, vy0, vx1, vy1, opacity);
-  }
-
-  private drawLivingPaperCardBase(
-    ctx: CanvasRenderingContext2D,
-    scene: MapScene,
-    living: MapLivingLayer,
-  ) {
-    const styleMeta = LIVING_STYLES[living.style];
-    const atmoMeta = LIVING_ATMOSPHERES[living.atmosphere];
-    const pad = Math.max(12, Math.min(scene.width, scene.height) * 0.012);
-    const depth = (living.cardElevation ?? 10) * Math.max(1, scene.width / 1200);
-    const x0 = -pad;
-    const y0 = -pad;
-    const w = scene.width + pad * 2;
-    const h = scene.height + pad * 2;
-
-    // Soft multi-layer tabletop drop shadow
-    ctx.save();
-    for (let layer = 5; layer >= 1; layer -= 1) {
-      const spread = layer * depth * 0.42;
-      const shiftX = depth * 0.9 + layer * depth * 0.25;
-      const shiftY = depth * 1.15 + layer * depth * 0.3;
-      ctx.fillStyle = atmoMeta.nightLike
-        ? "rgba(4, 8, 16, 0.14)"
-        : "rgba(58, 48, 38, 0.055)";
-      ctx.fillRect(
-        x0 + shiftX - spread * 0.2,
-        y0 + shiftY - spread * 0.2,
-        w + spread * 0.4,
-        h + spread * 0.4,
-      );
-    }
-
-    // Extruded cardboard slab thickness on bottom and right edges
-    ctx.fillStyle = styleMeta.cardEdgeDark;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0 + h);
-    ctx.lineTo(x0 + w, y0 + h);
-    ctx.lineTo(x0 + w + depth * 0.65, y0 + h + depth * 0.78);
-    ctx.lineTo(x0 + depth * 0.65, y0 + h + depth * 0.78);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = styleMeta.cardEdgeLight;
-    ctx.beginPath();
-    ctx.moveTo(x0 + w, y0);
-    ctx.lineTo(x0 + w + depth * 0.65, y0 + depth * 0.78);
-    ctx.lineTo(x0 + w + depth * 0.65, y0 + h + depth * 0.78);
-    ctx.lineTo(x0 + w, y0 + h);
-    ctx.closePath();
-    ctx.fill();
-
-    // Mounted paper mat board
-    ctx.fillStyle =
-      living.style === "midnight-table"
-        ? "#202938"
-        : living.style === "parchment-atlas"
-          ? "#f2e6cf"
-          : "#f8f4ea";
-    ctx.fillRect(x0, y0, w, h);
-    ctx.strokeStyle = styleMeta.cardBorder;
-    ctx.lineWidth = Math.max(1.2, 1.4 / this.scale);
-    ctx.strokeRect(x0, y0, w, h);
-    ctx.restore();
-  }
-
-  private drawLivingMapOverlay(
-    ctx: CanvasRenderingContext2D,
-    scene: MapScene,
-    living: MapLivingLayer,
-    gmView: boolean,
-  ) {
-    const atmo = LIVING_ATMOSPHERES[living.atmosphere];
-    const styleMeta = LIVING_STYLES[living.style];
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, scene.width, scene.height);
-    ctx.clip();
-
-    // 1. Subtle paper grain wash over base map so imported digital maps match tabletop feel
-    if (living.style !== "none" && this.paperPattern && (living.paperGrain ?? 0) > 0.02) {
-      ctx.save();
-      ctx.globalAlpha = (living.paperGrain ?? 0.5) * 0.24;
-      ctx.fillStyle = this.paperPattern;
-      ctx.fillRect(0, 0, scene.width, scene.height);
-      ctx.restore();
-    }
-
-    // 2. Animated water ripples inside declared water zones
-    if (living.waterZones.length > 0) {
-      for (const zone of living.waterZones) {
-        if (zone.points.length < 3) continue;
-        this.drawLivingWaterZone(ctx, zone, atmo.nightLike);
-      }
-    }
-
-    // 3. Ambient map walkers / patrol silhouettes
-    if (living.walkers.length > 0) {
-      for (const walker of living.walkers) {
-        this.drawLivingWalker(ctx, walker, atmo.nightLike);
-      }
-    }
-
-    // 4. Offscreen atmosphere tint + punched light cones + warm light halos
-    if (atmo.ambientAlpha > 0.01 || living.lights.length > 0) {
-      this.drawLivingLightingPass(ctx, scene, living, gmView);
-    }
-
-    // 5. Weather particles (rain, snow, fireflies, dust)
-    if (atmo.particleKind !== "none") {
-      this.drawLivingParticles(ctx, scene, atmo.particleKind, atmo.nightLike);
-    }
-
-    // 6. Soft edge vignette + crisp inner ink border
-    if (living.style !== "none") {
-      const vig = living.vignette ?? 0.25;
-      if (vig > 0.02) {
-        const grad = ctx.createRadialGradient(
-          scene.width * 0.5,
-          scene.height * 0.5,
-          Math.min(scene.width, scene.height) * 0.34,
-          scene.width * 0.5,
-          scene.height * 0.5,
-          Math.hypot(scene.width, scene.height) * 0.56,
-        );
-        grad.addColorStop(0, "rgba(0,0,0,0)");
-        grad.addColorStop(
-          1,
-          atmo.nightLike
-            ? `rgba(6, 10, 20, ${(vig * 0.85).toFixed(3)})`
-            : `rgba(88, 66, 40, ${(vig * 0.52).toFixed(3)})`,
-        );
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, scene.width, scene.height);
-      }
-      ctx.strokeStyle = styleMeta.cardBorder;
-      ctx.lineWidth = Math.max(1, 1.2 / this.scale);
-      ctx.strokeRect(0, 0, scene.width, scene.height);
-    }
-
-    ctx.restore();
-  }
-
-  private drawLivingWaterZone(
-    ctx: CanvasRenderingContext2D,
-    zone: { points: Point2D[]; rippleDensity?: number },
-    nightLike: boolean,
-  ) {
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const pt of zone.points) {
-      if (pt.x < minX) minX = pt.x;
-      if (pt.x > maxX) maxX = pt.x;
-      if (pt.y < minY) minY = pt.y;
-      if (pt.y > maxY) maxY = pt.y;
-    }
-    ctx.save();
-    ctx.beginPath();
-    zone.points.forEach((pt, idx) => {
-      if (idx === 0) ctx.moveTo(pt.x, pt.y);
-      else ctx.lineTo(pt.x, pt.y);
-    });
-    ctx.closePath();
-    ctx.clip();
-
-    const density = Math.max(0.5, Math.min(2, zone.rippleDensity ?? 1));
-    const stepX = Math.round(92 / density);
-    const stepY = Math.round(64 / density);
-    ctx.strokeStyle = nightLike
-      ? "rgba(182, 220, 245, 0.24)"
-      : "rgba(255, 252, 240, 0.52)";
-    ctx.lineWidth = Math.max(1.4, 1.6 / this.scale);
-    ctx.lineCap = "round";
-
-    for (let wy = minY + stepY * 0.4; wy < maxY; wy += stepY) {
-      for (let wx = minX + stepX * 0.4; wx < maxX; wx += stepX) {
-        const seed = livingNoise(wx * 0.13 + wy * 0.29);
-        if (seed < 0.24) continue;
-        const drift = Math.sin(this.simTime * 1.55 + wx * 0.015 + wy * 0.02) * 10;
-        const span = 14 + seed * 16;
-        ctx.beginPath();
-        ctx.moveTo(wx + drift - span, wy);
-        ctx.quadraticCurveTo(wx + drift, wy - 4.2, wx + drift + span, wy);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-  }
-
-  private drawLivingWalker(
-    ctx: CanvasRenderingContext2D,
-    walker: MapAmbientWalker,
-    nightLike: boolean,
-  ) {
-    const pts = walker.points;
-    if (pts.length < 2) return;
-    let totalLen = 0;
-    const segs: number[] = [];
-    for (let idx = 0; idx < pts.length; idx += 1) {
-      const a = pts[idx];
-      const b = pts[(idx + 1) % pts.length];
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      segs.push(len);
-      totalLen += len;
-    }
-    if (totalLen < 1) return;
-    let dist = (this.simTime * walker.speed + (walker.phase ?? 0) * totalLen) % totalLen;
-    let px = pts[0].x;
-    let py = pts[0].y;
-    for (let idx = 0; idx < pts.length; idx += 1) {
-      const segLen = segs[idx];
-      if (dist <= segLen || idx === pts.length - 1) {
-        const ratio = segLen > 0.01 ? dist / segLen : 0;
-        const a = pts[idx];
-        const b = pts[(idx + 1) % pts.length];
-        px = a.x + (b.x - a.x) * ratio;
-        py = a.y + (b.y - a.y) * ratio;
-        break;
-      }
-      dist -= segLen;
-    }
-    const bob = Math.sin(this.simTime * 6 + (walker.phase ?? 0) * 10) * 1.4;
-    ctx.save();
-    if (nightLike) {
-      const lantern = ctx.createRadialGradient(px, py, 2, px, py, 44);
-      lantern.addColorStop(0, "rgba(255, 214, 128, 0.5)");
-      lantern.addColorStop(1, "rgba(255, 194, 92, 0)");
-      ctx.fillStyle = lantern;
-      ctx.beginPath();
-      ctx.arc(px, py, 44, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = "rgba(24, 20, 16, 0.28)";
-    ctx.beginPath();
-    ctx.ellipse(px + 2, py + 4, 7, 4.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = walker.color;
-    ctx.strokeStyle = "#241d17";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(px, py + bob, 6.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#f4ebd7";
-    ctx.beginPath();
-    ctx.arc(px - 1.5, py + bob - 1.5, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private drawLivingLightingPass(
-    ctx: CanvasRenderingContext2D,
-    scene: MapScene,
-    living: MapLivingLayer,
-    gmView: boolean,
-  ) {
-    const atmo = LIVING_ATMOSPHERES[living.atmosphere];
-    const lctx = this.lightCtx;
-    const { dpr } = this;
-
-    // Step A: Build screen-aligned darkness/tint veil on offscreen lightCanvas & punch holes at lights
-    if (atmo.ambientAlpha > 0.01) {
-      lctx.setTransform(1, 0, 0, 1, 0, 0);
-      lctx.clearRect(0, 0, this.lightCanvas.width, this.lightCanvas.height);
-      lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      lctx.save();
-      lctx.translate(this.tx, this.ty);
-      lctx.scale(this.scale, this.scale);
-
-      lctx.globalCompositeOperation = "source-over";
-      lctx.globalAlpha = atmo.ambientAlpha;
-      lctx.fillStyle = atmo.ambientColor;
-      lctx.fillRect(0, 0, scene.width, scene.height);
-
-      lctx.globalCompositeOperation = "destination-out";
-      lctx.globalAlpha = 1;
-      for (let idx = 0; idx < living.lights.length; idx += 1) {
-        const light = living.lights[idx];
-        const flicker = light.flicker
-          ? 1 + Math.sin(this.simTime * 5.2 + idx * 2.3) * 0.045 + Math.cos(this.simTime * 8.7 + idx) * 0.025
-          : 1;
-        const rad = light.radius * flicker;
-        const punch = lctx.createRadialGradient(
-          light.x,
-          light.y,
-          rad * 0.08,
-          light.x,
-          light.y,
-          rad,
-        );
-        punch.addColorStop(0, `rgba(0,0,0,${(0.95 * light.intensity).toFixed(3)})`);
-        punch.addColorStop(0.55, `rgba(0,0,0,${(0.45 * light.intensity).toFixed(3)})`);
-        punch.addColorStop(1, "rgba(0,0,0,0)");
-        lctx.fillStyle = punch;
-        lctx.beginPath();
-        lctx.arc(light.x, light.y, rad, 0, Math.PI * 2);
-        lctx.fill();
-      }
-      lctx.restore();
-
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(this.lightCanvas, 0, 0);
-      ctx.restore();
-    }
-
-    // Step B: Warm additive glow halos for lights (stronger at dusk/night, subtle at day)
-    if (living.lights.length > 0 && atmo.lightGlowBoost > 0.05) {
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      for (let idx = 0; idx < living.lights.length; idx += 1) {
-        const light = living.lights[idx];
-        const flicker = light.flicker
-          ? 1 + Math.sin(this.simTime * 4.8 + idx * 1.9) * 0.05
-          : 1;
-        const rad = light.radius * 0.9 * flicker;
-        const alpha = Math.min(0.68, light.intensity * atmo.lightGlowBoost * 0.58);
-        const glow = ctx.createRadialGradient(
-          light.x,
-          light.y,
-          2,
-          light.x,
-          light.y,
-          rad,
-        );
-        glow.addColorStop(0, light.color);
-        glow.addColorStop(1, "rgba(255, 190, 96, 0)");
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(light.x, light.y, rad, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // Step C: When placing lights as GM, draw subtle dashed light handles
-    if (gmView && this.opts.tool === "light-place") {
-      ctx.save();
-      for (const light of living.lights) {
-        ctx.strokeStyle = "rgba(255, 214, 118, 0.85)";
-        ctx.lineWidth = 1.8 / this.scale;
-        ctx.setLineDash([6 / this.scale, 4 / this.scale]);
-        ctx.beginPath();
-        ctx.arc(light.x, light.y, light.radius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = "#ffd97d";
-        ctx.beginPath();
-        ctx.arc(light.x, light.y, 7 / this.scale, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-  }
-
-  private drawLivingParticles(
-    ctx: CanvasRenderingContext2D,
-    scene: MapScene,
-    kind: "rain" | "snow" | "dust" | "fireflies" | "mist",
-    nightLike: boolean,
-  ) {
-    ctx.save();
-    const t = this.simTime;
-    if (kind === "rain") {
-      ctx.strokeStyle = "rgba(205, 228, 248, 0.36)";
-      ctx.lineWidth = Math.max(1.2, 1.3 / this.scale);
-      ctx.lineCap = "round";
-      for (const p of this.livingParticles) {
-        const px =
-          (((p.sx * scene.width - t * 140 * p.speed) % scene.width) + scene.width) %
-          scene.width;
-        const py =
-          (((p.sy * scene.height + t * 420 * p.speed) % scene.height) + scene.height) %
-          scene.height;
-        const len = 18 + p.size * 14;
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(px - len * 0.28, py + len);
-        ctx.stroke();
-      }
-      ctx.restore();
-      return;
-    }
-
-    if (kind === "snow") {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
-      for (const p of this.livingParticles) {
-        const px =
-          (((p.sx * scene.width + Math.sin(t * 0.9 + p.phase) * 34 + t * 22 * p.speed) %
-            scene.width) +
-            scene.width) %
-          scene.width;
-        const py =
-          (((p.sy * scene.height + t * 52 * p.speed) % scene.height) + scene.height) %
-          scene.height;
-        ctx.beginPath();
-        ctx.arc(px, py, 2.2 + p.size * 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-      return;
-    }
-
-    if (kind === "fireflies") {
-      for (const p of this.livingParticles) {
-        const px =
-          p.sx * scene.width + Math.sin(t * 0.55 * p.speed + p.phase) * 48;
-        const py =
-          p.sy * scene.height + Math.cos(t * 0.48 * p.speed + p.phase) * 36;
-        const pulse = 0.28 + 0.62 * (0.5 + 0.5 * Math.sin(t * 2.4 + p.phase));
-        ctx.fillStyle = `rgba(255, 224, 134, ${pulse.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, 2.4 + p.size * 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-      return;
-    }
-
-    // Subtle floating dust motes
-    ctx.fillStyle = nightLike
-      ? "rgba(240, 228, 198, 0.22)"
-      : "rgba(255, 248, 224, 0.34)";
-    for (let idx = 0; idx < this.livingParticles.length; idx += 2) {
-      const p = this.livingParticles[idx];
-      const px =
-        (((p.sx * scene.width + Math.sin(t * 0.35 + p.phase) * 28 + t * 10) %
-          scene.width) +
-          scene.width) %
-        scene.width;
-      const py =
-        (((p.sy * scene.height + Math.cos(t * 0.3 + p.phase) * 22) % scene.height) +
-          scene.height) %
-        scene.height;
-      ctx.beginPath();
-      ctx.arc(px, py, 1.8 + p.size * 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
   }
 
   private drawGridImpl(

@@ -1,22 +1,17 @@
 import { DEFAULT_MAP_SCENES } from "./presets";
-import {
-  analyzeHtmlImageElementForLiving,
-  createDefaultLivingLayer,
-} from "./livingLayer";
 import type {
   FogShape,
   MapGridConfig,
   MapItem,
-  MapLightSource,
-  MapLivingLayer,
   MapPing,
   MapScene,
   TacticalMapSnapshot,
   TilePyramidSpec,
 } from "./types";
 
-const STORAGE_PREFIX = "veilboard:tactical-maps:v1:";
+const STORAGE_PREFIX = "veilboard:tactical-maps:v2:";
 const MAX_HISTORY = 50;
+const MAX_DATA_URL_BYTES = 3_500_000;
 
 function cloneScenes(scenes: MapScene[]): MapScene[] {
   return scenes.map((s) => ({
@@ -28,20 +23,6 @@ function cloneScenes(scenes: MapScene[]): MapScene[] {
       ...f,
       points: f.points.map((p) => ({ ...p })),
     })),
-    living: s.living
-      ? {
-          ...s.living,
-          lights: s.living.lights.map((lt) => ({ ...lt })),
-          waterZones: s.living.waterZones.map((wz) => ({
-            ...wz,
-            points: wz.points.map((pt) => ({ ...pt })),
-          })),
-          walkers: s.living.walkers.map((wk) => ({
-            ...wk,
-            points: wk.points.map((pt) => ({ ...pt })),
-          })),
-        }
-      : undefined,
     items: s.items.map((it) =>
       it.kind === "drawing"
         ? { ...it, points: it.points?.map((p) => ({ ...p })) }
@@ -75,14 +56,15 @@ function loadInitialState(campaignId: string): {
   activeSceneId: string;
 } {
   const defaults = cloneScenes(DEFAULT_MAP_SCENES);
+  const fallbackActiveId = defaults[0]?.id ?? "";
   try {
     const raw = localStorage.getItem(`${STORAGE_PREFIX}${campaignId}`);
     if (!raw) {
-      return { scenes: defaults, activeSceneId: defaults[0].id };
+      return { scenes: defaults, activeSceneId: fallbackActiveId };
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed?.scenes) || !parsed.scenes.length) {
-      return { scenes: defaults, activeSceneId: defaults[0].id };
+      return { scenes: defaults, activeSceneId: fallbackActiveId };
     }
     // Merge saved state over defaults so newly added built-in scenes always appear
     const savedById = new Map<string, MapScene>(
@@ -100,22 +82,6 @@ function loadInitialState(campaignId: string): {
           ? saved.fogShapes
           : def.fogShapes,
         items: Array.isArray(saved.items) ? saved.items : def.items,
-        living: saved.living
-          ? {
-              ...(def.living ??
-                createDefaultLivingLayer(def.title, def.width, def.height)),
-              ...saved.living,
-              lights: Array.isArray(saved.living.lights)
-                ? saved.living.lights
-                : (def.living?.lights ?? []),
-              waterZones: Array.isArray(saved.living.waterZones)
-                ? saved.living.waterZones
-                : (def.living?.waterZones ?? []),
-              walkers: Array.isArray(saved.living.walkers)
-                ? saved.living.walkers
-                : (def.living?.walkers ?? []),
-            }
-          : def.living,
       };
     });
     for (const extra of savedById.values()) {
@@ -123,10 +89,10 @@ function loadInitialState(campaignId: string): {
     }
     const activeSceneId = merged.some((s) => s.id === parsed.activeSceneId)
       ? parsed.activeSceneId
-      : merged[0].id;
+      : (merged[0]?.id ?? "");
     return { scenes: merged, activeSceneId };
   } catch {
-    return { scenes: defaults, activeSceneId: defaults[0].id };
+    return { scenes: defaults, activeSceneId: fallbackActiveId };
   }
 }
 
@@ -137,6 +103,15 @@ function loadImageFile(url: string): Promise<HTMLImageElement> {
     img.onload = () => resolve(img);
     img.onerror = (e) => reject(e);
     img.src = url;
+  });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
   });
 }
 
@@ -187,13 +162,10 @@ function maybeTileUploadedImage(img: HTMLImageElement): {
 export interface TacticalMapStore {
   subscribe(listener: () => void): () => void;
   getSnapshot(): TacticalMapSnapshot;
-  getActiveScene(): MapScene;
+  getActiveScene(): MapScene | null;
   setActiveScene(sceneId: string): void;
+  removeScene(sceneId: string): void;
   updateGrid(patch: Partial<MapGridConfig>): void;
-  setLiving(living: MapLivingLayer | undefined): void;
-  updateLiving(patch: Partial<MapLivingLayer>, recordHistory?: boolean): void;
-  addLight(light: MapLightSource): void;
-  removeLight(lightId: string): void;
   addItem(item: MapItem): void;
   updateItem(id: string, patch: Partial<MapItem>, recordHistory?: boolean): void;
   updateItems(
@@ -209,7 +181,6 @@ export interface TacticalMapStore {
     playerFile: File,
     gmFile?: File | null,
     folder?: string,
-    autoLiving?: boolean,
   ): Promise<MapScene>;
   resetActiveScene(): void;
   undo(): void;
@@ -269,6 +240,7 @@ export function createTacticalMapStore(campaignId: string): TacticalMapStore {
     fn: (scene: MapScene) => MapScene,
     recordHistory = true,
   ) {
+    if (!activeSceneId) return;
     if (recordHistory) pushHistory();
     scenes = scenes.map((s) => (s.id === activeSceneId ? fn(s) : s));
     emit(true);
@@ -294,7 +266,7 @@ export function createTacticalMapStore(campaignId: string): TacticalMapStore {
       return snapshot;
     },
     getActiveScene() {
-      return scenes.find((s) => s.id === activeSceneId) ?? scenes[0];
+      return scenes.find((s) => s.id === activeSceneId) ?? scenes[0] ?? null;
     },
     setActiveScene(sceneId) {
       if (sceneId === activeSceneId) return;
@@ -302,49 +274,17 @@ export function createTacticalMapStore(campaignId: string): TacticalMapStore {
       activeSceneId = sceneId;
       emit(true);
     },
+    removeScene(sceneId) {
+      if (!scenes.some((s) => s.id === sceneId)) return;
+      pushHistory();
+      scenes = scenes.filter((s) => s.id !== sceneId);
+      if (activeSceneId === sceneId) {
+        activeSceneId = scenes[0]?.id ?? "";
+      }
+      emit(true);
+    },
     updateGrid(patch) {
       mutateActive((s) => ({ ...s, grid: { ...s.grid, ...patch } }), true);
-    },
-    setLiving(living) {
-      mutateActive((s) => ({ ...s, living }), true);
-    },
-    updateLiving(patch, recordHistory = false) {
-      mutateActive(
-        (s) => ({
-          ...s,
-          living: {
-            ...(s.living ?? createDefaultLivingLayer(s.title, s.width, s.height)),
-            ...patch,
-          },
-        }),
-        recordHistory,
-      );
-    },
-    addLight(light) {
-      mutateActive((s) => {
-        const base =
-          s.living ?? createDefaultLivingLayer(s.title, s.width, s.height);
-        return {
-          ...s,
-          living: {
-            ...base,
-            enabled: true,
-            lights: [...base.lights, light],
-          },
-        };
-      }, true);
-    },
-    removeLight(lightId) {
-      mutateActive((s) => {
-        if (!s.living) return s;
-        return {
-          ...s,
-          living: {
-            ...s.living,
-            lights: s.living.lights.filter((lt) => lt.id !== lightId),
-          },
-        };
-      }, true);
     },
     addItem(item) {
       mutateActive((s) => ({ ...s, items: [...s.items, item] }), true);
@@ -412,14 +352,20 @@ export function createTacticalMapStore(campaignId: string): TacticalMapStore {
       playerFile,
       gmFile = null,
       folder = "自定义导入",
-      autoLiving = true,
     ) {
-      const playerUrl = URL.createObjectURL(playerFile);
+      const playerUrl =
+        playerFile.size <= MAX_DATA_URL_BYTES
+          ? await readFileAsDataUrl(playerFile)
+          : URL.createObjectURL(playerFile);
       const img = await loadImageFile(playerUrl);
       const width = img.naturalWidth || img.width;
       const height = img.naturalHeight || img.height;
       const { previewSrc, tiles } = maybeTileUploadedImage(img);
-      const gmSrc = gmFile ? URL.createObjectURL(gmFile) : undefined;
+      const gmSrc = gmFile
+        ? gmFile.size <= MAX_DATA_URL_BYTES
+          ? await readFileAsDataUrl(gmFile)
+          : URL.createObjectURL(gmFile)
+        : undefined;
 
       // Auto-parse "(15x10)" or "(25x10)" grid hints from filename!
       const match = /\((\d+)\s*[x×]\s*(\d+)\)/i.exec(playerFile.name);
@@ -427,15 +373,12 @@ export function createTacticalMapStore(campaignId: string): TacticalMapStore {
       const isHex = /hex|六角|六边/i.test(playerFile.name);
       const sizePx = Math.max(20, width / Math.max(4, cols));
       const title = playerFile.name.replace(/\.[^.]+$/, "");
-      const living = autoLiving
-        ? analyzeHtmlImageElementForLiving(img, width, height, title)
-        : undefined;
 
       const created: MapScene = {
         id: `custom-${Date.now()}`,
         folder,
         title,
-        subtitle: `${width}×${height}${tiles ? ` · 已自动切片 (${tiles.cols}×${tiles.rows})` : ""}${gmSrc ? " · 含 GM 双底图" : ""}${living ? " · 已启活地图改造" : ""}`,
+        subtitle: `${width}×${height}${tiles ? ` · 已自动切片 (${tiles.cols}×${tiles.rows})` : ""}${gmSrc ? " · 含 GM 双底图" : ""}`,
         systemTag: match
           ? `自动网格 ${match[1]}×${match[2]}`
           : isHex
@@ -443,7 +386,6 @@ export function createTacticalMapStore(campaignId: string): TacticalMapStore {
             : "自定义地图",
         width,
         height,
-        living,
         playerSrc: previewSrc,
         gmSrc,
         tiles,
@@ -455,7 +397,7 @@ export function createTacticalMapStore(campaignId: string): TacticalMapStore {
           unitPerCell: isHex ? 1 : 5,
           unitLabel: isHex ? "hex" : "ft",
           opacity: 0.14,
-          color: "#fff4d6",
+          color: "#2b241c",
           measurement: isHex ? "hex" : "chebyshev",
         },
         fogEnabled: false,

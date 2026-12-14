@@ -21,21 +21,12 @@ import {
 } from "../features/map/DioramaCanvasEngine";
 import { createTacticalMapStore } from "../features/map/mapStore";
 import { isHexGrid } from "../features/map/gridMath";
-import {
-  LIVING_ATMOSPHERES,
-  LIVING_STYLES,
-  createDefaultLivingLayer,
-  exportLivingLayerJson,
-  parseLivingLayerJson,
-} from "../features/map/livingLayer";
 import type {
   DioramaSeasonId,
   DrawingItem,
   GridMeasurement,
   MapGridType,
   MapItem,
-  MapLivingAtmosphere,
-  MapLivingStyle,
   MapTool,
   PinItem,
   TokenFaction,
@@ -106,22 +97,24 @@ export function TacticalMapView({
   useEffect(() => () => store.dispose(), [store]);
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const scene =
-    snap.scenes.find((s) => s.id === snap.activeSceneId) ?? snap.scenes[0];
+    snap.scenes.find((s) => s.id === snap.activeSceneId) ?? snap.scenes[0] ?? null;
+  const hasScene = Boolean(scene);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<MapCanvasEngine | null>(null);
   const dioramaCanvasRef = useRef<HTMLCanvasElement>(null);
   const dioramaEngineRef = useRef<DioramaCanvasEngine | null>(null);
+  const quickUploadInputRef = useRef<HTMLInputElement>(null);
 
-  const isDiorama = scene.renderMode === "diorama" && Boolean(scene.diorama);
-  const dioramaData = isDiorama ? scene.diorama! : null;
+  const isDiorama = Boolean(scene && scene.renderMode === "diorama" && scene.diorama);
+  const dioramaData = isDiorama && scene ? scene.diorama! : null;
 
   const [tool, setTool] = useState<MapTool>("select");
   const [drawColor, setDrawColor] = useState(PALETTE[0]);
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [gmOpacity, setGmOpacity] = useState(0);
   const [playerPreview, setPlayerPreview] = useState(false);
-  const [framed, setFramed] = useState(true);
+  const framed = true;
   const [projectionOpacity, setProjectionOpacity] = useState(0.92);
   const [projectionPeek, setProjectionPeek] = useState(false);
 
@@ -152,10 +145,7 @@ export function TacticalMapView({
   const [importing, setImporting] = useState(false);
   const [pendingPlayerFile, setPendingPlayerFile] = useState<File | null>(null);
   const [pendingGmFile, setPendingGmFile] = useState<File | null>(null);
-  const [importAutoLiving, setImportAutoLiving] = useState(true);
-  const [livingRailOpen, setLivingRailOpen] = useState(false);
-  const [livingJsonNotice, setLivingJsonNotice] = useState<string | null>(null);
-  const livingJsonInputRef = useRef<HTMLInputElement>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Add token form state
   const [newTokName, setNewTokName] = useState("先锋");
@@ -187,6 +177,7 @@ export function TacticalMapView({
   );
   const visibleScenePinsByNote = useMemo(() => {
     const map = new Map<string, PinItem[]>();
+    if (!scene) return map;
     const hideGmOnly = !isGm || playerPreview;
     for (const item of scene.items) {
       if (item.kind !== "pin" || !item.noteId) continue;
@@ -196,7 +187,7 @@ export function TacticalMapView({
       else map.set(item.noteId, [item]);
     }
     return map;
-  }, [scene.items, isGm, playerPreview]);
+  }, [scene, isGm, playerPreview]);
   const filteredClues = useMemo(() => {
     const q = clueQuery.trim().toLowerCase();
     if (!q) return activeNotes;
@@ -269,21 +260,6 @@ export function TacticalMapView({
         setSelectedIds([pin.id]);
         setTool("select");
       },
-      onAddLight: (x, y) => {
-        const active = cbRef.current.store.getActiveScene();
-        const minSpan = Math.min(active.width, active.height);
-        const count = (active.living?.lights.length ?? 0) + 1;
-        cbRef.current.store.addLight({
-          id: `lt-${Date.now()}`,
-          x: Math.round(x),
-          y: Math.round(y),
-          radius: Math.round(minSpan * 0.15),
-          color: "#ffbe6b",
-          intensity: 0.88,
-          flicker: true,
-          label: `灯火 #${count}`,
-        });
-      },
       onAddFog: (mode, a, b) => {
         cbRef.current.store.addFogShape({
           id: `fog-${Date.now()}`,
@@ -337,7 +313,7 @@ export function TacticalMapView({
   }, [isDiorama]);
 
   useEffect(() => {
-    if (!isDiorama) return;
+    if (!isDiorama || !scene) return;
     const canvas = dioramaCanvasRef.current;
     if (!canvas) return;
     const engine = new DioramaCanvasEngine(canvas, {
@@ -507,7 +483,7 @@ export function TacticalMapView({
   // Push scene & pings into engine
   useEffect(() => {
     engineRef.current?.setScene(scene);
-    dioramaEngineRef.current?.setScene(scene);
+    if (scene) dioramaEngineRef.current?.setScene(scene);
   }, [scene]);
 
   useEffect(() => {
@@ -518,8 +494,8 @@ export function TacticalMapView({
   // Reset GM layer opacity when switching to a map without GM layer
   useEffect(() => {
     setSelectedIds([]);
-    if (!scene.gmSrc) setGmOpacity(0);
-    if (scene.diorama) {
+    if (!scene?.gmSrc) setGmOpacity(0);
+    if (scene?.diorama) {
       setDioramaSeason(scene.diorama.defaultSeason);
       setDioramaCameraId(scene.diorama.cameras[0]?.id ?? "iso");
       if (
@@ -533,7 +509,7 @@ export function TacticalMapView({
     } else if (tool === "orbit") {
       setTool("select");
     }
-  }, [scene.id, scene.gmSrc, scene.diorama]);
+  }, [scene?.id, scene?.gmSrc, scene?.diorama]);
 
   // Sync engine options
   useEffect(() => {
@@ -696,7 +672,7 @@ export function TacticalMapView({
   ]);
 
   const selectedItem: MapItem | null =
-    selectedIds.length === 1
+    scene && selectedIds.length === 1
       ? (scene.items.find((it) => it.id === selectedIds[0]) ?? null)
       : null;
 
@@ -705,6 +681,7 @@ export function TacticalMapView({
   const isFogGroup = tool.startsWith("fog-");
 
   const handleAddToken = () => {
+    if (!scene) return;
     const center = isDiorama
       ? (dioramaEngineRef.current?.getViewportCenterItemCoords() ?? {
           x: scene.width * 0.5,
@@ -740,7 +717,7 @@ export function TacticalMapView({
     worldPos?: { x: number; y: number },
     hidden = false,
   ) => {
-    if (!canInteract) return;
+    if (!canInteract || !scene) return;
     const pos =
       worldPos ??
       engineRef.current?.getViewportCenterWorld() ?? {
@@ -772,14 +749,18 @@ export function TacticalMapView({
     const sceneCanvas: HTMLCanvasElement | null = scene3d?.getCanvas?.() ?? null;
     if (!sceneCanvas) return;
     const onDragOver = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes("application/x-veilboard-note")) return;
+      const hasNote = Boolean(
+        e.dataTransfer?.types.includes("application/x-veilboard-note"),
+      );
+      const hasFiles = Boolean(e.dataTransfer?.types.includes("Files"));
+      if (!hasNote && !hasFiles) return;
       const uv = scene3d.projectClientToMapUv?.(e.clientX, e.clientY);
       if (!uv?.inside) {
         setDragOverCanvas(false);
         return;
       }
       e.preventDefault();
-      e.dataTransfer.dropEffect = "copy";
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
       setDragOverCanvas(true);
     };
     const onDragLeave = () => {
@@ -787,17 +768,26 @@ export function TacticalMapView({
     };
     const onDrop = (e: DragEvent) => {
       setDragOverCanvas(false);
-      const noteId = e.dataTransfer?.getData("application/x-veilboard-note");
-      if (!noteId) return;
       const uv = scene3d.projectClientToMapUv?.(e.clientX, e.clientY);
       if (!uv?.inside) return;
-      e.preventDefault();
-      const note = cbRef.current.activeNoteMap.get(noteId);
-      if (!note) return;
-      const pos = isDiorama
-        ? dioramaEngineRef.current?.screenToMapFromUv(uv.u, uv.v) ?? undefined
-        : engineRef.current?.screenToMapFromUv(uv.u, uv.v);
-      placeNotePinRef.current(note, pos);
+      const noteId = e.dataTransfer?.getData("application/x-veilboard-note");
+      if (noteId) {
+        e.preventDefault();
+        const note = cbRef.current.activeNoteMap.get(noteId);
+        if (!note) return;
+        const pos = isDiorama
+          ? dioramaEngineRef.current?.screenToMapFromUv(uv.u, uv.v) ?? undefined
+          : engineRef.current?.screenToMapFromUv(uv.u, uv.v);
+        placeNotePinRef.current(note, pos);
+        return;
+      }
+      const imageFile = Array.from(e.dataTransfer?.files ?? []).find((f) =>
+        f.type.startsWith("image/"),
+      );
+      if (imageFile) {
+        e.preventDefault();
+        void handleQuickUploadFile(imageFile);
+      }
     };
     sceneCanvas.addEventListener("dragover", onDragOver);
     sceneCanvas.addEventListener("dragleave", onDragLeave);
@@ -839,62 +829,34 @@ export function TacticalMapView({
     }
   };
 
+  const handleQuickUploadFile = async (file: File | null) => {
+    if (!file) return;
+    setUploadError(null);
+    try {
+      await store.importLocalMap(file, null, "我的地图");
+      setImporting(false);
+      setLibraryOpen(false);
+    } catch {
+      setUploadError("地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）");
+    }
+  };
+
   const handleImportSubmit = async () => {
     if (!pendingPlayerFile) return;
-    const created = await store.importLocalMap(
-      pendingPlayerFile,
-      pendingGmFile,
-      "自定义导入",
-      importAutoLiving,
-    );
-    setPendingPlayerFile(null);
-    setPendingGmFile(null);
-    setImporting(false);
-    setLibraryOpen(false);
-    if (created.living?.enabled) {
-      setLivingRailOpen(true);
-    }
-  };
-
-  const handleAutoCraftLiving = () => {
-    const generated = engineRef.current?.analyzeCurrentImage();
-    if (generated) {
-      store.setLiving(generated);
-      setLivingJsonNotice("已完成像素分析与水域/光源布设");
-    } else {
-      store.setLiving(
-        createDefaultLivingLayer(scene.title, scene.width, scene.height),
+    setUploadError(null);
+    try {
+      await store.importLocalMap(
+        pendingPlayerFile,
+        pendingGmFile,
+        "我的地图",
       );
-      setLivingJsonNotice("已生成默认手绘纸模活地图配置");
+      setPendingPlayerFile(null);
+      setPendingGmFile(null);
+      setImporting(false);
+      setLibraryOpen(false);
+    } catch {
+      setUploadError("地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）");
     }
-    setLivingRailOpen(true);
-  };
-
-  const handleExportLivingJson = () => {
-    const activeLiving =
-      scene.living ??
-      createDefaultLivingLayer(scene.title, scene.width, scene.height);
-    const content = exportLivingLayerJson(activeLiving);
-    const blob = new Blob([content], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${scene.id}.ovb-living.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    setLivingJsonNotice("已导出 .ovb-living.json 改造方案");
-  };
-
-  const handleImportLivingFile = async (file: File | null) => {
-    if (!file) return;
-    const text = await file.text();
-    const parsed = parseLivingLayerJson(text);
-    if (!parsed) {
-      setLivingJsonNotice("JSON 格式无效，请检查字段");
-      return;
-    }
-    store.setLiving(parsed);
-    setLivingJsonNotice(`已应用改造包：${file.name}`);
   };
 
   const activeScreenRect = useMemo(() => {
@@ -929,10 +891,9 @@ export function TacticalMapView({
       }
     : undefined;
 
-  const estimatedCols = Math.max(
-    1,
-    Math.round(scene.width / Math.max(8, scene.grid.sizePx)),
-  );
+  const estimatedCols = scene
+    ? Math.max(1, Math.round(scene.width / Math.max(8, scene.grid.sizePx)))
+    : 1;
 
   const activeSeasonConfig =
     dioramaData?.seasons.find((s) => s.id === dioramaSeason) ??
@@ -940,33 +901,17 @@ export function TacticalMapView({
     null;
   const isDioramaNight = Boolean(isDiorama && activeSeasonConfig?.nightMode);
 
-  const activeLiving = !isDiorama && scene.living?.enabled ? scene.living : null;
-  const livingStyleMeta = activeLiving
-    ? LIVING_STYLES[activeLiving.style]
-    : null;
-  const livingAtmoMeta = activeLiving
-    ? LIVING_ATMOSPHERES[activeLiving.atmosphere]
-    : null;
-  const usePaperChrome = Boolean(
-    isDiorama || (activeLiving && activeLiving.style !== "none"),
-  );
-  const useNightChrome = Boolean(
-    isDioramaNight ||
-      (activeLiving &&
-        activeLiving.style !== "none" &&
-        (livingStyleMeta?.isNightUi || livingAtmoMeta?.nightLike)),
-  );
-  const activeLeftPanel: "library" | "diorama" | "living" | null = libraryOpen
+  const usePaperChrome = true;
+  const useNightChrome = Boolean(isDioramaNight);
+  const activeLeftPanel: "library" | "diorama" | null = libraryOpen
     ? "library"
     : isDiorama && dioramaData && dioramaRailOpen
       ? "diorama"
-      : !isDiorama && livingRailOpen
-        ? "living"
-        : null;
+      : null;
   // Right drawer is strictly single-column mutually exclusive:
   // Grid Calibration > Selection Inspector > Clue Rail.
   const activeRightPanel: "grid" | "inspector" | "clues" | null =
-    !isDiorama && tool === "grid-calibrate" && isGm
+    scene && !isDiorama && tool === "grid-calibrate" && isGm
       ? "grid"
       : selectedItem && tool !== "grid-calibrate"
         ? "inspector"
@@ -1029,7 +974,10 @@ export function TacticalMapView({
           style={canvasFallbackStyle}
           onDragOver={(e) => {
             if (!canInteract) return;
-            if (e.dataTransfer.types.includes("application/x-veilboard-note")) {
+            if (
+              e.dataTransfer.types.includes("application/x-veilboard-note") ||
+              e.dataTransfer.types.includes("Files")
+            ) {
               e.preventDefault();
               e.dataTransfer.dropEffect = "copy";
               setDragOverCanvas(true);
@@ -1040,18 +988,37 @@ export function TacticalMapView({
             setDragOverCanvas(false);
             if (!canInteract) return;
             const noteId = e.dataTransfer.getData("application/x-veilboard-note");
-            if (!noteId) return;
-            e.preventDefault();
-            const note = activeNoteMap.get(noteId);
-            if (!note) return;
-            const pos = engineRef.current?.clientToWorld(e.clientX, e.clientY);
-            placeNotePinAt(note, pos);
+            if (noteId) {
+              e.preventDefault();
+              const note = activeNoteMap.get(noteId);
+              if (!note) return;
+              const pos = engineRef.current?.clientToWorld(e.clientX, e.clientY);
+              placeNotePinAt(note, pos);
+              return;
+            }
+            const imageFile = Array.from(e.dataTransfer.files ?? []).find((f) =>
+              f.type.startsWith("image/"),
+            );
+            if (imageFile) {
+              e.preventDefault();
+              void handleQuickUploadFile(imageFile);
+            }
           }}
         />
       )}
 
-      {((isDiorama && dioramaData) ||
-        (!isDiorama && activeLiving && activeLiving.style !== "none")) && (
+      <input
+        ref={quickUploadInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          void handleQuickUploadFile(e.target.files?.[0] ?? null);
+          e.target.value = "";
+        }}
+      />
+
+      {isDiorama && dioramaData && (
         <>
           <i className="tmap-reg-mark m1" aria-hidden="true" />
           <i className="tmap-reg-mark m2" aria-hidden="true" />
@@ -1084,10 +1051,22 @@ export function TacticalMapView({
               setImporting(false);
             }}
           >
-            <span className="tmap-scene-tag">{scene.systemTag}</span>
-            <strong>{scene.title}</strong>
+            <span className="tmap-scene-tag">
+              {scene ? scene.systemTag : "空白白幕"}
+            </span>
+            <strong>{scene ? scene.title : `地图集 (${snap.scenes.length})`}</strong>
             <span className="tmap-caret">▾</span>
           </button>
+          {canInteract && (
+            <button
+              type="button"
+              className="tmap-pill"
+              onClick={() => quickUploadInputRef.current?.click()}
+              title="上传本地地图图片（PNG / JPG / WebP）"
+            >
+              上传地图
+            </button>
+          )}
           {isDiorama && (
             <button
               type="button"
@@ -1105,28 +1084,7 @@ export function TacticalMapView({
               {activeLeftPanel === "diorama" ? "收起手账" : "沙盘手账"}
             </button>
           )}
-          {!isDiorama && (
-            <button
-              type="button"
-              className={`tmap-pill ${activeLeftPanel === "living" || activeLiving ? "active" : ""}`}
-              onClick={() => {
-                if (activeLeftPanel === "living") {
-                  setLivingRailOpen(false);
-                } else {
-                  setLibraryOpen(false);
-                  setLivingRailOpen(true);
-                }
-              }}
-              title="用纸模手账、昼夜光源、水域涟漪与天气粒子无损改造任意 2D 跑团地图"
-            >
-              {activeLeftPanel === "living"
-                ? "收起活地图"
-                : activeLiving
-                  ? "活地图工坊 · 已启"
-                  : "✦ 活地图改造"}
-            </button>
-          )}
-          {scene.tiles && !isDiorama && (
+          {scene?.tiles && !isDiorama && (
             <span
               className="tmap-badge"
               title="视口按需加载 1024px 瓦片金字塔，放大无损"
@@ -1151,7 +1109,7 @@ export function TacticalMapView({
               />
             </div>
           )}
-          {!isDiorama && isGm && scene.gmSrc && !playerPreview && (
+          {scene && !isDiorama && isGm && scene.gmSrc && !playerPreview && (
             <div className="tmap-gm-switch">
               <button
                 type="button"
@@ -1174,7 +1132,7 @@ export function TacticalMapView({
             </div>
           )}
 
-          {isGm && (
+          {hasScene && isGm && (
             <button
               type="button"
               className={`tmap-pill ${playerPreview ? "warn" : ""}`}
@@ -1185,7 +1143,7 @@ export function TacticalMapView({
             </button>
           )}
 
-          {!isDiorama && isGm && (
+          {hasScene && !isDiorama && isGm && (
             <button
               type="button"
               className={`tmap-pill ${tool === "grid-calibrate" ? "active" : ""}`}
@@ -1219,17 +1177,6 @@ export function TacticalMapView({
           >
             线索 ({activeNotes.length})
           </button>
-
-          {indentRect && (
-            <button
-              type="button"
-              className="tmap-pill"
-              onClick={() => setFramed((v) => !v)}
-              title="切换全屏战术视图与幕布卷轴"
-            >
-              {framed ? "全屏" : "回幕布"}
-            </button>
-          )}
         </div>
       </div>
       </div>
@@ -1238,7 +1185,7 @@ export function TacticalMapView({
       <div className="tmap-hud-left">
 
       {/* Left Pocket-Diorama Cartographic Field Rail */}
-      {activeLeftPanel === "diorama" && dioramaData && (
+      {activeLeftPanel === "diorama" && dioramaData && scene && (
         <aside className="tmap-diorama-rail" aria-label="微缩沙盘手账与季相">
           <section className="tmap-paper-card">
             <div className="tmap-stamp-line">
@@ -1335,194 +1282,6 @@ export function TacticalMapView({
         </aside>
       )}
 
-      {/* Left 2D Living-Map Craft Rail */}
-      {activeLeftPanel === "living" && (
-        <aside className="tmap-diorama-rail" aria-label="2D 活地图改造工坊">
-          <section className="tmap-paper-card">
-            <div className="tmap-stamp-line">
-              <span>{scene.living?.region ?? "2D 活地图改造"}</span>
-              <span>
-                {scene.width}×{scene.height}
-              </span>
-            </div>
-            <h2 className="tmap-diorama-title">{scene.title}</h2>
-            <p className="tmap-diorama-place">
-              {scene.living?.place ?? "无损叠层 · 保留原有格线、迷雾与双底图"}
-            </p>
-
-            <div className="tmap-living-actions">
-              <button
-                type="button"
-                className={`tmap-season-chip ${activeLiving ? "active" : ""}`}
-                onClick={() => {
-                  if (scene.living) {
-                    store.updateLiving({ enabled: !scene.living.enabled });
-                  } else {
-                    handleAutoCraftLiving();
-                  }
-                }}
-              >
-                {activeLiving ? "已开启改造" : "开启改造"}
-              </button>
-              <button
-                type="button"
-                className="tmap-season-chip"
-                onClick={handleAutoCraftLiving}
-                title="扫描当前底图色彩，自动生成水域涟漪、光源与纸模风格"
-              >
-                ✦ 智能识别底图
-              </button>
-            </div>
-
-            <div className="tmap-season-section">
-              <div className="tmap-subhead">
-                <span>纸模装帧与桌垫</span>
-                <span>{livingStyleMeta?.label ?? "纯净暗底"}</span>
-              </div>
-              <div className="tmap-season-chips">
-                {(Object.keys(LIVING_STYLES) as MapLivingStyle[]).map((sid) => {
-                  const item = LIVING_STYLES[sid];
-                  const selected = (scene.living?.style ?? "none") === sid;
-                  return (
-                    <button
-                      key={sid}
-                      type="button"
-                      className={`tmap-season-chip ${selected && activeLiving ? "active" : ""}`}
-                      onClick={() =>
-                        store.updateLiving({
-                          enabled: sid !== "none" ? true : Boolean(scene.living?.enabled),
-                          style: sid,
-                        })
-                      }
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="tmap-season-section">
-              <div className="tmap-subhead">
-                <span>光候与天气</span>
-                <button
-                  type="button"
-                  className="tmap-inline-link"
-                  onClick={() =>
-                    store.updateLiving({
-                      enabled: true,
-                      playing: !(scene.living?.playing ?? true),
-                    })
-                  }
-                >
-                  {(scene.living?.playing ?? true) ? "动态中 · 暂停" : "已定格 · 播放"}
-                </button>
-              </div>
-              <div className="tmap-season-chips">
-                {(Object.keys(LIVING_ATMOSPHERES) as MapLivingAtmosphere[]).map(
-                  (aid) => {
-                    const item = LIVING_ATMOSPHERES[aid];
-                    const selected =
-                      activeLiving && scene.living?.atmosphere === aid;
-                    return (
-                      <button
-                        key={aid}
-                        type="button"
-                        className={`tmap-season-chip ${selected ? "active" : ""}`}
-                        onClick={() =>
-                          store.updateLiving({ enabled: true, atmosphere: aid })
-                        }
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  },
-                )}
-              </div>
-              <p className="tmap-season-note">
-                {scene.living?.note ??
-                  livingAtmoMeta?.note ??
-                  "开启改造后即可给任意 2D 跑团地图叠加上手绘纸模质感与动态昼夜灯火。"}
-              </p>
-            </div>
-          </section>
-
-          <section className="tmap-paper-card">
-            <div className="tmap-subhead">
-              <span>火把与街灯光源 ({scene.living?.lights.length ?? 0})</span>
-              <button
-                type="button"
-                className={`tmap-inline-link ${tool === "light-place" ? "active" : ""}`}
-                onClick={() => {
-                  if (!activeLiving) {
-                    store.updateLiving({ enabled: true });
-                  }
-                  setTool((prev) =>
-                    prev === "light-place" ? "select" : "light-place",
-                  );
-                }}
-              >
-                {tool === "light-place" ? "✓ 点击地图放灯中" : "＋ 点图放灯"}
-              </button>
-            </div>
-            <div className="tmap-light-list">
-              {(scene.living?.lights ?? []).slice(0, 8).map((lt) => (
-                <div key={lt.id} className="tmap-light-row">
-                  <i
-                    className="tmap-legend-swatch"
-                    style={{ background: lt.color }}
-                  />
-                  <span>{lt.label ?? `光源 (${lt.x}, ${lt.y})`}</span>
-                  <button
-                    type="button"
-                    className="tmap-inline-del"
-                    title="删除此光源"
-                    onClick={() => store.removeLight(lt.id)}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              {(scene.living?.lights.length ?? 0) === 0 && (
-                <small className="tmap-season-note">
-                  暂无光源，点击「＋ 点图放灯」并在地图上点击即可安放火把或街灯。
-                </small>
-              )}
-            </div>
-
-            <div className="tmap-living-io">
-              <button
-                type="button"
-                className="tmap-season-chip"
-                onClick={handleExportLivingJson}
-              >
-                导出改造 JSON
-              </button>
-              <button
-                type="button"
-                className="tmap-season-chip"
-                onClick={() => livingJsonInputRef.current?.click()}
-              >
-                导入改造 JSON
-              </button>
-              <input
-                ref={livingJsonInputRef}
-                type="file"
-                accept="application/json,.json"
-                style={{ display: "none" }}
-                onChange={(e) => {
-                  void handleImportLivingFile(e.target.files?.[0] ?? null);
-                  e.target.value = "";
-                }}
-              />
-            </div>
-            {livingJsonNotice && (
-              <p className="tmap-season-note">{livingJsonNotice}</p>
-            )}
-          </section>
-        </aside>
-      )}
-
       {/* Left Map Library Drawer (Grouped by Campaign Folder) */}
       {activeLeftPanel === "library" && (
         <aside className="tmap-library" aria-label="战役地图集">
@@ -1570,14 +1329,7 @@ export function TacticalMapView({
                   }
                 />
               </label>
-              <label className="tmap-mini-toggle">
-                <span>导入后自动进行「活地图」识别改造</span>
-                <input
-                  type="checkbox"
-                  checked={importAutoLiving}
-                  onChange={(e) => setImportAutoLiving(e.target.checked)}
-                />
-              </label>
+              {uploadError && <p className="tmap-season-note">{uploadError}</p>}
               <button
                 type="button"
                 className="tmap-mini-btn primary"
@@ -1590,44 +1342,89 @@ export function TacticalMapView({
           )}
 
           <div className="tmap-folder-list">
+            {groupedScenes.length === 0 && (
+              <p className="tmap-note-tip">
+                暂无已上传地图，点击上方「＋ 导入地图」或直接把图片拖到白幕上。
+              </p>
+            )}
             {groupedScenes.map(([folder, list]) => (
               <div key={folder} className="tmap-folder">
                 <h4>{folder}</h4>
                 {list.map((s) => (
-                  <button
+                  <div
                     key={s.id}
-                    type="button"
-                    className={`tmap-scene-item ${s.id === scene.id ? "active" : ""}`}
-                    onClick={() => {
-                      store.setActiveScene(s.id);
-                      setLibraryOpen(false);
-                    }}
+                    className={`tmap-scene-item-row ${s.id === scene?.id ? "active" : ""}`}
                   >
-                    <div className="tmap-scene-item-top">
-                      <strong>{s.title}</strong>
-                      <span>{s.systemTag}</span>
-                    </div>
-                    <small>{s.subtitle}</small>
-                  </button>
+                    <button
+                      type="button"
+                      className={`tmap-scene-item ${s.id === scene?.id ? "active" : ""}`}
+                      onClick={() => {
+                        store.setActiveScene(s.id);
+                        setLibraryOpen(false);
+                      }}
+                    >
+                      <div className="tmap-scene-item-top">
+                        <strong>{s.title}</strong>
+                        <span>{s.systemTag}</span>
+                      </div>
+                      <small>{s.subtitle}</small>
+                    </button>
+                    {canInteract && (
+                      <button
+                        type="button"
+                        className="tmap-mini-btn danger tmap-scene-del"
+                        title="删除此地图"
+                        onClick={() => store.removeScene(s.id)}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
             ))}
-          </div>
-
-          <div className="tmap-library-foot">
-            <button
-              type="button"
-              className="tmap-mini-btn"
-              onClick={() => store.resetActiveScene()}
-            >
-              重置当前地图默认状态
-            </button>
           </div>
         </aside>
       )}
       </div>
 
-      <div className="tmap-hud-center" aria-hidden="true">
+      <div className="tmap-hud-center" aria-hidden={hasScene}>
+        {!hasScene && !projectionPeek && (
+          <div className={`tmap-empty-scroll ${dragOverCanvas ? "drop-hot" : ""}`}>
+            <div className="tmap-empty-kicker">LINEN SCROLL · 空白白幕</div>
+            <h2 className="tmap-empty-title">尚未铺设地图</h2>
+            <p className="tmap-empty-sub">
+              上传本地地图图片直接印在白幕上，光影与树影随台面实时变化。
+              <br />
+              支持 PNG / JPG / WebP，超大图自动切片；文件名含 (25x18) 或 hex 自动匹配网格。
+            </p>
+            {canInteract && (
+              <div className="tmap-empty-actions">
+                <button
+                  type="button"
+                  className="tmap-pill active tmap-empty-primary"
+                  onClick={() => quickUploadInputRef.current?.click()}
+                >
+                  上传地图
+                </button>
+                <button
+                  type="button"
+                  className="tmap-pill"
+                  onClick={() => {
+                    setLibraryOpen(true);
+                    setImporting(true);
+                  }}
+                >
+                  双底图导入（玩家 + GM）
+                </button>
+              </div>
+            )}
+            {uploadError && <p className="tmap-empty-error">{uploadError}</p>}
+            <span className="tmap-empty-hint">
+              {canInteract ? "也可直接将图片文件拖放至白幕任意位置" : "等待主持人上传地图"}
+            </span>
+          </div>
+        )}
         {isDiorama && dioramaData && (
           <>
             <div className="tmap-sheet-code">
@@ -1654,18 +1451,12 @@ export function TacticalMapView({
             </div>
           </>
         )}
-        {!isDiorama && activeLiving && activeLiving.style !== "none" && (
-          <div className="tmap-sheet-code">
-            {activeLiving.sheetCode ?? "SHEET · LIVING 2D"} ·{" "}
-            {livingAtmoMeta?.label ?? "明昼"}
-          </div>
-        )}
       </div>
 
       <div className="tmap-hud-right">
 
       {/* Contextual Grid Calibration Popover (G) */}
-      {activeRightPanel === "grid" && (
+      {activeRightPanel === "grid" && scene && (
         <aside
           className="tmap-inspector"
           aria-label="网格对齐设置"
@@ -2179,7 +1970,7 @@ export function TacticalMapView({
                   >
                     <option value="">无跳转</option>
                     {snap.scenes
-                      .filter((s) => s.id !== scene.id)
+                      .filter((s) => s.id !== scene?.id)
                       .map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.title}
@@ -2271,6 +2062,8 @@ export function TacticalMapView({
       <div className={`tmap-status ${rulerText ? "has-ruler" : ""}`}>
         {rulerText ? (
           <strong>{rulerText}</strong>
+        ) : !hasScene ? (
+          <span>点击「上传地图」或拖放图片至白幕 · 向上拖拉环可收起</span>
         ) : isDiorama ? (
           <span>拖动旋转 · 右键平移 · 双击图钉跳转</span>
         ) : (
@@ -2283,7 +2076,7 @@ export function TacticalMapView({
       <div className="tmap-hud-bottom-center">
 
       {/* Contextual Sub-toolbar above Bottom Dock (Draw / AoE / Fog / Add Token) */}
-      {!isDiorama && (isDrawGroup || isAoeGroup || isFogGroup) && (
+      {hasScene && !isDiorama && (isDrawGroup || isAoeGroup || isFogGroup) && (
         <div className="tmap-subbar">
           {isDrawGroup && (
             <>
@@ -2370,7 +2163,7 @@ export function TacticalMapView({
             </>
           )}
 
-          {isFogGroup && isGm && (
+          {isFogGroup && isGm && scene && (
             <>
               <button
                 type="button"
@@ -2405,7 +2198,7 @@ export function TacticalMapView({
         </div>
       )}
 
-      {addingToken && (
+      {hasScene && addingToken && (
         <div className="tmap-subbar tmap-add-tok">
           <input
             value={newTokName}
@@ -2473,6 +2266,7 @@ export function TacticalMapView({
       )}
 
       {/* Bottom Center Owlbear-Style Dock */}
+      {hasScene && (
       <div className="tmap-dock" role="toolbar" aria-label="战术地图工具栏">
         <button
           type="button"
@@ -2636,9 +2430,11 @@ export function TacticalMapView({
           </>
         )}
       </div>
+      )}
       </div>
 
       {/* Bottom Right Zoom & Snap Controls */}
+      {hasScene && (
       <div className="tmap-zoom-pill">
         {!isDiorama && (
           <button
@@ -2688,6 +2484,7 @@ export function TacticalMapView({
           ＋
         </button>
       </div>
+      )}
       </div>
       </div>
     </div>

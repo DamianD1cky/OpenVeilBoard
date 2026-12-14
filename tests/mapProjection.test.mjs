@@ -136,9 +136,11 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
   assert.ok(proj.material.hooks.textures.clothRough, "PBR cloth roughness texture hook bound");
   assert.ok(proj.material.hooks.textures.clothNormal, "PBR cloth normal texture hook bound");
   assert.ok(typeof proj.material.hooks.normal === "string" && proj.material.hooks.normal.includes("clothNormal"));
-  assert.equal(proj.cassetteBody.geometry.type, "ExtrudeGeometry");
+  assert.equal(proj.cassetteGroup, undefined, "no top storage cassette rod mounted at screen top");
   assert.equal(proj.barLeftCap.geometry.type, "LatheGeometry");
   assert.equal(proj.pullRing.geometry.type, "TubeGeometry");
+  assert.equal(proj.barRodGroup.visible, false, "horizontal rod stays hidden when parked so only top pull-ring shows");
+  assert.equal(proj.getPullBarBounds().parked, true);
 
   // Live prefers-reduced-motion check
   motionPreference.matches = true;
@@ -200,15 +202,17 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
 
   // Close returns cleanly to parked top cassette (mounted hardware stays visible)
   proj.setState({ active: false, immediate: true });
-  assert.equal(proj.object.visible, true, "roller cassette & brass pull-ring stay mounted above frame when parked");
+  assert.equal(proj.object.visible, true, "top brass pull-ring stays mounted at screen top when parked");
   assert.ok(Math.abs(proj.getDeployProgress() - PARKED_DEPLOY) < 1e-6);
-  assert.equal(proj.mesh.visible, false, "cloth hides inside top cassette when parked");
+  assert.equal(proj.mesh.visible, false, "cloth hides cleanly above top edge when parked");
+  assert.equal(proj.barRodGroup.visible, false, "weighted rod hides when parked leaving only the brass pull-ring");
   assert.equal(proj.bottomBarGroup.visible, true, "top brass pull-ring remains visible for manual pull-down");
   motionPreference.matches = false;
   proj.setState({ active: true, peek: false });
   assert.ok(proj.sequenceTimeline !== null, "open creates smooth physical unroll timeline");
-  proj.sequenceTimeline.seek(0.2);
+  proj.sequenceTimeline.seek(0.2, false);
   assert.ok(proj.material.projUniforms.uDeploy.value > 0.3, "screen unrolls during phase 1");
+  assert.equal(proj.barRodGroup.visible, true, "weighted hem rod appears while unrolling");
   proj.sequenceTimeline.seek(proj.sequenceTimeline.duration(), false);
   assert.equal(proj.material.projUniforms.uDeploy.value, 1);
 

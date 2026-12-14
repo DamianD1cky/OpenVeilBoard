@@ -312,63 +312,6 @@ export interface DioramaSceneData {
   legend: DioramaLegendEntry[];
 }
 
-export type MapLivingStyle =
-  | "none"
-  | "pocket-paper"
-  | "parchment-atlas"
-  | "midnight-table";
-
-export type MapLivingAtmosphere =
-  | "day"
-  | "golden"
-  | "dusk"
-  | "rain"
-  | "snow"
-  | "dust";
-
-export interface MapLightSource {
-  id: string;
-  x: number;
-  y: number;
-  radius: number;
-  color: string;
-  intensity: number;
-  flicker?: boolean;
-  label?: string;
-}
-
-export interface MapWaterZone {
-  id: string;
-  points: Array<{ x: number; y: number }>;
-  rippleDensity?: number;
-}
-
-export interface MapAmbientWalker {
-  id: string;
-  points: Array<{ x: number; y: number }>;
-  color: string;
-  speed: number;
-  phase?: number;
-  label?: string;
-}
-
-export interface MapLivingLayer {
-  enabled: boolean;
-  style: MapLivingStyle;
-  atmosphere: MapLivingAtmosphere;
-  playing: boolean;
-  sheetCode?: string;
-  region?: string;
-  place?: string;
-  note?: string;
-  paperGrain?: number;
-  vignette?: number;
-  cardElevation?: number;
-  lights: MapLightSource[];
-  waterZones: MapWaterZone[];
-  walkers: MapAmbientWalker[];
-}
-
 export interface MapScene {
   id: string;
   folder: string;
@@ -379,7 +322,6 @@ export interface MapScene {
   height: number;
   renderMode?: "2d" | "diorama";
   diorama?: DioramaSceneData;
-  living?: MapLivingLayer;
   playerSrc: string;
   gmSrc?: string;
   tiles?: TilePyramidSpec;
@@ -405,7 +347,6 @@ export type MapTool =
   | "fog-reveal"
   | "fog-cover"
   | "pin"
-  | "light-place"
   | "grid-calibrate";
 
 export interface MapPing {

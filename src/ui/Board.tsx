@@ -1911,14 +1911,13 @@ function BoardInner({
           hovered={hovered}
           disabled={activeModal}
           avoidZone={activeAvoidZones}
-          renderStyle={renderStyle}
         />
       )}
       {shellKind === "counter3d" && (
         <PhysicalClockFxOverlay
           clock={activeFloorClock}
           scene={scene}
-          hidden={route.kind !== "home"}
+          hidden={route.kind !== "home" || mapOpen}
           isDarkTray={isDarkTray}
           indentRect={indentRect}
           onOpenNote={(noteId) => {

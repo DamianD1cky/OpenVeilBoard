@@ -32,9 +32,9 @@ const CLOTH_SEGMENTS_Y = 28;
 const CLOTH_PLANE = new PlaneGeometry(1, 1, CLOTH_SEGMENTS_X, CLOTH_SEGMENTS_Y);
 const FRAME_CLEARANCE_Y = 0.056;
 const SCREEN_WIDTH_COVERAGE = 0.962;
-const SCREEN_HEIGHT_COVERAGE = 0.908;
-const SCREEN_TOP_EDGE_RATIO = 0.476;
-export const PARKED_DEPLOY = 0.012;
+const SCREEN_HEIGHT_COVERAGE = 0.935;
+const SCREEN_TOP_EDGE_RATIO = 0.502;
+export const PARKED_DEPLOY = 0.004;
 export const HOVER_DEPLOY = 0.045;
 export const SCREEN_LATCH_THRESHOLDS = Object.freeze({
   retractToParked: 0.2,
@@ -247,33 +247,6 @@ function createChamferedHousingGeometry() {
   return geo;
 }
 
-function createBracketCapGeometry() {
-  const profile = new Shape();
-  const hw = 0.5;
-  const hh = 0.5;
-  const ch = 0.14;
-  profile.moveTo(-hw, -hh);
-  profile.lineTo(hw, -hh);
-  profile.lineTo(hw, hh - ch);
-  profile.lineTo(hw - ch, hh);
-  profile.lineTo(-hw + ch, hh);
-  profile.lineTo(-hw, hh - ch);
-  profile.closePath();
-
-  const geo = new ExtrudeGeometry(profile, {
-    depth: 1,
-    steps: 1,
-    bevelEnabled: true,
-    bevelThickness: 0.06,
-    bevelSize: 0.045,
-    bevelSegments: 2,
-  });
-  geo.translate(0, 0, -0.5);
-  geo.rotateY(Math.PI / 2);
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function createTurnedEndCapGeometry() {
   const points = [
     new Vector2(0.001, -0.5),
@@ -302,24 +275,11 @@ function createTurnedCollarGeometry() {
   return geo;
 }
 
-function createDomedRivetGeometry() {
-  const points = [
-    new Vector2(0.5, -0.5),
-    new Vector2(0.5, -0.05),
-    new Vector2(0.44, 0.25),
-    new Vector2(0.26, 0.44),
-    new Vector2(0.001, 0.5),
-  ];
-  const geo = new LatheGeometry(points, 20);
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function createPullRingTubeGeometry() {
   const points = [];
   const segs = 28;
-  const radiusX = 0.031;
-  const radiusZ = 0.026;
+  const radiusX = 0.038;
+  const radiusZ = 0.032;
   for (let i = 0; i < segs; i += 1) {
     const theta = (i / segs) * Math.PI * 2;
     const x = Math.cos(theta) * radiusX;
@@ -329,7 +289,7 @@ function createPullRingTubeGeometry() {
     points.push(new Vector3(x, 0, z));
   }
   const curve = new CatmullRomCurve3(points, true);
-  const geo = new TubeGeometry(curve, 36, 0.0052, 14, true);
+  const geo = new TubeGeometry(curve, 36, 0.0064, 14, true);
   geo.computeVertexNormals();
   return geo;
 }
@@ -344,8 +304,6 @@ const WHITE_SCREEN_VERTEX = `
   let clampEnds = sin(tTop * 3.14159265);
   let sideSigned = (uv.x - 0.5) * 2.0;
   let sideDist = abs(sideSigned);
-  let rollerRamp = max(0.0, 1.0 - tTop / 0.085);
-  let rollerCurve = 0.0085 * rollerRamp * rollerRamp;
   let edgeCurlMask = smoothstep(0.76, 1.0, sideDist);
   let edgeCurl = edgeCurlMask * 0.0068 * clampEnds * deploy;
   let sag = -0.003 * clampEnds * (1.0 - sideDist * sideDist) * deploy;
@@ -358,7 +316,7 @@ const WHITE_SCREEN_VERTEX = `
     0.0022 *
     material.uRipple *
     clampEnds;
-  positionLocal.z = rollerCurve + edgeCurl + sag + tensionFold + settleWave;
+  positionLocal.z = edgeCurl + sag + tensionFold + settleWave;
 
   let dCurlDu =
     select(0.0, sign(sideSigned) * 0.036 * smoothstep(0.74, 0.98, sideDist), sideDist > 0.74) *
@@ -371,7 +329,6 @@ const WHITE_SCREEN_VERTEX = `
     deploy;
   let dzDu = dCurlDu + dSagDu + dFoldDu;
 
-  let dRollerDt = select(0.0, -0.2 * rollerRamp, tTop < 0.085);
   let dClampDt = 3.14159265 * cos(tTop * 3.14159265);
   let dBodyDt = (edgeCurlMask * 0.0068 - 0.003 * (1.0 - sideDist * sideDist)) * dClampDt * deploy;
   let dRippleDt =
@@ -379,7 +336,7 @@ const WHITE_SCREEN_VERTEX = `
     0.0242 *
     material.uRipple *
     clampEnds;
-  let dzDt = dRollerDt + dBodyDt + dRippleDt;
+  let dzDt = dBodyDt + dRippleDt;
   normalLocal = normalize(vec3f(-dzDu, dzDt / deploy, 1.0));
 `;
 
@@ -428,10 +385,10 @@ fn evalWhiteProjectionScreen(
   let clothDelta = clamp((clothLuma - 0.401) * 2.1, -0.13, 0.13);
   let weaveMod = 1.0 + clothDelta;
 
-  // Physical overhang contact shadow under top metal cassette & hem crease above weighted bar
-  let topHoodShadow = mix(0.46, 1.0, smoothstep(0.0, 0.088, clothT));
-  let bottomHemShadow = mix(0.78, 1.0, smoothstep(1.0, 0.94, clothT));
-  let hardwareAO = topHoodShadow * bottomHemShadow;
+  // Subtle natural cloth hem crease near top edge & weighted bottom dowel
+  let topEdgeShade = mix(0.93, 1.0, smoothstep(0.0, 0.032, clothT));
+  let bottomHemShadow = mix(0.84, 1.0, smoothstep(1.0, 0.945, clothT));
+  let hardwareAO = topEdgeShade * bottomHemShadow;
 
   // Gentle natural linen tone variation toward outer edges
   let screenCenterDist = length((screenUv - vec2f(0.5)) * vec2f(1.0, 1.1));
@@ -455,8 +412,8 @@ fn evalWhiteProjectionScreen(
   var result: ScreenClothEval;
   result.albedo = baseAlbedo;
   result.roughness = clamp(clothRoughness, 0.68, 0.96);
-  // Subtle matte ambient bounce floor so dark night room presets remain legible without looking backlit
-  result.ambientFloor = baseAlbedo * 0.085 * apertureMask;
+  // Minimal bounce floor so tabletop lighting presets authentically govern white-cloth illumination
+  result.ambientFloor = baseAlbedo * 0.025 * apertureMask;
   result.apertureMask = apertureMask;
   return result;
 }
@@ -561,22 +518,11 @@ function createDarkMetalMaterials() {
     metalness: 0.82,
     envMapIntensity: 1.15,
   });
-  const bevel = new MeshStandardMaterial({
-    color: new Color("#475060"),
-    roughness: 0.34,
-    metalness: 0.85,
-    envMapIntensity: 1.25,
-  });
   const bracket = new MeshStandardMaterial({
     color: new Color("#20242c"),
     roughness: 0.38,
     metalness: 0.86,
     envMapIntensity: 1.1,
-  });
-  const slot = new MeshStandardMaterial({
-    color: new Color("#08090b"),
-    roughness: 0.92,
-    metalness: 0.1,
   });
   const brass = new MeshStandardMaterial({
     color: new Color("#ddb568"),
@@ -584,7 +530,7 @@ function createDarkMetalMaterials() {
     metalness: 0.9,
     envMapIntensity: 1.35,
   });
-  return { housing, bevel, bracket, slot, brass };
+  return { housing, bracket, brass };
 }
 
 function enableShadows(mesh, cast = true, receive = true) {
@@ -621,7 +567,9 @@ export class MapProjection3D {
       z: -0.6,
       halfWidth: 1,
       halfDepth: 0.072,
-      ringRadius: 0.092,
+      ringRadius: 0.118,
+      ringZOffset: 0.058,
+      parked: true,
     };
 
     this.material = createWhiteScreenMaterial(getPlaceholderTexture());
@@ -638,73 +586,24 @@ export class MapProjection3D {
     this.mesh.userData.projectMediaGoboRelease = 0;
     this.object.add(this.mesh);
 
-    // Top dark brushed-metal roller cassette & mounting brackets
-    this.cassetteGroup = new Group();
     const unitBox = new BoxGeometry(1, 1, 1);
     const unitCyl = new CylinderGeometry(0.5, 0.5, 1, 28);
     const housingGeo = createChamferedHousingGeometry();
-    const bracketCapGeo = createBracketCapGeometry();
     const turnedCapGeo = createTurnedEndCapGeometry();
     const turnedCollarGeo = createTurnedCollarGeometry();
-    const domedRivetGeo = createDomedRivetGeometry();
     const pullRingGeo = createPullRingTubeGeometry();
     this.hardwareGeometries.push(
       unitBox,
       unitCyl,
       housingGeo,
-      bracketCapGeo,
       turnedCapGeo,
       turnedCollarGeo,
-      domedRivetGeo,
       pullRingGeo,
     );
 
-    this.cassetteBody = enableShadows(
-      new Mesh(housingGeo, this.hardwareMaterials.housing),
-    );
-    this.cassetteTopRidge = enableShadows(
-      new Mesh(unitBox, this.hardwareMaterials.bevel),
-      false,
-      true,
-    );
-    this.cassetteFrontLip = enableShadows(
-      new Mesh(unitBox, this.hardwareMaterials.bracket),
-    );
-    this.cassetteSlot = enableShadows(
-      new Mesh(unitBox, this.hardwareMaterials.slot),
-      false,
-      false,
-    );
-    this.cassetteLeftCap = enableShadows(
-      new Mesh(bracketCapGeo, this.hardwareMaterials.bracket),
-    );
-    this.cassetteRightCap = enableShadows(
-      new Mesh(bracketCapGeo, this.hardwareMaterials.bracket),
-    );
-    this.cassetteLeftRivet = enableShadows(
-      new Mesh(domedRivetGeo, this.hardwareMaterials.brass),
-      false,
-      true,
-    );
-    this.cassetteRightRivet = enableShadows(
-      new Mesh(domedRivetGeo, this.hardwareMaterials.brass),
-      false,
-      true,
-    );
-    this.cassetteGroup.add(
-      this.cassetteBody,
-      this.cassetteTopRidge,
-      this.cassetteFrontLip,
-      this.cassetteSlot,
-      this.cassetteLeftCap,
-      this.cassetteRightCap,
-      this.cassetteLeftRivet,
-      this.cassetteRightRivet,
-    );
-    this.object.add(this.cassetteGroup);
-
-    // Bottom weighted dark-metal dowel bar + brass collar accents + center pull-ring
+    // Bottom weighted dark-metal dowel bar (only shown while unrolled) + always-accessible brass pull-ring
     this.bottomBarGroup = new Group();
+    this.barRodGroup = new Group();
     this.barRod = enableShadows(
       new Mesh(unitCyl, this.hardwareMaterials.housing),
     );
@@ -744,7 +643,7 @@ export class MapProjection3D {
     this.pullRing = enableShadows(
       new Mesh(pullRingGeo, this.hardwareMaterials.brass),
     );
-    this.bottomBarGroup.add(
+    this.barRodGroup.add(
       this.barRod,
       this.barClothClamp,
       this.barLeftCap,
@@ -752,6 +651,9 @@ export class MapProjection3D {
       this.barLeftCollar,
       this.barRightCollar,
       this.pullClamp,
+    );
+    this.bottomBarGroup.add(
+      this.barRodGroup,
       this.pullStem,
       this.pullRing,
     );
@@ -795,7 +697,6 @@ export class MapProjection3D {
     metalPromise?.then((set) => {
       if (!set || this.disposed) return;
       applyToMat(this.hardwareMaterials.housing, set, 0.28);
-      applyToMat(this.hardwareMaterials.bevel, set, 0.22);
       applyToMat(this.hardwareMaterials.bracket, set, 0.24);
       this.app.invalidate();
     });
@@ -854,15 +755,18 @@ export class MapProjection3D {
   syncHardwarePositions() {
     const { width, height, topZ, screenY } = this.screenDims;
     const deploy = Math.max(0, Math.min(1, this.material.projUniforms.uDeploy.value));
+    const isUnrolled = deploy > PARKED_DEPLOY + 0.004;
     const hoverNudge =
-      this.pullBarHovered && !this.manualDragging && deploy < 0.08 ? 0.014 : 0;
+      this.pullBarHovered && !this.manualDragging && deploy < 0.08 ? 0.018 : 0;
     const barZ = topZ + deploy * height + hoverNudge;
     this.bottomBarGroup.position.set(0, screenY + 0.003, barZ);
     this.bottomBarGroup.visible = this.mounted || this.active || deploy > 0.015;
-    this.mesh.visible = deploy > PARKED_DEPLOY + 0.004;
+    this.barRodGroup.visible = isUnrolled;
+    this.mesh.visible = isUnrolled;
     this.pullBarBounds.y = screenY + 0.003;
     this.pullBarBounds.z = barZ;
     this.pullBarBounds.halfWidth = width * 0.5 + 0.04;
+    this.pullBarBounds.parked = !isUnrolled;
   }
 
   layout() {
@@ -920,38 +824,7 @@ export class MapProjection3D {
     this.mesh.scale.set(screenW, screenH, 1);
     this.material.projUniforms.uSize.value.set(screenW, screenH);
 
-    // Position dark brushed-metal roller cassette along upper -Z rim of recessed tray
-    const cassetteW = screenW + 0.056;
-    const cassetteH = 0.034;
-    const cassetteD = 0.062;
-    const capW = 0.034;
-    this.cassetteGroup.position.set(0, screenY + 0.015, topZ - cassetteD * 0.38);
-    this.cassetteBody.scale.set(cassetteW, cassetteH, cassetteD);
-    this.cassetteBody.position.set(0, 0, 0);
-    this.cassetteTopRidge.scale.set(cassetteW - 0.012, 0.005, cassetteD * 0.42);
-    this.cassetteTopRidge.position.set(0, cassetteH * 0.5 + 0.001, -0.004);
-    this.cassetteFrontLip.scale.set(cassetteW - 0.008, 0.011, 0.013);
-    this.cassetteFrontLip.position.set(0, -0.007, cassetteD * 0.5 + 0.002);
-    this.cassetteSlot.scale.set(screenW + 0.006, 0.005, 0.014);
-    this.cassetteSlot.position.set(0, -cassetteH * 0.45, cassetteD * 0.34);
-    this.cassetteLeftCap.scale.set(capW, cassetteH + 0.008, cassetteD + 0.012);
-    this.cassetteLeftCap.position.set(-cassetteW * 0.5 - capW * 0.32, 0, 0);
-    this.cassetteRightCap.scale.set(capW, cassetteH + 0.008, cassetteD + 0.012);
-    this.cassetteRightCap.position.set(cassetteW * 0.5 + capW * 0.32, 0, 0);
-    this.cassetteLeftRivet.scale.set(0.011, 0.0045, 0.011);
-    this.cassetteLeftRivet.position.set(
-      -cassetteW * 0.5 - capW * 0.32,
-      (cassetteH + 0.008) * 0.5 + 0.001,
-      0,
-    );
-    this.cassetteRightRivet.scale.set(0.011, 0.0045, 0.011);
-    this.cassetteRightRivet.position.set(
-      cassetteW * 0.5 + capW * 0.32,
-      (cassetteH + 0.008) * 0.5 + 0.001,
-      0,
-    );
-
-    // Size weighted bottom dark-metal dowel bar + brass accents + centered pull-ring
+    // Size weighted bottom dark-metal hem bar (shown when unrolled) + top-mounted brass pull-ring
     const rodW = screenW + 0.032;
     const endCapLen = 0.034;
     const rodDia = 0.025;
@@ -968,10 +841,11 @@ export class MapProjection3D {
     this.barRightCollar.position.set(rodW * 0.5 - 0.004, 0, 0);
     this.pullClamp.scale.set(0.064, 0.02, 0.034);
     this.pullClamp.position.set(0, 0.001, 0.005);
-    this.pullStem.scale.set(0.014, 0.019, 0.014);
-    this.pullStem.position.set(0, 0.001, 0.02);
-    this.pullRing.position.set(0, 0.001, 0.043);
-    this.pullBarBounds.ringRadius = 0.092;
+    this.pullStem.scale.set(0.015, 0.032, 0.015);
+    this.pullStem.position.set(0, 0.001, 0.024);
+    this.pullRing.position.set(0, 0.001, 0.058);
+    this.pullBarBounds.ringZOffset = 0.058;
+    this.pullBarBounds.ringRadius = 0.118;
     this.pullBarBounds.halfDepth = 0.076;
 
     this.syncHardwarePositions();
@@ -1295,8 +1169,8 @@ export class MapProjection3D {
     // Keep projectMediaCoverage = 0 so opaque white screen participates cleanly in canCacheAmbient() without forced bloom
     this.mesh.userData.projectMediaCoverage = 0;
     this.mesh.userData.projectMediaClean = 0;
-    // Subtle gobo soften keeps afternoon tree shadows rich and natural while preserving map ink legibility
-    this.mesh.userData.projectMediaGoboRelease = 0.12;
+    // Let tabletop lighting & gobo shadows fall onto the white cloth with full fidelity
+    this.mesh.userData.projectMediaGoboRelease = 0;
   }
 
   isVisible() {

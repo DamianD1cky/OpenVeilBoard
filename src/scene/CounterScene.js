@@ -1536,8 +1536,12 @@ export class CounterScene {
     }
     const hit = this.intersectMapPlaneAtClient(clientX, clientY, bar.y);
     if (!hit) return null;
-    const ringDist = Math.hypot(hit.x, hit.z - (bar.z + 0.043));
-    const onRing = ringDist <= (bar.ringRadius ?? 0.092);
+    const ringZ = bar.z + (bar.ringZOffset ?? 0.058);
+    const ringDist = Math.hypot(hit.x, hit.z - ringZ);
+    const onRing = ringDist <= (bar.ringRadius ?? 0.118);
+    if (bar.parked) {
+      return onRing ? hit : null;
+    }
     const onRod =
       Math.abs(hit.x) <= bar.halfWidth &&
       Math.abs(hit.z - bar.z) <= (bar.halfDepth ?? 0.076);
