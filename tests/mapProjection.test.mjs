@@ -136,6 +136,11 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
   assert.ok(proj.material.hooks.textures.clothRough, "PBR cloth roughness texture hook bound");
   assert.ok(proj.material.hooks.textures.clothNormal, "PBR cloth normal texture hook bound");
   assert.ok(typeof proj.material.hooks.normal === "string" && proj.material.hooks.normal.includes("clothNormal"));
+  assert.match(proj.material.hooks.functions, /let baseAlbedo = mix\(linenBase, printedCloth, apertureMask\)/);
+  assert.doesNotMatch(proj.material.hooks.functions, /clothHemBorder|blackMaskBorder/);
+  assert.match(proj.material.hooks.functions, /smoothstep\(0\.0, 0\.0015, seamDist\)\) \* 0\.045/);
+  assert.match(proj.material.hooks.functions, /result\.ambientFloor = baseAlbedo \* 0\.025;/);
+  assert.equal(proj.material.transparent, false, "same-tone hem remains opaque linen");
   assert.equal(proj.cassetteGroup, undefined, "no top storage cassette rod mounted at screen top");
   assert.equal(proj.barLeftCap.geometry.type, "LatheGeometry");
   assert.equal(proj.pullRing.geometry.type, "TubeGeometry");
@@ -158,8 +163,8 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
     `white screen mounts cleanly above outer wooden frame and tallest tabletop die, got ${bounds.floorY}`,
   );
   assert.ok(bounds.screenWidth > 3.4, "white screen spans wider than inner recessed tray to cover outer wooden frame");
-  assert.ok(bounds.width < bounds.screenWidth, "aperture width excludes left/right black borders");
-  assert.ok(bounds.height < bounds.screenHeight, "aperture height excludes top/bottom black borders");
+  assert.ok(bounds.width < bounds.screenWidth, "map width excludes left/right same-tone cloth hems");
+  assert.ok(bounds.height < bounds.screenHeight, "map height excludes top/bottom same-tone cloth hems");
 
   // Latch-hover with reduced motion -> retracts screen neatly to top cassette exposing full desk while keeping pull-bar visible
   proj.setState({ active: true, peek: true });

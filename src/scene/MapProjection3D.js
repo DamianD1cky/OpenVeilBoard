@@ -371,11 +371,10 @@ fn evalWhiteProjectionScreen(
     (1.0 - smoothstep(vMax - edgeSoftY, vMax + edgeSoftY, screenUv.y));
   let apertureMask = clamp(inX * inY, 0.0, 1.0);
 
-  // Fine stitched cloth hem groove right along the vintage canvas binding tape
   let seamDistX = min(abs(screenUv.x - uMin), abs(screenUv.x - uMax));
   let seamDistY = min(abs(screenUv.y - vMin), abs(screenUv.y - vMax));
   let seamDist = min(seamDistX, seamDistY);
-  let seamShade = 1.0 - (1.0 - smoothstep(0.0, 0.006, seamDist)) * 0.16;
+  let seamShade = 1.0 - (1.0 - smoothstep(0.0, 0.0015, seamDist)) * 0.045;
 
   // Poly Haven woven natural matte linen canvas PBR diffuse + roughness maps (locked to rolling cloth UV)
   let clothTexUv = screenUv * material.uSize * 1.55;
@@ -395,7 +394,6 @@ fn evalWhiteProjectionScreen(
   let clothEdgeTone = 1.0 - smoothstep(0.38, 0.88, screenCenterDist) * 0.055;
 
   let linenBase = vec3f(0.955, 0.94, 0.908) * weaveMod * clothEdgeTone * seamShade * hardwareAO;
-  let clothHemBorder = vec3f(0.072, 0.065, 0.058) * (1.0 + clothDelta * 1.5) * hardwareAO;
   let clothRoughness = mix(0.9, 0.84, apertureMask) * (0.88 + clothRoughSample * 0.22);
 
   // Map ink printed directly onto the woven linen scroll (no projector lamp, full PBR light & shadows)
@@ -407,13 +405,13 @@ fn evalWhiteProjectionScreen(
     printedCloth = mix(linenBase, printedInk, inkMask);
   }
 
-  let baseAlbedo = mix(clothHemBorder, printedCloth, apertureMask);
+  let baseAlbedo = mix(linenBase, printedCloth, apertureMask);
 
   var result: ScreenClothEval;
   result.albedo = baseAlbedo;
   result.roughness = clamp(clothRoughness, 0.68, 0.96);
   // Minimal bounce floor so tabletop lighting presets authentically govern white-cloth illumination
-  result.ambientFloor = baseAlbedo * 0.025 * apertureMask;
+  result.ambientFloor = baseAlbedo * 0.025;
   result.apertureMask = apertureMask;
   return result;
 }
