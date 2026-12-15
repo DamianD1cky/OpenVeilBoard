@@ -1,4 +1,5 @@
 import type { CapabilityPanelProps } from "./types";
+import { DiceFormulaExamples } from "../DiceFormulaExamples";
 
 const QUICK_FORMULAS = ["1d20", "1d100", "2d6", "1d6"];
 
@@ -24,6 +25,7 @@ export function DiceActionPanel({
           <span>公式</span>
           <input
             value={notation}
+            placeholder="例如 2d20kl1、4d6kh3+2"
             readOnly={readonly}
             onChange={(e) => onChange({ ...data, notation: e.target.value })}
           />
@@ -42,6 +44,12 @@ export function DiceActionPanel({
             </button>
           ))}
         </div>
+      )}
+      {!readonly && (
+        <DiceFormulaExamples
+          notation={notation}
+          onSelect={(formula) => onChange({ ...data, notation: formula })}
+        />
       )}
       <div className="dice-action-foot">
         <small>将在桌面便签左下角生成「投掷」按钮，点按即可直接掷骰</small>

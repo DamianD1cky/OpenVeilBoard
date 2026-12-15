@@ -94,6 +94,7 @@ import type {
   SurfaceTheme,
 } from "../domain/types";
 import type { DiceRoll } from "../features/dice/types";
+import { DiceFormulaExamples } from "./DiceFormulaExamples";
 import {
   RELATION_PRESETS,
   formatEdgeLabel,
@@ -2580,6 +2581,7 @@ function BoardInner({
                   </button>
                 ))}
               </div>
+              <DiceFormulaExamples notation={formula} onSelect={setFormula} />
               <form
                 className="tray-overlay-form"
                 onSubmit={(e) => {
@@ -2592,7 +2594,7 @@ function BoardInner({
                   <input
                     value={formula}
                     onChange={(e) => setFormula(e.target.value)}
-                    placeholder="例如 1d20、1d12+2、1d100"
+                    placeholder="例如 1d20、2d20kl1、4d6kh3+2"
                     required
                     maxLength={160}
                   />

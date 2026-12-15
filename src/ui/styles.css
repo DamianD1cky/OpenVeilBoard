@@ -3553,6 +3553,37 @@ body:has(.note-lightbox-overlay) .corner-bar,
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
+.dice-formula-examples {
+  color: var(--tray-ink-muted);
+  text-shadow: var(--tray-halo);
+  font-size: 12px;
+}
+.dice-formula-examples > summary {
+  color: var(--tray-ink-strong);
+  cursor: pointer;
+  padding: 6px 0;
+}
+.dice-formula-examples > p {
+  margin: 6px 0 10px;
+  line-height: 1.6;
+}
+.dice-selection-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dice-selection-grid > button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  letter-spacing: normal;
+}
+.dice-selection-grid code {
+  font-family: var(--font-mono);
+}
+.dice-selection-grid span {
+  font-size: 11px;
+}
 .tray-chip {
   padding: 5px 10px;
   border-radius: 2px;
