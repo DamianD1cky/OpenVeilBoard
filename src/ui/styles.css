@@ -3356,6 +3356,56 @@ body:has(.note-lightbox-overlay) .corner-bar,
   animation: in-frame-enter 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
 }
+.tray-overlay-stage.over-map {
+  --tray-ink: #eee5d3;
+  --tray-ink-strong: #fff6e5;
+  --tray-ink-muted: #d5ccba;
+  --tray-ink-subtle: #bdb4a4;
+  --tray-line: #687165;
+  --tray-line-strong: #b8ab8c;
+  --tray-wash: #364238;
+  --tray-wash-active: #465344;
+  --tray-btn-bg: #dfcea8;
+  --tray-btn-bg-hover: #eee0be;
+  --tray-btn-ink: #202a24;
+  --tray-field-bg: #303a32;
+  --tray-select-bg: #242e27;
+  --tray-halo: none;
+  --tray-danger: #ffb4a1;
+  background: rgba(20, 25, 21, 0.18);
+  mix-blend-mode: normal;
+  opacity: 1;
+  isolation: isolate;
+}
+.tray-overlay-stage.over-map .tray-overlay-panel {
+  background: #242e27;
+  border: 1px solid var(--tray-line-strong);
+  border-radius: 3px;
+  box-shadow: 0 12px 36px rgba(12, 17, 13, 0.36);
+  padding: 18px 20px;
+}
+.tray-overlay-stage.over-map .tray-overlay-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.tray-overlay-stage.over-map .tray-form-field input {
+  padding: 8px;
+  background: var(--tray-field-bg);
+}
+.tray-overlay-stage.over-map .tray-primary-btn {
+  text-shadow: none;
+}
+.tray-overlay-stage.over-map .tray-primary-btn:hover:not(:disabled) {
+  background: var(--tray-btn-bg-hover);
+}
+.tray-overlay-stage.over-map .dice-history-filter::placeholder {
+  color: var(--tray-ink-subtle);
+  opacity: 1;
+}
+.tray-overlay-stage.over-map :is(button, input, select):focus-visible {
+  outline: 2px solid var(--tray-ink-strong);
+  outline-offset: 2px;
+}
 .tray-overlay-head {
   display: flex;
   align-items: baseline;

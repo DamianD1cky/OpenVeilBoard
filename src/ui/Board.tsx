@@ -2563,6 +2563,7 @@ function BoardInner({
           onClose={close}
           indentRect={activeIndentRect}
           exiting={dicePresence.state === "exiting"}
+          overMap={mapOpen && effectiveSurfaceMode === "physical"}
         >
           {room.role !== "observer" ? (
             <>

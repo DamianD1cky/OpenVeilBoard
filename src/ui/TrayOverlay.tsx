@@ -91,6 +91,7 @@ export function TrayOverlay({
   hideHeader = false,
   headerContent,
   exiting = false,
+  overMap = false,
   dismissPriority,
   children,
 }: {
@@ -101,6 +102,7 @@ export function TrayOverlay({
   hideHeader?: boolean;
   headerContent?: ReactNode;
   exiting?: boolean;
+  overMap?: boolean;
   dismissPriority?: number;
   children: ReactNode;
 }) {
@@ -144,7 +146,7 @@ export function TrayOverlay({
 
   return (
     <div
-      className={`tray-overlay-stage ${exiting ? "exiting" : ""}`}
+      className={`tray-overlay-stage ${overMap ? "over-map" : ""} ${exiting ? "exiting" : ""}`}
       data-state={exiting ? "exiting" : "open"}
       style={stageStyle}
       onPointerDown={(e) => {
