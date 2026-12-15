@@ -1,10 +1,3 @@
-export interface BuiltinMusicTrack {
-  id: string;
-  name: string;
-  subtitle: string;
-  builtin: true;
-}
-
 export interface CustomMusicTrack {
   id: string;
   name: string;
@@ -23,27 +16,6 @@ export interface RoomMusicConfig {
   tracks: CustomMusicTrack[];
   updatedAt?: string;
 }
-
-export const BUILTIN_MUSIC_TRACKS: readonly BuiltinMusicTrack[] = [
-  {
-    id: "ambient.home",
-    name: "静谧书房",
-    subtitle: "温暖低语的室内氛围",
-    builtin: true,
-  },
-  {
-    id: "ambient.work",
-    name: "暗室档案",
-    subtitle: "沉稳专注的调查节奏",
-    builtin: true,
-  },
-  {
-    id: "ambient.lab",
-    name: "幽微回响",
-    subtitle: "空灵悬疑的深处底噪",
-    builtin: true,
-  },
-] as const;
 
 export const MAX_CUSTOM_MUSIC_TRACKS = 12;
 export const MAX_MUSIC_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -96,8 +68,8 @@ export function cleanTrackTitle(fileName: string): string {
 
 export function defaultRoomMusic(): RoomMusicConfig {
   return {
-    activeTrackId: "ambient.home",
-    playing: true,
+    activeTrackId: "",
+    playing: false,
     loop: true,
     tracks: [],
   };
@@ -128,16 +100,15 @@ export function normalizeRoomMusic(raw: any): RoomMusicConfig {
     if (tracks.length >= MAX_CUSTOM_MUSIC_TRACKS) break;
   }
 
-  const builtinIds = new Set(BUILTIN_MUSIC_TRACKS.map((t) => t.id));
-  const rawActive = typeof raw.activeTrackId === "string" ? raw.activeTrackId.trim() : "ambient.home";
-  const activeTrackId =
-    rawActive === "" || builtinIds.has(rawActive) || tracks.some((t) => t.id === rawActive)
-      ? rawActive
-      : "ambient.home";
+  const rawActive =
+    typeof raw.activeTrackId === "string" ? raw.activeTrackId.trim() : "";
+  const activeTrackId = tracks.some((t) => t.id === rawActive) ? rawActive : "";
 
   return {
     activeTrackId,
-    playing: typeof raw.playing === "boolean" ? raw.playing : true,
+    playing:
+      Boolean(activeTrackId) &&
+      (typeof raw.playing === "boolean" ? raw.playing : true),
     loop: typeof raw.loop === "boolean" ? raw.loop : true,
     tracks,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined,
@@ -164,10 +135,8 @@ export function serializeRoomMusic(config: RoomMusicConfig): Omit<RoomMusicConfi
 
 export function resolveActiveTrackLabel(music: RoomMusicConfig): string {
   if (!music.activeTrackId) return "无曲目";
-  const builtin = BUILTIN_MUSIC_TRACKS.find((t) => t.id === music.activeTrackId);
-  if (builtin) return builtin.name;
   const custom = music.tracks.find((t) => t.id === music.activeTrackId);
-  return custom?.name ?? "静谧书房";
+  return custom?.name ?? "无曲目";
 }
 
 export function formatAudioSize(bytes?: number): string {

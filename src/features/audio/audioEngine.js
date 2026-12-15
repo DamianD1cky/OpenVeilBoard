@@ -806,7 +806,7 @@ export function setWindActivity(source, motion, clientX) {
 }
 export function setAmbientTrack(name) {
   customTarget = null;
-  ambientTarget = name ?? null;
+  ambientTarget = AUDIO_TRACKS[name]?.kind === `ambient` ? name : null;
   syncAmbient();
 }
 export function setAmbientSource(source) {

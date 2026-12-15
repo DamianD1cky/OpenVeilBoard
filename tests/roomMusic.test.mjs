@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BUILTIN_MUSIC_TRACKS,
   MAX_CUSTOM_MUSIC_TRACKS,
   cleanTrackTitle,
   defaultRoomMusic,
@@ -11,11 +10,12 @@ import {
   serializeRoomMusic,
 } from "../src/features/audio/roomMusic.ts";
 import { resolveTrayInk } from "../src/scene/surfacePresets.js";
+import { AUDIO_TRACKS } from "../src/features/audio/audioCatalog.js";
 
 test("room music normalizes defaults, tracks, and active fallback safely", () => {
   const def = defaultRoomMusic();
-  assert.equal(def.activeTrackId, "ambient.home");
-  assert.equal(def.playing, true);
+  assert.equal(def.activeTrackId, "");
+  assert.equal(def.playing, false);
   assert.equal(def.loop, true);
   assert.deepEqual(def.tracks, []);
 
@@ -29,7 +29,7 @@ test("room music normalizes defaults, tracks, and active fallback safely", () =>
       { id: "", name: "无效", path: "camp/audio-bad.mp3" },
     ],
   });
-  assert.equal(normalized.activeTrackId, "ambient.home");
+  assert.equal(normalized.activeTrackId, "");
   assert.equal(normalized.playing, false);
   assert.equal(normalized.loop, false);
   assert.equal(normalized.tracks.length, 1);
@@ -44,8 +44,54 @@ test("room music normalizes defaults, tracks, and active fallback safely", () =>
     resolveActiveTrackLabel({ ...normalized, activeTrackId: "c1" }),
     "酒馆弦乐",
   );
-  assert.equal(BUILTIN_MUSIC_TRACKS.length, 3);
   assert.equal(MAX_CUSTOM_MUSIC_TRACKS, 12);
+});
+
+test("removed ambient tracks normalize old rooms to silence without losing uploads", () => {
+  for (const activeTrackId of [
+    "ambient.home",
+    "ambient.work",
+    "ambient.lab",
+    "unknown",
+    "",
+  ]) {
+    const music = normalizeRoomMusic({
+      activeTrackId,
+      playing: true,
+      loop: false,
+      tracks: [{ id: "custom-1", name: "雨夜", path: "camp/rain.mp3" }],
+    });
+    assert.equal(music.activeTrackId, "");
+    assert.equal(music.playing, false);
+    assert.equal(music.loop, false);
+    assert.equal(music.tracks.length, 1);
+    assert.equal(resolveActiveTrackLabel(music), "无曲目");
+    assert.equal(serializeRoomMusic(music).activeTrackId, "");
+  }
+  assert.equal(
+    Object.values(AUDIO_TRACKS).some((track) => track.kind === "ambient"),
+    false,
+  );
+  assert.ok(AUDIO_TRACKS["ui.select"]);
+  assert.ok(AUDIO_TRACKS["camera.shutter"]);
+});
+
+test("custom music keeps selection, playback, and loop settings", () => {
+  for (const playing of [true, false]) {
+    const music = normalizeRoomMusic({
+      activeTrackId: "custom-1",
+      playing,
+      loop: false,
+      tracks: [{ id: "custom-1", name: "雨夜", path: "camp/rain.mp3" }],
+    });
+    assert.equal(music.activeTrackId, "custom-1");
+    assert.equal(music.playing, playing);
+    assert.equal(music.loop, false);
+    assert.equal(resolveActiveTrackLabel(music), "雨夜");
+    assert.deepEqual(normalizeRoomMusic(serializeRoomMusic(music)), music);
+  }
+  assert.equal(normalizeRoomMusic({ playing: true }).playing, false);
+  assert.deepEqual(normalizeRoomMusic(null), defaultRoomMusic());
 });
 
 test("audio file validator accepts supported formats and rejects oversized or invalid files", () => {

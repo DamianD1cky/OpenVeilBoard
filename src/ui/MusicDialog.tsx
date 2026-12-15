@@ -2,7 +2,6 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import type { BoardStore } from "../domain/boardStore";
 import { errorText } from "../domain/boardStore";
 import {
-  BUILTIN_MUSIC_TRACKS,
   MAX_CUSTOM_MUSIC_TRACKS,
   cleanTrackTitle,
   formatAudioSize,
@@ -58,7 +57,11 @@ export function MusicDialog({
   const localMuted = !prefs.enabled || prefs.musicVolume <= 0.001;
 
   const updateLocalAudio = (
-    patch: Partial<{ enabled: boolean; musicVolume: number; sfxVolume: number }>,
+    patch: Partial<{
+      enabled: boolean;
+      musicVolume: number;
+      sfxVolume: number;
+    }>,
   ) => {
     const next = { ...prefs, ...patch };
     setAudioPreferences(next);
@@ -96,12 +99,10 @@ export function MusicDialog({
   };
 
   const handleToggleRoomPlay = () => {
-    if (!isGm || busy) return;
+    if (!isGm || busy || !music.activeTrackId) return;
     const nextPlaying = !music.playing;
-    const activeId = music.activeTrackId || "ambient.home";
     void commitMusic({
       ...music,
-      activeTrackId: activeId,
       playing: nextPlaying,
     });
   };
@@ -173,7 +174,7 @@ export function MusicDialog({
       const removingActive = music.activeTrackId === track.id;
       await store.music({
         ...music,
-        activeTrackId: removingActive ? "ambient.home" : music.activeTrackId,
+        activeTrackId: removingActive ? "" : music.activeTrackId,
         playing: removingActive ? false : music.playing,
         tracks: nextTracks,
       });
@@ -188,11 +189,13 @@ export function MusicDialog({
     }
   };
 
-  const statusText = localMuted
-    ? "本机已静音"
-    : !music.playing || !music.activeTrackId
-      ? "房间已暂停"
-      : "全房同步播放中";
+  const statusText = !music.activeTrackId
+    ? "暂未选择曲目"
+    : localMuted
+      ? "本机已静音"
+      : !music.playing
+        ? "房间已暂停"
+        : "全房同步播放中";
 
   return (
     <TrayOverlay
@@ -213,7 +216,7 @@ export function MusicDialog({
               <button
                 type="button"
                 className="tray-chip"
-                disabled={busy}
+                disabled={busy || !music.activeTrackId}
                 aria-pressed={music.playing}
                 onClick={handleToggleRoomPlay}
               >
@@ -276,58 +279,32 @@ export function MusicDialog({
 
         <div className="music-section">
           <div className="music-section-head">
-            <span>内置氛围曲</span>
-            {isGm ? (
-              <button
-                type="button"
-                className="music-loop-toggle"
-                disabled={busy}
-                onClick={handleToggleLoop}
-              >
-                {music.loop ? "循环 · 开" : "循环 · 关"}
-              </button>
-            ) : (
-              <small>由 GM 同步控制切歌</small>
-            )}
-          </div>
-          <div className="music-track-list">
-            {BUILTIN_MUSIC_TRACKS.map((track) => {
-              const active = music.activeTrackId === track.id;
-              return (
-                <button
-                  key={track.id}
-                  type="button"
-                  className={`music-track-row ${active ? "active" : ""}`}
-                  disabled={!isGm || busy}
-                  onClick={() => handleSelectTrack(track.id)}
-                >
-                  <span className="music-track-dot" aria-hidden="true">
-                    {active ? (music.playing ? "▶" : "❚❚") : "♪"}
-                  </span>
-                  <span className="music-track-meta">
-                    <strong>{track.name}</strong>
-                    <small>{track.subtitle}</small>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="music-section">
-          <div className="music-section-head">
             <span>
               房间自定义曲目（{music.tracks.length}/{MAX_CUSTOM_MUSIC_TRACKS}）
             </span>
             {isGm && (
-              <button
-                type="button"
-                className="music-upload-trigger"
-                disabled={uploading || busy || music.tracks.length >= MAX_CUSTOM_MUSIC_TRACKS}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {uploading ? "上传中…" : "＋ 上传音频"}
-              </button>
+              <div className="music-now-actions">
+                <button
+                  type="button"
+                  className="music-loop-toggle"
+                  disabled={busy}
+                  onClick={handleToggleLoop}
+                >
+                  {music.loop ? "循环 · 开" : "循环 · 关"}
+                </button>
+                <button
+                  type="button"
+                  className="music-upload-trigger"
+                  disabled={
+                    uploading ||
+                    busy ||
+                    music.tracks.length >= MAX_CUSTOM_MUSIC_TRACKS
+                  }
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploading ? "上传中…" : "＋ 上传音频"}
+                </button>
+              </div>
             )}
           </div>
 

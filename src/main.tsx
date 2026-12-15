@@ -224,7 +224,7 @@ function Application({
       const preRoomTheme = loadLastSurfaceTheme();
       applyTrayInkTokens(preRoomTheme, loadLastLighting());
       void scene?.setSurfaceTheme?.(preRoomTheme);
-      setAmbientTrack("ambient.home");
+      setAmbientTrack(null);
       scene?.setAvoidanceZone?.(null);
       scene?.setEventClock?.(null);
       scene?.setSurfaceMenu?.({ roomName: "", roomActive: false, items: [] });

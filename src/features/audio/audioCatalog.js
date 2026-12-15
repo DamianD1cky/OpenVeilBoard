@@ -1,25 +1,6 @@
 const sources = (name) => [`/audio/${name}.webm`, `/audio/${name}.mp3`];
-const AMBIENT_LOOP = [1e3, 6e4];
 export const GALLERY_HOVER_NOTES = [`fs5`, `a5`, `b5`, `d6`, `e6`, `fs6`];
 export const AUDIO_TRACKS = {
-  "ambient.home": {
-    src: sources(`ambient-home`),
-    kind: `ambient`,
-    loopRegion: AMBIENT_LOOP,
-    volume: 0.12,
-  },
-  "ambient.work": {
-    src: sources(`ambient-work`),
-    kind: `ambient`,
-    loopRegion: AMBIENT_LOOP,
-    volume: 0.12,
-  },
-  "ambient.lab": {
-    src: sources(`ambient-lab`),
-    kind: `ambient`,
-    loopRegion: AMBIENT_LOOP,
-    volume: 0.12,
-  },
   "intro.print": {
     src: sources(`intro-print`),
     variants: 2,
@@ -208,13 +189,4 @@ export function spriteLayout(config) {
     sprite,
     groups,
   };
-}
-export function ambientTrackForPath(pathname) {
-  if (pathname?.startsWith(`/lab`)) {
-    return `ambient.lab`;
-  }
-  if (pathname?.startsWith(`/work`)) {
-    return `ambient.work`;
-  }
-  return `ambient.home`;
 }
