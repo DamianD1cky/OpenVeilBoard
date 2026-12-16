@@ -319,9 +319,17 @@ export class Counter {
       this.slotModule.setSurfaceMaterial(this.floorSurface.material, this.ctx.surfaceInk?.slotBaseColor);
       return;
     }
+    const prevArchiveMode = Boolean(
+      this.well?.archiveMode ?? this.ctx.scene?.field?.archiveMode,
+    );
+    const prevPreviewSuppressed = Boolean(this.well?.previewSuppressed);
     this.well?.dispose();
     this.well = new ArchiveWell(this.ctx, this.floorSurface.material);
+    this.well.archiveMode = prevArchiveMode;
     this.well.setArchived(this.archivedNotes ?? []);
+    if (!prevArchiveMode && prevPreviewSuppressed) {
+      this.well.suppressPreviewFor(250);
+    }
     if (this.ctx.scene?.shouldHideWell?.() ?? this.ctx.scene?.terminalOsMode) {
       this.well.object.visible = false;
     }

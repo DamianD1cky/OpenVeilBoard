@@ -4671,6 +4671,13 @@ body:has(.note-lightbox-overlay) .corner-bar,
   left: auto !important;
   top: auto !important;
   width: 100%;
+  height: auto;
+  aspect-ratio: var(--note-aspect, 1);
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  overflow: visible;
   cursor: pointer;
 }
 

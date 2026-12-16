@@ -263,18 +263,89 @@ async function verifyGPU() {
     (await page.evaluate(() => window.__veilboardDiagnostics().ropes.count)) <
       initialRopeCount,
   );
+  await page.waitForFunction(
+    () => {
+      const info = window.__veilboardDiagnostics()?.archive;
+      return Boolean(info && !info.wellArchiveMode && info.wellPreviewVisible);
+    },
+    null,
+    { timeout: 10_000 },
+  );
   await page.mouse.click(archive.x, archive.y);
-  const restoreBtn = page.getByRole("button", { name: "放回台面", exact: true });
-  if (await restoreBtn.waitFor({ timeout: 1_500 }).then(() => true).catch(() => false)) {
-    await restoreBtn.click();
-    await page.getByRole("button", { name: "关闭", exact: true }).click();
-    await page.waitForFunction(
-      (expected) => window.__veilboardDiagnostics().cards.length === expected,
-      initialCardCount,
-    );
-  } else {
-    await page.mouse.click(archive.x, archive.y);
-  }
+  await page.locator(".archive-piles-stage").waitFor({ timeout: 15_000 });
+  await page.waitForFunction(
+    () => {
+      const info = window.__veilboardDiagnostics()?.archive;
+      const stage = document.querySelector(".archive-piles-stage");
+      return Boolean(
+        info &&
+          info.wellArchiveMode &&
+          !info.wellPreviewVisible &&
+          stage &&
+          !stage.classList.contains("is-flying"),
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  assert.equal(
+    await page.locator(".archive-pile-stack--notes .archive-pile-card").count(),
+    1,
+  );
+  assert.match(
+    await page
+      .locator(".archive-pile-stack--notes .archive-pile-card")
+      .first()
+      .innerText(),
+    /灰雾港 · 第七夜/,
+  );
+  const gpuNoteCanvas = await page
+    .locator(
+      ".archive-pile-stack--notes .archive-pile-card canvas.real-note-card-canvas",
+    )
+    .first()
+    .evaluate((canvas) => {
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      if (!ctx || w <= 0 || h <= 0) return { w, h, opaque: 0, distinct: 0 };
+      const colors = new Set();
+      let opaque = 0;
+      for (let gx = 1; gx <= 6; gx++) {
+        for (let gy = 1; gy <= 6; gy++) {
+          const data = ctx.getImageData(
+            Math.floor((w * gx) / 7),
+            Math.floor((h * gy) / 7),
+            1,
+            1,
+          ).data;
+          if (data[3] > 200) opaque += 1;
+          colors.add(`${data[0] >> 4},${data[1] >> 4},${data[2] >> 4}`);
+        }
+      }
+      return { w, h, opaque, distinct: colors.size };
+    });
+  assert.ok(
+    gpuNoteCanvas.w >= 768 &&
+      gpuNoteCanvas.h > 0 &&
+      gpuNoteCanvas.opaque >= 30 &&
+      gpuNoteCanvas.distinct >= 2,
+    `WebGPU 归档便签叠应渲染真实纸卡 Canvas：${JSON.stringify(gpuNoteCanvas)}`,
+  );
+  await page.screenshot({
+    path: join(output, "webgpu-archive-piles.png"),
+    timeout: 30_000,
+  });
+  await page.mouse.click(archive.x, archive.y);
+  await page.locator(".archive-piles-stage").waitFor({ state: "hidden", timeout: 15_000 });
+  await page.waitForFunction(
+    () => {
+      const info = window.__veilboardDiagnostics()?.archive;
+      return Boolean(info && !info.wellArchiveMode && info.wellPreviewVisible);
+    },
+    null,
+    { timeout: 15_000 },
+  );
   await page.screenshot({
     path: join(output, "webgpu-desktop.png"),
     timeout: 30_000,
@@ -359,16 +430,49 @@ async function verifyIdCards() {
     const confirmArchive = page.getByRole("button", { name: /^归档（清/ });
     if (await confirmArchive.count()) await confirmArchive.click();
     await page.locator(".tray-overlay-stage").waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".archive-well-2d .archived-paper-stack").count(), 1);
     await page.locator(".archive-well-2d").click();
     await page.locator(".archive-piles-stage").waitFor();
+    assert.equal(await page.locator(".archive-well-2d .archived-paper-stack").count(), 0);
+    assert.match(await page.locator(".archive-well-2d").innerText(), /← 返回台面/);
     assert.equal(await page.locator(".archive-pile-stack--notes .archive-pile-card").count(), 1);
     assert.match(
       await page.locator(".archive-pile-stack--notes .archive-pile-card").first().innerText(),
       /失踪的钟表匠/,
     );
+    const fallbackNoteCanvas = await page
+      .locator(".archive-pile-stack--notes .archive-pile-card canvas.real-note-card-canvas")
+      .first()
+      .evaluate((canvas) => {
+        const ctx = canvas.getContext("2d");
+        if (!ctx || canvas.width <= 0 || canvas.height <= 0) return { w: canvas.width, h: canvas.height, distinct: 0 };
+        const colors = new Set();
+        for (let gx = 1; gx <= 5; gx++) {
+          for (let gy = 1; gy <= 5; gy++) {
+            const data = ctx.getImageData(
+              Math.floor((canvas.width * gx) / 6),
+              Math.floor((canvas.height * gy) / 6),
+              1,
+              1,
+            ).data;
+            colors.add(`${data[0] >> 4},${data[1] >> 4},${data[2] >> 4}`);
+          }
+        }
+        return { w: canvas.width, h: canvas.height, distinct: colors.size };
+      });
+    assert.ok(
+      fallbackNoteCanvas.w >= 768 && fallbackNoteCanvas.h > 0 && fallbackNoteCanvas.distinct >= 2,
+      `2D 归档便签叠应渲染真实纸卡 Canvas：${JSON.stringify(fallbackNoteCanvas)}`,
+    );
+    if (viewport.width === 1440) {
+      await page.screenshot({ path: join(output, "archive-piles-with-note-1440.png") });
+    }
     await page.locator(".archive-pile-zone--notes").click();
     const archivedNote = page.locator(".archive-physical-card").filter({ hasText: "失踪的钟表匠" });
     await archivedNote.waitFor();
+    assert.ok(
+      (await archivedNote.locator("canvas.real-note-card-canvas").evaluate((canvas) => canvas.width)) >= 768,
+    );
     await page.getByRole("button", { name: "← 返回归档盒", exact: true }).click();
     await page.locator(".archive-piles-stage").waitFor();
     await page.locator(".archive-pile-zone--notes").click();

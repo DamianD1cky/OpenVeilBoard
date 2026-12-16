@@ -1458,7 +1458,13 @@ function drawTerminalFileCardToCanvas(canvas, note, image = null, options = {}) 
   }
 }
 
-function drawNoteToCanvas(canvas, note, image = null, options = {}) {
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {any} note
+ * @param {HTMLImageElement | null} [image]
+ * @param {{ terminalMode?: string | null, terminalPalette?: Record<string, string> | null }} [options]
+ */
+export function drawNoteToCanvas(canvas, note, image = null, options = {}) {
   if (options?.terminalMode) {
     drawTerminalFileCardToCanvas(canvas, note, image, options);
     return;

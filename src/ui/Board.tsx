@@ -1801,6 +1801,7 @@ function BoardInner({
           hovered={hovered}
           disabled={activeModal}
           avoidZone={activeAvoidZones}
+          archiveOpen={isArchiveView}
         />
       )}
       {shellKind === "counter3d" && (
@@ -2215,6 +2216,8 @@ function BoardInner({
           sheetStore={sheetStore}
           scene={shellKind === "terminal2d" ? null : scene}
           shellKind={shellKind}
+          terminalMode={terminalMode}
+          terminalPalette={resolvedSurface.tray.terminalPalette ?? null}
           noteNoun={surfaceCopy.noteNoun}
           userId={session.user.id}
           role={room.role}

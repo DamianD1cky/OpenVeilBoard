@@ -32,8 +32,10 @@ import type { IndentRect } from "./PaperDialog";
 import type { Note } from "../domain/types";
 import { errorText, type BoardStore } from "../domain/boardStore";
 import { canReadNote, capabilityRegistry } from "../domain/capabilityRegistry";
-import { darkPaper, paperColor } from "../domain/paperColors.js";
-import { renderNotePreviewDataUrl } from "../features/polaroids/noteTexture.js";
+import {
+  RealNoteCardSurface,
+  realNoteCardSizeStyle,
+} from "./RealNoteCardSurface";
 import { playSound } from "../features/audio/audioEngine.js";
 import {
   noteStyleExt,
@@ -83,17 +85,36 @@ function pileStyleFromPose(pose: PilePose, depthIndex: number): CSSProperties {
   } as CSSProperties;
 }
 
-function getArchiveWellScreenPoint(
+interface ArchiveWellMetrics {
+  x: number;
+  y: number;
+  previewWidth: number | null;
+  previewHeight: number | null;
+}
+
+function getArchiveWellScreenMetrics(
   scene: any,
   indentRect: IndentRect | null,
-): { x: number; y: number } {
+): ArchiveWellMetrics {
   const projected = scene?.diagnostics?.()?.archive;
+  const seat = projected?.seat;
+  const previewWidth =
+    Number.isFinite(projected?.previewWidth) && projected.previewWidth > 0
+      ? projected.previewWidth
+      : null;
+  const previewHeight =
+    Number.isFinite(projected?.previewHeight) && projected.previewHeight > 0
+      ? projected.previewHeight
+      : null;
+  if (seat && Number.isFinite(seat.x) && Number.isFinite(seat.y)) {
+    return { x: seat.x, y: seat.y, previewWidth, previewHeight };
+  }
   if (
     projected &&
     Number.isFinite(projected.x) &&
     Number.isFinite(projected.y)
   ) {
-    return { x: projected.x, y: projected.y };
+    return { x: projected.x, y: projected.y, previewWidth, previewHeight };
   }
   const wellElement = document.querySelector(".archive-well-2d");
   if (wellElement instanceof HTMLElement) {
@@ -101,7 +122,9 @@ function getArchiveWellScreenPoint(
     if (rect.width > 0 && rect.height > 0) {
       return {
         x: rect.left + rect.width * 0.5,
-        y: rect.top + rect.height * 0.5,
+        y: rect.top + rect.height * 0.46,
+        previewWidth: rect.width * 0.68,
+        previewHeight: rect.height * 0.54,
       };
     }
   }
@@ -109,12 +132,30 @@ function getArchiveWellScreenPoint(
     return {
       x: indentRect.left + indentRect.width * 0.86,
       y: indentRect.top + indentRect.height * 0.84,
+      previewWidth: null,
+      previewHeight: null,
     };
   }
   return {
     x: window.innerWidth * 0.86,
     y: window.innerHeight * 0.84,
+    previewWidth: null,
+    previewHeight: null,
   };
+}
+
+function readCurrentTranslation(element: HTMLElement): { x: number; y: number } {
+  const raw = getComputedStyle(element).transform;
+  if (!raw || raw === "none") return { x: 0, y: 0 };
+  try {
+    const matrix = new DOMMatrix(raw);
+    return {
+      x: Number.isFinite(matrix.m41) ? matrix.m41 : 0,
+      y: Number.isFinite(matrix.m42) ? matrix.m42 : 0,
+    };
+  } catch {
+    return { x: 0, y: 0 };
+  }
 }
 
 function readElementRestingPose(element: HTMLElement): {
@@ -129,6 +170,33 @@ function readElementRestingPose(element: HTMLElement): {
     x: Number.isFinite(rawX) ? rawX : 0,
     y: Number.isFinite(rawY) ? rawY : 0,
     rot: Number.isFinite(rawRot) ? rawRot : 0,
+  };
+}
+
+function measureCardWellFlight(
+  card: HTMLElement,
+  well: ArchiveWellMetrics,
+  fallbackScale: number,
+) {
+  const rect = card.getBoundingClientRect();
+  const current = readCurrentTranslation(card);
+  const pose = readElementRestingPose(card);
+  const deltaX = well.x - (rect.left + rect.width * 0.5);
+  const deltaY = well.y - (rect.top + rect.height * 0.5);
+  const wellX = current.x + deltaX;
+  const wellY = current.y + deltaY;
+  const baseWidth = card.offsetWidth || rect.width || 180;
+  const scaleFromWell =
+    well.previewWidth && baseWidth > 0
+      ? Math.max(0.32, Math.min(0.74, well.previewWidth / baseWidth))
+      : fallbackScale;
+  return {
+    card,
+    pose,
+    wellX,
+    wellY,
+    scaleFromWell,
+    distance: Math.hypot(deltaX, deltaY),
   };
 }
 
@@ -161,6 +229,8 @@ export function ArchiveDrawer({
   notes,
   scene = null,
   shellKind = "counter3d",
+  terminalMode = null,
+  terminalPalette = null,
   noteNoun = "便签",
   onClose,
   onInspect,
@@ -178,6 +248,8 @@ export function ArchiveDrawer({
   notes: Note[];
   scene?: any;
   shellKind?: "counter3d" | "terminal2d";
+  terminalMode?: "green" | "amber" | "ice" | null;
+  terminalPalette?: Record<string, string> | null;
   noteNoun?: string;
   onClose: () => void;
   onInspect: (id: string) => void;
@@ -191,6 +263,10 @@ export function ArchiveDrawer({
   exiting?: boolean;
 }) {
   const isTerminalShell = shellKind === "terminal2d";
+  const activeTerminalMode =
+    terminalMode ?? scene?.ctx?.surfaceInk?.terminalMode ?? null;
+  const activeTerminalPalette =
+    terminalPalette ?? scene?.ctx?.surfaceInk?.terminalPalette ?? null;
   const sheetSnapshot = useSyncExternalStore(
     sheetStore.subscribe,
     sheetStore.getSnapshot,
@@ -217,7 +293,7 @@ export function ArchiveDrawer({
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const pilesStageRef = useRef<HTMLDivElement | null>(null);
   const idPanelRef = useRef<HTMLDivElement | null>(null);
-  const wellOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const wellOriginRef = useRef<ArchiveWellMetrics | null>(null);
   const shouldFlyIdsRef = useRef(false);
 
   const activeSheet = useMemo(
@@ -288,14 +364,20 @@ export function ArchiveDrawer({
   useEffect(() => {
     if (!scene?.setArchiveView) return;
     if (exiting) {
-      scene.setArchiveView(false);
+      const shouldDelayPreview =
+        !prefersReducedMotion() &&
+        !isTerminalShell &&
+        (view === "piles" || (view === "ids" && !activeSheet));
+      scene.setArchiveView(false, null, {
+        delayPreviewMs: shouldDelayPreview ? 230 : 0,
+      });
       return;
     }
     scene.setArchiveView(
       true,
       view === "notes" ? pageItems.map((note) => note.id) : [],
     );
-  }, [scene, visibleIdsKey, exiting, view]);
+  }, [scene, visibleIdsKey, exiting, view, isTerminalShell, activeSheet]);
 
   useEffect(() => {
     return () => {
@@ -308,62 +390,73 @@ export function ArchiveDrawer({
     if (view !== "piles" || exiting) return;
     const container = pilesStageRef.current;
     if (!container) return;
-    const cards = Array.from(
-      container.querySelectorAll<HTMLElement>(".archive-pile-card"),
+    const noteCards = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        ".archive-pile-stack--notes .archive-pile-card",
+      ),
     );
+    const idCardEls = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        ".archive-pile-stack--ids .archive-pile-card",
+      ),
+    );
+    const cards = [...noteCards, ...idCardEls];
     const labels = Array.from(
       container.querySelectorAll<HTMLElement>(
         ".archive-pile-meta, .archive-pile-empty",
       ),
     );
     if (!cards.length && !labels.length) return;
-    const well = getArchiveWellScreenPoint(scene, indentRect);
+    const well = getArchiveWellScreenMetrics(scene, indentRect);
     wellOriginRef.current = well;
     tweenEngine.killTweensOf(cards);
     tweenEngine.killTweensOf(labels);
     if (cards.length) {
-      const metrics = cards.map((card) => {
-        const rect = card.getBoundingClientRect();
-        const pose = readElementRestingPose(card);
-        return {
-          card,
-          pose,
-          deltaX: well.x - (rect.left + rect.width * 0.5),
-          deltaY: well.y - (rect.top + rect.height * 0.5),
-        };
-      });
+      const noteMetrics = noteCards.map((card, idx) => ({
+        ...measureCardWellFlight(card, well, 0.44),
+        delay: (noteCards.length - 1 - idx) * 0.036,
+        startOpacity: idx === noteCards.length - 1 ? 0.94 : 0.8,
+      }));
+      const idMetrics = idCardEls.map((card, idx) => ({
+        ...measureCardWellFlight(card, well, 0.42),
+        delay: 0.02 + (idCardEls.length - 1 - idx) * 0.036,
+        startOpacity: idx === idCardEls.length - 1 ? 0.92 : 0.78,
+      }));
+      const metrics = [...noteMetrics, ...idMetrics];
       container.classList.add("is-flying");
       playSound("polaroid.shuffle", { pan: 0.25 });
       let remaining = metrics.length;
-      metrics.forEach(({ card, pose, deltaX, deltaY }, index) => {
-        tweenEngine.fromTo(
-          card,
-          {
-            x: pose.x + deltaX,
-            y: pose.y + deltaY,
-            scale: 0.32,
-            rotation: 0,
-            opacity: 0.2,
-          },
-          {
-            x: pose.x,
-            y: pose.y,
-            scale: 1,
-            rotation: pose.rot,
-            opacity: 1,
-            duration: 0.56,
-            delay: Math.min(index, 9) * 0.042,
-            ease: "power3.out",
-            clearProps: "transform,opacity",
-            onComplete: () => {
-              remaining -= 1;
-              if (remaining <= 0) {
-                container.classList.remove("is-flying");
-              }
+      metrics.forEach(
+        ({ card, pose, wellX, wellY, scaleFromWell, delay, startOpacity }) => {
+          tweenEngine.fromTo(
+            card,
+            {
+              x: wellX,
+              y: wellY,
+              scale: scaleFromWell,
+              rotation: 0,
+              opacity: startOpacity,
             },
-          },
-        );
-      });
+            {
+              x: pose.x,
+              y: pose.y,
+              scale: 1,
+              rotation: pose.rot,
+              opacity: 1,
+              duration: 0.5,
+              delay,
+              ease: "power3.out",
+              clearProps: "transform,opacity",
+              onComplete: () => {
+                remaining -= 1;
+                if (remaining <= 0) {
+                  container.classList.remove("is-flying");
+                }
+              },
+            },
+          );
+        },
+      );
     }
     if (labels.length) {
       tweenEngine.fromTo(
@@ -373,7 +466,7 @@ export function ArchiveDrawer({
           opacity: 1,
           y: 0,
           duration: 0.34,
-          delay: cards.length ? 0.24 : 0.08,
+          delay: cards.length ? 0.22 : 0.08,
           ease: "power2.out",
           clearProps: "transform,opacity",
         },
@@ -397,51 +490,46 @@ export function ArchiveDrawer({
     );
     if (!cards.length) return;
     const well =
-      wellOriginRef.current ?? getArchiveWellScreenPoint(scene, indentRect);
+      wellOriginRef.current ?? getArchiveWellScreenMetrics(scene, indentRect);
     tweenEngine.killTweensOf(cards);
-    const metrics = cards.map((card) => {
-      const rect = card.getBoundingClientRect();
-      const pose = readElementRestingPose(card);
-      return {
-        card,
-        pose,
-        deltaX: well.x - (rect.left + rect.width * 0.5),
-        deltaY: well.y - (rect.top + rect.height * 0.5),
-      };
-    });
+    const metrics = cards.map((card) =>
+      measureCardWellFlight(card, well, 0.4),
+    );
     container.classList.add("is-flying");
     playSound("polaroid.shuffle", { pan: 0.25 });
     let remaining = metrics.length;
-    metrics.forEach(({ card, pose, deltaX, deltaY }, index) => {
-      tweenEngine.fromTo(
-        card,
-        {
-          x: pose.x + deltaX,
-          y: pose.y + deltaY,
-          scale: 0.32,
-          rotation: 0,
-          opacity: 0.2,
-        },
-        {
-          x: pose.x,
-          y: pose.y,
-          scale: 1,
-          rotation: pose.rot,
-          opacity: 1,
-          duration: 0.54,
-          delay: Math.min(index, 7) * 0.045,
-          ease: "power3.out",
-          clearProps: "transform,opacity",
-          onComplete: () => {
-            remaining -= 1;
-            if (remaining <= 0) {
-              container.classList.remove("is-flying");
-              shouldFlyIdsRef.current = false;
-            }
+    metrics.forEach(
+      ({ card, pose, wellX, wellY, scaleFromWell }, index) => {
+        tweenEngine.fromTo(
+          card,
+          {
+            x: wellX,
+            y: wellY,
+            scale: scaleFromWell,
+            rotation: 0,
+            opacity: 0.88,
           },
-        },
-      );
-    });
+          {
+            x: pose.x,
+            y: pose.y,
+            scale: 1,
+            rotation: pose.rot,
+            opacity: 1,
+            duration: 0.5,
+            delay: Math.min(index, 7) * 0.04,
+            ease: "power3.out",
+            clearProps: "transform,opacity",
+            onComplete: () => {
+              remaining -= 1;
+              if (remaining <= 0) {
+                container.classList.remove("is-flying");
+                shouldFlyIdsRef.current = false;
+              }
+            },
+          },
+        );
+      },
+    );
     return () => {
       tweenEngine.killTweensOf(cards);
       container.classList.remove("is-flying");
@@ -467,36 +555,30 @@ export function ArchiveDrawer({
     );
     if (!cards.length && !labels.length) return;
     const well =
-      wellOriginRef.current ?? getArchiveWellScreenPoint(scene, indentRect);
-    tweenEngine.killTweensOf(cards);
+      wellOriginRef.current ?? getArchiveWellScreenMetrics(scene, indentRect);
     if (cards.length) {
-      container.classList.add("is-flying");
       const measured = cards
-        .map((card) => {
-          const rect = card.getBoundingClientRect();
-          const pose = readElementRestingPose(card);
-          const deltaX = well.x - (rect.left + rect.width * 0.5);
-          const deltaY = well.y - (rect.top + rect.height * 0.5);
-          return {
-            card,
-            pose,
-            deltaX,
-            deltaY,
-            distance: Math.hypot(deltaX, deltaY),
-          };
-        })
+        .map((card) => measureCardWellFlight(card, well, 0.34))
         .sort((itemA, itemB) => itemB.distance - itemA.distance);
+      tweenEngine.killTweensOf(cards);
+      container.classList.add("is-flying");
       playSound("polaroid.shuffle", { volume: 0.22, pan: 0.25 });
-      measured.forEach(({ card, pose, deltaX, deltaY }, index) => {
+      measured.forEach(({ card, wellX, wellY, scaleFromWell }, index) => {
+        const delay = Math.min(index, 7) * 0.011;
         tweenEngine.to(card, {
-          x: pose.x + deltaX,
-          y: pose.y + deltaY,
-          scale: 0.28,
+          x: wellX,
+          y: wellY,
+          scale: scaleFromWell,
           rotation: 0,
-          opacity: 0,
-          duration: 0.28,
-          delay: Math.min(index, 7) * 0.018,
+          duration: 0.23,
+          delay,
           ease: "power3.in",
+        });
+        tweenEngine.to(card, {
+          opacity: 0,
+          duration: 0.08,
+          delay: delay + 0.15,
+          ease: "power1.in",
         });
       });
     }
@@ -702,61 +784,24 @@ export function ArchiveDrawer({
               const pose =
                 NOTE_PILE_POSES[Math.max(0, poseIndex)] ?? NOTE_PILE_POSES[0];
               const readable = canReadNote(note, userId, role);
-              const preview = readable
-                ? stripArchivePreview(note.body)
-                : "该档案已加封，需持有权限方可阅读";
-              const resolvedColor =
-                note.cardStyle === "polaroid" || note.cardStyle === "id_card"
-                  ? undefined
-                  : paperColor(note.color);
-              const isDark =
-                !isTerminalShell &&
-                darkPaper(note.color) &&
-                note.cardStyle !== "polaroid" &&
-                note.cardStyle !== "id_card";
               return (
                 <div
                   key={note.id}
-                  className={`archive-pile-card archive-pile-note ${note.cardStyle} ${note.color} ${isDark ? "dark-paper" : ""}`}
+                  className={`archive-pile-card archive-pile-note ${note.cardStyle}`}
                   data-pile-x={pose.x}
                   data-pile-y={pose.y}
                   data-pile-rot={pose.rot}
                   style={{
                     ...pileStyleFromPose(pose, idx),
-                    backgroundColor: isTerminalShell
-                      ? undefined
-                      : resolvedColor,
+                    ...realNoteCardSizeStyle(note, readable),
                   }}
                 >
-                  {note.cardStyle === "id_card" && readable && !isTerminalShell ? (
-                    <img
-                      className="archive-pile-note-id-surface"
-                      src={renderNotePreviewDataUrl(note)}
-                      alt=""
-                      draggable={false}
-                    />
-                  ) : (
-                    <>
-                      <span className={`archive-pile-pin pin-${note.pinColor}`} />
-                      {note.cardStyle === "dossier" && (
-                        <small className="archive-pile-dossier-stamp">
-                          档案 / {note.id.slice(-6).toUpperCase()}
-                        </small>
-                      )}
-                      {readable && note.imageUrl && (
-                        <img
-                          className="archive-pile-note-photo"
-                          src={note.imageUrl}
-                          alt=""
-                          draggable={false}
-                        />
-                      )}
-                      <h4>
-                        {readable ? note.title || "未命名便签" : "机密便签"}
-                      </h4>
-                      <p>{preview || "已收纳的线索便签"}</p>
-                    </>
-                  )}
+                  <RealNoteCardSurface
+                    note={note}
+                    readable={readable}
+                    terminalMode={activeTerminalMode}
+                    terminalPalette={activeTerminalPalette}
+                  />
                 </div>
               );
             })
@@ -1542,23 +1587,16 @@ export function ArchiveDrawer({
             const canRestore =
               role !== "observer" && (note.authorId === userId || role === "gm");
             const readable = canReadNote(note, userId, role);
-            const clockCap = readable
-              ? note.capabilities.find(
-                  (c) => c.enabled && c.type === "event_clock",
-                )
-              : null;
             const rot = (idx % 2 === 0 ? 1 : -1) * (0.6 + (idx % 3) * 0.35);
             return (
               <article
                 key={note.id}
                 role="button"
                 tabIndex={0}
-                className={`fallback-card archive-physical-card ${note.cardStyle} ${note.color} ${darkPaper(note.color) && note.cardStyle !== "polaroid" ? "dark-paper" : ""}`}
+                className={`fallback-card archive-physical-card ${note.cardStyle}`}
                 style={{
                   transform: `rotate(${rot}deg)`,
-                  backgroundColor: /^#[\da-f]{6}$/i.test(note.color)
-                    ? note.color
-                    : undefined,
+                  ...realNoteCardSizeStyle(note, readable),
                 }}
                 onClick={() => onInspect(note.id)}
                 onContextMenu={(e) => {
@@ -1573,39 +1611,12 @@ export function ArchiveDrawer({
                   }
                 }}
               >
-                {note.cardStyle === "id_card" && readable ? (
-                  <img
-                    className="id-card-surface"
-                    src={renderNotePreviewDataUrl(note)}
-                    alt={note.title}
-                    draggable={false}
-                  />
-                ) : (
-                  <>
-                    <span className={`physical-pin ${note.pinColor}`} />
-                    {note.cardStyle === "dossier" && (
-                      <small className="dossier-stamp">
-                        档案 / {note.id.slice(-6).toUpperCase()}
-                      </small>
-                    )}
-                    {readable && note.imageUrl && (
-                      <img src={note.imageUrl} alt="" draggable={false} />
-                    )}
-                    <h3>{readable ? note.title : "机密便签"}</h3>
-                    <p>
-                      {readable
-                        ? note.body.replace(/[#*`>]/g, "")
-                        : "该档案已加封，需持有权限方可阅读"}
-                    </p>
-                  </>
-                )}
-                {clockCap && (
-                  <div className="paper-badges">
-                    <span>
-                      ◴ {clockCap.data.name || "事件钟"} {clockCap.data.value ?? 0}/{clockCap.data.segments ?? 6}
-                    </span>
-                  </div>
-                )}
+                <RealNoteCardSurface
+                  note={note}
+                  readable={readable}
+                  terminalMode={activeTerminalMode}
+                  terminalPalette={activeTerminalPalette}
+                />
               </article>
             );
           })}

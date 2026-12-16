@@ -59,6 +59,7 @@ export function FallbackBoard2D({
   hovered,
   disabled,
   avoidZone = null,
+  archiveOpen = false,
 }: {
   notes: Note[];
   edges: NoteEdge[];
@@ -68,6 +69,7 @@ export function FallbackBoard2D({
   hovered: string | null;
   disabled: boolean;
   avoidZone?: NormalizedRect | readonly NormalizedRect[] | null;
+  archiveOpen?: boolean;
 }) {
   const table = useRef<HTMLDivElement>(null);
   const [moving, setMoving] = useState<{
@@ -477,15 +479,20 @@ export function FallbackBoard2D({
           );
         })}
       <button
-        className={`archive-well-2d ${overArchive ? "near" : ""}`}
-        onClick={callbacks.onOpenArchive}
+        className={`archive-well-2d ${overArchive ? "near" : ""} ${archiveOpen ? "is-open" : ""}`}
+        onClick={
+          archiveOpen
+            ? (callbacks.onCloseArchive ?? callbacks.onOpenArchive)
+            : callbacks.onOpenArchive
+        }
       >
-        {notes.some((n) => n.archivedAt) && (
+        {!archiveOpen && notes.some((n) => n.archivedAt) && (
           <i className="archived-paper-stack" />
         )}
         <span>
-          归档盒 · 便签{" "}
-          {String(notes.filter((n) => n.archivedAt).length).padStart(2, "0")}
+          {archiveOpen
+            ? "← 返回台面"
+            : `归档盒 · 便签 ${String(notes.filter((n) => n.archivedAt).length).padStart(2, "0")}`}
         </span>
       </button>
     </div>

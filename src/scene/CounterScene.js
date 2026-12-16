@@ -32,6 +32,7 @@ import {
   FRAME_CALM,
 } from "../shared/renderBudget.js";
 import { Counter } from "./Counter.js";
+import { wellSeatOffsetZ } from "./ArchiveWell.js";
 import { NoteField } from "./NoteField.js";
 import { PinBatch } from "./PinBatch.js";
 import { RopeLinkLayer } from "./RopeLinkLayer.js";
@@ -1260,8 +1261,8 @@ export class CounterScene {
     this.syncFieldMode();
     this.syncWellVisibility();
   }
-  setArchiveView(active, visibleIds = null) {
-    this.field?.setArchiveView(active, visibleIds);
+  setArchiveView(active, visibleIds = null, options = {}) {
+    this.field?.setArchiveView(active, visibleIds, options);
     this.app.invalidate();
   }
   setUI(active, inspect = false, blur = inspect) {
@@ -1340,6 +1341,30 @@ export class CounterScene {
       };
     };
     const { zone, floorY } = this.ctx.counter.get();
+    const wellSeatZ = zone.z + wellSeatOffsetZ(zone);
+    const wellCenter = project(new Vector3(zone.x, floorY, zone.z));
+    const wellSeat = project(new Vector3(zone.x, floorY - 0.084, wellSeatZ));
+    const hasPreviewScale = (this.counter?.well?.lastCount ?? 0) > 0;
+    const previewHalfW =
+      (hasPreviewScale && this.counter?.well?.preview?.scale?.x
+        ? this.counter.well.preview.scale.x
+        : zone.width * 0.62) * 0.5;
+    const previewHalfH =
+      (hasPreviewScale && this.counter?.well?.preview?.scale?.y
+        ? this.counter.well.preview.scale.y
+        : zone.height * 0.52) * 0.5;
+    const previewLeft = project(
+      new Vector3(zone.x - previewHalfW, floorY - 0.084, wellSeatZ),
+    );
+    const previewRight = project(
+      new Vector3(zone.x + previewHalfW, floorY - 0.084, wellSeatZ),
+    );
+    const previewTop = project(
+      new Vector3(zone.x, floorY - 0.084, wellSeatZ - previewHalfH),
+    );
+    const previewBottom = project(
+      new Vector3(zone.x, floorY - 0.084, wellSeatZ + previewHalfH),
+    );
     return {
       frame: this.app.frame,
       frameloop: this.app.frameloop,
@@ -1388,7 +1413,14 @@ export class CounterScene {
       },
       ropes: { count: this.rope.links.size, ...this.rope.stats },
       dice: { ...this.dice.stats, exiting: this.dice.exiting.size },
-      archive: project(new Vector3(zone.x, floorY, zone.z)),
+      archive: {
+        ...wellCenter,
+        seat: wellSeat,
+        previewWidth: Math.abs(previewRight.x - previewLeft.x),
+        previewHeight: Math.abs(previewBottom.y - previewTop.y),
+        wellPreviewVisible: Boolean(this.counter?.well?.preview?.visible),
+        wellArchiveMode: Boolean(this.counter?.well?.archiveMode),
+      },
       surfaceMenu: (this.surfaceMenu?.getWorldHitCenters?.() ?? []).map((item) => ({
         id: item.id,
         label: item.label,

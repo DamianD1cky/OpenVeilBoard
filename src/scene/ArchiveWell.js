@@ -72,25 +72,29 @@ export class ArchiveWell {
     this.cue = new DropDockCue(ctx, { zone, floorY, active: false });
     ctx.app.scene.add(this.cue.object);
     this.archiveMode = false;
+    this.previewSuppressed = false;
+    this.previewRevealTimer = null;
     this.lastArchivedNotes = [];
+    this.lastCount = 0;
     this.setArchived([]);
   }
-  setArchiveMode(active) {
-    const next = Boolean(active);
-    if (this.archiveMode === next) return;
-    this.archiveMode = next;
-    this.setArchived(this.lastArchivedNotes);
+  clearPreviewRevealTimer() {
+    if (this.previewRevealTimer !== null) {
+      clearTimeout(this.previewRevealTimer);
+      this.previewRevealTimer = null;
+    }
   }
-  setSurfaceMaterial(material) {
-    for (const mesh of this.surfaceMeshes) mesh.material = material;
+  updatePreviewVisibility() {
+    const shouldShow =
+      this.lastCount > 0 && !this.archiveMode && !this.previewSuppressed;
+    const changed = this.preview.visible !== shouldShow;
+    this.preview.visible = shouldShow;
+    if (changed) {
+      this.ctx.app?.invalidate?.();
+    }
+    return shouldShow;
   }
-  refreshFonts() {
-    this.stamp.text = null;
-    this.setArchived(this.lastArchivedNotes);
-  }
-  setArchived(archivedNotes = []) {
-    this.lastArchivedNotes = archivedNotes;
-    const count = archivedNotes.length;
+  drawStamp(count = this.lastCount) {
     const ink = this.ctx.surfaceInk?.wellInk ?? "#655d4c";
     const shadow = this.ctx.surfaceInk?.stampShadow ?? "";
     const isTerminal = Boolean(this.ctx.surfaceInk?.terminalMode);
@@ -106,8 +110,64 @@ export class ArchiveWell {
       false,
       shadow,
     );
+  }
+  revealPreview() {
+    this.clearPreviewRevealTimer();
+    this.previewSuppressed = false;
+    this.updatePreviewVisibility();
+  }
+  suppressPreviewFor(delayMs = 0) {
+    this.clearPreviewRevealTimer();
+    if (delayMs > 0) {
+      this.previewSuppressed = true;
+      this.updatePreviewVisibility();
+      this.previewRevealTimer = setTimeout(() => {
+        this.previewRevealTimer = null;
+        if (this.disposed) return;
+        this.previewSuppressed = false;
+        this.updatePreviewVisibility();
+      }, delayMs);
+      return;
+    }
+    this.previewSuppressed = false;
+    this.updatePreviewVisibility();
+  }
+  setArchiveMode(active, { delayPreviewMs = 0, waitForLanding = false } = {}) {
+    const next = Boolean(active);
+    if (this.archiveMode === next) return;
+    this.archiveMode = next;
+    this.clearPreviewRevealTimer();
+    this.drawStamp(this.lastCount);
+    if (next) {
+      this.previewSuppressed = false;
+      this.updatePreviewVisibility();
+      this.ctx.app?.invalidate?.();
+      return;
+    }
+    if (waitForLanding) {
+      this.suppressPreviewFor(900);
+    } else if (delayPreviewMs > 0) {
+      this.suppressPreviewFor(delayPreviewMs);
+    } else {
+      this.previewSuppressed = false;
+      this.updatePreviewVisibility();
+    }
+    this.ctx.app?.invalidate?.();
+  }
+  setSurfaceMaterial(material) {
+    for (const mesh of this.surfaceMeshes) mesh.material = material;
+  }
+  refreshFonts() {
+    this.stamp.text = null;
+    this.setArchived(this.lastArchivedNotes);
+  }
+  setArchived(archivedNotes = []) {
+    this.lastArchivedNotes = archivedNotes;
+    const count = archivedNotes.length;
+    this.lastCount = count;
+    this.drawStamp(count);
     if (!count) {
-      this.preview.visible = false;
+      this.updatePreviewVisibility();
       this.previewKey = null;
       this.previewTexture?.dispose();
       this.previewTexture = null;
@@ -125,7 +185,7 @@ export class ArchiveWell {
     const height = width / aspect;
     this.preview.scale.set(width, height, 1);
     this.preview.position.set(0, -0.084, wellSeatOffsetZ(this.zone));
-    this.preview.visible = true;
+    this.updatePreviewVisibility();
 
     const terminalMode = this.ctx.surfaceInk?.terminalMode ?? null;
     const terminalPalette = this.ctx.surfaceInk?.terminalPalette ?? null;
@@ -156,30 +216,22 @@ export class ArchiveWell {
       image.crossOrigin = "anonymous";
       image.onload = () => {
         if (this.disposed || token !== this.imageToken) return;
-        this.ctx.app.invalidate();
         this.previewTexture?.dispose();
         this.previewTexture = createNoteTexture(latest, image, texOpts);
         this.previewMaterial.map = this.previewTexture;
         this.previewMaterial.roughnessMap = terminalMode ? null : noteRoughnessMap(latest, true);
         this.previewMaterial.emissiveMap = terminalMode ? this.previewTexture : null;
         this.previewMaterial.needsUpdate = true;
+        this.updatePreviewVisibility();
+        this.ctx.app.invalidate();
       };
       image.src = latest.imageUrl;
     }
   }
   setCount(count) {
-    const ink = this.ctx.surfaceInk?.wellInk ?? "#655d4c";
-    const shadow = this.ctx.surfaceInk?.stampShadow ?? "";
-    const isTerminal = Boolean(this.ctx.surfaceInk?.terminalMode);
-    this.stamp.draw(
-      isTerminal
-        ? `[ ARCHIVE :: ${String(count).padStart(2, "0")} ]`
-        : "归档盒",
-      ink,
-      false,
-      shadow,
-    );
-    if (!count) this.preview.visible = false;
+    this.lastCount = count;
+    this.drawStamp(count);
+    this.updatePreviewVisibility();
   }
   highlight(active, point, hint = false) {
     this.cue.update({
@@ -198,6 +250,7 @@ export class ArchiveWell {
   }
   dispose() {
     this.disposed = true;
+    this.clearPreviewRevealTimer();
     this.cue.dispose();
     this.stamp.dispose();
     this.previewTexture?.dispose();
