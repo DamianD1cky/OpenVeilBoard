@@ -546,6 +546,39 @@ export const SURFACE_MATERIALS = {
     halo: "0 1px 2px rgba(0, 0, 0, 0.48)",
     slotBaseColor: "#11100e",
   },
+  cain_graphite_cement: {
+    id: "cain_graphite_cement",
+    label: "深石墨微水泥（CAIN）",
+    kind: "pbr",
+    maps: {
+      diffuse: "/textures/surfaces/concrete_worn/diff-1k.webp",
+      normal: "/textures/surfaces/concrete_worn/nor_gl-1k.webp",
+      roughness: "/textures/surfaces/concrete_worn/rough-1k.webp",
+    },
+    model: "standard",
+    color: "#5a6168",
+    roughness: 0.94,
+    metalness: 0.02,
+    envMapIntensity: 0.62,
+    repeat: 2.55,
+    normalScale: 0.24,
+    sheen: 0,
+    wearMode: "none",
+    cavityColor: "#0c0f12",
+    cavityOpacity: 0.64,
+    isDark: true,
+    surfaceVariant: "cain_hunt",
+    stampInk: "#dbd7c8",
+    stampHoverInk: "#f4f0e4",
+    wellInk: "#c1bdb0",
+    dangerInk: "#df4d3f",
+    stampShadow: "rgba(6, 9, 12, 0.64)",
+    subtleAlpha: 0.84,
+    lineAlpha: 0.48,
+    selectBg: "#1b2024",
+    halo: "0 1px 3px rgba(0, 0, 0, 0.68)",
+    slotBaseColor: "#0c0f12",
+  },
 };
 
 export const SURFACE_WORLD_DESCRIPTORS = Object.freeze({
@@ -637,6 +670,17 @@ export const PHYSICAL_THEME_PRESETS = [
     trayId: "micro_cement",
     swatches: ["#1c1a18", "#4d4b48"],
   },
+  {
+    id: "cain_hunt",
+    label: "CAIN · 通用狩猎台",
+    subtitle: "直向拉丝钢 · 深石墨微水泥 · 符纸压印",
+    mode: "physical",
+    worldId: "physical",
+    shellKind: "counter3d",
+    frameId: "brushed_metal",
+    trayId: "cain_graphite_cement",
+    swatches: ["#8c969e", "#202529"],
+  },
 ];
 
 export const TERMINAL_THEME_PRESETS = [
@@ -694,6 +738,7 @@ export const PHYSICAL_MATERIAL_IDS = [
   "rough_linen",
   "esd_mat",
   "micro_cement",
+  "cain_graphite_cement",
 ];
 
 export const TERMINAL_FRAME_MATERIAL_IDS = [
@@ -1360,6 +1405,8 @@ export function resolveTrayInk(theme, lighting) {
   if (dimLighting && !tray.isDark) {
     return {
       isDark: true,
+      presetId: resolved.presetId,
+      surfaceVariant: null,
       worldId: resolved.worldId,
       shellKind: resolved.shellKind,
       sheetAccents: resolveSheetAccents(resolved.worldId, true),
@@ -1377,6 +1424,11 @@ export function resolveTrayInk(theme, lighting) {
   }
   return {
     isDark,
+    presetId: resolved.presetId,
+    surfaceVariant:
+      resolved.presetId === "cain_hunt"
+        ? (tray.surfaceVariant ?? "cain_hunt")
+        : null,
     worldId: resolved.worldId,
     shellKind: resolved.shellKind,
     sheetAccents: resolveSheetAccents(resolved.worldId, isDark),
@@ -1409,6 +1461,11 @@ export function applyTrayInkTokens(theme, lighting) {
   const root = document.documentElement;
   root.dataset.trayTone = ink.isDark ? "dark" : "light";
   delete root.dataset.surfaceStyle;
+  if (!ink.terminalMode && ink.surfaceVariant === "cain_hunt") {
+    root.dataset.trayVariant = "cain_hunt";
+  } else {
+    delete root.dataset.trayVariant;
+  }
   if (ink.terminalMode) {
     root.dataset.terminalMode = ink.terminalMode;
     const pal = ink.terminalPalette;
