@@ -1,0 +1,1870 @@
+/* ==========================================================================
+   Physical Tabletop Character Sheets & Upgraded CR80 PVC ID Cards
+   Scoped strictly to physical tabletop surfaces (:root:not([data-terminal-mode]))
+   ========================================================================== */
+
+:root:not([data-terminal-mode]) {
+  --phys-paper-bg: #f6f2e8;
+  --phys-paper-bg-deep: #ede7d8;
+  --phys-paper-edge: #cfc6b3;
+  --phys-paper-edge-2: #dfd8c8;
+  --phys-paper-ink: #1b2821;
+  --phys-paper-ink-strong: #111c16;
+  --phys-paper-ink-muted: #536058;
+  --phys-paper-rule: rgba(30, 52, 40, 0.24);
+  --phys-paper-rule-strong: #1e3529;
+  --phys-paper-rule-line: rgba(32, 54, 42, 0.22);
+  --phys-paper-hover: rgba(30, 58, 44, 0.055);
+  --phys-paper-indent: rgba(24, 38, 30, 0.045);
+  --phys-stamp-red: #a32c24;
+  --phys-stamp-red-dark: #7d1d17;
+  --phys-stamp-ink-bg: rgba(163, 44, 36, 0.07);
+  --phys-seal-slip-bg: #f0e7db;
+  --phys-seal-slip-border: #b8988d;
+  --phys-seal-tape-bg: #8c261f;
+  --phys-seal-tape-ink: #f9efe6;
+  --phys-roll-ink: #1d4a40;
+  --phys-roll-border: rgba(29, 74, 64, 0.42);
+  --phys-roll-bg: rgba(29, 74, 64, 0.06);
+  --phys-card-base-1: #fbfbf7;
+  --phys-card-base-2: #eceee7;
+  --phys-card-base-3: #f6f7f2;
+  --phys-card-base-4: #dfe3da;
+  --phys-card-rim: #b8beb5;
+  --phys-card-edge: #c4c9bf;
+  --phys-card-edge-deep: #9ea59a;
+  --phys-card-ink: #202d2a;
+  --phys-card-guilloche: #5b6d62;
+  --phys-card-seal: #b63d33;
+  --phys-card-seal-border: #e8b0a8;
+}
+
+/* CAIN Physical Hunt Theme Hook (cold grey, ink black, dark vermilion) */
+:root:not([data-terminal-mode])[data-tray-variant="cain_hunt"] {
+  --phys-paper-bg: #e7e9ec;
+  --phys-paper-bg-deep: #dbdfe4;
+  --phys-paper-edge: #aeb4bc;
+  --phys-paper-edge-2: #c5cbd2;
+  --phys-paper-ink: #17191d;
+  --phys-paper-ink-strong: #0d0f12;
+  --phys-paper-ink-muted: #505660;
+  --phys-paper-rule: rgba(20, 22, 26, 0.24);
+  --phys-paper-rule-strong: #14161a;
+  --phys-paper-rule-line: rgba(20, 22, 26, 0.22);
+  --phys-paper-hover: rgba(20, 22, 26, 0.06);
+  --phys-paper-indent: rgba(16, 18, 22, 0.055);
+  --phys-stamp-red: #8f1f24;
+  --phys-stamp-red-dark: #681317;
+  --phys-stamp-ink-bg: rgba(143, 31, 36, 0.08);
+  --phys-seal-slip-bg: #dde0e5;
+  --phys-seal-slip-border: #918c90;
+  --phys-seal-tape-bg: #78181d;
+  --phys-seal-tape-ink: #f0ecec;
+  --phys-roll-ink: #1b2028;
+  --phys-roll-border: rgba(27, 32, 40, 0.46);
+  --phys-roll-bg: rgba(27, 32, 40, 0.065);
+  --phys-card-base-1: #f3f4f6;
+  --phys-card-base-2: #e2e5ea;
+  --phys-card-base-3: #eceef1;
+  --phys-card-base-4: #d4d8df;
+  --phys-card-rim: #a3a9b3;
+  --phys-card-edge: #b4bac4;
+  --phys-card-edge-deep: #8b919c;
+  --phys-card-ink: #15171b;
+  --phys-card-guilloche: #4a515d;
+  --phys-card-seal: #8f1f24;
+  --phys-card-seal-border: #d79ca0;
+}
+
+/* ==========================================================================
+   1. Upgraded CR80 Rigid PVC ID Card Material (Pile, Overview & Detail)
+   ========================================================================== */
+
+:root:not([data-terminal-mode]) .phys-id-hitbox {
+  position: relative;
+  display: block;
+  width: 100%;
+  perspective: 920px;
+}
+
+:root:not([data-terminal-mode]) .phys-id-tilt-body {
+  --phys-tilt-rx: 0deg;
+  --phys-tilt-ry: 0deg;
+  --phys-tilt-lift: 0px;
+  --phys-glare-pos: 22%;
+  --phys-glare-opacity: 0;
+  --phys-foil-shift: 50%;
+  --phys-foil-hue: 0deg;
+  --phys-portrait-glare: 18%;
+  --phys-shadow-x: 3px;
+  --phys-shadow-y: 11px;
+  position: relative;
+  display: block;
+  width: 100%;
+  transform-style: preserve-3d;
+  transform: translate3d(0, var(--phys-tilt-lift), 0)
+    rotateX(var(--phys-tilt-rx))
+    rotateY(var(--phys-tilt-ry));
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+:root:not([data-terminal-mode]) .phys-id-tilt-body[data-tilting="true"] {
+  transition: transform 0.11s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root:not([data-terminal-mode]) .is-flying .phys-id-tilt-body {
+  transform: none;
+  transition: none;
+}
+
+/* Keep outer overview button hitbox completely stationary on fine-pointer hover
+   without touching GSAP inline transform during flight */
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .archive-id-card-button.phys-id-card-btn {
+  position: relative;
+  transform-origin: center center;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .archive-id-card-button.phys-id-card-btn:nth-child(2n):hover {
+  transform: rotate(0.7deg);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .archive-id-card-button.phys-id-card-btn:nth-child(2n + 1):hover {
+  transform: rotate(-0.6deg);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .archive-id-card-button.phys-id-card-btn:focus-visible
+  .phys-id-tilt-body {
+  transform: translate3d(0, -4px, 0);
+}
+
+:root:not([data-terminal-mode]) .pvc-id-card.phys-pvc-card {
+  --id-ink: var(--phys-card-ink);
+  --id-accent: #9b5536;
+  border-radius: 9px;
+  border: 1px solid var(--phys-card-rim);
+  color: var(--phys-card-ink);
+  background:
+    linear-gradient(
+      128deg,
+      var(--phys-card-base-1) 0%,
+      var(--phys-card-base-2) 42%,
+      var(--phys-card-base-3) 68%,
+      var(--phys-card-base-4) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 1px 0 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1.5px 1px rgba(120, 128, 122, 0.38),
+    inset -1px 0 1px rgba(120, 128, 122, 0.22),
+    0 1px 0 var(--phys-card-edge),
+    0 2.5px 0 var(--phys-card-edge-deep),
+    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 22px
+      rgba(12, 16, 15, 0.26),
+    1px 3px 6px rgba(12, 16, 15, 0.16);
+  transition: box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .pvc-id-card.phys-pvc-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 1px 0 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1.5px 1px rgba(114, 122, 116, 0.42),
+    inset -1px 0 1px rgba(114, 122, 116, 0.24),
+    0 1px 0 var(--phys-card-edge),
+    0 2.5px 0 var(--phys-card-edge-deep),
+    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 17px) 30px
+      rgba(10, 14, 13, 0.34),
+    2px 6px 11px rgba(10, 14, 13, 0.16);
+  transition: box-shadow 0.11s linear;
+}
+
+/* Disable base idCards.css ::after wash; replaced by dedicated laminate & scuff layers */
+:root:not([data-terminal-mode]) .pvc-id-card.phys-pvc-card::after {
+  content: none;
+}
+
+:root:not([data-terminal-mode]) .pvc-id-card.phys-pvc-card.pvc-id-card--npc {
+  --id-accent: #7a5c3f;
+}
+
+:root:not([data-terminal-mode]) .pvc-id-card.phys-pvc-card.pvc-id-card--crew {
+  --id-accent: #326a61;
+}
+
+:root:not([data-terminal-mode]) .pvc-id-card.phys-pvc-card.pvc-id-card--danger {
+  --id-accent: #9a382f;
+}
+
+:root:not([data-terminal-mode])[data-tray-variant="cain_hunt"]
+  .pvc-id-card.phys-pvc-card {
+  --id-accent: #8f1f24;
+}
+
+:root:not([data-terminal-mode])[data-tray-variant="cain_hunt"]
+  .pvc-id-card.phys-pvc-card.pvc-id-card--npc {
+  --id-accent: #4c525c;
+}
+
+:root:not([data-terminal-mode])[data-tray-variant="cain_hunt"]
+  .pvc-id-card.phys-pvc-card.pvc-id-card--crew {
+  --id-accent: #2c3a44;
+}
+
+:root:not([data-terminal-mode])[data-tray-variant="cain_hunt"]
+  .pvc-id-card.phys-pvc-card.pvc-id-card--danger {
+  --id-accent: #8f1f24;
+}
+
+/* Offset print micro-grain & security lines */
+:root:not([data-terminal-mode]) .phys-id-print-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.34;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(34, 46, 40, 0.025) 0 1px,
+      transparent 1px 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(34, 46, 40, 0.018) 0 1px,
+      transparent 1px 5px
+    ),
+    radial-gradient(
+      circle at 18% 22%,
+      rgba(255, 255, 255, 0.55) 0%,
+      transparent 48%
+    );
+}
+
+:root:not([data-terminal-mode]) .phys-id-guilloche {
+  color: var(--phys-card-guilloche);
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-id-heading {
+  position: relative;
+  z-index: 1;
+  border-bottom: 1.5px solid var(--phys-card-ink);
+}
+
+:root:not([data-terminal-mode]) .phys-id-heading strong {
+  font-weight: 700;
+}
+
+:root:not([data-terminal-mode]) .phys-id-heading > span {
+  opacity: 0.72;
+  letter-spacing: 0.09em;
+}
+
+:root:not([data-terminal-mode]) .phys-id-content,
+:root:not([data-terminal-mode]) .phys-id-footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Portrait window with independent subtle specular photo gloss */
+:root:not([data-terminal-mode]) .phys-id-portrait {
+  position: relative;
+  border: 1px solid rgba(40, 50, 46, 0.78);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 1px 2px rgba(15, 20, 18, 0.14);
+}
+
+:root:not([data-terminal-mode]) .phys-id-portrait-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent calc(var(--phys-portrait-glare, 18%) - 24%),
+    rgba(255, 255, 255, 0.34) calc(var(--phys-portrait-glare, 18%) - 4%),
+    rgba(255, 255, 255, 0.06) calc(var(--phys-portrait-glare, 18%) + 12%),
+    transparent calc(var(--phys-portrait-glare, 18%) + 26%)
+  );
+  opacity: 0.65;
+  transition: opacity 0.25s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-id-fields h3 {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+:root:not([data-terminal-mode]) .phys-id-fields dl > div {
+  border-bottom: 1px solid rgba(80, 92, 86, 0.34);
+}
+
+/* Localized low-saturation metallic holographic foil badge at type medallion */
+:root:not([data-terminal-mode]) .phys-id-foil-badge {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(42, 52, 50, 0.56);
+  background:
+    linear-gradient(
+      135deg,
+      #343d3c 0%,
+      #4b5655 24%,
+      #2a3231 52%,
+      #596462 78%,
+      #2e3635 100%
+    );
+  color: #f4f5ef;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.42),
+    0 1px 2px rgba(15, 20, 18, 0.22);
+}
+
+:root:not([data-terminal-mode]) .phys-id-foil-sheen {
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    rgba(196, 208, 214, 0.08) 0%,
+    rgba(182, 214, 212, 0.36) 28%,
+    rgba(222, 214, 188, 0.34) 48%,
+    rgba(198, 196, 220, 0.32) 66%,
+    rgba(188, 204, 202, 0.08) 100%
+  );
+  background-size: 220% 220%;
+  background-position: var(--phys-foil-shift, 50%) 50%;
+  filter: hue-rotate(var(--phys-foil-hue, 0deg)) saturate(0.68);
+  opacity: 0.62;
+  mix-blend-mode: screen;
+  transition: opacity 0.24s ease;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .phys-id-foil-sheen {
+  opacity: 0.88;
+}
+
+:root:not([data-terminal-mode]) .phys-id-foil-ring {
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  border: 1px dashed rgba(242, 245, 238, 0.36);
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-id-foil-code {
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 1px 1px rgba(10, 14, 14, 0.55);
+}
+
+:root:not([data-terminal-mode]) .phys-id-kind-caption {
+  font-size: clamp(6.5px, 1.9cqw, 9.5px);
+  color: rgba(36, 48, 44, 0.78);
+  letter-spacing: 0.04em;
+}
+
+:root:not([data-terminal-mode]) .phys-id-seal {
+  background: var(--phys-card-seal);
+  border-color: var(--phys-card-seal-border);
+  box-shadow:
+    0 1px 2px rgba(48, 18, 14, 0.28),
+    inset 0 0 0 1px rgba(255, 244, 232, 0.18);
+  opacity: 0.92;
+}
+
+:root:not([data-terminal-mode]) .phys-id-barcode {
+  background: none;
+  color: var(--phys-card-ink);
+  width: 22%;
+  height: 11px;
+  opacity: 0.88;
+}
+
+/* Hairline physical scuffs (pointer-events: none) */
+:root:not([data-terminal-mode]) .phys-id-scuffs {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image:
+    linear-gradient(
+      147deg,
+      transparent 0 21%,
+      rgba(255, 255, 255, 0.55) 21.1% 21.35%,
+      transparent 21.5% 100%
+    ),
+    linear-gradient(
+      161deg,
+      transparent 0 68%,
+      rgba(30, 38, 36, 0.14) 68.1% 68.25%,
+      transparent 68.4% 100%
+    ),
+    linear-gradient(
+      24deg,
+      transparent 0 77%,
+      rgba(255, 255, 255, 0.42) 77.1% 77.3%,
+      transparent 77.45% 100%
+    );
+}
+
+/* Clear protective laminate + narrow pointer-driven soft diagonal reflection */
+:root:not([data-terminal-mode]) .phys-id-laminate {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.18) 28%,
+      transparent 40%,
+      rgba(255, 255, 255, 0.12) 74%,
+      transparent 84%
+    ),
+    linear-gradient(
+      114deg,
+      transparent calc(var(--phys-glare-pos, 22%) - 15%),
+      rgba(255, 255, 255, calc(0.08 + var(--phys-glare-opacity, 0) * 0.28))
+        calc(var(--phys-glare-pos, 22%) - 2%),
+      rgba(255, 255, 255, calc(0.12 + var(--phys-glare-opacity, 0) * 0.34))
+        var(--phys-glare-pos, 22%),
+      rgba(255, 255, 255, calc(0.04 + var(--phys-glare-opacity, 0) * 0.14))
+        calc(var(--phys-glare-pos, 22%) + 5%),
+      transparent calc(var(--phys-glare-pos, 22%) + 16%)
+    );
+  transition: opacity 0.28s ease;
+}
+
+/* Pile stack cards inherit crisp directional tabletop shadow */
+:root:not([data-terminal-mode])
+  .archive-tabletop-piles
+  .archive-pile-id
+  .pvc-id-card.phys-pvc-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1.5px 1px rgba(120, 128, 122, 0.38),
+    0 1px 0 var(--phys-card-edge),
+    0 2.5px 0 var(--phys-card-edge-deep),
+    3px 13px 26px rgba(10, 14, 13, 0.3);
+}
+
+/* Overview grid spacing gives cards breathing room on tilt */
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-id-scroll {
+  padding: 10px 8px 22px;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-id-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  gap: 22px 20px;
+}
+
+/* ==========================================================================
+   2. Physical Sheet Detail View: Floating PVC Card + Clipped Paper Dossier
+   ========================================================================== */
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
+  width: 100%;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 10px 12px 24px;
+  box-sizing: border-box;
+  gap: 12px;
+  background: transparent;
+}
+
+:root:not([data-terminal-mode]) .phys-detail-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-notice-slip {
+  border-radius: 2px;
+  background: var(--phys-paper-bg);
+  color: var(--phys-paper-ink-strong);
+  border: 1px solid var(--phys-paper-edge);
+  border-left: 3px solid var(--phys-stamp-red);
+  box-shadow: 2px 6px 16px rgba(12, 16, 14, 0.18);
+  text-shadow: none;
+  padding: 9px 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-notice-slip.sheet-banner--info {
+  border-left-color: var(--phys-roll-ink);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-notice-slip.sheet-banner--warn {
+  border-left-color: #9e641d;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-notice-slip
+  .sheet-banner-btn {
+  border-radius: 2px;
+  border: 1px solid var(--phys-paper-rule);
+  color: var(--phys-paper-ink-strong);
+  background: transparent;
+  padding: 3px 9px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(290px, 372px) minmax(0, 1fr);
+  gap: clamp(22px, 3.2vw, 40px);
+  align-items: start;
+}
+
+/* Left Column: Floating PVC Card + Minimal Desk Controls on Open Tabletop */
+:root:not([data-terminal-mode]) .phys-card-stage {
+  position: sticky;
+  top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-card-float-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-card-preview-note {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  opacity: 0.9;
+}
+
+:root:not([data-terminal-mode]) .phys-desk-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 2px 0;
+  border-top: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-id-actions {
+  margin-top: 0;
+  justify-content: flex-start;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-gm-desk-controls {
+  border-top: 0;
+  padding-top: 0;
+  gap: 9px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-btn {
+  border-radius: 2px;
+  border: 1px solid var(--tray-line-strong);
+  background: color-mix(in srgb, var(--tray-select-bg, #ece6da) 58%, transparent);
+  backdrop-filter: blur(4px);
+  color: var(--tray-ink-strong);
+  text-shadow: none;
+  padding: 5px 11px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  transition:
+    background 0.14s ease,
+    transform 0.09s ease,
+    border-color 0.14s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tray-select-bg, #ece6da) 82%, transparent);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-btn--danger {
+  border-color: color-mix(in srgb, var(--phys-stamp-red) 78%, var(--tray-line-strong));
+  color: color-mix(in srgb, var(--tray-ink-strong) 45%, #d95248);
+  background: color-mix(
+    in srgb,
+    var(--tray-select-bg, #152b1f) 68%,
+    var(--phys-stamp-red) 14%
+  );
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-btn--danger:hover:not(:disabled) {
+  background: color-mix(
+    in srgb,
+    var(--tray-select-bg, #152b1f) 56%,
+    var(--phys-stamp-red) 28%
+  );
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-select {
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-select
+  > span {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--tray-ink);
+  text-shadow: var(--tray-halo);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-select
+  select {
+  border-radius: 2px;
+  border: 0;
+  border-bottom: 1.5px solid var(--tray-line-strong);
+  background: color-mix(in srgb, var(--tray-select-bg, #ece6da) 66%, transparent);
+  color: var(--tray-ink-strong);
+  padding: 5px 8px;
+}
+
+/* Right Column: Clipped Off-White Cotton Paper Registration Form */
+:root:not([data-terminal-mode]) .phys-dossier-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper {
+  position: relative;
+  box-sizing: border-box;
+  padding: 20px clamp(18px, 2.6vw, 30px) 18px;
+  border-radius: 2px;
+  border: 1px solid var(--phys-paper-edge);
+  color: var(--phys-paper-ink);
+  text-shadow: none;
+  background-color: var(--phys-paper-bg);
+  background-image:
+    radial-gradient(
+      ellipse at 12% 8%,
+      rgba(255, 255, 255, 0.56) 0%,
+      transparent 48%
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(64, 58, 44, 0.018) 0 1px,
+      transparent 1px 6px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(64, 58, 44, 0.014) 0 1px,
+      transparent 1px 9px
+    ),
+    linear-gradient(
+      178deg,
+      var(--phys-paper-bg) 0%,
+      var(--phys-paper-bg-deep) 100%
+    );
+  /* Stacked paper cut-edge + tabletop contact shadow */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    3px 3px 0 -1px var(--phys-paper-edge-2),
+    3px 3px 0 0 var(--phys-paper-edge),
+    6px 6px 0 -1px var(--phys-paper-bg-deep),
+    6px 6px 0 0 color-mix(in srgb, var(--phys-paper-edge) 86%, #666),
+    5px 16px 34px rgba(10, 14, 12, 0.28),
+    1px 4px 10px rgba(10, 14, 12, 0.14);
+}
+
+/* Metallic Paperclip pinned on upper-right edge */
+:root:not([data-terminal-mode]) .phys-paperclip {
+  position: absolute;
+  top: -15px;
+  right: 26px;
+  width: 24px;
+  height: 52px;
+  pointer-events: none;
+  z-index: 3;
+  transform: rotate(3.5deg);
+  filter: drop-shadow(1px 3px 2px rgba(12, 16, 14, 0.26));
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-shadow {
+  stroke: rgba(18, 22, 20, 0.28);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-wire {
+  stroke: #7a8186;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-highlight {
+  stroke: #d8dee2;
+  opacity: 0.78;
+}
+
+/* Double Ink Header Rule */
+:root:not([data-terminal-mode]) .phys-dossier-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 9px;
+  margin-bottom: 12px;
+  border-bottom: 3px double var(--phys-paper-rule-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-title-group h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  color: var(--phys-paper-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-sub {
+  font: 600 9.5px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  padding-right: 26px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-serial {
+  font: 600 11px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-serial b {
+  color: var(--phys-paper-ink-strong);
+  font-weight: 700;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-code,
+:root:not([data-terminal-mode]) .phys-dossier-vis,
+:root:not([data-terminal-mode]) .phys-draft-status {
+  font: 600 10px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 1px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-code {
+  background: var(--phys-paper-rule-strong);
+  color: var(--phys-paper-bg);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-vis {
+  border: 1px solid var(--phys-paper-rule);
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-vis.is-secret {
+  border-color: var(--phys-stamp-red);
+  color: var(--phys-stamp-red);
+  background: var(--phys-stamp-ink-bg);
+}
+
+:root:not([data-terminal-mode]) .phys-draft-status--saved {
+  border: 1px solid var(--phys-roll-border);
+  color: var(--phys-roll-ink);
+  background: var(--phys-roll-bg);
+}
+
+:root:not([data-terminal-mode]) .phys-draft-status--draft {
+  border: 1px solid var(--phys-stamp-red);
+  color: var(--phys-stamp-red);
+  background: var(--phys-stamp-ink-bg);
+}
+
+:root:not([data-terminal-mode]) .phys-draft-status--readonly {
+  border: 1px dashed var(--phys-paper-rule);
+  color: var(--phys-paper-ink-muted);
+}
+
+/* Core Registration Section & Ruled Writing Lines */
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-core-section {
+  border-top: 0;
+  padding-top: 0;
+  gap: 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-core-form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+:root:not([data-terminal-mode]) .phys-ruled-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field {
+  gap: 3px;
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field
+  > span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field
+  input[type="text"] {
+  border: 0;
+  border-bottom: 1.5px solid var(--phys-paper-rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--phys-paper-ink-strong);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 5px 4px 4px;
+  box-shadow: none;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field
+  input[type="text"]::placeholder,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field
+  textarea::placeholder {
+  color: color-mix(in srgb, var(--phys-paper-ink-muted) 78%, transparent);
+  font-weight: 400;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field
+  input[type="text"]:focus {
+  outline: none;
+  border-bottom-color: var(--phys-paper-rule-strong);
+  background: var(--phys-paper-indent);
+  box-shadow: inset 0 1px 2px rgba(18, 28, 22, 0.08);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field--danger
+  input[type="text"] {
+  color: var(--phys-stamp-red-dark);
+  border-bottom-color: color-mix(in srgb, var(--phys-stamp-red) 45%, transparent);
+}
+
+/* Lined-Paper Textarea */
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field--memo
+  textarea {
+  border: 0;
+  border-top: 1px solid var(--phys-paper-rule);
+  border-bottom: 1.5px solid var(--phys-paper-rule);
+  border-radius: 0;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 24px,
+    var(--phys-paper-rule-line) 24px 25px
+  );
+  background-attachment: local;
+  color: var(--phys-paper-ink-strong);
+  font-size: 13px;
+  line-height: 25px;
+  padding: 2px 4px 0;
+  min-height: 76px;
+  resize: vertical;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ruled-field--memo
+  textarea:focus {
+  outline: none;
+  border-bottom-color: var(--phys-paper-rule-strong);
+  background-color: var(--phys-paper-indent);
+  box-shadow: inset 0 1px 3px rgba(18, 28, 22, 0.08);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-core-actions {
+  margin-top: 2px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+:root:not([data-terminal-mode]) .phys-save-hint {
+  font-size: 11px;
+  color: var(--phys-paper-ink-muted);
+}
+
+/* Vermilion Ink-Stamp Save Button with Tactile Press Feedback */
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-stamp-save-btn {
+  position: relative;
+  border-radius: 2px;
+  border: 2px solid var(--phys-stamp-red);
+  background: var(--phys-stamp-ink-bg);
+  color: var(--phys-stamp-red);
+  padding: 6px 15px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--phys-stamp-red) 28%, transparent),
+    0 2px 0 color-mix(in srgb, var(--phys-stamp-red-dark) 36%, transparent);
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    transform 0.08s ease,
+    box-shadow 0.08s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-stamp-save-btn.is-dirty {
+  background: var(--phys-stamp-red);
+  color: #fbf7f2;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 245, 238, 0.32),
+    0 2px 0 var(--phys-stamp-red-dark),
+    0 4px 10px color-mix(in srgb, var(--phys-stamp-red-dark) 26%, transparent);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-stamp-save-btn:hover:not(:disabled) {
+  background: var(--phys-stamp-red);
+  color: #fbf7f2;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-stamp-save-btn:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.985);
+  box-shadow: inset 0 1px 2px rgba(40, 8, 6, 0.35);
+}
+
+/* Readonly Core View on Paper */
+:root:not([data-terminal-mode]) .phys-core-readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-readonly-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px 18px;
+}
+
+:root:not([data-terminal-mode]) .phys-readonly-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--phys-paper-rule);
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-readonly-item--full {
+  grid-column: 1 / -1;
+}
+
+:root:not([data-terminal-mode]) .phys-readonly-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-readonly-val {
+  font-size: 14px;
+  color: var(--phys-paper-ink-strong);
+  word-break: break-word;
+}
+
+:root:not([data-terminal-mode]) .phys-readonly-val--threat {
+  color: var(--phys-stamp-red);
+  font-weight: 700;
+}
+
+:root:not([data-terminal-mode]) .phys-readonly-memo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-readonly-memo p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--phys-paper-ink);
+  white-space: pre-wrap;
+  padding: 6px 0 4px;
+  border-top: 1px solid var(--phys-paper-rule);
+  border-bottom: 1px solid var(--phys-paper-rule);
+}
+
+/* ==========================================================================
+   3. Attributes & Dice Registration Ledger Table (Physical Mode Only)
+   ========================================================================== */
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-module-section {
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1.5px solid var(--phys-paper-rule-strong);
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-section-head {
+  color: var(--phys-paper-ink-strong);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-rule-badge {
+  color: var(--phys-paper-ink-muted);
+  font: 600 10.5px/1 var(--font-mono, monospace);
+}
+
+:root:not([data-terminal-mode]) .phys-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-top: 1px solid var(--phys-paper-rule-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger
+  .sheet-banner {
+  border-radius: 2px;
+  padding: 6px 9px;
+  font-size: 11.5px;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(76px, 0.85fr) 114px 104px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 5px;
+  border-bottom: 1.5px solid var(--phys-paper-rule);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-head,
+:root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-row {
+  grid-template-columns: minmax(0, 1.5fr) minmax(76px, 0.9fr) 74px 62px;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-col-num,
+:root:not([data-terminal-mode]) .phys-ledger-col-act {
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-col-act {
+  text-align: left;
+  padding-left: 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-col-act {
+  text-align: right;
+  padding-left: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-empty {
+  padding: 14px 6px;
+  font-size: 12px;
+  color: var(--phys-paper-ink-muted);
+  border-bottom: 1px dashed var(--phys-paper-rule);
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(76px, 0.85fr) 114px 104px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--phys-paper-rule-line);
+  background: transparent;
+  transition: background 0.14s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-row:hover,
+:root:not([data-terminal-mode]) .phys-ledger-row:focus-within {
+  background: var(--phys-paper-hover);
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-name {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--phys-paper-ink-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-formula {
+  min-width: 0;
+  font: 500 11.5px/1.2 var(--font-mono, monospace);
+  color: var(--phys-paper-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-stepper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-step-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 2px;
+  border: 1px solid var(--phys-paper-rule);
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--phys-paper-ink-strong);
+  font: 700 13px/1 var(--font-mono, monospace);
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease,
+    transform 0.07s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-step-btn:hover {
+  border-color: var(--phys-paper-rule-strong);
+  background: rgba(255, 255, 255, 0.85);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-step-btn:active {
+  transform: translateY(1px) scale(0.95);
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-val {
+  min-width: 44px;
+  text-align: center;
+  font: 700 13px/1 var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--phys-paper-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-actions {
+  justify-content: flex-end;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-roll-btn {
+  border-radius: 2px;
+  border: 1px solid var(--phys-roll-border);
+  background: var(--phys-roll-bg);
+  color: var(--phys-roll-ink);
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    transform 0.07s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-roll-btn:hover {
+  background: var(--phys-roll-ink);
+  color: var(--phys-paper-bg);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-roll-btn:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+/* Edit/Delete reserved in-place (zero layout shift); subtle at rest on fine pointer, crisp on hover/focus-within */
+:root:not([data-terminal-mode]) .phys-ledger-row-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: 46px;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-tool-btn {
+  width: 21px;
+  height: 22px;
+  padding: 0;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--phys-paper-ink-muted);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  opacity: 0.34;
+  transition:
+    opacity 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    background 0.14s ease,
+    transform 0.07s ease;
+}
+
+:root:not([data-terminal-mode])
+  .phys-ledger-row:hover
+  .phys-ledger-tool-btn,
+:root:not([data-terminal-mode])
+  .phys-ledger-row:focus-within
+  .phys-ledger-tool-btn {
+  opacity: 1;
+  border-color: var(--phys-paper-rule);
+  color: var(--phys-paper-ink-strong);
+  background: rgba(255, 255, 255, 0.45);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-tool-btn:hover {
+  border-color: var(--phys-paper-rule-strong);
+  background: rgba(255, 255, 255, 0.85);
+}
+
+:root:not([data-terminal-mode])
+  .phys-ledger-row:hover
+  .phys-ledger-tool-btn--danger,
+:root:not([data-terminal-mode])
+  .phys-ledger-row:focus-within
+  .phys-ledger-tool-btn--danger {
+  color: var(--phys-stamp-red);
+  border-color: color-mix(in srgb, var(--phys-stamp-red) 42%, transparent);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-tool-btn:active {
+  transform: translateY(1px);
+}
+
+/* Inline Row Edit Mode */
+:root:not([data-terminal-mode]) .phys-ledger-edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(72px, 0.7fr) minmax(96px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  border-bottom: 1.5px solid var(--phys-paper-rule-strong);
+  background: var(--phys-paper-indent);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-edit-row
+  input[type="text"],
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-edit-row
+  input[type="number"],
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-add-row
+  input[type="text"],
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-add-row
+  input[type="number"] {
+  border: 0;
+  border-bottom: 1.5px solid var(--phys-paper-rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--phys-paper-ink-strong);
+  padding: 4px 3px;
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-edit-row
+  input:focus,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-add-row
+  input:focus {
+  outline: none;
+  border-bottom-color: var(--phys-paper-rule-strong);
+  background: rgba(255, 255, 255, 0.36);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-edit-row
+  input::placeholder,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-add-row
+  input::placeholder {
+  color: color-mix(in srgb, var(--phys-paper-ink-muted) 84%, transparent);
+  font-weight: 400;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-edit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-save-btn,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-cancel-btn,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-add-btn {
+  border-radius: 2px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    transform 0.07s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-save-btn,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-add-btn {
+  border: 1px solid var(--phys-paper-rule-strong);
+  background: var(--phys-paper-rule-strong);
+  color: var(--phys-paper-bg);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-cancel-btn {
+  border: 1px solid var(--phys-paper-rule);
+  background: transparent;
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-save-btn:active,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-add-btn:active {
+  transform: translateY(1px);
+}
+
+/* Inline Ledger Add Row */
+:root:not([data-terminal-mode]) .phys-ledger-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(76px, 0.85fr) 114px 104px;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 6px 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-add-row input[type="number"] {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger-add-row .phys-ledger-add-btn {
+  justify-self: start;
+}
+
+/* ==========================================================================
+   4. Separate GM Confidential Sealed Slip Attachment
+   ========================================================================== */
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-gm-sealed-slip {
+  position: relative;
+  border-top: 0;
+  padding: 20px clamp(16px, 2.4vw, 24px) 16px;
+  border-radius: 2px;
+  border: 1px solid var(--phys-seal-slip-border);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(140, 38, 31, 0.025) 0 8px,
+      transparent 8px 16px
+    ),
+    var(--phys-seal-slip-bg);
+  color: var(--phys-paper-ink-strong);
+  text-shadow: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    3px 10px 24px rgba(10, 14, 12, 0.24);
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-sealed-tape {
+  position: absolute;
+  top: -10px;
+  left: 18px;
+  padding: 2px 10px;
+  background: var(--phys-seal-tape-bg);
+  color: var(--phys-seal-tape-ink);
+  font: 700 9.5px/1.4 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  box-shadow: 0 2px 5px rgba(24, 10, 8, 0.28);
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-sealed-head {
+  color: var(--phys-paper-ink-strong);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-sealed-pill {
+  border-radius: 1px;
+  background: var(--phys-stamp-red);
+  color: #fbf5f0;
+  padding: 2px 6px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-gm-sealed-slip
+  textarea {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--phys-stamp-red) 30%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--phys-stamp-red) 42%, transparent);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.34);
+  color: var(--phys-paper-ink-strong);
+  font-size: 13px;
+  line-height: 1.65;
+  padding: 7px 6px;
+  resize: vertical;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-gm-sealed-slip
+  textarea:focus {
+  outline: none;
+  border-bottom-color: var(--phys-stamp-red);
+  background: rgba(255, 255, 255, 0.56);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-gm-sealed-slip
+  textarea::placeholder {
+  color: color-mix(in srgb, var(--phys-paper-ink-muted) 80%, transparent);
+  font-weight: 400;
+}
+
+:root:not([data-terminal-mode]) .phys-sealed-hint {
+  font-size: 11px;
+  color: var(--phys-paper-ink-muted);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-sealed-save-btn {
+  border-radius: 2px;
+  border: 1.5px solid var(--phys-stamp-red);
+  color: var(--phys-stamp-red);
+  background: transparent;
+  padding: 5px 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    transform 0.07s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-sealed-save-btn.is-dirty,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-sealed-save-btn:hover:not(:disabled) {
+  background: var(--phys-stamp-red);
+  color: #fbf7f2;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-sealed-save-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* ==========================================================================
+   5. Touch / Coarse Pointer, Reduced Motion & Responsive Breakpoints
+   ========================================================================== */
+
+@media (hover: none), (pointer: coarse) {
+  :root:not([data-terminal-mode])
+    .archive-tabletop-ids
+    .phys-sheet-detail
+    .phys-ledger-tool-btn {
+    opacity: 0.92;
+    border-color: var(--phys-paper-rule);
+    color: var(--phys-paper-ink-strong);
+    background: rgba(255, 255, 255, 0.46);
+  }
+}
+
+@media (max-width: 880px) {
+  :root:not([data-terminal-mode])
+    .archive-tabletop-ids
+    .phys-sheet-detail
+    .phys-detail-layout {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-card-stage {
+    position: static;
+    max-width: 420px;
+    width: 100%;
+    margin: 0 auto;
+    padding-top: 2px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
+    padding: 8px 2px 24px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-dossier-paper {
+    padding: 20px 14px 18px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-paperclip {
+    right: 12px;
+    top: -13px;
+    width: 20px;
+    height: 44px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-dossier-meta {
+    align-items: flex-start;
+    padding-right: 0;
+  }
+
+  :root:not([data-terminal-mode]) .phys-dossier-badges {
+    justify-content: flex-start;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ruled-row,
+  :root:not([data-terminal-mode]) .phys-readonly-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-head {
+    display: none;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-row,
+  :root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name stepper"
+      "formula actions";
+    gap: 6px 8px;
+    padding: 9px 2px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-name {
+    grid-area: name;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-formula {
+    grid-area: formula;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-stepper {
+    grid-area: stepper;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-actions {
+    grid-area: actions;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-edit-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-edit-row > input:first-child {
+    grid-column: 1 / -1;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-edit-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-add-row {
+    grid-template-columns: minmax(0, 1fr) 68px;
+    gap: 8px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-add-row > input:nth-child(2) {
+    grid-column: 1 / 2;
+    grid-row: 2;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-add-row > input:nth-child(3) {
+    grid-column: 2 / 3;
+    grid-row: 1;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-add-btn {
+    grid-column: 2 / 3;
+    grid-row: 2;
+    justify-self: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-terminal-mode]) .phys-id-tilt-body,
+  :root:not([data-terminal-mode]) .pvc-id-card.phys-pvc-card,
+  :root:not([data-terminal-mode]) .phys-id-laminate,
+  :root:not([data-terminal-mode]) .phys-id-foil-sheen,
+  :root:not([data-terminal-mode]) .phys-stamp-save-btn,
+  :root:not([data-terminal-mode]) .phys-ledger-row,
+  :root:not([data-terminal-mode]) .phys-ledger-tool-btn {
+    transition: none;
+  }
+
+  :root:not([data-terminal-mode]) .phys-id-tilt-body {
+    transform: none;
+  }
+}
