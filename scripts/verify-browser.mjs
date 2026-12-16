@@ -87,8 +87,12 @@ async function verifyFallback(viewport) {
   await card.waitFor({ state: "hidden" });
   assert.equal(await page.locator(".fallback-edges path").count(), 0);
   await page.locator(".archive-well-2d").click();
-  await page.getByRole("button", { name: "放回台面", exact: true }).click();
-  await page.getByRole("button", { name: "关闭", exact: true }).click();
+  await page.locator(".archive-pile-zone--notes").click();
+  await page
+    .locator(".archive-physical-card")
+    .filter({ hasText: "中文验收便签" })
+    .click({ button: "right" });
+  await page.getByRole("button", { name: "关闭归档盒", exact: true }).click();
   await card.waitFor();
   await page.waitForFunction(
     () => document.querySelectorAll(".fallback-edges path").length === 1,
@@ -284,13 +288,38 @@ async function verifyGPU() {
 }
 
 async function verifyIdCards() {
+  const assertIrregularPile = async (page, stackSelector) => {
+    const transforms = await page
+      .locator(`${stackSelector} .archive-pile-card`)
+      .evaluateAll((elements) =>
+        elements.map((element) => getComputedStyle(element).transform),
+      );
+    assert.ok(transforms.length >= 3, `${stackSelector} 应至少叠放 3 张卡片`);
+    assert.ok(
+      new Set(transforms).size >= 3,
+      `${stackSelector} 应呈不规则错落叠加，而非对齐叠放`,
+    );
+    assert.ok(
+      transforms.some((value) => value !== "none" && !value.startsWith("matrix(1, 0, 0, 1,")),
+      `${stackSelector} 应包含非零旋转错位`,
+    );
+  };
+
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
     const page = await context.newPage();
     await observe(page);
     await page.goto(`${base}/?demo=1&fallback=1`);
+    assert.equal(await page.locator(".sheet-drawer-spine, .sheet-drawer").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "打开角色卡抽屉", exact: true }).count(), 0);
     await page.locator(".archive-well-2d").click();
-    await page.getByRole("tab", { name: /^证件/ }).click();
+    await page.locator(".archive-piles-stage").waitFor();
+    assert.equal(await page.locator(".archive-catalog-tabs").count(), 0);
+    assert.equal(await page.getByRole("tab").count(), 0);
+    await assertIrregularPile(page, ".archive-pile-stack--notes");
+    await assertIrregularPile(page, ".archive-pile-stack--ids");
+    await page.screenshot({ path: join(output, `archive-piles-${viewport.width}.png`) });
+    await page.locator(".archive-pile-zone--ids").click();
     const cards = page.locator(".archive-id-grid .pvc-id-card");
     assert.equal(await cards.count(), 4);
     const numbers = await page.locator(".archive-id-grid .pvc-id-number b").allTextContents();
@@ -307,20 +336,22 @@ async function verifyIdCards() {
     await page.getByLabel("证件类型", { exact: true }).selectOption("");
     await page.screenshot({ path: join(output, `id-cards-${viewport.width}.png`) });
     await page.getByRole("button", { name: "查阅NPC证件：老钟表匠", exact: true }).click();
-    await page.locator(".sheet-drawer--full").waitFor();
+    await page.locator("[data-sheet-detail]").waitFor();
+    assert.equal(await page.locator(".sheet-drawer-spine, .sheet-drawer").count(), 0);
     assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "老钟表匠");
     await page.getByLabel("名称", { exact: true }).fill("老钟表匠 · 已核验");
     await page.getByRole("button", { name: "保存基础档案", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".sheet-drawer .pvc-id-fields h3")?.textContent === "老钟表匠 · 已核验");
-    await page.getByRole("button", { name: "收起角色卡抽屉", exact: true }).click();
-    await page.locator(".archive-well-2d").click();
-    await page.getByRole("tab", { name: /^证件/ }).click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-sheet-detail] .pvc-id-fields h3")?.textContent ===
+        "老钟表匠 · 已核验",
+    );
+    await page.getByRole("button", { name: "← 返回证件", exact: true }).click();
     await page.getByRole("button", { name: "查阅NPC证件：老钟表匠 · 已核验", exact: true }).waitFor();
-    await page.getByRole("tab", { name: /^证件/ }).focus();
-    await page.keyboard.press("ArrowLeft");
-    assert.equal(await page.getByRole("tab", { name: /^便签/ }).getAttribute("aria-selected"), "true");
     await page.keyboard.press("Escape");
-    await page.locator(".archive-tray-layer").waitFor({ state: "hidden" });
+    await page.locator(".archive-piles-stage").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".archive-piles-stage").waitFor({ state: "hidden" });
 
     await page.getByRole("button", { name: "便签：失踪的钟表匠", exact: true }).click();
     await page.getByRole("button", { name: "归档", exact: true }).click();
@@ -328,36 +359,35 @@ async function verifyIdCards() {
     if (await confirmArchive.count()) await confirmArchive.click();
     await page.locator(".tray-overlay-stage").waitFor({ state: "hidden" });
     await page.locator(".archive-well-2d").click();
+    await page.locator(".archive-piles-stage").waitFor();
+    await page.locator(".archive-pile-zone--notes").click();
     const archivedNote = page.locator(".archive-physical-card").filter({ hasText: "失踪的钟表匠" });
     await archivedNote.waitFor();
-    await page.getByRole("tab", { name: /^证件/ }).click();
-    await page.getByRole("tab", { name: /^便签/ }).click();
+    await page.getByRole("button", { name: "← 返回归档盒", exact: true }).click();
+    await page.locator(".archive-piles-stage").waitFor();
+    await page.locator(".archive-pile-zone--notes").click();
     await archivedNote.click({ button: "right" });
     await archivedNote.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "关闭归档盒", exact: true }).click();
     await page.getByRole("button", { name: "便签：失踪的钟表匠", exact: true }).waitFor();
 
-    await page.getByRole("button", { name: "打开角色卡抽屉", exact: true }).click();
+    await page.locator(".archive-well-2d").click();
+    await page.locator(".archive-pile-zone--ids").click();
     await page.getByRole("button", { name: "角色卡设置", exact: true }).click();
     await page.getByRole("button", { name: "玩家", exact: true }).click();
     await page.getByRole("button", { name: "角色卡设置", exact: true }).click();
-    await page.getByRole("button", { name: "收起角色卡抽屉", exact: true }).click();
-    await page.locator(".archive-well-2d").click();
-    await page.getByRole("tab", { name: /^证件/ }).click();
     assert.equal(await cards.count(), 3);
     assert.equal(await page.getByText("迷雾守望者", { exact: true }).count(), 0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     assert.equal(overflow, false);
-    await page.getByRole("button", { name: "查阅角色证件：林探员", exact: true }).click();
     await page.getByRole("button", { name: "角色卡设置", exact: true }).click();
     await page.getByRole("button", { name: "旁观者", exact: true }).click();
-    await page.getByRole("button", { name: "收起角色卡抽屉", exact: true }).click();
-    await page.locator(".archive-well-2d").click();
-    await page.getByRole("tab", { name: /^证件/ }).click();
+    await page.getByRole("button", { name: "角色卡设置", exact: true }).click();
     assert.equal(await cards.count(), 3);
     await page.getByRole("button", { name: "查阅NPC证件：老钟表匠 · 已核验", exact: true }).click();
+    await page.locator("[data-sheet-detail]").waitFor();
     assert.equal(await page.getByRole("button", { name: "保存基础档案", exact: true }).count(), 0);
-    checks.push({ scenario: "PVC证件归档、检索、类型筛选、编辑同步与PL权限", viewport, passed: true });
+    checks.push({ scenario: "归档盒双叠错落布局、PVC证件检索筛选、盒内编辑同步与PL/旁观权限", viewport, passed: true });
     await context.close();
   }
   const surfaces = shouldRun("gpu") ? ["terminal", "gpu"] : ["terminal"];
@@ -384,17 +414,22 @@ async function verifyIdCards() {
       assert.ok(archive, "WebGPU 场景应在打开归档盒前保持可用");
       await page.mouse.click(archive.x, archive.y);
     }
-    await page.getByRole("tab", { name: /^证件/ }).click();
+    await page.locator(".archive-piles-stage").waitFor();
+    assert.equal(await page.locator(".archive-catalog-tabs").count(), 0);
+    await assertIrregularPile(page, ".archive-pile-stack--notes");
+    await assertIrregularPile(page, ".archive-pile-stack--ids");
+    await page.locator(".archive-pile-zone--ids").click();
     assert.equal(await page.locator(".archive-id-grid .pvc-id-card").count(), 4);
     await page.getByRole("button", { name: "查阅NPC证件：老钟表匠", exact: true }).click();
-    await page.locator(".sheet-drawer--full").waitFor();
+    await page.locator("[data-sheet-detail]").waitFor();
     assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "老钟表匠");
-    checks.push({ scenario: `${surface === "terminal" ? "复古终端" : "WebGPU物理台面"}的统一归档盒证件入口`, passed: true });
+    checks.push({ scenario: `${surface === "terminal" ? "复古终端" : "WebGPU物理台面"}的统一归档盒双叠证件入口`, passed: true });
     if (surface === "gpu") {
       await page.goto(`${base}/archive?demo=1`);
       await page.reload();
       await page.waitForFunction(() => (window.__veilboardDiagnostics?.()?.scene?.cards?.length ?? 0) >= 4, null, { timeout: 30_000 });
-      await page.getByRole("tab", { name: /^证件/ }).click();
+      await page.locator(".archive-piles-stage").waitFor();
+      await page.locator(".archive-pile-zone--ids").click();
       assert.equal(await page.locator(".archive-id-grid .pvc-id-card").count(), 4);
       checks.push({ scenario: "WebGPU归档路由直达、刷新与绳索场景清理", passed: true });
     }
@@ -425,22 +460,15 @@ async function verifySheets() {
     assert.ok(fallbackDiag?.sheets, "fallback 模式下应暴露 sheets 诊断切片");
     assert.equal(fallbackDiag?.theme?.worldId, "physical");
 
-    await page.getByRole("button", { name: "打开角色卡抽屉", exact: true }).click();
-    await page.locator(".sheet-drawer--full").waitFor();
-    const fullWidth = await page
-      .locator(".sheet-drawer--full")
-      .evaluate((el) => Math.round(el.getBoundingClientRect().width));
-    assert.ok(fullWidth >= 360 && fullWidth <= 440);
-
-    await page.getByRole("button", { name: "收窄", exact: true }).click();
-    await page.locator(".sheet-drawer--compact").waitFor();
-    const compactWidth = await page
-      .locator(".sheet-drawer--compact")
-      .evaluate((el) => Math.round(el.getBoundingClientRect().width));
-    assert.ok(compactWidth >= 240 && compactWidth <= 320);
-
-    await page.getByRole("button", { name: "展开", exact: true }).click();
-    await page.locator(".sheet-drawer--full").waitFor();
+    assert.equal(await page.locator(".sheet-drawer-spine, .sheet-drawer").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "打开角色卡抽屉", exact: true }).count(), 0);
+    await page.locator(".archive-well-2d").click();
+    await page.locator(".archive-piles-stage").waitFor();
+    await page.locator(".archive-pile-zone--ids").click();
+    await page.getByRole("button", { name: "查阅角色证件：林探员", exact: true }).click();
+    await page.locator("[data-sheet-detail]").waitFor();
+    await page.getByRole("button", { name: "关闭归档盒", exact: true }).click();
+    await page.locator("[data-sheet-detail]").waitFor({ state: "hidden" });
 
     await page.getByRole("button", { name: "台面", exact: true }).click();
     await page.getByRole("button", { name: /复古终端/ }).click();
@@ -457,15 +485,21 @@ async function verifySheets() {
       await page.keyboard.press("Escape");
       await page.locator(".tray-overlay").waitFor({ state: "hidden" });
     }
-    assert.equal(await page.locator(".sheet-drawer--full").count(), 1);
+    assert.equal(await page.locator(".sheet-drawer-spine, .sheet-drawer").count(), 0);
     const dosInput = page.locator("#veil-dos-input");
     if (await dosInput.count()) {
       await dosInput.click();
       await dosInput.fill("help");
       await page.keyboard.press("Escape");
       assert.equal(await dosInput.inputValue(), "");
-      assert.equal(await page.locator(".sheet-drawer--full").count(), 1);
     }
+    await page.locator(".term-os-archive-dir").click();
+    await page.locator(".archive-piles-stage").waitFor();
+    await page.locator(".archive-pile-zone--ids").click();
+    await page.getByRole("button", { name: "查阅角色证件：林探员", exact: true }).click();
+    await page.locator("[data-sheet-detail]").waitFor();
+    await page.getByRole("button", { name: "关闭归档盒", exact: true }).click();
+    await page.locator("[data-sheet-detail]").waitFor({ state: "hidden" });
 
     await page.locator(".term-os-nav-btn", { hasText: "外观" }).first().click();
     await page.getByRole("button", { name: /物理桌面/ }).click();
@@ -489,7 +523,7 @@ async function verifySheets() {
     }));
     assert.deepEqual(overflow, { x: false, y: false });
     checks.push({
-      scenario: "角色卡三挡抽屉与物理桌面/复古终端切换",
+      scenario: "归档盒盒内角色卡详情与物理桌面/复古终端切换",
       viewport,
       passed: true,
     });
@@ -512,29 +546,27 @@ async function verifySheets() {
     await page.locator(".tmap-stage.tmap-open").waitFor();
     await page.locator(".tmap-top-bar button", { hasText: /^线索/ }).click();
     await page.locator(".tmap-clue-rail").waitFor();
+    assert.equal(await page.locator(".sheet-drawer-spine, .sheet-drawer").count(), 0);
+    await page.keyboard.press("Escape");
+    await page.locator(".tmap-stage.tmap-open").waitFor({ state: "hidden" });
 
-    await page.getByRole("button", { name: "打开角色卡抽屉", exact: true }).click();
-    await page.locator(".sheet-drawer--compact").waitFor();
-    await page.getByRole("button", { name: "展开", exact: true }).click();
-    await page.locator(".sheet-drawer--full").waitFor();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".tmap-clue-rail").length === 0,
-      null,
-      { timeout: 5_000 },
-    );
+    await page.locator(".archive-well-2d").click();
+    await page.locator(".archive-pile-zone--ids").click();
+    await page.getByRole("button", { name: "查阅角色证件：林探员", exact: true }).click();
+    await page.locator("[data-sheet-detail]").waitFor();
 
-    const bioInput = page.locator("[data-sheet-drawer] textarea").first();
+    const bioInput = page.locator("[data-sheet-detail] textarea").first();
     await bioInput.click();
     await page.keyboard.type("r test");
     assert.match(await bioInput.inputValue(), /r test$/);
 
     await page.evaluate(() => {
-      const drawer = document.querySelector("[data-sheet-drawer]");
+      const detail = document.querySelector("[data-sheet-detail]");
       const editable = document.createElement("div");
       editable.id = "test-sheet-ce";
       editable.contentEditable = "true";
       editable.tabIndex = 0;
-      drawer?.appendChild(editable);
+      detail?.appendChild(editable);
       editable.focus();
     });
     await page.keyboard.type("r ");
@@ -546,14 +578,14 @@ async function verifySheets() {
     await page.getByRole("region", { name: "角色卡设置" }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("region", { name: "角色卡设置" }).waitFor({ state: "hidden" });
-    assert.equal(await page.locator(".sheet-drawer--full").count(), 1);
+    assert.equal(await page.locator("[data-sheet-detail]").count(), 1);
 
     await page.keyboard.press("Escape");
-    await page.locator(".sheet-drawer--compact").waitFor();
+    await page.locator(".archive-id-grid").waitFor();
     await page.keyboard.press("Escape");
-    await page.locator(".sheet-drawer-spine").waitFor();
+    await page.locator(".archive-piles-stage").waitFor();
     await page.keyboard.press("Escape");
-    await page.locator(".tmap-stage.tmap-open").waitFor({ state: "hidden" });
+    await page.locator(".archive-piles-stage").waitFor({ state: "hidden" });
 
     await page
       .getByRole("button", { name: "便签：灰雾港 · 第七夜", exact: true })
@@ -573,7 +605,7 @@ async function verifySheets() {
     await inspectorStage.waitFor({ state: "hidden" });
 
     checks.push({
-      scenario: "战术地图 >=760px 右侧仲裁、热键隔离与 DismissStack 嵌套 Escape 解栈",
+      scenario: "归档盒内角色卡热键隔离与 DismissStack 多层 Escape 解栈",
       viewport: { width: 1280, height: 720 },
       passed: true,
     });
@@ -592,8 +624,10 @@ async function verifySheets() {
       .getByRole("button", { name: "便签：灰雾港 · 第七夜", exact: true })
       .waitFor();
 
-    await page.getByRole("button", { name: "打开角色卡抽屉", exact: true }).click();
-    await page.locator(".sheet-drawer--full").waitFor();
+    await page.locator(".archive-well-2d").click();
+    await page.locator(".archive-pile-zone--ids").click();
+    await page.getByRole("button", { name: "查阅角色证件：林探员", exact: true }).click();
+    await page.locator("[data-sheet-detail]").waitFor();
 
     const uploadCount = 10;
     for (let idx = 0; idx < uploadCount; idx++) {
@@ -625,11 +659,10 @@ async function verifySheets() {
     }
 
     await page.reload();
-    await page
-      .getByRole("button", { name: "便签：灰雾港 · 第七夜", exact: true })
-      .waitFor();
-    await page.getByRole("button", { name: "打开角色卡抽屉", exact: true }).click();
-    await page.locator(".sheet-drawer--full").waitFor();
+    await page.locator(".archive-piles-stage").waitFor();
+    await page.locator(".archive-pile-zone--ids").click();
+    await page.getByRole("button", { name: "查阅角色证件：林探员", exact: true }).click();
+    await page.locator("[data-sheet-detail]").waitFor();
     await page.waitForFunction(
       () => {
         const img = document.querySelector(".pvc-id-portrait img");
@@ -639,7 +672,7 @@ async function verifySheets() {
       { timeout: 10_000 },
     );
     const bannerText = await page.evaluate(() =>
-      Array.from(document.querySelectorAll("[data-sheet-drawer] .sheet-banner"))
+      Array.from(document.querySelectorAll("[data-sheet-detail] .sheet-banner"))
         .map((el) => el.textContent ?? "")
         .join(" "),
     );

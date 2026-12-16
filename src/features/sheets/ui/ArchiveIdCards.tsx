@@ -82,7 +82,7 @@ export function ArchiveIdCards({
             <p>
               {sheets.length
                 ? "试试其他姓名或证件类型。"
-                : "在右侧角色卡抽屉新建档案后，证件会自动收录。"}
+                : "GM 点击右上角「+ 新建」创建角色卡或档案后，证件会自动收录。"}
             </p>
           </div>
         )}

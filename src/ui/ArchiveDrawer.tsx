@@ -7,8 +7,17 @@ import {
 } from "react";
 import type { SheetStore } from "../features/sheets/domain/sheetStore";
 import type { SheetRole } from "../features/sheets/domain/types";
+import type { SheetRollPayload } from "../features/sheets/domain/pluginRegistry";
 import { visibleIdCards } from "../features/sheets/domain/idCard";
 import { ArchiveIdCards } from "../features/sheets/ui/ArchiveIdCards";
+import { PvcIdCard } from "../features/sheets/ui/PvcIdCard";
+import {
+  SHEET_ROLE_BADGE,
+  SheetCreatePopover,
+  SheetDetailPanel,
+  SheetSettingsPopover,
+  type SheetMemberOption,
+} from "../features/sheets/ui/SheetDetailPanel";
 import {
   useDismissStackEntry,
   useHasDismissStackProvider,
@@ -27,6 +36,52 @@ import {
 
 const PAGE_SIZE = 8;
 const TERMINAL_PAGE_SIZE = 12;
+
+type ArchiveView = "piles" | "notes" | "ids";
+
+interface PilePose {
+  x: number;
+  y: number;
+  rot: number;
+  hoverX: number;
+  hoverY: number;
+  hoverRot: number;
+}
+
+const NOTE_PILE_POSES: readonly PilePose[] = [
+  { x: -44, y: 22, rot: -14.2, hoverX: -56, hoverY: 29, hoverRot: -17.0 },
+  { x: 42, y: -18, rot: 11.6, hoverX: 54, hoverY: -25, hoverRot: 14.2 },
+  { x: -24, y: -25, rot: 5.3, hoverX: -33, hoverY: -33, hoverRot: 7.4 },
+  { x: 29, y: 19, rot: -8.1, hoverX: 39, hoverY: 27, hoverRot: -10.5 },
+  { x: -6, y: -4, rot: 2.6, hoverX: -7, hoverY: -11, hoverRot: 1.0 },
+];
+
+const ID_PILE_POSES: readonly PilePose[] = [
+  { x: 30, y: 23, rot: 11.2, hoverX: 42, hoverY: 31, hoverRot: 14.1 },
+  { x: -32, y: -15, rot: -9.5, hoverX: -44, hoverY: -22, hoverRot: -12.1 },
+  { x: 21, y: -22, rot: -4.6, hoverX: 30, hoverY: -31, hoverRot: -6.4 },
+  { x: -19, y: 18, rot: 6.8, hoverX: -28, hoverY: 25, hoverRot: 8.9 },
+  { x: 4, y: -4, rot: -2.4, hoverX: 5, hoverY: -11, hoverRot: -0.9 },
+];
+
+const BLANK_NOTE_SLIPS = [
+  { id: "blank-slip-1", tone: "#eae3d0", pin: "brass", stamp: "A-04" },
+  { id: "blank-slip-2", tone: "#f5ebd6", pin: "teal", stamp: "A-03" },
+  { id: "blank-slip-3", tone: "#efe2c6", pin: "red", stamp: "A-02" },
+  { id: "blank-slip-4", tone: "#f7f1e3", pin: "ivory", stamp: "A-01" },
+] as const;
+
+function pileStyleFromPose(pose: PilePose, depthIndex: number): CSSProperties {
+  return {
+    "--pile-x": `${pose.x}px`,
+    "--pile-y": `${pose.y}px`,
+    "--pile-rot": `${pose.rot}deg`,
+    "--pile-hx": `${pose.hoverX}px`,
+    "--pile-hy": `${pose.hoverY}px`,
+    "--pile-hrot": `${pose.hoverRot}deg`,
+    zIndex: depthIndex + 1,
+  } as CSSProperties;
+}
 
 function stripArchivePreview(body: string): string {
   return body
@@ -54,7 +109,6 @@ function formatArchiveTime(iso: string | null | undefined): string {
 export function ArchiveDrawer({
   store,
   sheetStore,
-  onOpenSheet,
   notes,
   scene = null,
   shellKind = "counter3d",
@@ -63,12 +117,15 @@ export function ArchiveDrawer({
   onInspect,
   userId,
   role,
+  members = [],
+  demo = false,
+  readOnly = false,
+  onRoll,
   indentRect = null,
   exiting = false,
 }: {
   store: BoardStore;
   sheetStore: SheetStore;
-  onOpenSheet: (sheetId: string) => void;
   notes: Note[];
   scene?: any;
   shellKind?: "counter3d" | "terminal2d";
@@ -77,6 +134,10 @@ export function ArchiveDrawer({
   onInspect: (id: string) => void;
   userId: string;
   role: string;
+  members?: readonly SheetMemberOption[];
+  demo?: boolean;
+  readOnly?: boolean;
+  onRoll: (payload: SheetRollPayload) => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
 }) {
@@ -85,12 +146,19 @@ export function ArchiveDrawer({
     sheetStore.subscribe,
     sheetStore.getSnapshot,
   );
-  const sheetRole = sheetSnapshot.previewRole ?? (role as SheetRole);
+  const effectiveSheetRole: SheetRole =
+    demo && sheetSnapshot.previewRole
+      ? sheetSnapshot.previewRole
+      : (role as SheetRole);
   const idCards = useMemo(
-    () => visibleIdCards(sheetSnapshot.sheets, sheetRole),
-    [sheetSnapshot.sheets, sheetRole],
+    () => visibleIdCards(sheetSnapshot.sheets, effectiveSheetRole),
+    [sheetSnapshot.sheets, effectiveSheetRole],
   );
-  const [section, setSection] = useState<"notes" | "ids">("notes");
+  const [view, setView] = useState<ArchiveView>("piles");
+  const [selectedSheetId, setSelectedSheetId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [hasFocusedInput, setHasFocusedInput] = useState(false);
   void noteNoun;
   const hasDismissStack = useHasDismissStackProvider();
   const [query, setQuery] = useState("");
@@ -98,6 +166,33 @@ export function ArchiveDrawer({
   const [page, setPage] = useState(0);
   const [error, setError] = useState("");
   const [restoringId, setRestoringId] = useState<string | null>(null);
+
+  const activeSheet = useMemo(
+    () =>
+      selectedSheetId
+        ? (idCards.find((sheet) => sheet.id === selectedSheetId) ?? null)
+        : null,
+    [idCards, selectedSheetId],
+  );
+
+  useEffect(() => {
+    if (selectedSheetId && !activeSheet) {
+      setSelectedSheetId(null);
+    }
+  }, [selectedSheetId, activeSheet]);
+
+  useEffect(() => {
+    sheetStore.setDrawerOpen(!exiting && view === "ids");
+    return () => {
+      sheetStore.setDrawerOpen(false);
+    };
+  }, [sheetStore, exiting, view]);
+
+  const realtimeDegraded =
+    !demo &&
+    (sheetSnapshot.realtimeStatus === "reconnecting" ||
+      sheetSnapshot.realtimeStatus === "offline" ||
+      sheetSnapshot.realtimeStatus === "error");
 
   const allArchived = useMemo(() => sortArchivedNotes(notes), [notes]);
   const totalArchived = allArchived.length;
@@ -145,15 +240,64 @@ export function ArchiveDrawer({
     }
     scene.setArchiveView(
       true,
-      section === "notes" ? pageItems.map((n) => n.id) : [],
+      view === "notes" ? pageItems.map((note) => note.id) : [],
     );
-  }, [scene, visibleIdsKey, exiting, section]);
+  }, [scene, visibleIdsKey, exiting, view]);
 
   useEffect(() => {
     return () => {
       scene?.setArchiveView?.(false);
     };
   }, [scene]);
+
+  useDismissStackEntry(
+    "archive-sheet-popover-or-input",
+    850,
+    hasDismissStack &&
+      !exiting &&
+      view === "ids" &&
+      (settingsOpen || createOpen || hasFocusedInput),
+    () => {
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return;
+      }
+      if (createOpen) {
+        setCreateOpen(false);
+        return;
+      }
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.closest(".archive-catalog-stage")
+      ) {
+        document.activeElement.blur();
+      }
+      setHasFocusedInput(false);
+    },
+  );
+
+  useDismissStackEntry(
+    "archive-sheet-detail",
+    800,
+    hasDismissStack && !exiting && view === "ids" && Boolean(activeSheet),
+    () => {
+      setSettingsOpen(false);
+      setCreateOpen(false);
+      setSelectedSheetId(null);
+    },
+  );
+
+  useDismissStackEntry(
+    "archive-subview",
+    750,
+    hasDismissStack && !exiting && view !== "piles",
+    () => {
+      setSettingsOpen(false);
+      setCreateOpen(false);
+      setSelectedSheetId(null);
+      setView("piles");
+    },
+  );
 
   useDismissStackEntry(
     "archive-drawer",
@@ -163,15 +307,38 @@ export function ArchiveDrawer({
   );
   useEffect(() => {
     if (exiting || hasDismissStack) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return;
       }
+      if (createOpen) {
+        setCreateOpen(false);
+        return;
+      }
+      if (view === "ids" && activeSheet) {
+        setSelectedSheetId(null);
+        return;
+      }
+      if (view !== "piles") {
+        setView("piles");
+        return;
+      }
+      onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, exiting, hasDismissStack]);
+  }, [
+    onClose,
+    exiting,
+    hasDismissStack,
+    settingsOpen,
+    createOpen,
+    view,
+    activeSheet,
+  ]);
 
   const restore = async (id: string) => {
     if (restoringId) return;
@@ -186,50 +353,326 @@ export function ArchiveDrawer({
     }
   };
 
-  const catalogTabs = (
-    <div className="archive-catalog-tabs" role="tablist" aria-label="归档分类"
-      onKeyDown={(event) => {
-        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-        event.preventDefault();
-        const next = event.key === "Home" ? "notes" : event.key === "End" ? "ids"
-          : section === "notes" ? "ids" : "notes";
-        setSection(next);
-        window.requestAnimationFrame(() => document.getElementById(`archive-${next}-tab`)?.focus());
-      }}>
-      <button type="button" role="tab" aria-selected={section === "notes"}
-        tabIndex={section === "notes" ? 0 : -1}
-        aria-controls="archive-notes-panel" id="archive-notes-tab" onClick={() => setSection("notes")}>
-        便签 <span>{totalArchived}</span>
-      </button>
-      <button type="button" role="tab" aria-selected={section === "ids"}
-        tabIndex={section === "ids" ? 0 : -1}
-        aria-controls="archive-ids-panel" id="archive-ids-tab" onClick={() => setSection("ids")}>
-        证件 <span>{idCards.length}</span>
-      </button>
-    </div>
-  );
+  const catalogStyle: CSSProperties | undefined = indentRect
+    ? {
+        left: indentRect.left + 20,
+        top: indentRect.top + 20,
+        width: Math.max(240, indentRect.width - 40),
+        height: Math.max(240, indentRect.height - 40),
+        right: "auto",
+        bottom: "auto",
+      }
+    : undefined;
 
-  if (section === "ids") {
-    const catalogStyle: CSSProperties | undefined = indentRect ? {
-      left: indentRect.left + 20,
-      top: indentRect.top + 20,
-      width: Math.max(240, indentRect.width - 40),
-      height: Math.max(240, indentRect.height - 40),
-      right: "auto",
-      bottom: "auto",
-    } : undefined;
+  const notePileItems = useMemo(() => {
+    const realNotes = allArchived.slice(0, NOTE_PILE_POSES.length).reverse();
+    const padCount = Math.max(0, 4 - realNotes.length);
+    const pads = BLANK_NOTE_SLIPS.slice(0, padCount).map((slip) => ({
+      kind: "blank" as const,
+      ...slip,
+    }));
+    const cards = realNotes.map((note) => ({
+      kind: "note" as const,
+      note,
+    }));
+    return [...pads, ...cards];
+  }, [allArchived]);
+
+  const idPileItems = useMemo(() => {
+    if (!idCards.length) return [];
+    return idCards.slice(0, ID_PILE_POSES.length).reverse();
+  }, [idCards]);
+
+  if (view === "piles") {
     return (
-      <div className={`archive-catalog-stage ${exiting ? "exiting" : ""}`}
-        style={catalogStyle} role="region" aria-label="归档盒"
-        onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+      <div
+        className={`archive-catalog-stage archive-piles-shell ${isTerminalShell ? "is-terminal" : ""} ${exiting ? "exiting" : ""}`}
+        style={catalogStyle}
+        role="region"
+        aria-label="归档盒"
+        onPointerDown={(event) => event.stopPropagation()}
+        onWheel={(event) => event.stopPropagation()}
+      >
         <header className="archive-catalog-head">
-          <button type="button" onClick={onClose}>← 返回台面</button>
-          <strong>归档盒</strong>
-          {catalogTabs}
-          <button type="button" aria-label="关闭归档盒" onClick={onClose}>×</button>
+          <button type="button" onClick={onClose}>
+            {isTerminalShell ? "[ ← DESKTOP ]" : "← 返回台面"}
+          </button>
+          <strong>
+            {isTerminalShell ? "[::] ARCHIVE.DIR · 归档盒" : "归档盒"}
+          </strong>
+          <button type="button" aria-label="关闭归档盒" onClick={onClose}>
+            ×
+          </button>
         </header>
-        <div id="archive-ids-panel" className="archive-id-panel" role="tabpanel" aria-labelledby="archive-ids-tab">
-          <ArchiveIdCards sheets={idCards} loading={sheetSnapshot.loading} error={sheetSnapshot.error} onOpen={onOpenSheet} />
+
+        <div className="archive-piles-stage">
+          <button
+            type="button"
+            className="archive-pile-zone archive-pile-zone--notes"
+            aria-label={`查看归档便签（${totalArchived} 枚）`}
+            onClick={() => setView("notes")}
+          >
+            <div className="archive-pile-stack archive-pile-stack--notes" aria-hidden="true">
+              {notePileItems.map((item, idx) => {
+                const poseIndex =
+                  NOTE_PILE_POSES.length - notePileItems.length + idx;
+                const pose =
+                  NOTE_PILE_POSES[Math.max(0, poseIndex)] ?? NOTE_PILE_POSES[0];
+                if (item.kind === "blank") {
+                  return (
+                    <div
+                      key={item.id}
+                      className="archive-pile-card archive-pile-note archive-pile-note--blank"
+                      style={{
+                        ...pileStyleFromPose(pose, idx),
+                        backgroundColor: isTerminalShell ? undefined : item.tone,
+                      }}
+                    >
+                      <span className={`archive-pile-pin pin-${item.pin}`} />
+                      <span className="archive-pile-note-stamp">{item.stamp}</span>
+                      <span className="archive-pile-note-lines" />
+                    </div>
+                  );
+                }
+                const readable = canReadNote(item.note, userId, role);
+                const preview = readable
+                  ? stripArchivePreview(item.note.body)
+                  : "该档案已加封，需持有权限方可阅读";
+                const customColor = /^#[\da-f]{6}$/i.test(item.note.color)
+                  ? item.note.color
+                  : undefined;
+                const isDark =
+                  !isTerminalShell &&
+                  darkPaper(item.note.color) &&
+                  item.note.cardStyle !== "polaroid";
+                return (
+                  <div
+                    key={item.note.id}
+                    className={`archive-pile-card archive-pile-note ${item.note.cardStyle} ${item.note.color} ${isDark ? "dark-paper" : ""}`}
+                    style={{
+                      ...pileStyleFromPose(pose, idx),
+                      backgroundColor: isTerminalShell ? undefined : customColor,
+                    }}
+                  >
+                    <span className={`archive-pile-pin pin-${item.note.pinColor}`} />
+                    <h4>{readable ? item.note.title || "未命名便签" : "机密便签"}</h4>
+                    <p>{preview || "已收纳的线索便签"}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="archive-pile-meta">
+              <strong>便签</strong>
+              <span>{totalArchived} 枚</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="archive-pile-zone archive-pile-zone--ids"
+            aria-label={`查看角色证件（${idCards.length} 张）`}
+            onClick={() => setView("ids")}
+          >
+            <div className="archive-pile-stack archive-pile-stack--ids" aria-hidden="true">
+              {idPileItems.length > 0
+                ? idPileItems.map((sheet, idx) => {
+                    const poseIndex =
+                      ID_PILE_POSES.length - idPileItems.length + idx;
+                    const pose =
+                      ID_PILE_POSES[Math.max(0, poseIndex)] ?? ID_PILE_POSES[0];
+                    return (
+                      <div
+                        key={sheet.id}
+                        className="archive-pile-card archive-pile-id"
+                        style={pileStyleFromPose(pose, idx)}
+                      >
+                        <PvcIdCard sheet={sheet} />
+                      </div>
+                    );
+                  })
+                : [0, 1, 2].map((blankIndex) => {
+                    const pose =
+                      ID_PILE_POSES[blankIndex + 2] ?? ID_PILE_POSES[0];
+                    return (
+                      <div
+                        key={`blank-id-${blankIndex}`}
+                        className="archive-pile-card archive-pile-id archive-pile-id--blank"
+                        style={pileStyleFromPose(pose, blankIndex)}
+                      >
+                        <span>VEILBOARD / IDENTITY</span>
+                      </div>
+                    );
+                  })}
+            </div>
+            <div className="archive-pile-meta">
+              <strong>证件</strong>
+              <span>{idCards.length} 张</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "ids") {
+    return (
+      <div
+        className={`archive-catalog-stage ${isTerminalShell ? "is-terminal" : ""} ${exiting ? "exiting" : ""}`}
+        style={catalogStyle}
+        role="region"
+        aria-label={activeSheet ? "归档盒证件档案" : "归档盒证件"}
+        onPointerDown={(event) => event.stopPropagation()}
+        onWheel={(event) => event.stopPropagation()}
+        onFocusCapture={(event) => {
+          const target = event.target;
+          if (
+            target instanceof HTMLElement &&
+            /INPUT|TEXTAREA|SELECT/.test(target.tagName)
+          ) {
+            setHasFocusedInput(true);
+          }
+        }}
+        onBlurCapture={() => {
+          window.requestAnimationFrame(() => {
+            const activeEl = document.activeElement;
+            const stillFocused = Boolean(
+              activeEl instanceof HTMLElement &&
+                activeEl.closest(".archive-catalog-stage") &&
+                /INPUT|TEXTAREA|SELECT/.test(activeEl.tagName),
+            );
+            setHasFocusedInput(stillFocused);
+          });
+        }}
+      >
+        <header className="archive-catalog-head">
+          {activeSheet ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen(false);
+                setCreateOpen(false);
+                setSelectedSheetId(null);
+              }}
+            >
+              ← 返回证件
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen(false);
+                setCreateOpen(false);
+                setView("piles");
+              }}
+            >
+              ← 返回归档盒
+            </button>
+          )}
+          <div className="archive-catalog-title-wrap">
+            <span className="sheet-role-pill">
+              {SHEET_ROLE_BADGE[effectiveSheetRole]}
+            </span>
+            <strong>{activeSheet ? "证件档案" : "归档盒 · 证件"}</strong>
+            {!demo && (
+              <span
+                className={`sheet-rt-dot sheet-rt-dot--${realtimeDegraded ? "warn" : "ok"}`}
+                title={`实时状态：${sheetSnapshot.realtimeStatus}`}
+              />
+            )}
+          </div>
+          <div className="sheet-detail-actions">
+            {realtimeDegraded && (
+              <button
+                type="button"
+                className="sheet-head-btn sheet-head-btn--warn"
+                onClick={() => sheetStore.retryRealtime()}
+              >
+                重连
+              </button>
+            )}
+            {!activeSheet && effectiveSheetRole === "gm" && !readOnly && (
+              <button
+                type="button"
+                className="sheet-head-btn"
+                aria-expanded={createOpen}
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setCreateOpen((prev) => !prev);
+                }}
+              >
+                + 新建
+              </button>
+            )}
+            {(effectiveSheetRole === "gm" || demo) && (
+              <button
+                type="button"
+                className="sheet-head-btn"
+                aria-label="角色卡设置"
+                aria-expanded={settingsOpen}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setSettingsOpen((prev) => !prev);
+                }}
+              >
+                设置
+              </button>
+            )}
+            <button
+              type="button"
+              className="archive-catalog-close"
+              aria-label="关闭归档盒"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </div>
+        </header>
+
+        {settingsOpen && (
+          <SheetSettingsPopover
+            store={sheetStore}
+            effectiveRole={effectiveSheetRole}
+            demo={demo}
+            readOnly={readOnly}
+          />
+        )}
+
+        {createOpen && effectiveSheetRole === "gm" && !readOnly && (
+          <SheetCreatePopover
+            store={sheetStore}
+            onCreated={(createdId) => {
+              setCreateOpen(false);
+              setSelectedSheetId(createdId);
+            }}
+          />
+        )}
+
+        <div id="archive-ids-panel" className="archive-id-panel">
+          {activeSheet ? (
+            <SheetDetailPanel
+              store={sheetStore}
+              sheet={activeSheet}
+              effectiveRole={effectiveSheetRole}
+              userId={userId}
+              members={members}
+              demo={demo}
+              readOnly={readOnly}
+              onRoll={onRoll}
+              onDeleted={() => setSelectedSheetId(null)}
+            />
+          ) : (
+            <ArchiveIdCards
+              sheets={idCards}
+              loading={sheetSnapshot.loading}
+              error={sheetSnapshot.error}
+              onOpen={(sheetId) => {
+                setSettingsOpen(false);
+                setCreateOpen(false);
+                sheetStore.selectSheet(sheetId);
+                setSelectedSheetId(sheetId);
+              }}
+            />
+          )}
         </div>
       </div>
     );
@@ -290,7 +733,13 @@ export function ArchiveDrawer({
           </header>
 
           <div className="term-archive-toolbar">
-            {catalogTabs}
+            <button
+              type="button"
+              className="term-archive-back-btn"
+              onClick={() => setView("piles")}
+            >
+              [ &larr; 归档盒 ]
+            </button>
             <div className="term-archive-filters">
               <label className="term-archive-search">
                 <span className="term-archive-prompt">FIND&gt;</span>
@@ -549,16 +998,15 @@ export function ArchiveDrawer({
         <button
           type="button"
           className="archive-back-btn"
-          onClick={onClose}
+          onClick={() => setView("piles")}
         >
-          ← 返回台面
+          ← 返回归档盒
         </button>
 
         <div className="archive-bar-center">
           <span className="archive-bar-title">
-            归档盒
+            归档盒 · 便签
           </span>
-          {catalogTabs}
           <span
             className="archive-bar-hint"
             title="归档时会清除关联连线；恢复后便签回到台面，旧连线需按需重建"
@@ -645,7 +1093,7 @@ export function ArchiveDrawer({
           </strong>
           <span>
             {totalArchived === 0
-              ? "将便签拖入右下角归档盒；角色证件可在「证件」栏查看"
+              ? "将便签拖入右下角归档盒即可收纳至此"
               : "试试清空搜索词或切换能力筛选"}
           </span>
         </div>

@@ -22,10 +22,6 @@ import {
 import { createSheetStore } from "../features/sheets/domain/sheetStore";
 import { createSupabaseSheetRepository } from "../features/sheets/data/supabaseSheetRepository";
 import { createLocalSheetRepository } from "../features/sheets/data/localSheetRepository";
-import {
-  SheetDrawerShell,
-  type SheetDrawerDetent,
-} from "../features/sheets/ui/SheetDrawerShell";
 import { DismissStackProvider, useDismissStackEntry } from "./dismissStack";
 import { FallbackBoard2D, type BoardCallbacks } from "./FallbackBoard2D";
 import { Inspector } from "./Inspector";
@@ -348,14 +344,6 @@ function BoardInner({
     [zoomLevel, setZoomLevel] = useState(1),
     [mapOpen, setMapOpen] = useState(false),
     [mapMounted, setMapMounted] = useState(false);
-  const [drawerDetent, setDrawerDetent] = useState<SheetDrawerDetent>("parked");
-  const [sheetOpenRequest, setSheetOpenRequest] = useState<{ sheetId: string } | null>(null);
-  const [viewportWidth, setViewportWidth] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth : 1440,
-  );
-  const [mapRightPanelsWidth, setMapRightPanelsWidth] = useState(0);
-  const [collapseMapRightPanelsToken, setCollapseMapRightPanelsToken] = useState(0);
-  const sheetDrawerRef = useRef<HTMLElement | null>(null);
   const sheetStore = useMemo(
     () =>
       createSheetStore(
@@ -401,73 +389,6 @@ function BoardInner({
       registerSurfaceDiagnostics(null);
     };
   }, [effectiveSurfaceMode, surfaceModeSource]);
-  useEffect(() => {
-    let timer: number | null = null;
-    const onResize = () => {
-      if (timer !== null) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        timer = null;
-        setViewportWidth(window.innerWidth);
-      }, 140);
-    };
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      if (timer !== null) window.clearTimeout(timer);
-    };
-  }, []);
-  const drawerWidthPx =
-    drawerDetent === "parked"
-      ? 0
-      : drawerDetent === "compact"
-        ? Math.min(280, Math.round(viewportWidth * 0.85))
-        : Math.min(420, Math.round(viewportWidth * 0.85));
-  const rightRailInsetPx =
-    drawerDetent !== "parked" && viewportWidth >= 1040 ? drawerWidthPx + 16 : 0;
-  useEffect(() => {
-    document.documentElement.style.setProperty(
-      "--right-rail-inset",
-      `${rightRailInsetPx}px`,
-    );
-    return () => {
-      document.documentElement.style.setProperty("--right-rail-inset", "0px");
-    };
-  }, [rightRailInsetPx]);
-  const handleSheetDetentChange = useCallback(
-    (next: SheetDrawerDetent) => {
-      setDrawerDetent(next);
-      if (next !== "parked" && mapOpen && mapRightPanelsWidth > 0) {
-        const nextWidth =
-          next === "compact"
-            ? Math.min(280, Math.round(viewportWidth * 0.85))
-            : Math.min(420, Math.round(viewportWidth * 0.85));
-        if (viewportWidth - nextWidth - mapRightPanelsWidth < 760) {
-          setCollapseMapRightPanelsToken((token) => token + 1);
-        }
-      }
-    },
-    [mapOpen, mapRightPanelsWidth, viewportWidth],
-  );
-  const handleExpandSheetFromParked = useCallback(() => {
-    const defaultDetent: SheetDrawerDetent =
-      mapOpen || viewportWidth < 1280 ? "compact" : "full";
-    handleSheetDetentChange(defaultDetent);
-  }, [mapOpen, viewportWidth, handleSheetDetentChange]);
-  const handleFocusMapRightPanel = useCallback(() => {
-    if (drawerDetent === "parked") return;
-    const competingWidth = Math.max(mapRightPanelsWidth, 268);
-    if (viewportWidth - drawerWidthPx - competingWidth < 760) {
-      setDrawerDetent("parked");
-    }
-  }, [drawerDetent, drawerWidthPx, mapRightPanelsWidth, viewportWidth]);
-  const handleInspectorOpenChange = useCallback(
-    (isOpen: boolean) => {
-      if (isOpen && drawerDetent !== "parked" && viewportWidth < 1280) {
-        setDrawerDetent("parked");
-      }
-    },
-    [drawerDetent, viewportWidth],
-  );
   const [error, setError] = useState(""),
     [formula, setFormula] = useState("1d20"),
     [diceLabel, setDiceLabel] = useState(""),
@@ -1250,40 +1171,9 @@ function BoardInner({
     if (roomMenu) return TRAY_MENU_ZONES.roomMenu;
     return null;
   }, [route.kind, accountOpen, readerOpen, overlay, edge, roomMenu]);
-  const drawerAvoidZone = useMemo<NormalizedRect | null>(() => {
-    if (route.kind !== "home" || mapOpen || drawerDetent === "parked") {
-      return null;
-    }
-    const drawerOuterWidth = drawerWidthPx + 12;
-    if (indentRect && indentRect.width > 0) {
-      const rectLeft = viewportWidth - drawerOuterWidth;
-      const rectRight = viewportWidth;
-      const left = Math.max(
-        -0.5,
-        Math.min(0.5, (rectLeft - indentRect.left) / indentRect.width - 0.5),
-      );
-      const right = Math.max(
-        -0.5,
-        Math.min(0.5, (rectRight - indentRect.left) / indentRect.width - 0.5),
-      );
-      if (right <= left) return null;
-      return { left, right, top: -0.5, bottom: 0.5, preferDir: "left" };
-    }
-    const frac = Math.min(0.95, drawerOuterWidth / Math.max(320, viewportWidth));
-    return {
-      left: Math.max(-0.5, 0.5 - frac),
-      right: 0.5,
-      top: -0.5,
-      bottom: 0.5,
-      preferDir: "left",
-    };
-  }, [route.kind, mapOpen, drawerDetent, drawerWidthPx, indentRect, viewportWidth]);
   const activeAvoidZones = useMemo<NormalizedRect[] | null>(() => {
-    const zones: NormalizedRect[] = [];
-    if (menuAvoidZone) zones.push(menuAvoidZone);
-    if (drawerAvoidZone) zones.push(drawerAvoidZone);
-    return zones.length ? zones : null;
-  }, [menuAvoidZone, drawerAvoidZone]);
+    return menuAvoidZone ? [menuAvoidZone] : null;
+  }, [menuAvoidZone]);
   useEffect(() => {
     scene?.setAvoidanceZone?.(activeAvoidZones);
   }, [scene, activeAvoidZones]);
@@ -2269,7 +2159,6 @@ function BoardInner({
             setEdge(e);
           }}
           indentRect={activeIndentRect}
-          onOpenChange={handleInspectorOpenChange}
         />
       )}
       {route.kind === "note" && !currentNote && state.notes.length > 0 && (
@@ -2295,9 +2184,6 @@ function BoardInner({
             overlay || readerNoteId || accountOpen || edge || roomMenu,
           )}
           scene3d={shellKind === "terminal2d" ? null : scene}
-          collapseMapRightPanelsToken={collapseMapRightPanelsToken}
-          onRightPanelsWidthChange={setMapRightPanelsWidth}
-          onFocusRightPanel={handleFocusMapRightPanel}
           onClose={() => {
             setOverlay(null);
             setMapOpen(false);
@@ -2327,16 +2213,17 @@ function BoardInner({
           notes={state.notes}
           store={store}
           sheetStore={sheetStore}
-          onOpenSheet={(sheetId) => {
-            close();
-            setSheetOpenRequest({ sheetId });
-            handleSheetDetentChange("full");
-          }}
           scene={shellKind === "terminal2d" ? null : scene}
           shellKind={shellKind}
           noteNoun={surfaceCopy.noteNoun}
           userId={session.user.id}
           role={room.role}
+          members={state.members}
+          demo={demo}
+          readOnly={room.status !== "active"}
+          onRoll={({ notation, label }) => {
+            void roll(notation, label, undefined, false, { closeOverlay: false });
+          }}
           onClose={close}
           onInspect={openReader}
           indentRect={activeIndentRect}
@@ -2787,29 +2674,6 @@ function BoardInner({
           </button>
         </div>
       )}
-      <SheetDrawerShell
-        store={sheetStore}
-        openRequest={sheetOpenRequest}
-        detent={drawerDetent}
-        onDetentChange={handleSheetDetentChange}
-        onExpandFromParked={handleExpandSheetFromParked}
-        role={room.role}
-        userId={session.user.id}
-        members={state.members}
-        demo={demo}
-        readOnly={room.status !== "active"}
-        drawerRef={sheetDrawerRef}
-        onFocusDrawer={() => {
-          if (drawerDetent !== "parked" && mapOpen && mapRightPanelsWidth > 0) {
-            if (viewportWidth - drawerWidthPx - mapRightPanelsWidth < 760) {
-              setCollapseMapRightPanelsToken((token) => token + 1);
-            }
-          }
-        }}
-        onRoll={({ notation, label }) => {
-          void roll(notation, label, undefined, false, { closeOverlay: false });
-        }}
-      />
     </>
   );
 }

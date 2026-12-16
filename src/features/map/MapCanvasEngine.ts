@@ -1017,7 +1017,7 @@ export class MapCanvasEngine {
     if (!(node instanceof Element)) return false;
     if (/INPUT|TEXTAREA|SELECT/.test(node.tagName)) return true;
     if ((node as HTMLElement).isContentEditable) return true;
-    return Boolean(node.closest("[data-sheet-drawer]"));
+    return Boolean(node.closest("[data-sheet-detail]"));
   }
 
   private onKeyDown = (e: KeyboardEvent) => {

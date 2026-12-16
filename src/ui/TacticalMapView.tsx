@@ -49,7 +49,7 @@ function isTypingOrDrawerElement(node: EventTarget | Element | null): boolean {
   if (!(node instanceof Element)) return false;
   if (/INPUT|TEXTAREA|SELECT/.test(node.tagName)) return true;
   if ((node as HTMLElement).isContentEditable) return true;
-  return Boolean(node.closest("[data-sheet-drawer]"));
+  return Boolean(node.closest("[data-sheet-detail]"));
 }
 
 export function TacticalMapView({

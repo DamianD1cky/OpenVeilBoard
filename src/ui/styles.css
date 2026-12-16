@@ -34,7 +34,6 @@
   --font-display: "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", serif;
   --font-body: "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", serif;
   --font-mono: "LXGW WenKai Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --right-rail-inset: 0px;
   --sheet-accent-mythos: #6b3fa0;
   --sheet-accent-logos: #a86416;
   --sheet-accent-status: #2c6e78;
@@ -370,7 +369,7 @@ h3 {
   position: absolute;
   top: 22px;
   left: 28px;
-  right: calc(28px + var(--right-rail-inset, 0px));
+  right: 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3336,7 +3335,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tray-overlay-stage {
   position: fixed;
   inset: clamp(28px, 4.4vw, 52px);
-  right: calc(clamp(28px, 4.4vw, 52px) + var(--right-rail-inset, 0px));
   z-index: 150;
   background: transparent;
   pointer-events: auto;
@@ -7535,7 +7533,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  padding: 5px calc(12px + var(--right-rail-inset, 0px)) 5px 12px;
+  padding: 5px 12px;
   border: 0;
   border-top: 1px dashed var(--term-ink, #3dff7f);
   box-shadow: none;
@@ -7736,7 +7734,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .tmap-hud-shell {
   position: absolute;
   inset: 0;
-  padding: var(--tmap-inset-top) calc(var(--tmap-inset-x) + var(--right-rail-inset, 0px)) var(--tmap-inset-bottom) var(--tmap-inset-x);
+  padding: var(--tmap-inset-top) var(--tmap-inset-x) var(--tmap-inset-bottom) var(--tmap-inset-x);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   row-gap: 10px;
@@ -11601,121 +11599,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: var(--proj-warn, #9c3828);
 }
 
-/* Persistent Right-Side Character Sheet Drawer (Step 3) */
-.fallback-board {
-  padding-right: var(--right-rail-inset, 0px);
-  box-sizing: border-box;
-}
-.term-os-viewport {
-  padding-right: var(--right-rail-inset, 0px);
-  box-sizing: border-box;
-}
-.term-os-menubar {
-  padding-right: calc(12px + var(--right-rail-inset, 0px));
-  box-sizing: border-box;
-}
-
-.sheet-drawer-spine {
-  position: fixed;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 135;
-  pointer-events: auto;
-}
-.sheet-spine-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 8px;
-  border: 1px solid var(--tray-border, rgba(120, 96, 68, 0.32));
-  border-right: 0;
-  border-radius: 10px 0 0 10px;
-  background: var(--tray-panel-bg, rgba(246, 239, 224, 0.94));
-  color: var(--tray-ink, #2b261d);
-  box-shadow: -6px 6px 22px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(12px);
-  cursor: pointer;
-  font-family: var(--font-body);
-  transition: transform 160ms ease, background 160ms ease;
-}
-.sheet-spine-btn:hover {
-  transform: translateX(-2px);
-}
-.sheet-spine-role {
-  font: 700 10px/1 var(--font-mono);
-  letter-spacing: 0.06em;
-  padding: 2px 5px;
-  border-radius: 4px;
-  background: var(--sheet-accent-mythos);
-  color: #fff;
-}
-.sheet-spine-title {
-  writing-mode: vertical-rl;
-  letter-spacing: 0.16em;
-  font-size: 13px;
-  font-weight: 600;
-}
-.sheet-spine-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--sheet-accent-danger);
-  box-shadow: 0 0 0 2px var(--tray-panel-bg, #f6efe0);
-}
-
-.sheet-drawer {
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  z-index: 135;
-  display: flex;
-  flex-direction: column;
-  border-radius: 12px;
-  border: 1px solid var(--tray-border, rgba(120, 96, 68, 0.34));
-  background: var(--tray-panel-bg, rgba(247, 241, 228, 0.96));
-  color: var(--tray-ink, #2b261d);
-  box-shadow: -12px 16px 42px rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(16px);
-  overflow: hidden;
-  pointer-events: auto;
-}
-.sheet-drawer--compact {
-  width: 280px;
-}
-.sheet-drawer--full {
-  width: min(420px, 85vw);
-}
-@media (max-width: 1039px) {
-  .sheet-drawer--compact {
-    width: min(280px, 85vw);
-  }
-  .sheet-drawer--full {
-    width: min(420px, 85vw);
-  }
-}
-
-.sheet-drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--tray-border, rgba(120, 96, 68, 0.22));
-}
-.sheet-drawer-title-group {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.sheet-drawer-title {
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-}
+/* Archive Character Sheet Controls & Detail Styles */
 .sheet-role-pill {
   font: 700 10px/1 var(--font-mono);
   padding: 3px 6px;
@@ -11735,10 +11619,10 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .sheet-rt-dot--warn {
   background: var(--sheet-accent-danger);
 }
-.sheet-drawer-actions {
+.sheet-detail-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 .sheet-head-btn,
@@ -11805,61 +11689,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
   min-width: 0;
 }
 
-.sheet-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 8px 10px 0;
-  border-bottom: 1px solid var(--tray-border, rgba(120, 96, 68, 0.22));
-}
-.sheet-tab {
-  flex: 1;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: inherit;
-  opacity: 0.72;
-  padding: 6px 4px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  font-family: inherit;
-}
-.sheet-tab.is-active {
-  opacity: 1;
-  border-bottom-color: var(--sheet-accent-logos);
-}
-
-.sheet-selector-strip {
-  display: flex;
-  gap: 6px;
-  padding: 8px 10px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--tray-border, rgba(120, 96, 68, 0.16));
-}
-.sheet-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  max-width: 165px;
-  border: 1px solid var(--tray-border, rgba(120, 96, 68, 0.28));
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  padding: 3px 9px;
-  font-size: 12px;
-  cursor: pointer;
-  font-family: inherit;
-}
-.sheet-chip.is-active {
-  border-color: var(--sheet-accent-logos);
-  background: rgba(168, 100, 22, 0.14);
-}
-.sheet-chip-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .sheet-secret-tag,
 .sheet-secret-pill {
   font: 700 10px/1.2 var(--font-mono);
@@ -11895,20 +11724,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: var(--sheet-accent-mythos);
 }
 
-.sheet-drawer-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.sheet-card-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .sheet-banner {
   display: flex;
   flex-direction: column;
@@ -11961,11 +11776,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
   border-radius: 8px;
   object-fit: cover;
   border: 1px solid var(--tray-border, rgba(120, 96, 68, 0.34));
-}
-.sheet-drawer--compact .sheet-portrait-img,
-.sheet-drawer--compact .sheet-portrait-placeholder {
-  width: 48px;
-  height: 58px;
 }
 .sheet-portrait-placeholder {
   display: flex;
@@ -12062,10 +11872,14 @@ body:has(.note-lightbox-overlay) .corner-bar,
   flex: 1;
   min-width: 0;
 }
-.sheet-drawer input[type="text"],
-.sheet-drawer input[type="number"],
-.sheet-drawer textarea,
-.sheet-drawer select {
+.archive-sheet-detail input[type="text"],
+.archive-sheet-detail input[type="number"],
+.archive-sheet-detail textarea,
+.archive-sheet-detail select,
+.sheet-popover input[type="text"],
+.sheet-popover input[type="number"],
+.sheet-popover textarea,
+.sheet-popover select {
   width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--tray-border, rgba(120, 96, 68, 0.32));
@@ -12173,16 +11987,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
   flex: 0 0 64px;
 }
 
-:root[data-terminal-mode] .sheet-drawer,
-:root[data-terminal-mode] .sheet-spine-btn {
-  background: var(--term-bg, #07120a);
-  color: var(--term-ink, #44e37a);
-  border-color: var(--term-line, rgba(68, 227, 122, 0.42));
-  font-family: var(--font-mono);
-  box-shadow: 0 0 22px rgba(0, 0, 0, 0.65);
-}
 :root[data-terminal-mode] .sheet-role-pill,
-:root[data-terminal-mode] .sheet-spine-role,
 :root[data-terminal-mode] .sheet-primary-btn {
   background: var(--term-ink, #44e37a);
   border-color: var(--term-ink, #44e37a);
