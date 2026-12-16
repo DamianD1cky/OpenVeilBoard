@@ -104,6 +104,7 @@ export class Counter {
     if (
       prev &&
       prev.isDark === next.isDark &&
+      prev.surfaceVariant === next.surfaceVariant &&
       prev.stampInk === next.stampInk &&
       prev.stampHoverInk === next.stampHoverInk &&
       prev.wellInk === next.wellInk &&

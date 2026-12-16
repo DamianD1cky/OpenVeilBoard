@@ -1413,8 +1413,21 @@ function BoardInner({
         readerOpen,
     );
   useEffect(() => {
-    scene?.setEventClock?.(floorClockHidden ? null : activeFloorClock);
-  }, [scene, floorClockHidden, activeFloorClock]);
+    const explicitSelection = Boolean(
+      floorClockOverride?.mode === "pin" || activeFloorClock?.primary,
+    );
+    scene?.setEventClock?.(floorClockHidden ? null : activeFloorClock, {
+      clocks: floorClockItems,
+      suppressed: floorClockHidden,
+      explicitSelection,
+    });
+  }, [
+    scene,
+    floorClockHidden,
+    activeFloorClock,
+    floorClockItems,
+    floorClockOverride,
+  ]);
   const prevShellKindRef = useRef(shellKind);
   useEffect(() => {
     const prevShell = prevShellKindRef.current;

@@ -503,7 +503,13 @@ export class CounterScene {
     if (this.rope?.object) this.rope.object.visible = !next;
     if (this.clock?.object) this.clock.object.visible = !next;
     if (this.surfaceMenu?.object) this.surfaceMenu.object.visible = !next;
-    if (this.eventClock?.object) this.eventClock.object.visible = !next;
+    if (this.eventClock?.object) {
+      if (next) {
+        this.eventClock.object.visible = false;
+      } else {
+        this.eventClock.syncDisplay?.();
+      }
+    }
     if (this.dice?.object) this.dice.object.visible = !next;
     if (this.projection?.object) this.projection.object.visible = !next;
     if (this.mapProjection?.object) {
@@ -1057,11 +1063,17 @@ export class CounterScene {
     this.field.burnAndRemove(id, done);
     this.app.invalidate();
   }
-  setEventClock(clock) {
-    this.eventClock?.setEventClock(clock);
+  setEventClock(clock, options = {}) {
+    this.eventClock?.setEventClock(clock, options);
     this.field?.setActiveFloorClock?.(clock);
     if (clock) {
       ensureWenKaiLoaded(`${clock.name ?? ""}${clock.noteTitle ?? ""}${clock.consequence ?? ""}`);
+    }
+    if (Array.isArray(options?.clocks) && options.clocks.length) {
+      const companionText = options.clocks
+        .map((item) => `${item?.name ?? ""}${item?.noteTitle ?? ""}${item?.consequence ?? ""}`)
+        .join("");
+      if (companionText) ensureWenKaiLoaded(companionText);
     }
     this.app.invalidate();
   }
@@ -1396,6 +1408,7 @@ export class CounterScene {
             segments: this.eventClock.clock.segments,
           }
         : null,
+      cainHunt: this.eventClock?.getCainDiagnostics?.() ?? null,
       clockAtmosphere: this.clockAtmosphere?.diagnostics?.() ?? null,
       lighting: {
         ...(this.lightingState ?? {}),
