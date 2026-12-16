@@ -32,7 +32,7 @@ import type { IndentRect } from "./PaperDialog";
 import type { Note } from "../domain/types";
 import { errorText, type BoardStore } from "../domain/boardStore";
 import { canReadNote, capabilityRegistry } from "../domain/capabilityRegistry";
-import { darkPaper } from "../domain/paperColors.js";
+import { darkPaper, paperColor } from "../domain/paperColors.js";
 import { renderNotePreviewDataUrl } from "../features/polaroids/noteTexture.js";
 import { playSound } from "../features/audio/audioEngine.js";
 import {
@@ -70,13 +70,6 @@ const ID_PILE_POSES: readonly PilePose[] = [
   { x: -19, y: 18, rot: 6.8, hoverX: -28, hoverY: 25, hoverRot: 8.9 },
   { x: 4, y: -4, rot: -2.4, hoverX: 5, hoverY: -11, hoverRot: -0.9 },
 ];
-
-const BLANK_NOTE_SLIPS = [
-  { id: "blank-slip-1", tone: "#eae3d0", pin: "brass", stamp: "A-04" },
-  { id: "blank-slip-2", tone: "#f5ebd6", pin: "teal", stamp: "A-03" },
-  { id: "blank-slip-3", tone: "#efe2c6", pin: "red", stamp: "A-02" },
-  { id: "blank-slip-4", tone: "#f7f1e3", pin: "ivory", stamp: "A-01" },
-] as const;
 
 function pileStyleFromPose(pose: PilePose, depthIndex: number): CSSProperties {
   return {
@@ -319,67 +312,73 @@ export function ArchiveDrawer({
       container.querySelectorAll<HTMLElement>(".archive-pile-card"),
     );
     const labels = Array.from(
-      container.querySelectorAll<HTMLElement>(".archive-pile-meta"),
+      container.querySelectorAll<HTMLElement>(
+        ".archive-pile-meta, .archive-pile-empty",
+      ),
     );
-    if (!cards.length) return;
+    if (!cards.length && !labels.length) return;
     const well = getArchiveWellScreenPoint(scene, indentRect);
     wellOriginRef.current = well;
     tweenEngine.killTweensOf(cards);
     tweenEngine.killTweensOf(labels);
-    const metrics = cards.map((card) => {
-      const rect = card.getBoundingClientRect();
-      const pose = readElementRestingPose(card);
-      return {
-        card,
-        pose,
-        deltaX: well.x - (rect.left + rect.width * 0.5),
-        deltaY: well.y - (rect.top + rect.height * 0.5),
-      };
-    });
-    container.classList.add("is-flying");
-    playSound("polaroid.shuffle", { pan: 0.25 });
-    let remaining = metrics.length;
-    metrics.forEach(({ card, pose, deltaX, deltaY }, index) => {
-      tweenEngine.fromTo(
-        card,
-        {
-          x: pose.x + deltaX,
-          y: pose.y + deltaY,
-          scale: 0.32,
-          rotation: 0,
-          opacity: 0.2,
-        },
-        {
-          x: pose.x,
-          y: pose.y,
-          scale: 1,
-          rotation: pose.rot,
-          opacity: 1,
-          duration: 0.56,
-          delay: Math.min(index, 9) * 0.042,
-          ease: "power3.out",
-          clearProps: "transform,opacity",
-          onComplete: () => {
-            remaining -= 1;
-            if (remaining <= 0) {
-              container.classList.remove("is-flying");
-            }
+    if (cards.length) {
+      const metrics = cards.map((card) => {
+        const rect = card.getBoundingClientRect();
+        const pose = readElementRestingPose(card);
+        return {
+          card,
+          pose,
+          deltaX: well.x - (rect.left + rect.width * 0.5),
+          deltaY: well.y - (rect.top + rect.height * 0.5),
+        };
+      });
+      container.classList.add("is-flying");
+      playSound("polaroid.shuffle", { pan: 0.25 });
+      let remaining = metrics.length;
+      metrics.forEach(({ card, pose, deltaX, deltaY }, index) => {
+        tweenEngine.fromTo(
+          card,
+          {
+            x: pose.x + deltaX,
+            y: pose.y + deltaY,
+            scale: 0.32,
+            rotation: 0,
+            opacity: 0.2,
           },
+          {
+            x: pose.x,
+            y: pose.y,
+            scale: 1,
+            rotation: pose.rot,
+            opacity: 1,
+            duration: 0.56,
+            delay: Math.min(index, 9) * 0.042,
+            ease: "power3.out",
+            clearProps: "transform,opacity",
+            onComplete: () => {
+              remaining -= 1;
+              if (remaining <= 0) {
+                container.classList.remove("is-flying");
+              }
+            },
+          },
+        );
+      });
+    }
+    if (labels.length) {
+      tweenEngine.fromTo(
+        labels,
+        { opacity: 0, y: 10 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.34,
+          delay: cards.length ? 0.24 : 0.08,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
         },
       );
-    });
-    tweenEngine.fromTo(
-      labels,
-      { opacity: 0, y: 10 },
-      {
-        opacity: 1,
-        y: 0,
-        duration: 0.34,
-        delay: 0.24,
-        ease: "power2.out",
-        clearProps: "transform,opacity",
-      },
-    );
+    }
     return () => {
       tweenEngine.killTweensOf(cards);
       tweenEngine.killTweensOf(labels);
@@ -461,42 +460,46 @@ export function ArchiveDrawer({
     const selector =
       view === "piles" ? ".archive-pile-card" : ".archive-id-card-button";
     const cards = Array.from(container.querySelectorAll<HTMLElement>(selector));
-    if (!cards.length) return;
+    const labels = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        ".archive-pile-meta, .archive-pile-empty",
+      ),
+    );
+    if (!cards.length && !labels.length) return;
     const well =
       wellOriginRef.current ?? getArchiveWellScreenPoint(scene, indentRect);
     tweenEngine.killTweensOf(cards);
-    container.classList.add("is-flying");
-    const measured = cards
-      .map((card) => {
-        const rect = card.getBoundingClientRect();
-        const pose = readElementRestingPose(card);
-        const deltaX = well.x - (rect.left + rect.width * 0.5);
-        const deltaY = well.y - (rect.top + rect.height * 0.5);
-        return {
-          card,
-          pose,
-          deltaX,
-          deltaY,
-          distance: Math.hypot(deltaX, deltaY),
-        };
-      })
-      .sort((itemA, itemB) => itemB.distance - itemA.distance);
-    playSound("polaroid.shuffle", { volume: 0.22, pan: 0.25 });
-    measured.forEach(({ card, pose, deltaX, deltaY }, index) => {
-      tweenEngine.to(card, {
-        x: pose.x + deltaX,
-        y: pose.y + deltaY,
-        scale: 0.28,
-        rotation: 0,
-        opacity: 0,
-        duration: 0.28,
-        delay: Math.min(index, 7) * 0.018,
-        ease: "power3.in",
+    if (cards.length) {
+      container.classList.add("is-flying");
+      const measured = cards
+        .map((card) => {
+          const rect = card.getBoundingClientRect();
+          const pose = readElementRestingPose(card);
+          const deltaX = well.x - (rect.left + rect.width * 0.5);
+          const deltaY = well.y - (rect.top + rect.height * 0.5);
+          return {
+            card,
+            pose,
+            deltaX,
+            deltaY,
+            distance: Math.hypot(deltaX, deltaY),
+          };
+        })
+        .sort((itemA, itemB) => itemB.distance - itemA.distance);
+      playSound("polaroid.shuffle", { volume: 0.22, pan: 0.25 });
+      measured.forEach(({ card, pose, deltaX, deltaY }, index) => {
+        tweenEngine.to(card, {
+          x: pose.x + deltaX,
+          y: pose.y + deltaY,
+          scale: 0.28,
+          rotation: 0,
+          opacity: 0,
+          duration: 0.28,
+          delay: Math.min(index, 7) * 0.018,
+          ease: "power3.in",
+        });
       });
-    });
-    const labels = Array.from(
-      container.querySelectorAll<HTMLElement>(".archive-pile-meta"),
-    );
+    }
     if (labels.length) {
       tweenEngine.to(labels, { opacity: 0, duration: 0.14, ease: "power2.in" });
     }
@@ -673,19 +676,10 @@ export function ArchiveDrawer({
       }
     : undefined;
 
-  const notePileItems = useMemo(() => {
-    const realNotes = allArchived.slice(0, NOTE_PILE_POSES.length).reverse();
-    const padCount = Math.max(0, 4 - realNotes.length);
-    const pads = BLANK_NOTE_SLIPS.slice(0, padCount).map((slip) => ({
-      kind: "blank" as const,
-      ...slip,
-    }));
-    const cards = realNotes.map((note) => ({
-      kind: "note" as const,
-      note,
-    }));
-    return [...pads, ...cards];
-  }, [allArchived]);
+  const notePileItems = useMemo(
+    () => allArchived.slice(0, NOTE_PILE_POSES.length).reverse(),
+    [allArchived],
+  );
 
   const idPileItems = useMemo(() => {
     if (!idCards.length) return [];
@@ -701,59 +695,77 @@ export function ArchiveDrawer({
         onClick={() => setView("notes")}
       >
         <div className="archive-pile-stack archive-pile-stack--notes" aria-hidden="true">
-          {notePileItems.map((item, idx) => {
-            const poseIndex =
-              NOTE_PILE_POSES.length - notePileItems.length + idx;
-            const pose =
-              NOTE_PILE_POSES[Math.max(0, poseIndex)] ?? NOTE_PILE_POSES[0];
-            if (item.kind === "blank") {
+          {notePileItems.length > 0 ? (
+            notePileItems.map((note, idx) => {
+              const poseIndex =
+                NOTE_PILE_POSES.length - notePileItems.length + idx;
+              const pose =
+                NOTE_PILE_POSES[Math.max(0, poseIndex)] ?? NOTE_PILE_POSES[0];
+              const readable = canReadNote(note, userId, role);
+              const preview = readable
+                ? stripArchivePreview(note.body)
+                : "该档案已加封，需持有权限方可阅读";
+              const resolvedColor =
+                note.cardStyle === "polaroid" || note.cardStyle === "id_card"
+                  ? undefined
+                  : paperColor(note.color);
+              const isDark =
+                !isTerminalShell &&
+                darkPaper(note.color) &&
+                note.cardStyle !== "polaroid" &&
+                note.cardStyle !== "id_card";
               return (
                 <div
-                  key={item.id}
-                  className="archive-pile-card archive-pile-note archive-pile-note--blank"
+                  key={note.id}
+                  className={`archive-pile-card archive-pile-note ${note.cardStyle} ${note.color} ${isDark ? "dark-paper" : ""}`}
                   data-pile-x={pose.x}
                   data-pile-y={pose.y}
                   data-pile-rot={pose.rot}
                   style={{
                     ...pileStyleFromPose(pose, idx),
-                    backgroundColor: isTerminalShell ? undefined : item.tone,
+                    backgroundColor: isTerminalShell
+                      ? undefined
+                      : resolvedColor,
                   }}
                 >
-                  <span className={`archive-pile-pin pin-${item.pin}`} />
-                  <span className="archive-pile-note-stamp">{item.stamp}</span>
-                  <span className="archive-pile-note-lines" />
+                  {note.cardStyle === "id_card" && readable && !isTerminalShell ? (
+                    <img
+                      className="archive-pile-note-id-surface"
+                      src={renderNotePreviewDataUrl(note)}
+                      alt=""
+                      draggable={false}
+                    />
+                  ) : (
+                    <>
+                      <span className={`archive-pile-pin pin-${note.pinColor}`} />
+                      {note.cardStyle === "dossier" && (
+                        <small className="archive-pile-dossier-stamp">
+                          档案 / {note.id.slice(-6).toUpperCase()}
+                        </small>
+                      )}
+                      {readable && note.imageUrl && (
+                        <img
+                          className="archive-pile-note-photo"
+                          src={note.imageUrl}
+                          alt=""
+                          draggable={false}
+                        />
+                      )}
+                      <h4>
+                        {readable ? note.title || "未命名便签" : "机密便签"}
+                      </h4>
+                      <p>{preview || "已收纳的线索便签"}</p>
+                    </>
+                  )}
                 </div>
               );
-            }
-            const readable = canReadNote(item.note, userId, role);
-            const preview = readable
-              ? stripArchivePreview(item.note.body)
-              : "该档案已加封，需持有权限方可阅读";
-            const customColor = /^#[\da-f]{6}$/i.test(item.note.color)
-              ? item.note.color
-              : undefined;
-            const isDark =
-              !isTerminalShell &&
-              darkPaper(item.note.color) &&
-              item.note.cardStyle !== "polaroid";
-            return (
-              <div
-                key={item.note.id}
-                className={`archive-pile-card archive-pile-note ${item.note.cardStyle} ${item.note.color} ${isDark ? "dark-paper" : ""}`}
-                data-pile-x={pose.x}
-                data-pile-y={pose.y}
-                data-pile-rot={pose.rot}
-                style={{
-                  ...pileStyleFromPose(pose, idx),
-                  backgroundColor: isTerminalShell ? undefined : customColor,
-                }}
-              >
-                <span className={`archive-pile-pin pin-${item.note.pinColor}`} />
-                <h4>{readable ? item.note.title || "未命名便签" : "机密便签"}</h4>
-                <p>{preview || "已收纳的线索便签"}</p>
-              </div>
-            );
-          })}
+            })
+          ) : (
+            <div className="archive-pile-empty archive-pile-empty--notes">
+              <strong>暂无已归档便签</strong>
+              <span>将便签拖入右下角归档盒即可收纳</span>
+            </div>
+          )}
         </div>
         <div className="archive-pile-meta">
           <strong>便签</strong>
@@ -771,41 +783,31 @@ export function ArchiveDrawer({
         }}
       >
         <div className="archive-pile-stack archive-pile-stack--ids" aria-hidden="true">
-          {idPileItems.length > 0
-            ? idPileItems.map((sheet, idx) => {
-                const poseIndex =
-                  ID_PILE_POSES.length - idPileItems.length + idx;
-                const pose =
-                  ID_PILE_POSES[Math.max(0, poseIndex)] ?? ID_PILE_POSES[0];
-                return (
-                  <div
-                    key={sheet.id}
-                    className="archive-pile-card archive-pile-id"
-                    data-pile-x={pose.x}
-                    data-pile-y={pose.y}
-                    data-pile-rot={pose.rot}
-                    style={pileStyleFromPose(pose, idx)}
-                  >
-                    <PvcIdCard sheet={sheet} />
-                  </div>
-                );
-              })
-            : [0, 1, 2].map((blankIndex) => {
-                const pose =
-                  ID_PILE_POSES[blankIndex + 2] ?? ID_PILE_POSES[0];
-                return (
-                  <div
-                    key={`blank-id-${blankIndex}`}
-                    className="archive-pile-card archive-pile-id archive-pile-id--blank"
-                    data-pile-x={pose.x}
-                    data-pile-y={pose.y}
-                    data-pile-rot={pose.rot}
-                    style={pileStyleFromPose(pose, blankIndex)}
-                  >
-                    <span>VEILBOARD / IDENTITY</span>
-                  </div>
-                );
-              })}
+          {idPileItems.length > 0 ? (
+            idPileItems.map((sheet, idx) => {
+              const poseIndex =
+                ID_PILE_POSES.length - idPileItems.length + idx;
+              const pose =
+                ID_PILE_POSES[Math.max(0, poseIndex)] ?? ID_PILE_POSES[0];
+              return (
+                <div
+                  key={sheet.id}
+                  className="archive-pile-card archive-pile-id"
+                  data-pile-x={pose.x}
+                  data-pile-y={pose.y}
+                  data-pile-rot={pose.rot}
+                  style={pileStyleFromPose(pose, idx)}
+                >
+                  <PvcIdCard sheet={sheet} />
+                </div>
+              );
+            })
+          ) : (
+            <div className="archive-pile-empty archive-pile-empty--ids">
+              <strong>暂无可查看证件</strong>
+              <span>进入证件页可查看或新建角色卡</span>
+            </div>
+          )}
         </div>
         <div className="archive-pile-meta">
           <strong>证件</strong>

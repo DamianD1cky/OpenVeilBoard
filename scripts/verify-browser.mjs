@@ -316,7 +316,8 @@ async function verifyIdCards() {
     await page.locator(".archive-piles-stage").waitFor();
     assert.equal(await page.locator(".archive-catalog-tabs").count(), 0);
     assert.equal(await page.getByRole("tab").count(), 0);
-    await assertIrregularPile(page, ".archive-pile-stack--notes");
+    assert.equal(await page.locator(".archive-pile-stack--notes .archive-pile-card").count(), 0);
+    await page.locator(".archive-pile-empty--notes").waitFor();
     await assertIrregularPile(page, ".archive-pile-stack--ids");
     await page.screenshot({ path: join(output, `archive-piles-${viewport.width}.png`) });
     await page.locator(".archive-pile-zone--ids").click();
@@ -360,6 +361,11 @@ async function verifyIdCards() {
     await page.locator(".tray-overlay-stage").waitFor({ state: "hidden" });
     await page.locator(".archive-well-2d").click();
     await page.locator(".archive-piles-stage").waitFor();
+    assert.equal(await page.locator(".archive-pile-stack--notes .archive-pile-card").count(), 1);
+    assert.match(
+      await page.locator(".archive-pile-stack--notes .archive-pile-card").first().innerText(),
+      /失踪的钟表匠/,
+    );
     await page.locator(".archive-pile-zone--notes").click();
     const archivedNote = page.locator(".archive-physical-card").filter({ hasText: "失踪的钟表匠" });
     await archivedNote.waitFor();
@@ -416,7 +422,7 @@ async function verifyIdCards() {
     }
     await page.locator(".archive-piles-stage").waitFor();
     assert.equal(await page.locator(".archive-catalog-tabs").count(), 0);
-    await assertIrregularPile(page, ".archive-pile-stack--notes");
+    assert.equal(await page.locator(".archive-pile-stack--notes .archive-pile-card").count(), 0);
     await assertIrregularPile(page, ".archive-pile-stack--ids");
     await page.locator(".archive-pile-zone--ids").click();
     assert.equal(await page.locator(".archive-id-grid .pvc-id-card").count(), 4);
