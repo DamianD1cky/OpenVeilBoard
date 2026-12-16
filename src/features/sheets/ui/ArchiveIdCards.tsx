@@ -87,10 +87,11 @@ export function ArchiveIdCards({
           </div>
         )}
         <div className="archive-id-grid">
-          {pageItems.map((sheet) => (
+          {pageItems.map((sheet, index) => (
             <button
               key={sheet.id}
               className="archive-id-card-button"
+              data-card-rot={index % 2 === 0 ? "-0.6" : "0.7"}
               type="button"
               aria-label={`查阅${getIdCardIdentity(sheet).label}证件：${getIdCardIdentity(sheet).name}`}
               onClick={() => onOpen(sheet.id)}

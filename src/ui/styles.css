@@ -4508,6 +4508,9 @@ body:has(.note-lightbox-overlay) .corner-bar,
   background: rgba(242, 236, 224, 0.94);
   backdrop-filter: blur(8px);
 }
+:root[data-tray-tone="dark"] .archive-tray-layer.mode-2d {
+  background: rgba(16, 26, 21, 0.92);
+}
 .archive-tray-bar {
   position: fixed;
   top: 22px;
@@ -11628,7 +11631,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .sheet-head-btn,
 .sheet-secondary-btn,
 .sheet-banner-btn {
-  border: 1px solid var(--tray-border, rgba(120, 96, 68, 0.3));
+  border: 1px solid var(--tray-line, rgba(120, 96, 68, 0.3));
   background: transparent;
   color: inherit;
   border-radius: 6px;

@@ -1320,7 +1320,7 @@ function BoardInner({
   const edgeShown = usePreservedValue(edge, Boolean(edge));
   const archivePresence = usePresence(
     route.kind === "archive" && !readerOpen,
-    185,
+    340,
   );
   const quickEdgeOpen = Boolean(quickEdge && !activeModal && room.role !== "observer");
   const quickEdgePresence = usePresence(quickEdgeOpen, 155);

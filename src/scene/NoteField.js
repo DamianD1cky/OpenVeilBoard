@@ -199,50 +199,55 @@ export class NoteField {
     this.refreshFonts();
     this.ctx.app.invalidate?.();
   }
+  tuckArchiveCardsToWell() {
+    if (this.hovered && this.archiveCards.has(this.hovered.note?.id)) {
+      this.hovered.setHover(false);
+      this.hovered = null;
+      this.callbacks.onHover?.(null);
+    }
+    this.callbacks.onArchivePull?.(null);
+    const closing = [...this.archiveCards.values()];
+    this.archiveCards.clear();
+    if (!closing.length) return;
+    const { layout, zone } = this.ctx.counter.get();
+    const wellX = zone?.x ?? (layout ? layout.indentWidth * 0.36 : 1.1);
+    const wellZ = zone?.z ?? (layout ? layout.indentHeight * 0.36 : 0.7);
+    closing.sort(
+      (cardA, cardB) =>
+        Math.hypot(cardB.object.position.x - wellX, cardB.object.position.z - wellZ) -
+        Math.hypot(cardA.object.position.x - wellX, cardA.object.position.z - wellZ),
+    );
+    playSound("polaroid.shuffle", { volume: 0.22, pan: 0.25 });
+    closing.forEach((card, index) => {
+      this.exitingArchiveCards.add(card);
+      card.exitToWell(wellX, wellZ, Math.min(index, 7) * 0.03, () => {
+        this.exitingArchiveCards.delete(card);
+        card.dispose();
+      });
+    });
+  }
   setArchiveView(active, visibleIds = null) {
     const next = Boolean(active);
     const wasActive = this.archiveMode;
+    const hadVisibleCards = this.archiveCards.size > 0;
     this.archiveMode = next;
     this.archiveVisibleIds = Array.isArray(visibleIds) ? visibleIds : null;
     this.ctx.counterObject.well?.setArchiveMode?.(next);
     if (!next) {
-      if (this.hovered && this.archiveCards.has(this.hovered.note?.id)) {
-        this.hovered.setHover(false);
-        this.hovered = null;
-        this.callbacks.onHover?.(null);
-      }
-      this.callbacks.onArchivePull?.(null);
-      const closing = [...this.archiveCards.values()];
-      this.archiveCards.clear();
-      if (closing.length) {
-        const { layout, zone } = this.ctx.counter.get();
-        const wellX = zone?.x ?? (layout ? layout.indentWidth * 0.36 : 1.1);
-        const wellZ = zone?.z ?? (layout ? layout.indentHeight * 0.36 : 0.7);
-        // Tuck farthest cards back into the well first for a clean cascade
-        closing.sort(
-          (a, b) =>
-            Math.hypot(b.object.position.x - wellX, b.object.position.z - wellZ) -
-            Math.hypot(a.object.position.x - wellX, a.object.position.z - wellZ),
-        );
-        playSound("polaroid.shuffle", { volume: 0.22, pan: 0.25 });
-        closing.forEach((card, i) => {
-          this.exitingArchiveCards.add(card);
-          card.exitToWell(wellX, wellZ, Math.min(i, 7) * 0.03, () => {
-            this.exitingArchiveCards.delete(card);
-            card.dispose();
-          });
-        });
-      }
+      this.tuckArchiveCardsToWell();
       return;
     }
-    // Cancel any leftover exiting archive cards before opening a fresh grid
+    if (Array.isArray(visibleIds) && visibleIds.length === 0) {
+      this.tuckArchiveCardsToWell();
+      return;
+    }
     if (this.exitingArchiveCards.size) {
       for (const card of this.exitingArchiveCards) card.dispose();
       this.exitingArchiveCards.clear();
     }
     this.setHoveredPin(null);
     this.setLinkStart(null);
-    this.syncArchiveCards(!wasActive);
+    this.syncArchiveCards(!wasActive || !hadVisibleCards);
   }
   syncArchiveCards(animateFromWell = false) {
     const { layout, zone } = this.ctx.counter.get();
