@@ -257,6 +257,7 @@ export function SheetDetailPanel({
   readOnly,
   onRoll,
   onDeleted,
+  terminal = false,
 }: {
   store: SheetStore;
   sheet: SheetEnvelope;
@@ -267,6 +268,7 @@ export function SheetDetailPanel({
   readOnly: boolean;
   onRoll: (payload: SheetRollPayload) => void;
   onDeleted: () => void;
+  terminal?: boolean;
 }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -450,7 +452,10 @@ export function SheetDetailPanel({
   }
 
   return (
-    <div className="archive-sheet-detail" data-sheet-detail="true">
+    <div
+      className={`archive-sheet-detail${terminal ? " archive-sheet-detail--terminal" : ""}`}
+      data-sheet-detail="true"
+    >
       {snapshot.error && (
         <div className="sheet-banner sheet-banner--error" role="alert">
           <span>{snapshot.error}</span>
@@ -507,7 +512,7 @@ export function SheetDetailPanel({
 
       <div className="archive-sheet-detail-grid">
         <div className="archive-sheet-detail-card-col">
-          <PvcIdCard sheet={sheet} />
+          <PvcIdCard sheet={sheet} terminal={terminal} />
           {canEditActive && (
             <div className="sheet-id-actions">
               <input

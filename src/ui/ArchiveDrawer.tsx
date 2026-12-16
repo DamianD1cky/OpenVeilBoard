@@ -14,7 +14,7 @@ const tweenEngine = gsap as any;
 import type { SheetStore } from "../features/sheets/domain/sheetStore";
 import type { SheetRole } from "../features/sheets/domain/types";
 import type { SheetRollPayload } from "../features/sheets/domain/pluginRegistry";
-import { visibleIdCards } from "../features/sheets/domain/idCard";
+import { getIdCardIdentity, visibleIdCards } from "../features/sheets/domain/idCard";
 import { ArchiveIdCards } from "../features/sheets/ui/ArchiveIdCards";
 import { PvcIdCard } from "../features/sheets/ui/PvcIdCard";
 import {
@@ -694,12 +694,12 @@ export function ArchiveDrawer({
     }
   };
 
-  const catalogStyle: CSSProperties | undefined = indentRect
+  const terminalStageStyle: CSSProperties | undefined = indentRect
     ? {
-        left: indentRect.left + 20,
-        top: indentRect.top + 20,
-        width: Math.max(240, indentRect.width - 40),
-        height: Math.max(240, indentRect.height - 40),
+        left: `${indentRect.left}px`,
+        top: `${indentRect.top}px`,
+        width: `${indentRect.width}px`,
+        height: `${indentRect.height}px`,
         right: "auto",
         bottom: "auto",
       }
@@ -864,27 +864,217 @@ export function ArchiveDrawer({
 
   if (view === "piles") {
     if (isTerminalShell) {
+      const dirPreviewLimit = 6;
+      const notePreviewRows = allArchived.slice(0, dirPreviewLimit);
+      const noteCounts = { pub: 0, sealed: 0, urgent: 0, clock: 0 };
+      for (const note of allArchived) {
+        const readable = canReadNote(note, userId, role);
+        if (readable) {
+          noteCounts.pub += 1;
+          if (note.cardStyle === "urgent") noteCounts.urgent += 1;
+          if (note.capabilities.some((c) => c.enabled && c.type === "event_clock")) {
+            noteCounts.clock += 1;
+          }
+        } else {
+          noteCounts.sealed += 1;
+        }
+      }
+      const idKindCounts = { pc: 0, crew: 0, npc: 0, danger: 0 };
+      for (const sheet of idCards) {
+        idKindCounts[sheet.kind] += 1;
+      }
+      const idPreviewRows = idCards.slice(0, dirPreviewLimit);
       return (
         <div
-          className={`archive-catalog-stage archive-piles-shell is-terminal ${exiting ? "exiting" : ""}`}
+          className={`term-archive-stage ${exiting ? "exiting" : ""}`}
           data-archive-stage="true"
-          style={catalogStyle}
+          data-state={exiting ? "exiting" : "open"}
+          style={terminalStageStyle}
           role="region"
           aria-label="归档盒"
-          onPointerDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            if (event.target === event.currentTarget) onClose();
+          }}
           onWheel={(event) => event.stopPropagation()}
         >
-          <header className="archive-catalog-head">
-            <button type="button" onClick={onClose}>
-              [ ← DESKTOP ]
-            </button>
-            <strong>[::] ARCHIVE.DIR · 归档盒</strong>
-            <button type="button" aria-label="关闭归档盒" onClick={onClose}>
-              ×
-            </button>
-          </header>
+          <section
+            className="term-archive-window"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <header className="term-archive-titlebar">
+              <div className="term-archive-title-left">
+                <span className="term-archive-dir-tag">
+                  [::] C:\VEILBOARD\ARCHIVE.DIR
+                </span>
+                <span className="term-archive-count">2 VOLUMES</span>
+              </div>
+              <div className="term-archive-title-right">
+                <span className="term-archive-hint">
+                  NOTES {String(totalArchived).padStart(2, "0")} · IDS{" "}
+                  {String(idCards.length).padStart(2, "0")}
+                </span>
+                <button
+                  type="button"
+                  className="term-archive-close-btn"
+                  aria-label="关闭归档盒"
+                  onClick={onClose}
+                >
+                  [ × ESC ]
+                </button>
+              </div>
+            </header>
 
-          <div className="archive-piles-stage">{renderPileButtons()}</div>
+            <div className="term-archive-toolbar">
+              <button
+                type="button"
+                className="term-archive-back-btn"
+                onClick={onClose}
+              >
+                [ &larr; DESKTOP ]
+              </button>
+              <span className="term-archive-hint-inline">
+                MOUNT VOLUME // 选择归档目录进入查阅
+              </span>
+            </div>
+
+            <div className="term-archive-body">
+              <div className="archive-piles-stage term-archive-piles">
+                <button
+                  type="button"
+                  className="archive-pile-zone archive-pile-zone--notes term-dir-card"
+                  aria-label={`查看归档便签（${totalArchived} 枚）`}
+                  onClick={() => setView("notes")}
+                >
+                  <div className="term-dir-card-head">
+                    <strong>[DIR] NOTES.DAT</strong>
+                    <span>{String(totalArchived).padStart(2, "0")} FILES</span>
+                  </div>
+                  <div className="term-dir-card-body">
+                    <div className="term-dir-counters">
+                      <span>PUB:{String(noteCounts.pub).padStart(2, "0")}</span>
+                      <span>SEALED:{String(noteCounts.sealed).padStart(2, "0")}</span>
+                      <span>ALERT:{String(noteCounts.urgent).padStart(2, "0")}</span>
+                      <span>CLOCK:{String(noteCounts.clock).padStart(2, "0")}</span>
+                    </div>
+                    {notePreviewRows.length > 0 ? (
+                      <ul className="term-dir-list">
+                        {notePreviewRows.map((note) => {
+                          const idx = archiveIndexMap.get(note.id) ?? 0;
+                          const code = `A${String(idx).padStart(2, "0")}`;
+                          const readable = canReadNote(note, userId, role);
+                          return (
+                            <li
+                              key={note.id}
+                              className={`term-dir-row${!readable ? " term-dir-row--classified" : ""}${readable && note.cardStyle === "urgent" ? " term-dir-row--danger" : ""}`}
+                            >
+                              <span className="term-dir-row-code">[{code}]</span>
+                              <span className="term-dir-row-name">
+                                {readable
+                                  ? note.title || "(UNTITLED)"
+                                  : "机密档案 [SEALED]"}
+                              </span>
+                              <span className="term-dir-row-meta">
+                                {formatArchiveTime(note.archivedAt)}
+                              </span>
+                            </li>
+                          );
+                        })}
+                        {totalArchived > notePreviewRows.length && (
+                          <li className="term-dir-more">
+                            + {totalArchived - notePreviewRows.length} MORE FILES...
+                          </li>
+                        )}
+                      </ul>
+                    ) : (
+                      <div className="term-dir-empty">
+                        <span className="term-archive-empty-box">[ DIR EMPTY ]</span>
+                        <span>将桌面档案拖入右下角 ARCHIVE.DIR</span>
+                        <span>或执行 DOS 命令 archive &lt;编号&gt;</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="term-dir-card-foot">
+                    <span>归档便签 / 电子档案</span>
+                    <span className="term-dir-enter">[ OPEN &rarr; ]</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="archive-pile-zone archive-pile-zone--ids term-dir-card"
+                  aria-label={`查看角色证件（${idCards.length} 张）`}
+                  onClick={() => {
+                    shouldFlyIdsRef.current = true;
+                    setView("ids");
+                  }}
+                >
+                  <div className="term-dir-card-head">
+                    <strong>[DIR] PERSONNEL.DB</strong>
+                    <span>{String(idCards.length).padStart(2, "0")} RECORDS</span>
+                  </div>
+                  <div className="term-dir-card-body">
+                    <div className="term-dir-counters">
+                      <span>PC:{String(idKindCounts.pc).padStart(2, "0")}</span>
+                      <span>TEAM:{String(idKindCounts.crew).padStart(2, "0")}</span>
+                      <span>NPC:{String(idKindCounts.npc).padStart(2, "0")}</span>
+                      <span>RISK:{String(idKindCounts.danger).padStart(2, "0")}</span>
+                    </div>
+                    {idPreviewRows.length > 0 ? (
+                      <ul className="term-dir-list">
+                        {idPreviewRows.map((sheet) => {
+                          const identity = getIdCardIdentity(sheet);
+                          const subtitle =
+                            identity.subtitle && identity.subtitle !== "待填写"
+                              ? identity.subtitle
+                              : "";
+                          return (
+                            <li
+                              key={sheet.id}
+                              className={`term-dir-row${sheet.kind === "danger" ? " term-dir-row--danger" : ""}${identity.privateCard ? " term-dir-row--classified" : ""}`}
+                            >
+                              <span className="term-dir-row-code">
+                                [{identity.code}]
+                              </span>
+                              <span className="term-dir-row-name">
+                                {identity.name}
+                                {subtitle ? (
+                                  <span className="term-dir-row-sub"> // {subtitle}</span>
+                                ) : null}
+                              </span>
+                              <span className="term-dir-row-meta">
+                                {identity.serial} · {identity.privateCard ? "GM" : "PUB"}
+                              </span>
+                            </li>
+                          );
+                        })}
+                        {idCards.length > idPreviewRows.length && (
+                          <li className="term-dir-more">
+                            + {idCards.length - idPreviewRows.length} MORE RECORDS...
+                          </li>
+                        )}
+                      </ul>
+                    ) : (
+                      <div className="term-dir-empty">
+                        <span className="term-archive-empty-box">[ DB EMPTY ]</span>
+                        <span>暂无可查看的人员识别卡</span>
+                        <span>进入 PERSONNEL.DB 可查阅或新建角色卡</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="term-dir-card-foot">
+                    <span>角色卡 / 证件识别库</span>
+                    <span className="term-dir-enter">[ OPEN &rarr; ]</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <footer className="term-archive-footer">
+              <span>ROOT C:\VEILBOARD\ARCHIVE.DIR</span>
+              <span>CLICK=MOUNT DIR · ESC=返回桌面 · DOS: archive</span>
+            </footer>
+          </section>
         </div>
       );
     }
@@ -1052,60 +1242,207 @@ export function ArchiveDrawer({
     );
 
     if (isTerminalShell) {
+      const activeCardIdentity = activeSheet
+        ? getIdCardIdentity(activeSheet)
+        : null;
       return (
         <div
-          className={`archive-catalog-stage is-terminal ${exiting ? "exiting" : ""}`}
+          className={`term-archive-stage ${exiting ? "exiting" : ""}`}
           data-archive-stage="true"
-          style={catalogStyle}
+          data-state={exiting ? "exiting" : "open"}
+          style={terminalStageStyle}
           role="region"
           aria-label={activeSheet ? "归档盒证件档案" : "归档盒证件"}
-          onPointerDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            if (event.target === event.currentTarget) onClose();
+          }}
           onWheel={(event) => event.stopPropagation()}
           onFocusCapture={handleFocusCapture}
           onBlurCapture={handleBlurCapture}
         >
-          <header className="archive-catalog-head">
-            {activeSheet ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  setCreateOpen(false);
-                  setSelectedSheetId(null);
-                }}
-              >
-                ← 返回证件
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  setCreateOpen(false);
-                  setView("piles");
-                }}
-              >
-                ← 返回归档盒
-              </button>
-            )}
-            <div className="archive-catalog-title-wrap">
-              <span className="sheet-role-pill">
-                {SHEET_ROLE_BADGE[effectiveSheetRole]}
-              </span>
-              <strong>{activeSheet ? "证件档案" : "归档盒 · 证件"}</strong>
-              {!demo && (
-                <span
-                  className={`sheet-rt-dot sheet-rt-dot--${realtimeDegraded ? "warn" : "ok"}`}
-                  title={`实时状态：${sheetSnapshot.realtimeStatus}`}
-                />
-              )}
-            </div>
-            {renderIdsActions()}
-          </header>
+          <section
+            id="archive-ids-panel"
+            className="term-archive-window archive-id-panel"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <header className="term-archive-titlebar">
+              <div className="term-archive-title-left">
+                <span className="term-archive-dir-tag">
+                  {activeCardIdentity
+                    ? `[::] C:\\VEILBOARD\\PERSONNEL.DB\\${activeCardIdentity.serial}.DAT`
+                    : "[::] C:\\VEILBOARD\\PERSONNEL.DB"}
+                </span>
+                <span className="term-archive-count">
+                  {SHEET_ROLE_BADGE[effectiveSheetRole]}
+                </span>
+                {!demo && (
+                  <span
+                    className={`sheet-rt-dot sheet-rt-dot--${realtimeDegraded ? "warn" : "ok"}`}
+                    title={`实时状态：${sheetSnapshot.realtimeStatus}`}
+                  />
+                )}
+              </div>
+              <div className="term-archive-title-right">
+                {realtimeDegraded && (
+                  <button
+                    type="button"
+                    className="term-archive-close-btn"
+                    onClick={() => sheetStore.retryRealtime()}
+                  >
+                    [ RECONNECT ]
+                  </button>
+                )}
+                {!activeSheet && effectiveSheetRole === "gm" && !readOnly && (
+                  <button
+                    type="button"
+                    className="term-archive-close-btn"
+                    aria-expanded={createOpen}
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      setCreateOpen((prev) => !prev);
+                    }}
+                  >
+                    [ + NEW ]
+                  </button>
+                )}
+                {(effectiveSheetRole === "gm" || demo) && (
+                  <button
+                    type="button"
+                    className="term-archive-close-btn"
+                    aria-label="角色卡设置"
+                    aria-expanded={settingsOpen}
+                    onClick={() => {
+                      setCreateOpen(false);
+                      setSettingsOpen((prev) => !prev);
+                    }}
+                  >
+                    [ CFG ]
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="term-archive-close-btn"
+                  aria-label="关闭归档盒"
+                  onClick={onClose}
+                >
+                  [ × ESC ]
+                </button>
+              </div>
+            </header>
 
-          <div id="archive-ids-panel" className="archive-id-panel">
-            {renderIdsBody()}
-          </div>
+            {settingsOpen && (
+              <SheetSettingsPopover
+                store={sheetStore}
+                effectiveRole={effectiveSheetRole}
+                demo={demo}
+                readOnly={readOnly}
+              />
+            )}
+
+            {createOpen && effectiveSheetRole === "gm" && !readOnly && (
+              <SheetCreatePopover
+                store={sheetStore}
+                onCreated={(createdId) => {
+                  setCreateOpen(false);
+                  setSelectedSheetId(createdId);
+                }}
+              />
+            )}
+
+            {activeSheet ? (
+              <>
+                <div className="term-archive-toolbar">
+                  <button
+                    type="button"
+                    className="term-archive-back-btn"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      setCreateOpen(false);
+                      setSelectedSheetId(null);
+                    }}
+                  >
+                    [ &larr; 返回证件 ]
+                  </button>
+                  {activeCardIdentity && (
+                    <div className="term-archive-record-meta">
+                      <span>
+                        [{activeCardIdentity.code}] {activeCardIdentity.name}
+                      </span>
+                      <span>
+                        {activeCardIdentity.privateCard
+                          ? "[CLASSIFIED // GM]"
+                          : "[CLEARANCE // PUBLIC]"}
+                      </span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="term-archive-back-btn"
+                    onClick={onClose}
+                  >
+                    [ &larr; DESKTOP ]
+                  </button>
+                </div>
+                <div className="term-archive-body">
+                  <SheetDetailPanel
+                    store={sheetStore}
+                    sheet={activeSheet}
+                    effectiveRole={effectiveSheetRole}
+                    userId={userId}
+                    members={members}
+                    demo={demo}
+                    readOnly={readOnly}
+                    onRoll={onRoll}
+                    onDeleted={() => setSelectedSheetId(null)}
+                    terminal
+                  />
+                </div>
+                <footer className="term-archive-footer">
+                  <span>
+                    XID:{activeCardIdentity?.serial ?? "--"} · REV{" "}
+                    {activeSheet.version}
+                  </span>
+                  <span>ESC=返回证件列表 · 所有改动实时同步</span>
+                </footer>
+              </>
+            ) : (
+              <ArchiveIdCards
+                sheets={idCards}
+                loading={sheetSnapshot.loading}
+                error={sheetSnapshot.error}
+                terminal
+                leadingAction={
+                  <button
+                    type="button"
+                    className="term-archive-back-btn"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      setCreateOpen(false);
+                      setView("piles");
+                    }}
+                  >
+                    [ &larr; 归档盒 ]
+                  </button>
+                }
+                trailingAction={
+                  <button
+                    type="button"
+                    className="term-archive-back-btn"
+                    onClick={onClose}
+                  >
+                    [ &larr; DESKTOP ]
+                  </button>
+                }
+                onOpen={(sheetId) => {
+                  setSettingsOpen(false);
+                  setCreateOpen(false);
+                  sheetStore.selectSheet(sheetId);
+                  setSelectedSheetId(sheetId);
+                }}
+              />
+            )}
+          </section>
         </div>
       );
     }
@@ -1178,22 +1515,11 @@ export function ArchiveDrawer({
   }
 
   if (isTerminalShell) {
-    const stageStyle: CSSProperties | undefined = indentRect
-      ? {
-          left: `${indentRect.left}px`,
-          top: `${indentRect.top}px`,
-          width: `${indentRect.width}px`,
-          height: `${indentRect.height}px`,
-          right: "auto",
-          bottom: "auto",
-        }
-      : undefined;
-
     return (
       <div
         className={`term-archive-stage ${exiting ? "exiting" : ""}`}
         data-state={exiting ? "exiting" : "open"}
-        style={stageStyle}
+        style={terminalStageStyle}
         role="region"
         aria-label={`归档盒 ARCHIVE.DIR，共 ${totalArchived} 份便签`}
         onPointerDown={(e) => {
@@ -1208,7 +1534,7 @@ export function ArchiveDrawer({
         >
           <header className="term-archive-titlebar">
             <div className="term-archive-title-left">
-              <span className="term-archive-dir-tag">[::] C:\VEILBOARD\ARCHIVE.DIR</span>
+              <span className="term-archive-dir-tag">[::] C:\VEILBOARD\ARCHIVE.DIR\NOTES.DAT</span>
               <span className="term-archive-count">
                 {String(totalArchived).padStart(2, "0")} FILES
               </span>

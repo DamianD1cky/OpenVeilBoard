@@ -526,10 +526,17 @@ async function verifyIdCards() {
     }
     await page.locator(".archive-piles-stage").waitFor();
     assert.equal(await page.locator(".archive-catalog-tabs").count(), 0);
-    assert.equal(await page.locator(".archive-pile-stack--notes .archive-pile-card").count(), 0);
-    await assertIrregularPile(page, ".archive-pile-stack--ids");
-    await page.locator(".archive-pile-zone--ids").click();
-    assert.equal(await page.locator(".archive-id-grid .pvc-id-card").count(), 4);
+    if (surface === "terminal") {
+      await page.locator(".term-archive-window").waitFor();
+      assert.equal(await page.locator(".term-dir-card").count(), 2);
+      await page.locator(".archive-pile-zone--ids").click();
+      assert.equal(await page.locator(".archive-id-grid .pvc-id-card--terminal").count(), 4);
+    } else {
+      assert.equal(await page.locator(".archive-pile-stack--notes .archive-pile-card").count(), 0);
+      await assertIrregularPile(page, ".archive-pile-stack--ids");
+      await page.locator(".archive-pile-zone--ids").click();
+      assert.equal(await page.locator(".archive-id-grid .pvc-id-card").count(), 4);
+    }
     await page.getByRole("button", { name: "查阅NPC证件：老钟表匠", exact: true }).click();
     await page.locator("[data-sheet-detail]").waitFor();
     assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "老钟表匠");
