@@ -868,102 +868,277 @@
 }
 
 /* ==========================================================================
-   CRT Terminal Electronic Personnel Badge & Directory Volumes
+   CRT Terminal Sci-Fi Electronic Personnel Dossier & Directory Volumes
    ========================================================================== */
 .pvc-id-card--terminal,
-:root[data-terminal-mode] .pvc-id-card {
+.term-dossier-card {
   --term-id-accent: var(--term-ink, #3dff7f);
-  --term-id-line: color-mix(in srgb, var(--term-id-accent) 44%, transparent);
-  --term-id-muted: color-mix(in srgb, var(--term-id-accent) 70%, transparent);
-  --term-id-wash: color-mix(in srgb, var(--term-id-accent) 9%, transparent);
+  --term-id-line: color-mix(in srgb, var(--term-id-accent) 40%, transparent);
+  --term-id-muted: color-mix(in srgb, var(--term-id-accent) 72%, transparent);
+  --term-id-wash: color-mix(in srgb, var(--term-id-accent) 10%, transparent);
+  --term-id-glow: var(--term-glow, rgba(61, 255, 127, 0.22));
+  aspect-ratio: 1.66 / 1;
+  padding: 1.5px;
+  border: 0;
   border-radius: 0;
-  border: 1.5px solid var(--term-id-accent);
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
   color: var(--term-id-accent);
+  font-family: var(--font-mono);
+  text-shadow: 0 0 6px var(--term-id-glow);
+  filter:
+    drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--term-id-accent) 22%, transparent));
+}
+.term-dossier-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--term-id-accent);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% 100%,
+    14px 100%,
+    0 calc(100% - 14px)
+  );
+}
+.term-dossier-card::after {
+  display: none;
+}
+:root[data-crt-glow="off"] .term-dossier-card {
+  text-shadow: none;
+  filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.88));
+}
+.term-dossier-card.pvc-id-card--npc {
+  --term-id-accent: color-mix(in srgb, var(--term-ink, #3dff7f) 84%, #ffffff 16%);
+}
+.term-dossier-card.pvc-id-card--crew {
+  --term-id-accent: var(--term-ink, #3dff7f);
+}
+.term-dossier-card.pvc-id-card--crew .term-dossier-inner {
+  box-shadow:
+    inset 0 0 0 2px transparent,
+    inset 0 0 0 3px color-mix(in srgb, var(--term-id-accent) 28%, transparent);
+}
+.term-dossier-card.pvc-id-card--danger {
+  --term-id-accent: var(--term-alert-accent, var(--term-alert, #ff5c54));
+  --term-id-glow: color-mix(in srgb, var(--term-id-accent) 32%, transparent);
+}
+.term-dossier-card.pvc-id-card--classified::before {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--term-id-accent) 0 7px,
+    color-mix(in srgb, var(--term-id-accent) 28%, var(--term-bg, #030a05)) 7px 11px
+  );
+}
+.term-dossier-inner {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background:
     radial-gradient(
-      circle at 86% 18%,
-      color-mix(in srgb, var(--term-id-accent) 10%, transparent) 0%,
-      transparent 56%
+      circle at 86% 14%,
+      color-mix(in srgb, var(--term-id-accent) 13%, transparent) 0%,
+      transparent 52%
+    ),
+    radial-gradient(
+      color-mix(in srgb, var(--term-id-accent) 12%, transparent) 0.75px,
+      transparent 0.75px
     ),
     color-mix(in srgb, var(--term-id-accent) 3.5%, var(--term-bg, #030a05));
-  box-shadow:
-    3px 3px 0 rgba(0, 0, 0, 0.8),
-    0 0 14px var(--term-glow, rgba(61, 255, 127, 0.16));
-  font-family: var(--font-mono);
-  text-shadow: 0 0 6px var(--term-glow, rgba(61, 255, 127, 0.22));
+  background-size: 100% 100%, 10px 10px, 100% 100%;
+  clip-path: polygon(
+    0 0,
+    calc(100% - 13px) 0,
+    100% 13px,
+    100% 100%,
+    13px 100%,
+    0 calc(100% - 13px)
+  );
 }
-:root[data-crt-glow="off"] .pvc-id-card--terminal,
-:root[data-terminal-mode][data-crt-glow="off"] .pvc-id-card {
-  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.82);
-  text-shadow: none;
-}
-.pvc-id-card--terminal.pvc-id-card--npc,
-:root[data-terminal-mode] .pvc-id-card.pvc-id-card--npc {
-  --term-id-accent: color-mix(in srgb, var(--term-ink, #3dff7f) 86%, #ffffff 14%);
-}
-.pvc-id-card--terminal.pvc-id-card--crew,
-:root[data-terminal-mode] .pvc-id-card.pvc-id-card--crew {
-  --term-id-accent: var(--term-ink, #3dff7f);
-  outline: 1px solid color-mix(in srgb, var(--term-id-accent) 32%, transparent);
-  outline-offset: -4px;
-}
-.pvc-id-card--terminal.pvc-id-card--danger,
-:root[data-terminal-mode] .pvc-id-card.pvc-id-card--danger {
-  --term-id-accent: var(--term-alert-accent, var(--term-alert, #ff5c54));
-  box-shadow:
-    3px 3px 0 rgba(0, 0, 0, 0.82),
-    0 0 14px color-mix(in srgb, var(--term-id-accent) 26%, transparent);
-}
-.pvc-id-card--terminal.pvc-id-card--classified,
-:root[data-terminal-mode] .pvc-id-card.pvc-id-card--classified {
-  border-style: dashed;
-}
-.pvc-id-card--terminal::after,
-:root[data-terminal-mode] .pvc-id-card::after {
+.term-dossier-inner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
   background: repeating-linear-gradient(
     0deg,
     transparent 0 2px,
-    rgba(0, 0, 0, 0.18) 2px 3px
+    rgba(0, 0, 0, 0.16) 2px 3px
   );
 }
-.pvc-id-card--terminal .pvc-id-guilloche,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-guilloche {
-  display: none;
+.term-dossier-hazard {
+  height: 4px;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(
+    -55deg,
+    var(--term-id-accent) 0 6px,
+    rgba(0, 0, 0, 0.78) 6px 12px
+  );
 }
-.pvc-id-card--terminal .pvc-id-heading,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-heading {
-  margin: -4% -4% 0;
-  padding: 2% 4%;
+.term-dossier-watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  font-size: clamp(13px, 4.4cqw, 22px);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--term-id-accent);
+  opacity: 0.085;
+  transform: rotate(-16deg);
+  white-space: nowrap;
+}
+.term-dossier-corner {
+  position: absolute;
+  z-index: 3;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  border-color: var(--term-id-accent);
+  opacity: 0.85;
+}
+.term-dossier-corner--tl {
+  top: 4px;
+  left: 4px;
+  border-top: 1.5px solid;
+  border-left: 1.5px solid;
+}
+.term-dossier-corner--br {
+  right: 4px;
+  bottom: 4px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+}
+.term-dossier-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2.2% 4.5% 2% 3.4%;
+  border-bottom: 1px solid var(--term-id-line);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--term-id-accent) 18%, var(--term-bg, #030a05)) 0%,
+    color-mix(in srgb, var(--term-id-accent) 7%, var(--term-bg, #030a05)) 100%
+  );
+  flex-shrink: 0;
+}
+.term-dossier-rec {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.term-dossier-code {
+  padding: 1px 4px;
   background: var(--term-id-accent);
   color: var(--term-bg, #030a05);
-  border-bottom: 1px solid var(--term-id-accent);
-  text-shadow: none;
-}
-.pvc-id-card--terminal .pvc-id-heading strong,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-heading strong {
-  font-size: clamp(11px, 3.6cqw, 16px);
-  letter-spacing: 0.06em;
-  font-weight: 700;
-}
-.pvc-id-card--terminal .pvc-id-heading > span,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-heading > span {
-  font-size: clamp(6px, 1.8cqw, 9px);
+  font-size: clamp(7px, 2.2cqw, 10px);
   font-weight: 700;
   letter-spacing: 0.08em;
-  opacity: 0.9;
+  text-shadow: none;
+  flex-shrink: 0;
 }
-.pvc-id-card--terminal .pvc-id-portrait,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-portrait {
-  position: relative;
+.term-dossier-rec strong {
+  font-size: clamp(7.5px, 2.4cqw, 11px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-dossier-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.term-dossier-clearance {
+  padding: 1px 5px;
   border: 1px solid var(--term-id-line);
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.36);
+  font-size: clamp(6px, 1.75cqw, 8.5px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--term-id-muted);
+  white-space: nowrap;
 }
-.pvc-id-card--terminal .pvc-id-portrait img,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-portrait img {
-  filter: grayscale(100%) contrast(1.22) brightness(0.95);
+.term-dossier-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: clamp(6px, 1.8cqw, 8.5px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--term-id-accent);
 }
-.pvc-id-card--terminal .pvc-id-portrait::after,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-portrait::after {
+.term-dossier-live i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--term-id-accent);
+  box-shadow: 0 0 6px var(--term-id-accent);
+  animation: term-dossier-pulse 1.9s steps(2, end) infinite;
+}
+:root[data-crt-glow="off"] .term-dossier-live i {
+  box-shadow: none;
+  animation: none;
+}
+@keyframes term-dossier-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.32;
+  }
+}
+.term-dossier-body {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 32.5% minmax(0, 1fr);
+  gap: 3.4%;
+  padding: 2.6% 3.4% 2.2%;
+}
+.term-dossier-bio {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 3px;
+}
+.term-dossier-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--term-id-line);
+  background: rgba(0, 0, 0, 0.7);
+}
+.term-dossier-viewport img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  filter: grayscale(100%) contrast(1.24) brightness(0.94);
+}
+.term-dossier-viewport::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -972,132 +1147,342 @@
     repeating-linear-gradient(
       0deg,
       transparent 0 2px,
-      rgba(0, 0, 0, 0.24) 2px 3px
+      rgba(0, 0, 0, 0.28) 2px 3px
     ),
-    color-mix(in srgb, var(--term-id-accent) 26%, transparent);
+    color-mix(in srgb, var(--term-id-accent) 24%, transparent);
   mix-blend-mode: multiply;
 }
-:root[data-terminal-mode="amber"] .pvc-id-card .pvc-id-portrait::after {
+:root[data-terminal-mode="amber"] .term-dossier-viewport::after {
   background:
     repeating-linear-gradient(
       0deg,
       transparent 0 2px,
-      rgba(0, 0, 0, 0.22) 2px 3px
+      rgba(0, 0, 0, 0.25) 2px 3px
     ),
     rgba(255, 181, 59, 0.28);
 }
-:root[data-terminal-mode="ice"] .pvc-id-card .pvc-id-portrait::after {
+:root[data-terminal-mode="ice"] .term-dossier-viewport::after {
   background:
     repeating-linear-gradient(
       0deg,
       transparent 0 2px,
-      rgba(0, 0, 0, 0.22) 2px 3px
+      rgba(0, 0, 0, 0.25) 2px 3px
     ),
     rgba(98, 216, 255, 0.26);
 }
-.pvc-id-card--terminal .pvc-id-silhouette,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-silhouette {
-  color: color-mix(in srgb, var(--term-id-accent) 44%, transparent);
+.term-dossier-nosignal {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: color-mix(in srgb, var(--term-id-accent) 62%, transparent);
   background:
     linear-gradient(
       90deg,
       transparent 49%,
-      color-mix(in srgb, var(--term-id-accent) 14%, transparent) 50%,
+      color-mix(in srgb, var(--term-id-accent) 12%, transparent) 50%,
       transparent 51%
     ),
     linear-gradient(
       0deg,
       transparent 49%,
-      color-mix(in srgb, var(--term-id-accent) 14%, transparent) 50%,
+      color-mix(in srgb, var(--term-id-accent) 12%, transparent) 50%,
       transparent 51%
     ),
-    rgba(0, 0, 0, 0.55);
+    rgba(0, 0, 0, 0.62);
 }
-.pvc-id-card--terminal .pvc-id-silhouette span,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-silhouette span {
-  color: var(--term-id-muted);
-  letter-spacing: 0.1em;
+.term-dossier-nosignal svg {
+  width: 68%;
+  height: auto;
+  max-height: 70%;
 }
-.pvc-id-card--terminal .pvc-id-number,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-number {
-  color: var(--term-id-muted);
-  letter-spacing: 0.04em;
-}
-.pvc-id-card--terminal .pvc-id-number b,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-number b {
-  color: var(--term-id-accent);
-}
-.pvc-id-card--terminal .pvc-id-fields h3,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-fields h3 {
-  color: var(--term-id-accent);
-  font-size: clamp(11px, 3.8cqw, 18px);
-  letter-spacing: 0.03em;
-}
-.pvc-id-card--terminal .pvc-id-fields dl > div,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-fields dl > div {
-  border-bottom: 1px dashed var(--term-id-line);
-}
-.pvc-id-card--terminal .pvc-id-fields dt,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-fields dt {
+.term-dossier-nosignal span {
+  font-size: clamp(6px, 1.8cqw, 8.5px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
   color: var(--term-id-muted);
 }
-.pvc-id-card--terminal .pvc-id-fields dd,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-fields dd {
-  color: var(--term-id-accent);
+.term-dossier-reticle {
+  position: absolute;
+  z-index: 2;
+  width: 7px;
+  height: 7px;
+  pointer-events: none;
+  border-color: var(--term-id-accent);
 }
-.pvc-id-card--terminal .pvc-id-attributes > div,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-attributes > div {
+.term-dossier-reticle--tl {
+  top: 3px;
+  left: 3px;
+  border-top: 1.5px solid;
+  border-left: 1.5px solid;
+}
+.term-dossier-reticle--tr {
+  top: 3px;
+  right: 3px;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+}
+.term-dossier-reticle--bl {
+  bottom: 3px;
+  left: 3px;
+  border-bottom: 1.5px solid;
+  border-left: 1.5px solid;
+}
+.term-dossier-reticle--br {
+  bottom: 3px;
+  right: 3px;
+  border-bottom: 1.5px solid;
+  border-right: 1.5px solid;
+}
+.term-dossier-scanbeam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 18%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, var(--term-id-accent) 26%, transparent) 84%,
+    color-mix(in srgb, var(--term-id-accent) 70%, transparent) 100%
+  );
+  opacity: 0.55;
+  animation: term-bio-scan 3.4s linear infinite;
+}
+:root[data-crt-glow="off"] .term-dossier-scanbeam {
+  display: none;
+}
+@keyframes term-bio-scan {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.55;
+  }
+  88% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateY(560%);
+    opacity: 0;
+  }
+}
+.term-dossier-bio-strip {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  padding: 1px 4px;
+  gap: 4px;
+  padding: 1.5px 4px;
   border: 1px solid var(--term-id-line);
   background: var(--term-id-wash);
+  font-size: clamp(5.5px, 1.65cqw, 8px);
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
 }
-.pvc-id-card--terminal .pvc-id-attributes > div > span,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-attributes > div > span {
+.term-dossier-bio-strip span {
   color: var(--term-id-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.pvc-id-card--terminal .pvc-id-attributes b,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-attributes b {
+.term-dossier-bio-strip b {
   color: var(--term-id-accent);
+  flex-shrink: 0;
 }
-.pvc-id-card--terminal .pvc-id-unfilled,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-unfilled {
+.term-dossier-telemetry {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 3px;
+}
+.term-dossier-subject-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: clamp(6px, 1.75cqw, 8.5px);
+  letter-spacing: 0.08em;
   color: var(--term-id-muted);
-  font-size: clamp(7px, 2cqw, 10px);
 }
-.pvc-id-card--terminal .pvc-id-authority,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-authority {
-  color: var(--term-id-muted);
-  gap: 6%;
+.term-dossier-kicker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.pvc-id-card--terminal .pvc-id-seal,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-seal {
+.term-dossier-xid {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.term-dossier-name {
   margin: 0;
-  padding: 2px 5px;
-  transform: none;
-  border: 1px solid var(--term-id-accent);
-  background: var(--term-id-wash);
   color: var(--term-id-accent);
-  box-shadow: none;
+  font-size: clamp(12px, 4.3cqw, 20px);
+  line-height: 1.12;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.pvc-id-card--terminal .pvc-id-kind,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-kind {
-  border-radius: 0;
-  border: 1.5px solid var(--term-id-accent);
-  background: color-mix(in srgb, var(--term-id-accent) 14%, transparent);
-  color: var(--term-id-accent);
-  font-size: clamp(8px, 3.6cqw, 16px);
-  letter-spacing: 0.04em;
-}
-.pvc-id-card--terminal .pvc-id-footer,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-footer {
+.term-dossier-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+  gap: 4px 8px;
+  padding: 2px 0 3px;
   border-top: 1px dashed var(--term-id-line);
-  color: var(--term-id-muted);
+  border-bottom: 1px dashed var(--term-id-line);
 }
-.pvc-id-card--terminal .pvc-id-barcode,
-:root[data-terminal-mode] .pvc-id-card .pvc-id-barcode {
+.term-dossier-meta > div {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  font-size: clamp(7px, 2.05cqw, 10px);
+}
+.term-dossier-meta dt {
+  color: var(--term-id-muted);
+  font-size: clamp(6px, 1.7cqw, 8.5px);
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+.term-dossier-meta dd {
+  margin: 0;
+  color: var(--term-id-accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-dossier-meta-threat dd {
+  padding: 0 4px;
+  border: 1px solid var(--term-id-accent);
+  background: color-mix(in srgb, var(--term-id-accent) 16%, transparent);
+  font-weight: 700;
+}
+.term-dossier-meters {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 4px 6px;
+  padding-top: 2px;
+}
+.term-dossier-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  padding: 2.5px 5px 3.5px;
+  border: 1px solid var(--term-id-line);
+  background: var(--term-id-wash);
+  min-width: 0;
+}
+.term-dossier-meter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: clamp(6.5px, 1.95cqw, 9.5px);
+  line-height: 1.1;
+}
+.term-dossier-meter-head span {
+  color: var(--term-id-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-dossier-meter-head b {
+  color: var(--term-id-accent);
+  flex-shrink: 0;
+}
+.term-dossier-segments {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  height: clamp(3px, 1cqw, 5px);
+}
+.term-dossier-segments i {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--term-id-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--term-id-accent) 30%, transparent);
+  box-sizing: border-box;
+}
+.term-dossier-segments i.on {
+  background: var(--term-id-accent);
+  border-color: var(--term-id-accent);
+  box-shadow: 0 0 4px var(--term-id-glow);
+}
+:root[data-crt-glow="off"] .term-dossier-segments i.on {
+  box-shadow: none;
+}
+.term-dossier-unfilled {
+  grid-column: 1 / -1;
+  align-self: center;
+  padding: 5px 6px;
+  border: 1px dashed var(--term-id-line);
+  color: var(--term-id-muted);
+  font-size: clamp(6.5px, 1.9cqw, 9.5px);
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+.term-dossier-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1.8% 3.4% 2% 4.5%;
+  border-top: 1px dashed var(--term-id-line);
+  background: rgba(0, 0, 0, 0.34);
+  flex-shrink: 0;
+}
+.term-dossier-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.term-dossier-chip {
+  width: clamp(12px, 3.6cqw, 18px);
+  height: clamp(8px, 2.4cqw, 12px);
+  flex-shrink: 0;
+  border: 1px solid var(--term-id-accent);
+  background:
+    linear-gradient(90deg, transparent 32%, var(--term-id-line) 32% 38%, transparent 38% 62%, var(--term-id-line) 62% 68%, transparent 68%),
+    linear-gradient(0deg, transparent 46%, var(--term-id-line) 46% 54%, transparent 54%),
+    var(--term-id-wash);
+}
+.term-dossier-intro {
+  font-size: clamp(6px, 1.85cqw, 9px);
+  color: var(--term-id-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-dossier-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.term-dossier-rev {
+  font-size: clamp(6px, 1.75cqw, 8.5px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--term-id-accent);
+}
+.term-dossier-barcode {
+  width: clamp(32px, 12cqw, 58px);
+  height: clamp(8px, 2.4cqw, 12px);
   background: repeating-linear-gradient(
     90deg,
     var(--term-id-accent) 0 1px,
@@ -1107,7 +1492,13 @@
     var(--term-id-accent) 6px 7px,
     transparent 7px 10px
   );
-  opacity: 0.82;
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .term-dossier-scanbeam,
+  .term-dossier-live i {
+    animation: none;
+  }
 }
 
 /* Terminal Archive Volume Selector (piles view) */
@@ -1317,9 +1708,13 @@
 }
 .archive-id-card-button--terminal:hover .pvc-id-card--terminal,
 .archive-id-card-button--terminal:focus-visible .pvc-id-card--terminal {
-  box-shadow:
-    4px 4px 0 rgba(0, 0, 0, 0.88),
-    0 0 20px var(--term-glow, rgba(61, 255, 127, 0.28));
+  filter:
+    drop-shadow(4px 4px 0 rgba(0, 0, 0, 0.92))
+    drop-shadow(0 0 16px color-mix(in srgb, var(--term-id-accent) 34%, transparent));
+}
+:root[data-crt-glow="off"] .archive-id-card-button--terminal:hover .pvc-id-card--terminal,
+:root[data-crt-glow="off"] .archive-id-card-button--terminal:focus-visible .pvc-id-card--terminal {
+  filter: drop-shadow(4px 4px 0 rgba(0, 0, 0, 0.92));
 }
 .archive-id-scroll--terminal {
   padding: 12px;

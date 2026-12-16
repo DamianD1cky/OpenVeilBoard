@@ -143,6 +143,9 @@ export function PaperDialog({
           >
             {backLabel}
           </button>
+          <span className="in-frame-term-title" aria-hidden="true">
+            [::] EDIT.SYS // {title}
+          </span>
           <button
             type="button"
             className="in-frame-close"

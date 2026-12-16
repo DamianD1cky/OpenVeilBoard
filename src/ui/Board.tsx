@@ -27,6 +27,7 @@ import { FallbackBoard2D, type BoardCallbacks } from "./FallbackBoard2D";
 import { Inspector } from "./Inspector";
 import { NoteReaderOverlay } from "./NoteReaderOverlay";
 import { ArchiveDrawer } from "./ArchiveDrawer";
+import { ArchivePhysicalDiceBar } from "./ArchivePhysicalDiceBar";
 import { HoverDeck } from "./HoverDeck";
 import { ClockDialog } from "./ClockDialog";
 import { MusicDialog } from "./MusicDialog";
@@ -39,6 +40,7 @@ import {
 } from "./SurfaceThemeDrawer";
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
+import { TerminalAsciiDiceLayer } from "../features/terminal-os/TerminalAsciiDiceLayer";
 import { createBlueprintStore } from "../features/terminal-blueprint/blueprintStore";
 import { createLocalBlueprintRepository } from "../features/terminal-blueprint/localBlueprintRepository";
 import { createSupabaseBlueprintRepository } from "../features/terminal-blueprint/supabaseBlueprintRepository";
@@ -394,6 +396,7 @@ function BoardInner({
     [diceLabel, setDiceLabel] = useState(""),
     [material, setMaterial] = useState("ivory"),
     [result, setResult] = useState<DiceRoll | null>(null),
+    [archiveDiceActive, setArchiveDiceActive] = useState(false),
     [rollHistory, setRollHistory] = useState<DiceRoll[]>([]),
     [diceHistoryQuery, setDiceHistoryQuery] = useState(""),
     [terminalChatMessages, setTerminalChatMessages] = useState<
@@ -542,6 +545,8 @@ function BoardInner({
     setRollHistory([]);
     setDiceHistoryQuery("");
     setResult(null);
+    setArchiveDiceActive(false);
+    archiveRollPendingRef.current = false;
     setFocusedNoteId(null);
     setMapOpen(false);
     setMapMounted(false);
@@ -579,6 +584,9 @@ function BoardInner({
   const lastRoll = useRef<string | null>(null),
     lastRollMeta = useRef<{ notation: string; label: string } | null>(null),
     rollFromCorner = useRef(false),
+    isArchiveViewRef = useRef(false),
+    archiveRollPendingRef = useRef(false),
+    archiveDiceActiveRef = useRef(false),
     sourceNote = useRef<string | undefined>(undefined),
     bridge = useRef<BoardCallbacks>(null!);
   const safe = (operation: Promise<unknown>) =>
@@ -630,8 +638,10 @@ function BoardInner({
     fromCorner = false,
     options?: { closeOverlay?: boolean },
   ): Promise<DiceRoll | null> {
+    const inArchive = getBoardRoute().kind === "archive";
     sourceNote.current = noteId;
     rollFromCorner.current = fromCorner;
+    archiveRollPendingRef.current = inArchive;
     lastRollMeta.current = { notation, label };
     setRolling(true);
     setHoveredDice(null);
@@ -639,7 +649,13 @@ function BoardInner({
     try {
       const dice = await store.roll(notation, label);
       if (options?.closeOverlay !== false) {
-        close();
+        if (inArchive) {
+          setOverlay(null);
+          setEdge(null);
+          setRoomMenu(false);
+        } else {
+          close();
+        }
       }
       if (noteId) {
         const note = store.getSnapshot().notes.find((n) => n.id === noteId);
@@ -655,6 +671,7 @@ function BoardInner({
       return dice;
     } catch (cause) {
       rollFromCorner.current = false;
+      archiveRollPendingRef.current = false;
       setError(errorText(cause));
       return null;
     } finally {
@@ -666,7 +683,7 @@ function BoardInner({
     setSavingRollNote(true);
     setError("");
     try {
-      const snapshotFile = shellKind === "terminal2d"
+      const snapshotFile = shellKind === "terminal2d" || archiveDiceActiveRef.current
         ? null
         : await scene?.captureDiceSnapshot?.().catch(() => null);
       let imagePath: string | null = null;
@@ -680,6 +697,7 @@ function BoardInner({
         }
       }
       setResult(null);
+      setArchiveDiceActive(false);
       scene?.dice?.tidyToCorner?.();
       const total = rollRecord.result.total;
       const title = rollRecord.label
@@ -1142,6 +1160,8 @@ function BoardInner({
     overlay,
   ]);
   const isArchiveView = route.kind === "archive";
+  isArchiveViewRef.current = isArchiveView;
+  archiveDiceActiveRef.current = archiveDiceActive;
   const readerNote = readerNoteId
     ? (state.notes.find((n) => n.id === readerNoteId) ?? null)
     : null;
@@ -1196,6 +1216,15 @@ function BoardInner({
       setQuickEdge(null);
     },
   );
+  useDismissStackEntry(
+    "archive-dice-overlay",
+    880,
+    Boolean(isArchiveView && archiveDiceActive && result?.result && !activeModal),
+    () => {
+      setResult(null);
+      setArchiveDiceActive(false);
+    },
+  );
   useEffect(() => {
     if (!scene?.onIndentRect) {
       setIndentRect(null);
@@ -1209,6 +1238,16 @@ function BoardInner({
   useEffect(() => {
     scene?.setRouteView?.(route.kind !== "home");
   }, [scene, route.kind]);
+  useEffect(() => {
+    if (!isArchiveView) {
+      archiveRollPendingRef.current = false;
+      if (archiveDiceActiveRef.current) {
+        archiveDiceActiveRef.current = false;
+        setArchiveDiceActive(false);
+        setResult(null);
+      }
+    }
+  }, [isArchiveView]);
   useEffect(() => {
     scene?.setLinkStart?.(linkStart);
     if (!linkStart) scene?.rope?.highlight?.(null);
@@ -1230,9 +1269,20 @@ function BoardInner({
     );
     const fromCorner = rollFromCorner.current;
     rollFromCorner.current = false;
+    if (isArchiveViewRef.current) {
+      const isOwnRoll = !incoming.actor_id || incoming.actor_id === session.user.id;
+      if (archiveRollPendingRef.current && isOwnRoll) {
+        archiveRollPendingRef.current = false;
+        setArchiveDiceActive(true);
+        setResult(incoming);
+      }
+      return;
+    }
+    archiveRollPendingRef.current = false;
+    setArchiveDiceActive(false);
     if (scene && shellKind === "counter3d") scene.dice.throw(state.roll, material, { fromCorner });
     else setResult(state.roll);
-  }, [state.roll, scene, material, shellKind]);
+  }, [state.roll, scene, material, shellKind, session.user.id]);
   const hoverNote = state.notes.find((n) => n.id === hovered) ?? null;
   const pullNote = archivePullId
     ? (state.notes.find((n) => n.id === archivePullId) ?? null)
@@ -1333,6 +1383,15 @@ function BoardInner({
   const resultOpen = Boolean(result?.result && !activeModal && !isArchiveView);
   const resultPresence = usePresence(resultOpen, 155);
   const resultShown = usePreservedValue(result, resultOpen);
+  const archivePhysicalDiceOpen = Boolean(
+    shellKind === "counter3d" &&
+      isArchiveView &&
+      archiveDiceActive &&
+      result?.result &&
+      !activeModal,
+  );
+  const archivePhysicalDicePresence = usePresence(archivePhysicalDiceOpen, 155);
+  const archivePhysicalDiceShown = usePreservedValue(result, archivePhysicalDiceOpen);
   const readerPresence = usePresence(readerOpen, 185);
   const readerShown = usePreservedValue(readerNote, readerOpen);
   const zoomPillOpen = Boolean(
@@ -1748,7 +1807,9 @@ function BoardInner({
           lastRoll={state.roll}
           recentRolls={rollHistory}
           chatMessages={terminalChatMessages}
-          activeDiceRoll={result?.result ? result : null}
+          activeDiceRoll={
+            isArchiveView && archiveDiceActive ? null : result?.result ? result : null
+          }
           diceOverlayHidden={Boolean(activeModal || isArchiveView)}
           savingRollNote={savingRollNote}
           musicPlaying={Boolean(state.music.playing && state.music.activeTrackId)}
@@ -2455,7 +2516,7 @@ function BoardInner({
                 ? "RNG_SIM // 终端模拟骰子"
                 : "投掷骰子"
           }
-          onClose={close}
+          onClose={() => setOverlay(null)}
           indentRect={activeIndentRect}
           exiting={dicePresence.state === "exiting"}
           overMap={mapOpen && effectiveSurfaceMode === "physical"}
@@ -2676,6 +2737,62 @@ function BoardInner({
             归拢
           </button>
         </div>
+      )}
+      {shellKind === "terminal2d" &&
+        isArchiveView &&
+        archiveDiceActive &&
+        result?.result && (
+          <div
+            className="term-ascii-dice-archive-stage"
+            style={
+              activeIndentRect
+                ? {
+                    left: `${activeIndentRect.left}px`,
+                    top: `${activeIndentRect.top}px`,
+                    width: `${activeIndentRect.width}px`,
+                    height: `${activeIndentRect.height}px`,
+                    right: "auto",
+                    bottom: "auto",
+                  }
+                : undefined
+            }
+          >
+            <TerminalAsciiDiceLayer
+              roll={result}
+              canSave={room.role !== "observer"}
+              saving={savingRollNote}
+              interactive={!activeModal}
+              hidden={Boolean(activeModal)}
+              onReroll={(notation, label) => {
+                void roll(notation, label, undefined, false, {
+                  closeOverlay: false,
+                });
+              }}
+              onSaveNote={(record) => void saveRollAsPolaroid(record)}
+              onClear={() => {
+                setResult(null);
+                setArchiveDiceActive(false);
+              }}
+            />
+          </div>
+        )}
+      {archivePhysicalDicePresence.mounted && archivePhysicalDiceShown?.result && (
+        <ArchivePhysicalDiceBar
+          roll={archivePhysicalDiceShown}
+          canSave={room.role !== "observer"}
+          saving={savingRollNote}
+          rolling={rolling}
+          indentRect={activeIndentRect}
+          exiting={archivePhysicalDicePresence.state === "exiting"}
+          onReroll={(notation, label) => {
+            void roll(notation, label, undefined, false, { closeOverlay: false });
+          }}
+          onSaveNote={(record) => void saveRollAsPolaroid(record)}
+          onClose={() => {
+            setResult(null);
+            setArchiveDiceActive(false);
+          }}
+        />
       )}
     </>
   );

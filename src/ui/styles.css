@@ -1392,6 +1392,9 @@ h3 {
   mix-blend-mode: var(--tray-blend);
   opacity: var(--tray-ui-opacity);
 }
+.in-frame-term-title {
+  display: none;
+}
 .in-frame-back {
   font-family: var(--font-display);
   font-size: 12px;
@@ -4185,6 +4188,116 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .dice-result.over-map button {
   border-bottom-color: rgba(34, 29, 23, 0.36);
 }
+.dice-result.over-archive {
+  z-index: 146;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: min(92vw, 760px);
+  white-space: normal;
+  padding: 8px 14px;
+  gap: 10px 14px;
+  background: rgba(247, 242, 232, 0.96);
+  border: 1px solid rgba(34, 29, 23, 0.24);
+  border-radius: 4px;
+  box-shadow:
+    0 10px 28px rgba(18, 14, 10, 0.24),
+    0 1px 0 rgba(255, 255, 255, 0.72) inset;
+  color: rgba(28, 23, 18, 0.94);
+  text-shadow: none;
+  mix-blend-mode: normal;
+  opacity: 1;
+  backdrop-filter: blur(8px);
+}
+:root[data-tray-tone="dark"] .dice-result.over-archive {
+  background: rgba(20, 29, 24, 0.95);
+  border-color: rgba(224, 214, 192, 0.24);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.45),
+    0 1px 0 rgba(255, 250, 235, 0.08) inset;
+  color: rgba(242, 236, 224, 0.96);
+}
+.dice-result.over-archive .dice-result-readout,
+.dice-result.over-archive strong,
+.dice-result.over-archive button {
+  color: inherit;
+}
+.dice-result.over-archive .dice-result-sep {
+  background: currentColor;
+  opacity: 0.22;
+}
+.dice-result.over-archive button {
+  border-bottom-color: currentColor;
+}
+.archive-dice-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.archive-dice-label {
+  font-style: normal;
+  font-weight: 600;
+  margin-right: 4px;
+}
+.archive-dice-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.archive-die-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(34, 29, 23, 0.22);
+  background: rgba(34, 29, 23, 0.06);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-tray-tone="dark"] .archive-die-chip {
+  border-color: rgba(235, 225, 204, 0.24);
+  background: rgba(255, 248, 232, 0.08);
+}
+.archive-die-chip small {
+  font-size: 9.5px;
+  opacity: 0.68;
+}
+.archive-die-chip b {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.archive-die-chip.is-rolling {
+  opacity: 0.85;
+  transform: translateY(-1px);
+}
+.archive-die-chip.is-dropped {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.archive-die-chip.is-crit {
+  border-color: rgba(36, 128, 72, 0.62);
+  background: rgba(36, 128, 72, 0.14);
+}
+.archive-die-chip.is-fumble {
+  border-color: rgba(182, 54, 48, 0.62);
+  background: rgba(182, 54, 48, 0.14);
+}
+.archive-die-more {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.72;
+}
+.archive-dice-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
 
 /* ---------- In-Tray Event Clock Control Bar & Linear Segmented Gauge ---------- */
 #ui-root > .tray-event-clock-stage {
@@ -6132,40 +6245,335 @@ body:has(.note-lightbox-overlay) .corner-bar,
 /* ==========================================================================
    Retro Sci-Fi Terminal OS (Full-Screen CRT Chassis + Desktop + DOS Console)
    ========================================================================== */
+@keyframes term-pulldown-enter {
+  from {
+    opacity: 0.72;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes term-pulldown-exit {
+  from {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes term-win-enter {
+  0% {
+    opacity: 0.55;
+    clip-path: inset(0 0 100% 0);
+    filter: brightness(1.36);
+  }
+  68% {
+    opacity: 1;
+    clip-path: inset(0 0 10% 0);
+    filter: brightness(1.1);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    filter: brightness(1);
+  }
+}
+@keyframes term-win-exit {
+  0% {
+    opacity: 1;
+    transform: scaleY(1);
+    filter: brightness(1);
+  }
+  62% {
+    opacity: 0.95;
+    transform: scaleY(0.06);
+    filter: brightness(1.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.02) scaleX(0.45);
+    filter: brightness(1.85);
+  }
+}
 :root[data-terminal-mode] .tray-overlay-stage {
   mix-blend-mode: normal;
   opacity: 1;
-  background: rgba(2, 6, 3, 0.56);
+  background: rgba(2, 6, 3, 0.44);
+}
+:root[data-terminal-mode] .tray-overlay-stage[data-term-kind="pulldown"] {
+  background: rgba(2, 6, 3, 0.14);
 }
 :root[data-terminal-mode] .tray-overlay-panel {
   background: var(--term-bg, #030a05);
   border: 1.5px solid var(--term-ink, #3dff7f);
   box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.9),
-    0 18px 44px rgba(0, 0, 0, 0.72),
-    0 0 22px var(--term-glow, rgba(61, 255, 127, 0.2));
-  padding: 14px 16px;
+    4px 4px 0 rgba(0, 0, 0, 0.88),
+    0 0 20px var(--term-glow, rgba(61, 255, 127, 0.2));
+  padding: 0;
+  font-family: var(--font-mono);
+  animation: term-win-enter 0.14s steps(6, end);
+}
+:root[data-terminal-mode][data-crt-glow="off"] .tray-overlay-panel {
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.9);
+}
+:root[data-terminal-mode] .tray-overlay-panel > .tray-overlay-body {
+  padding: 12px 14px 14px;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="window"] > .tray-overlay-head,
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="window"] .note-reader-head {
+  align-items: center;
+  padding: 6px 10px 6px 12px;
+  margin-bottom: 0;
+  background: var(--term-ink, #3dff7f);
+  color: var(--term-bg, #030a05);
+  border-bottom: 1.5px solid var(--term-ink, #3dff7f);
+  text-shadow: none;
+  cursor: grab;
+  user-select: none;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-dragging="true"] {
+  box-shadow:
+    7px 7px 0 rgba(0, 0, 0, 0.92),
+    0 0 26px var(--term-glow, rgba(61, 255, 127, 0.28));
+  user-select: none;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-dragging="true"] .tray-overlay-head {
+  cursor: grabbing;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="window"] > .tray-overlay-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--term-bg, #030a05);
+  text-shadow: none;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="window"] > .tray-overlay-head h2 > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="window"] > .tray-overlay-head .tray-overlay-close {
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--term-bg, #030a05) 42%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--term-bg, #030a05);
+  text-shadow: none;
+  flex-shrink: 0;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="window"] > .tray-overlay-head .tray-overlay-close:hover {
+  background: var(--term-bg, #030a05);
+  color: var(--term-ink, #3dff7f);
+  border-color: var(--term-bg, #030a05);
+}
+:root[data-terminal-mode] .term-win-grip {
+  flex-shrink: 0;
+  letter-spacing: 0;
+  opacity: 0.92;
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader {
+  padding: 0;
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader > .tray-overlay-body {
+  padding: 0;
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-kicker {
+  color: var(--term-bg, #030a05);
+  text-shadow: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-head-actions {
+  gap: 6px;
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-action-btn,
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-edit-btn,
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-head .tray-overlay-close {
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--term-bg, #030a05) 50%, transparent);
+  background: transparent;
+  color: var(--term-bg, #030a05);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-shadow: none;
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-action-btn:hover,
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-edit-btn:hover,
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-head .tray-overlay-close:hover {
+  background: var(--term-bg, #030a05);
+  color: var(--term-ink, #3dff7f);
+  border-color: var(--term-bg, #030a05);
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-action-btn.danger {
+  background: var(--term-alert, #ff5c54);
+  color: #050505;
+  border-color: var(--term-bg, #030a05);
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-reader .note-reader-scroll {
+  padding: 12px 16px 16px;
+}
+/* Top-Bar Anchored Retro OS Pulldowns (Room / Audio / Campaign Clock) */
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"] {
+  top: 0;
+  bottom: auto;
+  max-height: calc(100% - 12px);
+  border-top: 0;
+  animation: term-pulldown-enter 0.12s steps(5, end);
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"][data-term-anchor="left"] {
+  left: 8px;
+  right: auto;
+  width: min(312px, calc(100% - 16px));
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"][data-term-anchor="right"] {
+  right: 8px;
+  left: auto;
+  width: min(368px, calc(100% - 16px));
+}
+:root[data-terminal-mode] .tray-overlay-panel.tray-overlay-music[data-term-kind="pulldown"] {
+  width: min(392px, calc(100% - 16px));
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"] > .tray-overlay-head {
+  align-items: center;
+  padding: 5px 9px 5px 10px;
+  margin-bottom: 0;
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 12%, var(--term-bg, #030a05));
+  border-bottom: 1px dashed var(--term-line, rgba(61, 255, 127, 0.44));
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"] > .tray-overlay-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--term-ink, #3dff7f);
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"] > .tray-overlay-head h2 > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"] > .tray-overlay-head .tray-overlay-close {
+  padding: 1px 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--term-ink, #3dff7f);
+  flex-shrink: 0;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"] > .tray-overlay-head .tray-overlay-close:hover {
+  background: var(--term-ink, #3dff7f);
+  color: var(--term-bg, #030a05);
+  text-shadow: none;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"] > .tray-overlay-body {
+  padding: 10px 12px 12px;
+}
+/* Terminal CRT Exit Kinematics (override physical slide-down) */
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"].exiting,
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="pulldown"][data-state="exiting"] {
+  animation: term-pulldown-exit 0.11s steps(4, end) forwards !important;
+}
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="window"].exiting,
+:root[data-terminal-mode] .tray-overlay-panel[data-term-kind="window"][data-state="exiting"] {
+  animation: term-win-exit 0.14s cubic-bezier(0.4, 0, 1, 1) forwards !important;
 }
 :root[data-terminal-mode] .in-frame-stage {
   background: var(--term-bg, #030a05);
   border: 1.5px solid var(--term-ink, #3dff7f);
   border-radius: 0;
   color: var(--term-ink, #3dff7f);
+  font-family: var(--font-mono);
   box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.92),
-    0 18px 44px rgba(0, 0, 0, 0.72),
-    0 0 22px var(--term-glow);
+    4px 4px 0 rgba(0, 0, 0, 0.88),
+    0 0 20px var(--term-glow);
+  animation: term-win-enter 0.14s steps(6, end);
+}
+:root[data-terminal-mode] .in-frame-stage.exiting,
+:root[data-terminal-mode] .in-frame-stage[data-state="exiting"] {
+  animation: term-win-exit 0.14s cubic-bezier(0.4, 0, 1, 1) forwards !important;
 }
 :root[data-terminal-mode] .in-frame-corners {
   mix-blend-mode: normal;
   opacity: 1;
-  padding: 8px 14px;
-  border-bottom: 1px dashed var(--term-line);
-  background: color-mix(in srgb, var(--term-ink, #3dff7f) 10%, var(--term-bg, #030a05));
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1.5px solid var(--term-ink, #3dff7f);
+  background: var(--term-ink, #3dff7f);
+  color: var(--term-bg, #030a05);
+  text-shadow: none;
+}
+:root[data-terminal-mode] .in-frame-term-title {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--term-bg, #030a05);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 :root[data-terminal-mode] .in-frame-back,
 :root[data-terminal-mode] .in-frame-close {
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--term-bg, #030a05) 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--term-bg, #030a05);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-shadow: none;
+}
+:root[data-terminal-mode] .in-frame-back:hover,
+:root[data-terminal-mode] .in-frame-close:hover {
+  background: var(--term-bg, #030a05);
   color: var(--term-ink, #3dff7f);
+  border-color: var(--term-bg, #030a05);
+}
+:root[data-terminal-mode] .paper-dialog {
+  background: var(--term-bg, #030a05);
+  color: var(--term-ink, #3dff7f);
+  border: 1.5px solid var(--term-ink, #3dff7f);
+  border-radius: 0;
+  box-shadow:
+    4px 4px 0 rgba(0, 0, 0, 0.88),
+    0 0 20px var(--term-glow);
+  font-family: var(--font-mono);
+  animation: term-win-enter 0.14s steps(6, end);
+}
+:root[data-terminal-mode] .paper-dialog.exiting,
+:root[data-terminal-mode] .paper-dialog[data-state="exiting"] {
+  animation: term-win-exit 0.14s cubic-bezier(0.4, 0, 1, 1) forwards !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-terminal-mode] .tray-overlay-panel,
+  :root[data-terminal-mode] .in-frame-stage,
+  :root[data-terminal-mode] .paper-dialog,
+  .term-archive-stage,
+  .term-os-clock-popover,
+  .term-ascii-dice-bar {
+    animation: none !important;
+  }
 }
 :root[data-terminal-mode] .in-frame-scroll {
   padding: 18px clamp(18px, 3vw, 36px) 28px;
@@ -6195,7 +6603,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
   background: rgba(2, 6, 3, 0.72);
   font-family: var(--font-mono);
   color: var(--term-ink, #3dff7f);
-  animation: in-frame-enter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: term-win-enter 0.14s steps(6, end);
 }
 .term-archive-stage.exiting,
 .term-archive-stage[data-state="exiting"] {
@@ -7505,6 +7913,17 @@ body:has(.note-lightbox-overlay) .corner-bar,
   pointer-events: none;
   overflow: hidden;
 }
+#ui-root > .term-ascii-dice-archive-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 146;
+  pointer-events: none;
+  overflow: hidden;
+}
+.term-ascii-dice-archive-stage .term-ascii-dice-bar {
+  bottom: 18px;
+  max-width: calc(100% - 36px);
+}
 .term-ascii-dice-overlay.non-interactive,
 .term-ascii-dice-overlay.non-interactive * {
   pointer-events: none !important;
@@ -7564,7 +7983,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: var(--term-ink, #3dff7f);
   font-family: var(--font-mono);
   font-size: 11.5px;
-  animation: in-frame-enter 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: term-win-enter 0.14s steps(6, end);
 }
 .term-ascii-dice-bar.docked {
   position: static;
@@ -9803,10 +10222,11 @@ body:has(.note-lightbox-overlay) .corner-bar,
   background: var(--term-bg, #030a05);
   border: 1.5px solid var(--term-ink, #3dff7f);
   box-shadow:
-    0 14px 36px rgba(0, 0, 0, 0.8),
+    4px 4px 0 rgba(0, 0, 0, 0.86),
     0 0 18px var(--term-glow);
   color: var(--term-ink, #3dff7f);
   font-family: var(--font-mono);
+  animation: term-pulldown-enter 0.11s steps(5, end);
 }
 .term-os-clock-popover-head {
   display: flex;
