@@ -1,7 +1,7 @@
 export interface ThemeDiagnosticsSlice {
   worldId: string;
-  renderStyle: string;
-  compositeMode?: string;
+  shellKind?: string;
+  presetId?: string;
   surfaceVersion?: number;
 }
 

@@ -26,6 +26,7 @@ import type {
   SheetVisibility,
 } from "../domain/types";
 import "../plugins/genericPlugin";
+import { PvcIdCard } from "./PvcIdCard";
 
 export type SheetDrawerDetent = "parked" | "compact" | "full";
 
@@ -106,13 +107,6 @@ function displayNameForSheet(sheet: SheetEnvelope): string {
   return sheet.name;
 }
 
-function displayPortraitUrl(sheet: SheetEnvelope): string | null {
-  if (sheet.visibility === "gm_only") {
-    return sheet.secretOverlay?.secretPortraitUrl ?? sheet.portraitUrl ?? null;
-  }
-  return sheet.portraitUrl ?? null;
-}
-
 function displayCoreFields(sheet: SheetEnvelope) {
   if (sheet.visibility === "gm_only") {
     const sec = sheet.secretOverlay?.secretCore ?? {};
@@ -151,6 +145,7 @@ export function SheetDrawerShell({
   onRoll,
   onFocusDrawer,
   drawerRef,
+  openRequest,
 }: {
   store: SheetStore;
   detent: SheetDrawerDetent;
@@ -164,6 +159,7 @@ export function SheetDrawerShell({
   onRoll: (payload: SheetRollPayload) => void;
   onFocusDrawer?: () => void;
   drawerRef?: RefObject<HTMLElement | null>;
+  openRequest?: { sheetId: string } | null;
 }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const effectiveRole: SheetRole =
@@ -216,6 +212,25 @@ export function SheetDrawerShell({
     }
     return snap.sheets.filter((sheet) => sheet.kind !== "crew");
   }, [snap.sheets, activeTab, userId, demo]);
+
+  useEffect(() => {
+    if (!openRequest) return;
+    const sheet = store.getSnapshot().sheets.find(
+      (item) => item.id === openRequest.sheetId,
+    );
+    if (!sheet) return;
+    if (effectiveRole !== "gm" && sheet.visibility !== "revealed") return;
+    let nextTab: DrawerTabId = "all";
+    if (sheet.kind === "crew") {
+      nextTab = "crew";
+    } else if (effectiveRole === "gm") {
+      nextTab = sheet.kind === "pc" ? "pcs" : "dossiers";
+    } else if (effectiveRole === "player") {
+      nextTab = isOwnPc(sheet, userId, demo) ? "my_pc" : "others";
+    }
+    setActiveTab(nextTab);
+    store.selectSheet(sheet.id);
+  }, [openRequest, store, effectiveRole, userId, demo]);
 
   const activeSheet = useMemo(() => {
     if (!tabSheets.length) return null;
@@ -507,8 +522,6 @@ export function SheetDrawerShell({
       </aside>
     );
   }
-
-  const activePortrait = activeSheet ? displayPortraitUrl(activeSheet) : null;
 
   return (
     <aside
@@ -809,69 +822,28 @@ export function SheetDrawerShell({
 
         {activeSheet && normalized && (
           <div className="sheet-card-detail">
-            <section className="sheet-profile-card">
-              <div className="sheet-portrait-wrap">
-                {activePortrait ? (
-                  <img
-                    src={activePortrait}
-                    alt={displayNameForSheet(activeSheet)}
-                    className="sheet-portrait-img"
+            <PvcIdCard sheet={activeSheet} />
+            <div className="sheet-id-actions">
+              {canEditActive && detent === "full" && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="sheet-file-input"
+                    onChange={(event) => void handlePortraitPick(event)}
                   />
-                ) : (
-                  <div className="sheet-portrait-placeholder" aria-hidden="true">
-                    {displayNameForSheet(activeSheet).slice(0, 2)}
-                  </div>
-                )}
-                {canEditActive && detent === "full" && (
-                  <>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="sheet-file-input"
-                      onChange={(event) => void handlePortraitPick(event)}
-                    />
-                    <button
-                      type="button"
-                      className="sheet-portrait-upload-btn"
-                      disabled={uploadingPortrait}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {uploadingPortrait ? "上传中…" : "更换立绘"}
-                    </button>
-                  </>
-                )}
-              </div>
-
-              <div className="sheet-profile-meta">
-                <div className="sheet-meta-badges">
-                  <span className={`sheet-kind-badge sheet-kind--${activeSheet.kind}`}>
-                    {KIND_LABEL[activeSheet.kind]}
-                  </span>
-                  {activeSheet.visibility === "gm_only" && (
-                    <span className="sheet-secret-pill">仅 GM 可见</span>
-                  )}
-                  {activeSheet.coreData.threatTag && (
-                    <span className="sheet-threat-pill">
-                      {activeSheet.coreData.threatTag}
-                    </span>
-                  )}
-                </div>
-                <h3 className="sheet-name-heading">
-                  {displayNameForSheet(activeSheet)}
-                </h3>
-                {displayCoreFields(activeSheet).subtitle && (
-                  <p className="sheet-subtitle-line">
-                    {displayCoreFields(activeSheet).subtitle}
-                  </p>
-                )}
-                {detent === "compact" && displayCoreFields(activeSheet).intro && (
-                  <p className="sheet-intro-snippet">
-                    {displayCoreFields(activeSheet).intro}
-                  </p>
-                )}
-              </div>
-            </section>
+                  <button
+                    type="button"
+                    className="sheet-portrait-upload-btn"
+                    disabled={uploadingPortrait}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {uploadingPortrait ? "上传中…" : "更换立绘"}
+                  </button>
+                </>
+              )}
+            </div>
 
             {detent === "full" && effectiveRole === "gm" && !readOnly && (
               <section className="sheet-gm-controls">

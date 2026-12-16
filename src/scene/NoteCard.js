@@ -20,12 +20,10 @@ import {
   notePaperNormalMap,
   getDiceButtonUvRect,
   getClockStepUvRectsList,
-  buildNoteCardTextureKey,
 } from "../features/polaroids/noteTexture.js";
 import { createNoteBurnHooks } from "../features/polaroids/noteBurnHooks.js";
 import { fitScaleInWell, wellSeatOffsetZ } from "./ArchiveWell.js";
 import { gsap, whenMotion } from "../shared/motion.js";
-export { buildNoteCardTextureKey };
 export class NoteCard {
   constructor(ctx, note, width) {
     this.ctx = ctx;
@@ -114,14 +112,17 @@ export class NoteCard {
     const isIdCard = note.cardStyle === "id_card";
     const terminalMode = this.ctx.surfaceInk?.terminalMode ?? null;
     const terminalPalette = this.ctx.surfaceInk?.terminalPalette ?? null;
-    const renderStyle = this.ctx.surfaceInk?.renderStyle ?? "default";
-    const isNoirComic = renderStyle === "noir_comic";
     this.pin.visible = !isIdCard && !terminalMode;
-    const key = buildNoteCardTextureKey(
-      note,
+    const key = JSON.stringify([
+      note.title,
+      note.body,
+      note.cardStyle,
+      note.color,
+      note.capabilities,
+      note.imageUrl,
       this.activeClockCapId,
-      this.ctx.surfaceInk,
-    );
+      terminalMode,
+    ]);
     if (key !== this.textureKey) {
       this.textureKey = key;
       this.texture?.dispose();
@@ -129,12 +130,10 @@ export class NoteCard {
         activeClockCapId: this.activeClockCapId,
         terminalMode,
         terminalPalette,
-        renderStyle,
       };
       this.texture = createNoteTexture(note, null, texOpts);
       this.material.map = this.texture;
-      this.material.roughnessMap =
-        terminalMode || isNoirComic ? null : noteRoughnessMap(note, false);
+      this.material.roughnessMap = terminalMode ? null : noteRoughnessMap(note, false);
       const isPolaroid = note.cardStyle === "polaroid";
       if (terminalMode) {
         this.material.emissiveMap = this.texture;
@@ -145,15 +144,6 @@ export class NoteCard {
         this.material.clearcoatRoughness = 0.16;
         this.material.envMapIntensity = 1.1;
         this.material.normalScale.set(0.015, 0.015);
-      } else if (isNoirComic) {
-        this.material.emissiveMap = null;
-        this.material.emissive.set("#000000");
-        this.material.emissiveIntensity = 1;
-        this.material.roughness = 0.92;
-        this.material.clearcoat = 0.0;
-        this.material.clearcoatRoughness = 0.5;
-        this.material.envMapIntensity = 0.7;
-        this.material.normalScale.set(0.08, 0.08);
       } else {
         this.material.emissiveMap = null;
         this.material.emissive.set("#000000");
@@ -179,11 +169,6 @@ export class NoteCard {
           this.material.map = this.texture;
           if (terminalMode) {
             this.material.emissiveMap = this.texture;
-          } else if (isNoirComic) {
-            this.material.roughnessMap = null;
-            this.material.roughness = 0.92;
-            this.material.clearcoat = 0.0;
-            this.material.envMapIntensity = 0.7;
           } else {
             this.material.roughnessMap = noteRoughnessMap(note, true);
             this.material.roughness = isIdCard ? 0.26 : isPolaroid ? 0.44 : 0.64;

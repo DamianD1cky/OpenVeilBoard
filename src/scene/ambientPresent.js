@@ -1,14 +1,11 @@
 import { Matrix4 } from "../engine/math.js";
 import { UniformBlock, UniformLayout } from "../engine/uniforms.js";
 import { COMMON } from "../engine/wgsl.js";
-import { DEFAULT_COMIC_PARAMS, comicPostWgsl } from "./comicPostWgsl.js";
 import { GOBO_WGSL } from "./gobo.js";
 
 const LAYOUT = new UniformLayout(`AmbientPresent`, [
   [`inverseViewProjection`, `mat4x4f`],
   [`exposure`, `f32`],
-  [`comicParams`, `vec4f`],
-  [`cameraPlanes`, `vec2f`],
 ]);
 
 const PRESENT = `
@@ -31,22 +28,11 @@ fn toneAmbient(color: vec3f) -> vec3f {
   return sRGBTransferOETF(acesFilmicToneMapping(color, present.exposure));
 }`;
 
-const PRESENT_NOIR = `${PRESENT}
-${comicPostWgsl({ depthVar: "sceneDepth", samples: 1 })}`;
-
 const FULLSCREEN = `${COMMON}
 ${PRESENT.replaceAll("@group(3)", "@group(0)")}
 @fragment fn fs(in: FullscreenOut) -> @location(0) vec4f {
   let pixel = vec2i(in.clip.xy);
   return vec4f(toneAmbient(ambientColor(pixel, textureLoad(sceneDepth, pixel, 0))), 1.0);
-}`;
-
-const FULLSCREEN_NOIR = `${COMMON}
-${PRESENT_NOIR.replaceAll("@group(3)", "@group(0)")}
-@fragment fn fs(in: FullscreenOut) -> @location(0) vec4f {
-  let pixel = vec2i(in.clip.xy);
-  let color = ambientColor(pixel, textureLoad(sceneDepth, pixel, 0));
-  return vec4f(comicApplyNoirPass(color, present.exposure, pixel, present.cameraPlanes, present.comicParams), 1.0);
 }`;
 
 const DUST = `
@@ -56,17 +42,6 @@ const DUST = `
   let background = ambientColor(pixel, depth);
   let dust = outputColor.rgb * goboTint(positionWorld) * outputColor.a;
   out.output = vec4f(max(toneAmbient(background + dust) - toneAmbient(background), vec3f(0.0)), 1.0);
-`;
-
-const DUST_NOIR = `
-  let pixel = vec2i(fragCoord.xy);
-  let depth = textureLoad(sceneDepth, pixel, 0);
-  if (fragCoord.z > depth) { discard; }
-  let background = ambientColor(pixel, depth);
-  let dust = outputColor.rgb * goboTint(positionWorld) * outputColor.a;
-  let delta = comicCelHalftone(background + dust, present.exposure, vec2f(pixel), present.comicParams)
-    - comicCelHalftone(background, present.exposure, vec2f(pixel), present.comicParams);
-  out.output = vec4f(max(delta, vec3f(0.0)), 1.0);
 `;
 
 export class AmbientPresent {
@@ -88,22 +63,10 @@ export class AmbientPresent {
     });
   }
 
-  render(
-    scene,
-    camera,
-    target,
-    gobo,
-    prepared,
-    dust,
-    color = target.texture,
-    renderStyle = "default",
-  ) {
+  render(scene, camera, target, gobo, prepared, dust, color = target.texture) {
     const renderer = this.renderer;
-    const isNoir = renderStyle === "noir_comic";
     this.block.set(`inverseViewProjection`, this.inverse.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse));
     this.block.set(`exposure`, renderer.exposure);
-    this.block.set(`comicParams`, DEFAULT_COMIC_PARAMS);
-    this.block.set(`cameraPlanes`, [camera.near ?? 0.1, camera.far ?? 100]);
     const [goboBuffer, goboView, goboSampler] = gobo.resources;
     const colorView = renderer.textureView(color);
     const { depthView } = renderer.ensureTarget(target);
@@ -126,20 +89,16 @@ export class AmbientPresent {
         });
       }
       drawOverlay = renderer.prepareOverlay(prepared, scene, camera, dust, {
-        id: isNoir ? `ambient-dust:noir_comic` : `ambient-dust`,
+        id: `ambient-dust`,
         kind: `color`,
         outputs: [{ name: `output`, type: `vec4f` }],
-        write: isNoir ? DUST_NOIR : DUST,
-        sceneHook: {
-          wgsl: isNoir ? PRESENT_NOIR : PRESENT,
-          layout: this.overlayLayout,
-          bindGroup: this.overlayGroup,
-        },
+        write: DUST,
+        sceneHook: { wgsl: PRESENT, layout: this.overlayLayout, bindGroup: this.overlayGroup },
       });
     }
     renderer.fullscreen(null, {
-      id: isNoir ? `ambient-present:noir_comic` : `ambient-present`,
-      fragment: isNoir ? FULLSCREEN_NOIR : FULLSCREEN,
+      id: `ambient-present`,
+      fragment: FULLSCREEN,
       bindings: [goboBuffer.buffer, goboView, goboSampler, uniform, colorView, depthView],
       drawOverlay,
     });

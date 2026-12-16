@@ -113,17 +113,11 @@ function Application({
               sceneDiag?.surface?.surfaceVersion ??
               registered.theme.surfaceVersion ??
               0,
-            compositeMode:
-              sceneDiag?.render?.compositeMode ??
-              registered.theme.compositeMode ??
-              registered.theme.renderStyle,
           }
         : sceneDiag
           ? {
               worldId: sceneDiag.surface?.worldId ?? "physical",
-              renderStyle: sceneDiag.surface?.renderStyle ?? "default",
               surfaceVersion: sceneDiag.surface?.surfaceVersion ?? 0,
-              compositeMode: sceneDiag.render?.compositeMode ?? "default",
             }
           : null;
       return {

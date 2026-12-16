@@ -101,7 +101,7 @@ export class ArchiveWell {
           : "← 返回台面"
         : isTerminal
           ? `[ ARCHIVE :: ${String(count).padStart(2, "0")} ]`
-          : `便签盒 · ${String(count).padStart(2, "0")}`,
+          : "归档盒",
       ink,
       false,
       shadow,
@@ -174,7 +174,7 @@ export class ArchiveWell {
     this.stamp.draw(
       isTerminal
         ? `[ ARCHIVE :: ${String(count).padStart(2, "0")} ]`
-        : `便签盒 · ${String(count).padStart(2, "0")}`,
+        : "归档盒",
       ink,
       false,
       shadow,

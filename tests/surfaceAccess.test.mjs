@@ -9,7 +9,6 @@ import { createBoardStore } from "../src/domain/boardStore.ts";
 import { defaultCampaignClock } from "../src/features/campaign/domain/campaignClock.ts";
 import { defaultRoomMusic } from "../src/features/audio/roomMusic.ts";
 import {
-  DEFAULT_NOIR_COMIC_THEME,
   DEFAULT_SURFACE_THEME,
   DEFAULT_TERMINAL_THEME,
   loadThemeForRoomSurfaceMode,
@@ -218,14 +217,8 @@ test("saveScopedSurfaceTheme isolates per-room preferences without polluting LAS
     "counter3d",
   );
 
-  // Physical rooms allow switching locally between physical and noir_comic
-  saveScopedSurfaceTheme("room-phys", "physical", DEFAULT_NOIR_COMIC_THEME);
-  const loadedNoir = loadThemeForRoomSurfaceMode("room-phys", "physical");
-  assert.equal(resolveSurfaceTheme(loadedNoir).worldId, "noir_comic");
-  assert.equal(resolveSurfaceTheme(loadedNoir).shellKind, "counter3d");
-
-  // Terminal rooms reject physical/noir_comic saves
-  saveScopedSurfaceTheme("room-term", "terminal", DEFAULT_NOIR_COMIC_THEME);
+  // Terminal rooms reject physical saves
+  saveScopedSurfaceTheme("room-term", "terminal", DEFAULT_SURFACE_THEME);
   assert.equal(
     loadThemeForRoomSurfaceMode("room-term", "terminal").trayPreset,
     "crt_phosphor_amber",

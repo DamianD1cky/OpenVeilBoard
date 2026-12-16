@@ -1,0 +1,92 @@
+import type { SheetEnvelope, SheetKind, SheetRole } from "./types.ts";
+
+export const ID_CARD_KINDS: Record<
+  SheetKind,
+  { title: string; label: string; code: string }
+> = {
+  pc: { title: "角色登记证", label: "角色", code: "PC" },
+  crew: { title: "团队登记证", label: "团队", code: "TEAM" },
+  npc: { title: "人物登记证", label: "NPC", code: "NPC" },
+  danger: { title: "风险登记证", label: "危险因素", code: "RISK" },
+};
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function registrationNumber(id: string): string {
+  let hash = 2166136261;
+  for (const character of id) {
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0").toUpperCase();
+}
+
+export function getIdCardIdentity(sheet: SheetEnvelope) {
+  const privateCard = sheet.visibility === "gm_only";
+  const core = privateCard
+    ? (sheet.secretOverlay?.secretCore ?? {})
+    : sheet.coreData;
+  const modules = privateCard
+    ? (sheet.secretOverlay?.secretModules ?? {})
+    : sheet.modules;
+  const generic = modules.generic_attributes;
+  const rawItems =
+    generic && typeof generic === "object" && "items" in generic
+      ? generic.items
+      : null;
+  const attributes =
+    rawItems && typeof rawItems === "object" && !Array.isArray(rawItems)
+      ? Object.entries(rawItems)
+          .flatMap(([id, value]) => {
+            if (!value || typeof value !== "object") return [];
+            const item = value as Record<string, unknown>;
+            if (
+              !text(item.name) ||
+              typeof item.value !== "number" ||
+              !Number.isFinite(item.value)
+            )
+              return [];
+            return [
+              {
+                id,
+                name: text(item.name),
+                value: item.value,
+                max:
+                  typeof item.max === "number" && Number.isFinite(item.max)
+                    ? item.max
+                    : null,
+                sortOrder:
+                  typeof item.sortOrder === "number" ? item.sortOrder : 0,
+              },
+            ];
+          })
+          .sort(
+            (left, right) =>
+              left.sortOrder - right.sortOrder ||
+              left.id.localeCompare(right.id),
+          )
+      : [];
+  return {
+    name: privateCard ? text(core.name).trim() || sheet.name : sheet.name,
+    portraitUrl: privateCard
+      ? (sheet.secretOverlay?.secretPortraitUrl ?? sheet.portraitUrl)
+      : sheet.portraitUrl,
+    subtitle: text(core.subtitle),
+    intro: text(core.intro),
+    threatTag: text(core.threatTag),
+    serial: registrationNumber(sheet.id),
+    attributes,
+    privateCard,
+    ...ID_CARD_KINDS[sheet.kind],
+  };
+}
+
+export function visibleIdCards(
+  sheets: readonly SheetEnvelope[],
+  role: SheetRole,
+): SheetEnvelope[] {
+  return sheets.filter(
+    (sheet) => role === "gm" || sheet.visibility === "revealed",
+  );
+}

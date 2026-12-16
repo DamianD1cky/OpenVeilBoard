@@ -352,7 +352,7 @@ export function NoteReaderOverlay({
           <div className="note-reader-kicker">
             <span>{STYLE_LABELS[note.cardStyle] ?? "纸笺"}</span>
             {note.authorName && <span>· {note.authorName}</span>}
-            {note.archivedAt && <span>· 便签盒</span>}
+            {note.archivedAt && <span>· 归档盒</span>}
           </div>
           <div className="note-reader-head-actions">
             {canEdit && !sealed && onArchiveToggle && (
@@ -386,7 +386,7 @@ export function NoteReaderOverlay({
                       ? "放回台面（归档时清除的旧连线不会自动恢复）"
                       : relatedEdges.length > 0
                         ? `归档会清除 ${relatedEdges.length} 条关联连线，且恢复时不还原`
-                        : "归档到便签盒"
+                        : "归档到归档盒"
                   }
                   onClick={() => {
                     if (!note.archivedAt && relatedEdges.length > 0) {
@@ -702,7 +702,7 @@ export function NoteReaderOverlay({
                             onClick={() => onSelectLinkedNote(item.otherId)}
                             title={
                               item.otherArchived
-                                ? "对方已归档在便签盒中"
+                                ? "对方已收纳在归档盒中"
                                 : `聚焦查看「${item.otherTitle}」`
                             }
                           >

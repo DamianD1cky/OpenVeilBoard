@@ -282,7 +282,6 @@ function BoardInner({
     useState<IndentRect | null>(null);
   const resolvedSurface = resolveSurfaceTheme(surfaceTheme);
   const shellKind = resolvedSurface.shellKind as "counter3d" | "terminal2d";
-  const renderStyle = resolvedSurface.renderStyle as "default" | "noir_comic";
   const surfaceCopy = resolvedSurface.copy;
   const terminalMode = (resolvedSurface.tray.terminalMode ?? null) as
     | "green"
@@ -290,8 +289,8 @@ function BoardInner({
     | "ice"
     | null;
   useEffect(() => {
-    scene?.setSurfaceDescriptor?.({ shellKind, renderStyle });
-  }, [scene, shellKind, renderStyle]);
+    scene?.setSurfaceDescriptor?.({ shellKind });
+  }, [scene, shellKind]);
   useEffect(() => {
     if (!scene?.setPullScreenHandler) return;
     scene.setPullScreenHandler((shouldOpen: boolean | "prepare") => {
@@ -319,7 +318,7 @@ function BoardInner({
   }, [scene, onCloseAccount]);
   useEffect(() => {
     return () => {
-      scene?.setSurfaceDescriptor?.({ shellKind: "counter3d", renderStyle: "default" });
+      scene?.setSurfaceDescriptor?.({ shellKind: "counter3d" });
     };
   }, [scene]);
   const activeIndentRect = shellKind === "terminal2d"
@@ -350,6 +349,7 @@ function BoardInner({
     [mapOpen, setMapOpen] = useState(false),
     [mapMounted, setMapMounted] = useState(false);
   const [drawerDetent, setDrawerDetent] = useState<SheetDrawerDetent>("parked");
+  const [sheetOpenRequest, setSheetOpenRequest] = useState<{ sheetId: string } | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth : 1440,
   );
@@ -386,13 +386,12 @@ function BoardInner({
     registerThemeDiagnostics(() => ({
       worldId: resolvedSurface.worldId,
       shellKind,
-      renderStyle,
       presetId: resolvedSurface.presetId,
     }));
     return () => {
       registerThemeDiagnostics(null);
     };
-  }, [resolvedSurface.worldId, shellKind, renderStyle, resolvedSurface.presetId]);
+  }, [resolvedSurface.worldId, shellKind, resolvedSurface.presetId]);
   useEffect(() => {
     registerSurfaceDiagnostics(() => ({
       surfaceMode: effectiveSurfaceMode,
@@ -1912,7 +1911,6 @@ function BoardInner({
           hovered={hovered}
           disabled={activeModal}
           avoidZone={activeAvoidZones}
-          renderStyle={renderStyle}
         />
       )}
       {shellKind === "counter3d" && (
@@ -2103,7 +2101,7 @@ function BoardInner({
             </button>
           ))}
           <button onClick={() => setOverlay("clock")}>战役时钟</button>
-          <button onClick={() => navigateBoard("/archive")}>归档便签盒</button>
+          <button onClick={() => navigateBoard("/archive")}>归档盒</button>
           {state.notes
             .filter((n) => !n.archivedAt)
             .map((n) => (
@@ -2328,6 +2326,12 @@ function BoardInner({
         <ArchiveDrawer
           notes={state.notes}
           store={store}
+          sheetStore={sheetStore}
+          onOpenSheet={(sheetId) => {
+            close();
+            setSheetOpenRequest({ sheetId });
+            handleSheetDetentChange("full");
+          }}
           scene={shellKind === "terminal2d" ? null : scene}
           shellKind={shellKind}
           noteNoun={surfaceCopy.noteNoun}
@@ -2785,6 +2789,7 @@ function BoardInner({
       )}
       <SheetDrawerShell
         store={sheetStore}
+        openRequest={sheetOpenRequest}
         detent={drawerDetent}
         onDetentChange={handleSheetDetentChange}
         onExpandFromParked={handleExpandSheetFromParked}

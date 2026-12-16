@@ -811,7 +811,9 @@ export class Renderer {
           size,
           format: target.depthFormat,
           sampleCount: target.samples,
-          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+          usage:
+            GPUTextureUsage.RENDER_ATTACHMENT |
+            (target.samples > 1 ? 0 : GPUTextureUsage.TEXTURE_BINDING),
         })
       : null;
     gpu = {

@@ -1,4 +1,14 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
+import type { SheetStore } from "../features/sheets/domain/sheetStore";
+import type { SheetRole } from "../features/sheets/domain/types";
+import { visibleIdCards } from "../features/sheets/domain/idCard";
+import { ArchiveIdCards } from "../features/sheets/ui/ArchiveIdCards";
 import {
   useDismissStackEntry,
   useHasDismissStackProvider,
@@ -43,6 +53,8 @@ function formatArchiveTime(iso: string | null | undefined): string {
 
 export function ArchiveDrawer({
   store,
+  sheetStore,
+  onOpenSheet,
   notes,
   scene = null,
   shellKind = "counter3d",
@@ -55,6 +67,8 @@ export function ArchiveDrawer({
   exiting = false,
 }: {
   store: BoardStore;
+  sheetStore: SheetStore;
+  onOpenSheet: (sheetId: string) => void;
   notes: Note[];
   scene?: any;
   shellKind?: "counter3d" | "terminal2d";
@@ -67,6 +81,16 @@ export function ArchiveDrawer({
   exiting?: boolean;
 }) {
   const isTerminalShell = shellKind === "terminal2d";
+  const sheetSnapshot = useSyncExternalStore(
+    sheetStore.subscribe,
+    sheetStore.getSnapshot,
+  );
+  const sheetRole = sheetSnapshot.previewRole ?? (role as SheetRole);
+  const idCards = useMemo(
+    () => visibleIdCards(sheetSnapshot.sheets, sheetRole),
+    [sheetSnapshot.sheets, sheetRole],
+  );
+  const [section, setSection] = useState<"notes" | "ids">("notes");
   void noteNoun;
   const hasDismissStack = useHasDismissStackProvider();
   const [query, setQuery] = useState("");
@@ -121,9 +145,9 @@ export function ArchiveDrawer({
     }
     scene.setArchiveView(
       true,
-      pageItems.map((n) => n.id),
+      section === "notes" ? pageItems.map((n) => n.id) : [],
     );
-  }, [scene, visibleIdsKey, exiting]);
+  }, [scene, visibleIdsKey, exiting, section]);
 
   useEffect(() => {
     return () => {
@@ -162,6 +186,55 @@ export function ArchiveDrawer({
     }
   };
 
+  const catalogTabs = (
+    <div className="archive-catalog-tabs" role="tablist" aria-label="归档分类"
+      onKeyDown={(event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? "notes" : event.key === "End" ? "ids"
+          : section === "notes" ? "ids" : "notes";
+        setSection(next);
+        window.requestAnimationFrame(() => document.getElementById(`archive-${next}-tab`)?.focus());
+      }}>
+      <button type="button" role="tab" aria-selected={section === "notes"}
+        tabIndex={section === "notes" ? 0 : -1}
+        aria-controls="archive-notes-panel" id="archive-notes-tab" onClick={() => setSection("notes")}>
+        便签 <span>{totalArchived}</span>
+      </button>
+      <button type="button" role="tab" aria-selected={section === "ids"}
+        tabIndex={section === "ids" ? 0 : -1}
+        aria-controls="archive-ids-panel" id="archive-ids-tab" onClick={() => setSection("ids")}>
+        证件 <span>{idCards.length}</span>
+      </button>
+    </div>
+  );
+
+  if (section === "ids") {
+    const catalogStyle: CSSProperties | undefined = indentRect ? {
+      left: indentRect.left + 20,
+      top: indentRect.top + 20,
+      width: Math.max(240, indentRect.width - 40),
+      height: Math.max(240, indentRect.height - 40),
+      right: "auto",
+      bottom: "auto",
+    } : undefined;
+    return (
+      <div className={`archive-catalog-stage ${exiting ? "exiting" : ""}`}
+        style={catalogStyle} role="region" aria-label="归档盒"
+        onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+        <header className="archive-catalog-head">
+          <button type="button" onClick={onClose}>← 返回台面</button>
+          <strong>归档盒</strong>
+          {catalogTabs}
+          <button type="button" aria-label="关闭归档盒" onClick={onClose}>×</button>
+        </header>
+        <div id="archive-ids-panel" className="archive-id-panel" role="tabpanel" aria-labelledby="archive-ids-tab">
+          <ArchiveIdCards sheets={idCards} loading={sheetSnapshot.loading} error={sheetSnapshot.error} onOpen={onOpenSheet} />
+        </div>
+      </div>
+    );
+  }
+
   if (isTerminalShell) {
     const stageStyle: CSSProperties | undefined = indentRect
       ? {
@@ -180,7 +253,7 @@ export function ArchiveDrawer({
         data-state={exiting ? "exiting" : "open"}
         style={stageStyle}
         role="region"
-        aria-label={`归档目录 ARCHIVE.DIR，共 ${totalArchived} 份档案`}
+        aria-label={`归档盒 ARCHIVE.DIR，共 ${totalArchived} 份便签`}
         onPointerDown={(e) => {
           e.stopPropagation();
           if (e.target === e.currentTarget) onClose();
@@ -188,6 +261,7 @@ export function ArchiveDrawer({
       >
         <section
           className="term-archive-window"
+          id="archive-notes-panel"
           onPointerDown={(e) => e.stopPropagation()}
         >
           <header className="term-archive-titlebar">
@@ -216,6 +290,7 @@ export function ArchiveDrawer({
           </header>
 
           <div className="term-archive-toolbar">
+            {catalogTabs}
             <div className="term-archive-filters">
               <label className="term-archive-search">
                 <span className="term-archive-prompt">FIND&gt;</span>
@@ -465,9 +540,10 @@ export function ArchiveDrawer({
   return (
     <div
       className={`archive-tray-layer ${scene ? "mode-3d" : "mode-2d"} ${exiting ? "exiting" : ""}`}
+      id="archive-notes-panel"
       data-state={exiting ? "exiting" : "open"}
       role="region"
-      aria-label={`便签盒，共 ${totalArchived} 枚已归档便签`}
+      aria-label={`归档盒，共 ${totalArchived} 枚已归档便签`}
     >
       <header className="archive-tray-bar" style={barStyle}>
         <button
@@ -480,8 +556,9 @@ export function ArchiveDrawer({
 
         <div className="archive-bar-center">
           <span className="archive-bar-title">
-            便签盒 · {String(totalArchived).padStart(2, "0")}
+            归档盒
           </span>
+          {catalogTabs}
           <span
             className="archive-bar-hint"
             title="归档时会清除关联连线；恢复后便签回到台面，旧连线需按需重建"
@@ -545,7 +622,7 @@ export function ArchiveDrawer({
           <button
             type="button"
             className="archive-close-btn"
-            aria-label="关闭便签盒"
+            aria-label="关闭归档盒"
             onClick={onClose}
           >
             ×
@@ -563,12 +640,12 @@ export function ArchiveDrawer({
         <div className="archive-empty-whisper" style={emptyStyle}>
           <strong>
             {totalArchived === 0
-              ? "便签盒里还没有归档的线索"
+              ? "归档盒里还没有收纳的便签"
               : "没有匹配的归档便签"}
           </strong>
           <span>
             {totalArchived === 0
-              ? "将台面上的便签拖入右下角便签盒，即可整洁收存"
+              ? "将便签拖入右下角归档盒；角色证件可在「证件」栏查看"
               : "试试清空搜索词或切换能力筛选"}
           </span>
         </div>

@@ -59,7 +59,6 @@ export function FallbackBoard2D({
   hovered,
   disabled,
   avoidZone = null,
-  renderStyle = "default",
 }: {
   notes: Note[];
   edges: NoteEdge[];
@@ -69,7 +68,6 @@ export function FallbackBoard2D({
   hovered: string | null;
   disabled: boolean;
   avoidZone?: NormalizedRect | readonly NormalizedRect[] | null;
-  renderStyle?: "default" | "noir_comic";
 }) {
   const table = useRef<HTMLDivElement>(null);
   const [moving, setMoving] = useState<{
@@ -371,7 +369,7 @@ export function FallbackBoard2D({
               {note.cardStyle === "id_card" ? (
                 <img
                   className="id-card-surface"
-                  src={renderNotePreviewDataUrl(note, null, { renderStyle })}
+                  src={renderNotePreviewDataUrl(note)}
                   alt={note.title}
                   draggable={false}
                 />
@@ -486,7 +484,7 @@ export function FallbackBoard2D({
           <i className="archived-paper-stack" />
         )}
         <span>
-          便签盒 ·{" "}
+          归档盒 · 便签{" "}
           {String(notes.filter((n) => n.archivedAt).length).padStart(2, "0")}
         </span>
       </button>

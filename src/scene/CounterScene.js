@@ -73,7 +73,6 @@ export class CounterScene {
     this.layoutCam = new PerspectiveCamera(32, 1, 0.1, 80);
     this.routeActive = false;
     this.shellKind = "counter3d";
-    this.renderStyle = "default";
     this.uiActive = false;
     this.uiInspect = false;
     this.pendingSnapshot = null;
@@ -325,7 +324,7 @@ export class CounterScene {
       };
       document.fonts.addEventListener?.("loadingdone", scheduleFontRefresh);
       document.fonts.ready?.then(scheduleFontRefresh);
-      ensureWenKaiLoaded("便签盒返回台面机密封条紧急线索进度钟投掷满格后果已触发事件钟年月日0123456789AD");
+      ensureWenKaiLoaded("归档盒返回台面机密封条紧急线索进度钟投掷满格后果已触发事件钟年月日0123456789AD");
       this.cleanups.push(() => {
         clearTimeout(fontTimer);
         document.fonts.removeEventListener?.("loadingdone", scheduleFontRefresh);
@@ -371,6 +370,7 @@ export class CounterScene {
     app.scene.environmentIntensity = ctx.controls.environment.intensity;
   }
   sync(snapshot) {
+    if (this.disposed) return;
     if (this.terminalOsMode) {
       this._deferredSnapshot = snapshot;
       return;
@@ -480,15 +480,7 @@ export class CounterScene {
   setSurfaceDescriptor(descriptor) {
     const nextShell =
       descriptor?.shellKind === "terminal2d" ? "terminal2d" : "counter3d";
-    const nextRenderStyle =
-      descriptor?.renderStyle === "noir_comic" ? "noir_comic" : "default";
-    const styleChanged = this.renderStyle !== nextRenderStyle;
-    this.renderStyle = nextRenderStyle;
-    this.ctx.post?.setRenderStyle?.(nextRenderStyle);
     this.setShellKind(nextShell);
-    if (styleChanged) {
-      this.app.invalidate();
-    }
   }
   setShellKind(shellKind) {
     const nextShell = shellKind === "terminal2d" ? "terminal2d" : "counter3d";
@@ -633,9 +625,7 @@ export class CounterScene {
   async setSurfaceTheme(theme, { animate = true } = {}) {
     if (!this.counter) return;
     const resolved = resolveSurfaceTheme(theme);
-    this.renderStyle = resolved.renderStyle;
-    this.ctx.post?.setRenderStyle?.(resolved.renderStyle);
-    const nextKey = `${resolved.frameId}|${resolved.trayId}|${resolved.renderStyle}`;
+    const nextKey = `${resolved.frameId}|${resolved.trayId}`;
     const prevKey = this.counter.appliedThemeKey;
     const dipDur = whenMotion(0.12);
     if (!animate || !prevKey || prevKey === nextKey || dipDur <= 0) {
@@ -1356,8 +1346,7 @@ export class CounterScene {
       render: { ...this.app.renderer.info, samples: this.ctx.post.beauty.samples, blur: this.ctx.post.viewerProgress,
         ambient: this.ctx.post.ambientReady, ambientStatus: this.ctx.post.ambientStatus,
         interactionCoverage: this.ctx.post.interactionCoverage,
-        interactionRegionCount: this.ctx.post.interactionRegionCount,
-        compositeMode: this.ctx.post.getDiagnostics?.().compositeMode ?? this.ctx.post.renderStyle ?? "default" },
+        interactionRegionCount: this.ctx.post.interactionRegionCount },
       dpr: this.app.viewport.dpr,
       camera: {
         zoom: this.viewCam.zoom,
@@ -1372,7 +1361,6 @@ export class CounterScene {
         trayId: this.counter?.theme?.trayId ?? null,
         appliedKey: this.counter?.appliedThemeKey ?? null,
         worldId: this.counter?.theme?.worldId ?? null,
-        renderStyle: this.counter?.theme?.renderStyle ?? this.renderStyle,
         surfaceVersion: this.counter?.themeVersion ?? 0,
       },
       eventClock: this.eventClock?.clock

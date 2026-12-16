@@ -514,7 +514,7 @@ export function Inspector({
       onClose={onClose}
       wide
       page
-      backLabel={note?.archivedAt ? "← 返回便签盒" : "← 返回台面"}
+      backLabel={note?.archivedAt ? "← 返回归档盒" : "← 返回台面"}
       indentRect={indentRect}
     >
       {sealed ? (

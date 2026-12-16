@@ -6,11 +6,6 @@ import { BloomEffect } from "../engine/post/bloom.js";
 import { RenderInputs } from "../engine/renderInputs.js";
 import { RenderDamage, canMeasureDamage, interactionRegions, regionArea } from "../engine/renderDamage.js";
 import { AmbientPresent } from "./ambientPresent.js";
-import {
-  DEFAULT_COMIC_PARAMS,
-  comicDepthBindingWgsl,
-  comicPostWgsl,
-} from "./comicPostWgsl.js";
 import { Matrix4 } from "../engine/math.js";
 import { AdditiveBlending } from "../engine/material.js";
 export const BEAUTY_WRITE = `
@@ -38,8 +33,6 @@ export function objectData(object) {
 const COMPOSITE_LAYOUT = new UniformLayout(`Composite`, [
   [`exposure`, `f32`],
   [`viewerProgress`, `f32`],
-  [`comicParams`, `vec4f`],
-  [`cameraPlanes`, `vec2f`],
 ]);
 const BLUR_LAYOUT = new UniformLayout(`BackdropBlur`, [[`stepSize`, `vec2f`]]);
 const COLOR_OUTPUT = [{ name: `output`, type: `vec4f` }];
@@ -51,18 +44,8 @@ const ACCUMULATE = `
   return textureLoad(source, vec2i(in.clip.xy), 0) * 0.25;
 }`;
 const COMPOSITES = new Map();
-export function compositeFragment(
-  glow,
-  mask,
-  blur,
-  renderStyle = "default",
-  samples = 1,
-) {
-  const isNoir = renderStyle === "noir_comic";
-  const ms = samples > 1 ? 1 : 0;
-  const key = isNoir
-    ? `composite:${Number(glow)}${Number(mask)}${Number(blur)}:noir_comic:ms${ms}`
-    : `composite:${Number(glow)}${Number(mask)}${Number(blur)}`;
+function compositeFragment(glow, mask, blur) {
+  const key = `composite:${Number(glow)}${Number(mask)}${Number(blur)}`;
   if (COMPOSITES.has(key)) return COMPOSITES.get(key);
   let binding = 3;
   const fragment = `
@@ -74,26 +57,12 @@ ${COMPOSITE_LAYOUT.wgsl()}
 ${glow ? `@group(0) @binding(${binding++}) var bloom: texture_2d<f32>;` : ``}
 ${mask ? `@group(0) @binding(${binding++}) var mediaMask: texture_2d<f32>;` : ``}
 ${blur ? `@group(0) @binding(${binding++}) var blurredBeauty: texture_2d<f32>;` : ``}
-${isNoir ? comicDepthBindingWgsl(0, binding++, "sceneDepth", samples) : ``}
-${isNoir ? comicPostWgsl({ depthVar: "sceneDepth", samples }) : ``}
 
 fn unpremultiply(c: vec4f) -> vec4f { return select(vec4f(c.xyz / vec3f(c.w), c.w), vec4f(0.0), c.w == 0.0); }
 fn premultiply(c: vec4f) -> vec4f { return vec4f(c.xyz * vec3f(c.w), c.w); }
-fn renderOutput(c: vec4f${isNoir ? `, pixel: vec2i` : ``}) -> vec4f {
+fn renderOutput(c: vec4f) -> vec4f {
   let u0 = unpremultiply(vec4f(c.xyz, clamp(c.w, 0.0, 1.0)));
-  ${
-    isNoir
-      ? `return premultiply(vec4f(comicApplyNoirPass(u0.xyz, u.exposure, pixel, u.cameraPlanes, u.comicParams), u0.w));`
-      : `return premultiply(vec4f(sRGBTransferOETF(acesFilmicToneMapping(u0.xyz, u.exposure)), u0.w));`
-  }
-}
-${
-  isNoir
-    ? `fn renderOutputSoft(c: vec4f, pixel: vec2i) -> vec4f {
-  let u0 = unpremultiply(vec4f(c.xyz, clamp(c.w, 0.0, 1.0)));
-  return premultiply(vec4f(comicCelHalftone(u0.xyz, u.exposure, vec2f(pixel), u.comicParams), u0.w));
-}`
-    : ``
+  return premultiply(vec4f(sRGBTransferOETF(acesFilmicToneMapping(u0.xyz, u.exposure)), u0.w));
 }
 fn renderOutputLinear(c: vec4f) -> vec4f {
   let u0 = unpremultiply(vec4f(c.xyz, clamp(c.w, 0.0, 1.0)));
@@ -103,17 +72,12 @@ fn renderOutputLinear(c: vec4f) -> vec4f {
 @fragment
 fn fs(in: FullscreenOut) -> @location(0) vec4f {
   let raw = textureSample(beauty, linearSampler, in.uv);
-  ${isNoir ? `let pixel = vec2i(in.clip.xy);` : ``}
   let mask = ${mask ? `textureSample(mediaMask, linearSampler, in.uv).xy` : `vec2f(0.0)`};
   let lit = ${glow ? `raw + textureSample(bloom, linearSampler, in.uv) * vec4f(1.0 - mask.x)` : `raw`};
-  var result = ${
-    mask
-      ? `mix(renderOutput(lit${isNoir ? `, pixel` : ``}), renderOutputLinear(raw), mask.x)`
-      : `renderOutput(lit${isNoir ? `, pixel` : ``})`
-  };
+  var result = ${mask ? `mix(renderOutput(lit), renderOutputLinear(raw), mask.x)` : `renderOutput(lit)`};
   ${blur ? `let soft = textureSample(blurredBeauty, linearSampler, in.uv);
   if (soft.a > 0.0001) {
-    result = mix(result, ${isNoir ? `renderOutputSoft(vec4f(soft.rgb / soft.a, 1.0), pixel)` : `renderOutput(vec4f(soft.rgb / soft.a, 1.0))`},
+    result = mix(result, renderOutput(vec4f(soft.rgb / soft.a, 1.0)),
       u.viewerProgress * (1.0 - smoothstep(0.0, 0.01, mask.y)));
   }` : ``}
   return result;
@@ -161,7 +125,7 @@ function needsBloom(item, threshold) {
   return Boolean(color && material.emissiveIntensity * (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b) > threshold);
 }
 
-function staticDrawInputs(scene, camera, lights, target, renderStyle = "default") {
+function staticDrawInputs(scene, camera, lights, target) {
   return [target.version, scene.environment, scene.environmentIntensity,
     scene.background?.r, scene.background?.g, scene.background?.b,
     ...(scene.environment?.rotation?.elements ?? []),
@@ -176,7 +140,6 @@ function staticDrawInputs(scene, camera, lights, target, renderStyle = "default"
         ...(shadow?.camera.projectionMatrix.elements ?? []),
         ...light.matrixWorld.elements, ...(light.target?.matrixWorld.elements ?? [])];
     }),
-    renderStyle,
   ];
 }
 
@@ -217,23 +180,8 @@ export class ScenePost {
     this.bloomSettings = bloom;
     this.compositeBlock = new UniformBlock(COMPOSITE_LAYOUT);
     this.viewerProgress = 0;
-    this.renderStyle = "default";
     this.width = 0;
     this.height = 0;
-  }
-  setRenderStyle(style) {
-    const next = style === "noir_comic" ? "noir_comic" : "default";
-    if (this.renderStyle === next) return;
-    this.renderStyle = next;
-    this.ambientReady = false;
-    this.ambientSamples = 0;
-    this.ambientStableFrames = 0;
-    this.interactionDamage.reset();
-  }
-  getDiagnostics() {
-    return {
-      compositeMode: this.renderStyle,
-    };
   }
   setSize(width, height, cssWidth, cssHeight) {
     this.cssWidth = cssWidth;
@@ -318,13 +266,7 @@ export class ScenePost {
       ? prepared.list.transparent.map(({ material }) => material.hooks?.key ?? material.name ?? material.type).join(`,`)
       : `scene active`;
     if (canCache) {
-      const colorInputs = staticDrawInputs(
-        scene,
-        camera,
-        prepared.list.lights,
-        this.beauty,
-        this.renderStyle,
-      );
+      const colorInputs = staticDrawInputs(scene, camera, prepared.list.lights, this.beauty);
       const drawInputs = draws.filter((item) => item !== dust);
       if (this.ambientInputs.changed(drawInputs, colorInputs, "color")) {
         this.ambientReady = false;
@@ -335,16 +277,7 @@ export class ScenePost {
       }
       if (this.ambientReady) {
         this.prepass.dispose();
-        this.ambient.render(
-          scene,
-          camera,
-          this.beauty,
-          hook,
-          prepared,
-          dust,
-          this.accumulation.texture,
-          this.renderStyle,
-        );
+        this.ambient.render(scene, camera, this.beauty, hook, prepared, dust, this.accumulation.texture);
         return;
       }
     } else {
@@ -366,13 +299,7 @@ export class ScenePost {
     if (canLocal) {
       this.accumulation.dispose();
       const drawInputs = draws.filter((item) => item !== dust);
-      const globals = staticDrawInputs(
-        scene,
-        camera,
-        prepared.list.lights,
-        this.beauty,
-        this.renderStyle,
-      );
+      const globals = staticDrawInputs(scene, camera, prepared.list.lights, this.beauty);
       globals.push(useAO, ...aoSettings);
       const changes = this.interactionDamage.update(drawInputs, globals, "color");
       const regions = (!useAO || (this.prepass.gpu && this.gtao.target.gpu)) &&
@@ -394,16 +321,7 @@ export class ScenePost {
       }
       this.interactionCoverage = regions ? regionArea(regions.beauty) / (this.width * this.height) : 1;
       this.interactionRegionCount = regions?.beauty.length ?? null;
-      this.ambient.render(
-        scene,
-        camera,
-        this.beauty,
-        hook,
-        prepared,
-        dust,
-        this.beauty.texture,
-        this.renderStyle,
-      );
+      this.ambient.render(scene, camera, this.beauty, hook, prepared, dust);
       return;
     }
     if (aoDirty) {
@@ -427,16 +345,8 @@ export class ScenePost {
         });
         this.ambientSamples++;
         this.ambientReady = this.ambientSamples === JITTER.length;
-        this.ambient.render(
-          scene,
-          camera,
-          this.beauty,
-          hook,
-          prepared,
-          dust,
-          this.ambientReady ? this.accumulation.texture : this.beauty.texture,
-          this.renderStyle,
-        );
+        this.ambient.render(scene, camera, this.beauty, hook, prepared, dust,
+          this.ambientReady ? this.accumulation.texture : this.beauty.texture);
       } finally {
         projection.copy(this.baseProjection);
         camera.projectionMatrixInverse.copy(projection).invert();
@@ -466,11 +376,8 @@ export class ScenePost {
     const b = this.compositeBlock;
     b.set(`exposure`, r.exposure);
     b.set(`viewerProgress`, this.viewerProgress);
-    b.set(`comicParams`, DEFAULT_COMIC_PARAMS);
-    b.set(`cameraPlanes`, [camera.near ?? 0.1, camera.far ?? 100]);
-    const isNoir = this.renderStyle === "noir_comic";
     r.fullscreen(target, {
-      ...compositeFragment(glow, mask, blur, this.renderStyle, this.beauty.samples),
+      ...compositeFragment(glow, mask, blur),
       bindings: [
         b,
         this.beauty.texture,
@@ -478,7 +385,6 @@ export class ScenePost {
         ...(glow ? [this.bloom.texture] : []),
         ...(mask ? [this.mediaMask.texture] : []),
         ...(blur ? [this.blurTargets[1].texture] : []),
-        ...(isNoir ? [this.beauty.depthTexture] : []),
       ],
     });
   }

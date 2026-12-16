@@ -12189,65 +12189,6 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: #041008;
 }
 
-:root[data-surface-style="noir_comic"] {
-  --sheet-accent-mythos: #c084fc;
-  --sheet-accent-logos: #f5b942;
-  --sheet-accent-status: #38bdf8;
-  --sheet-accent-danger: #f43f5e;
-}
-:root[data-surface-style="noir_comic"] .fallback-board {
-  background-color: #1c212c;
-  background-image:
-    radial-gradient(rgba(232, 228, 216, 0.13) 1.3px, transparent 1.3px),
-    radial-gradient(rgba(11, 14, 20, 0.42) 1.6px, transparent 1.6px),
-    linear-gradient(155deg, #252b38 0%, #171c27 100%);
-  background-size: 14px 14px, 14px 14px, 100% 100%;
-  background-position: 0 0, 7px 7px, 0 0;
-  box-shadow: inset 0 0 0 8px #0c0f17;
-}
-:root[data-surface-style="noir_comic"] .fallback-card {
-  border: 2.5px solid #0d1018;
-  border-radius: 2px;
-  box-shadow: 6px 6px 0 #080a10;
-}
-:root[data-surface-style="noir_comic"] .fallback-card.urgent {
-  border-color: #0d1018;
-  box-shadow: 6px 6px 0 #f43f5e;
-}
-:root[data-surface-style="noir_comic"] .fallback-card.dossier {
-  box-shadow: 6px 6px 0 #c084fc;
-}
-:root[data-surface-style="noir_comic"] .fallback-card img:not(.id-card-surface) {
-  filter: grayscale(1) contrast(1.25) sepia(0.12);
-}
-:root[data-surface-style="noir_comic"] .sheet-drawer,
-:root[data-surface-style="noir_comic"] .sheet-spine-btn {
-  background-color: #161a24;
-  background-image: radial-gradient(rgba(232, 228, 216, 0.06) 1px, transparent 1px);
-  background-size: 10px 10px;
-  border: 2px solid #090b10;
-  box-shadow: -6px 6px 0 #090b10;
-}
-:root[data-surface-style="noir_comic"] .sheet-attr-row,
-:root[data-surface-style="noir_comic"] .sheet-list-item,
-:root[data-surface-style="noir_comic"] .sheet-portrait-wrap {
-  border: 1.5px solid #090b10;
-  box-shadow: 3px 3px 0 #090b10;
-}
-:root[data-surface-style="noir_comic"] .sheet-role-pill {
-  background: var(--sheet-accent-logos);
-  color: #0d1018;
-  border: 1.5px solid #090b10;
-}
-:root[data-surface-style="noir_comic"] .sheet-badge-mythos {
-  background: var(--sheet-accent-mythos);
-  color: #0d1018;
-}
-:root[data-surface-style="noir_comic"] .sheet-badge-danger {
-  background: var(--sheet-accent-danger);
-  color: #ffffff;
-}
-
 /* ==========================================================================
    CAD-MAP 2D Terminal Vector Blueprint Window
    ========================================================================== */

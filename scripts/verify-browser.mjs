@@ -14,7 +14,10 @@ const browser = await chromium.launch({
     process.env.CHROME_PATH ??
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true,
-  args: ["--enable-unsafe-webgpu"],
+  args: [
+    "--enable-unsafe-webgpu",
+    ...(process.env.CHROME_ARGS?.split(/\s+/).filter(Boolean) ?? []),
+  ],
 });
 const checks = [],
   errors = [];
@@ -187,6 +190,27 @@ async function verifyGPU() {
     }
     await page.getByRole("button", { name: fallbackLabel, exact: true }).click();
   };
+  assert.ok(initialRopeCount >= 1, "Demo 场景应存在线索绳索");
+  await page.waitForFunction(
+    () => window.__veilboardDiagnostics().ropes.awake === 0,
+    null,
+    { timeout: 60_000 },
+  );
+  const still = await page.evaluate(() => ({
+    time: performance.now(),
+    ...window.__veilboardDiagnostics(),
+  }));
+  await page.waitForTimeout(500);
+  const next = await page.evaluate(() => ({
+    time: performance.now(),
+    ...window.__veilboardDiagnostics(),
+  }));
+  assert.equal(next.ropes.uploads, still.ropes.uploads, "静止绳索不上传顶点");
+  assert.equal(
+    next.ropes.endpointSamples,
+    still.ropes.endpointSamples,
+    "静止绳索不采样端点",
+  );
   await clickCard("灰雾港 · 第七夜");
   const gpuEditBtn = page.getByRole("button", { name: "编辑", exact: true });
   const gpuInspectorStage = page.locator(".in-frame-stage");
@@ -200,37 +224,12 @@ async function verifyGPU() {
   await gpuInspectorStage.waitFor();
   await page.locator(".in-frame-back").click();
   await gpuInspectorStage.waitFor({ state: "hidden" });
-  assert.ok(initialRopeCount >= 1, "Demo 场景应存在线索绳索");
-  await page.waitForFunction(
-    () => window.__veilboardDiagnostics().ropes.awake === 0,
-    null,
-    { timeout: 10_000 },
-  );
-  const still = await page.evaluate(() => ({
-    time: performance.now(),
-    ...window.__veilboardDiagnostics(),
-  }));
-  await page.waitForFunction(
-    (frame) => window.__veilboardDiagnostics().frame > frame + 30,
-    still.frame,
-  );
-  const next = await page.evaluate(() => ({
-    time: performance.now(),
-    ...window.__veilboardDiagnostics(),
-  }));
-  assert.equal(next.ropes.uploads, still.ropes.uploads, "静止绳索不上传顶点");
-  assert.equal(
-    next.ropes.endpointSamples,
-    still.ropes.endpointSamples,
-    "静止绳索不采样端点",
-  );
-  const fps = ((next.frame - still.frame) * 1000) / (next.time - still.time);
   await clickSurfaceStamp("dice", "投骰");
   await page
     .getByLabel("骰子公式", { exact: true })
     .fill("1d4+1d6+1d8+1d10+1d12+1d20+1d100");
   await page.getByRole("button", { name: "投掷", exact: true }).click();
-  await page.locator(".dice-result").waitFor({ timeout: 15_000 });
+  await page.locator(".dice-result").waitFor({ timeout: 60_000 });
   assert.equal(
     await page.evaluate(() => window.__veilboardDiagnostics().dice.stepping),
     false,
@@ -276,45 +275,134 @@ async function verifyGPU() {
     path: join(output, "webgpu-desktop.png"),
     timeout: 30_000,
   });
-
-  await clickSurfaceStamp("surface", "台面");
-  await page.getByRole("button", { name: /迷雾黑漫/ }).click();
-  await page.waitForFunction(
-    () =>
-      document.documentElement.dataset.surfaceStyle === "noir_comic" &&
-      window.__veilboardDiagnostics?.()?.theme?.renderStyle === "noir_comic" &&
-      window.__veilboardDiagnostics?.()?.theme?.compositeMode === "noir_comic",
-    null,
-    { timeout: 10_000 },
-  );
-  const noirFrame = await page.evaluate(() => window.__veilboardDiagnostics().frame);
-  await page.waitForFunction(
-    (startFrame) => window.__veilboardDiagnostics().frame > startFrame + 8,
-    noirFrame,
-    { timeout: 10_000 },
-  );
-  await page.screenshot({
-    path: join(output, "webgpu-noir-comic.png"),
-    timeout: 30_000,
-  });
-  await page.getByRole("button", { name: /物理桌面/ }).click();
-  await page.waitForFunction(
-    () =>
-      document.documentElement.dataset.surfaceStyle === "default" &&
-      window.__veilboardDiagnostics?.()?.theme?.compositeMode === "default",
-    null,
-    { timeout: 10_000 },
-  );
-  await page.keyboard.press("Escape");
   checks.push({
-    scenario: "WebGPU 着色器、迷雾黑漫 WGSL 后处理、纸卡点击拖拽归档、绳索休眠与恢复、直投骰子",
+    scenario: "WebGPU 着色器、纸卡点击拖拽归档、绳索休眠与恢复、直投骰子",
     passed: true,
-    measuredHeadlessFps: Math.round(fps),
+    idleSceneFrameDelta: next.frame - still.frame,
   });
   await context.close();
 }
 
-async function verifySheetsAndNoirTheme() {
+async function verifyIdCards() {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await observe(page);
+    await page.goto(`${base}/?demo=1&fallback=1`);
+    await page.locator(".archive-well-2d").click();
+    await page.getByRole("tab", { name: /^证件/ }).click();
+    const cards = page.locator(".archive-id-grid .pvc-id-card");
+    assert.equal(await cards.count(), 4);
+    const numbers = await page.locator(".archive-id-grid .pvc-id-number b").allTextContents();
+    assert.equal(new Set(numbers).size, 4);
+    await page.getByLabel("搜索证件", { exact: true }).fill("老钟表匠");
+    assert.equal(await cards.count(), 1);
+    await page.getByLabel("搜索证件", { exact: true }).fill("不存在的证件");
+    await page.getByText("没有匹配的证件", { exact: true }).waitFor();
+    await page.getByLabel("搜索证件", { exact: true }).fill("");
+    await page.getByLabel("证件类型", { exact: true }).selectOption("danger");
+    assert.equal(await cards.count(), 1);
+    assert.match(await cards.innerText(), /迷雾守望者/);
+    assert.match(await cards.innerText(), /仅 GM/);
+    await page.getByLabel("证件类型", { exact: true }).selectOption("");
+    await page.screenshot({ path: join(output, `id-cards-${viewport.width}.png`) });
+    await page.getByRole("button", { name: "查阅NPC证件：老钟表匠", exact: true }).click();
+    await page.locator(".sheet-drawer--full").waitFor();
+    assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "老钟表匠");
+    await page.getByLabel("名称", { exact: true }).fill("老钟表匠 · 已核验");
+    await page.getByRole("button", { name: "保存基础档案", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector(".sheet-drawer .pvc-id-fields h3")?.textContent === "老钟表匠 · 已核验");
+    await page.getByRole("button", { name: "收起角色卡抽屉", exact: true }).click();
+    await page.locator(".archive-well-2d").click();
+    await page.getByRole("tab", { name: /^证件/ }).click();
+    await page.getByRole("button", { name: "查阅NPC证件：老钟表匠 · 已核验", exact: true }).waitFor();
+    await page.getByRole("tab", { name: /^证件/ }).focus();
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await page.getByRole("tab", { name: /^便签/ }).getAttribute("aria-selected"), "true");
+    await page.keyboard.press("Escape");
+    await page.locator(".archive-tray-layer").waitFor({ state: "hidden" });
+
+    await page.getByRole("button", { name: "便签：失踪的钟表匠", exact: true }).click();
+    await page.getByRole("button", { name: "归档", exact: true }).click();
+    const confirmArchive = page.getByRole("button", { name: /^归档（清/ });
+    if (await confirmArchive.count()) await confirmArchive.click();
+    await page.locator(".tray-overlay-stage").waitFor({ state: "hidden" });
+    await page.locator(".archive-well-2d").click();
+    const archivedNote = page.locator(".archive-physical-card").filter({ hasText: "失踪的钟表匠" });
+    await archivedNote.waitFor();
+    await page.getByRole("tab", { name: /^证件/ }).click();
+    await page.getByRole("tab", { name: /^便签/ }).click();
+    await archivedNote.click({ button: "right" });
+    await archivedNote.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "关闭归档盒", exact: true }).click();
+    await page.getByRole("button", { name: "便签：失踪的钟表匠", exact: true }).waitFor();
+
+    await page.getByRole("button", { name: "打开角色卡抽屉", exact: true }).click();
+    await page.getByRole("button", { name: "角色卡设置", exact: true }).click();
+    await page.getByRole("button", { name: "玩家", exact: true }).click();
+    await page.getByRole("button", { name: "角色卡设置", exact: true }).click();
+    await page.getByRole("button", { name: "收起角色卡抽屉", exact: true }).click();
+    await page.locator(".archive-well-2d").click();
+    await page.getByRole("tab", { name: /^证件/ }).click();
+    assert.equal(await cards.count(), 3);
+    assert.equal(await page.getByText("迷雾守望者", { exact: true }).count(), 0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    assert.equal(overflow, false);
+    await page.getByRole("button", { name: "查阅角色证件：林探员", exact: true }).click();
+    await page.getByRole("button", { name: "角色卡设置", exact: true }).click();
+    await page.getByRole("button", { name: "旁观者", exact: true }).click();
+    await page.getByRole("button", { name: "收起角色卡抽屉", exact: true }).click();
+    await page.locator(".archive-well-2d").click();
+    await page.getByRole("tab", { name: /^证件/ }).click();
+    assert.equal(await cards.count(), 3);
+    await page.getByRole("button", { name: "查阅NPC证件：老钟表匠 · 已核验", exact: true }).click();
+    assert.equal(await page.getByRole("button", { name: "保存基础档案", exact: true }).count(), 0);
+    checks.push({ scenario: "PVC证件归档、检索、类型筛选、编辑同步与PL权限", viewport, passed: true });
+    await context.close();
+  }
+  const surfaces = shouldRun("gpu") ? ["terminal", "gpu"] : ["terminal"];
+  for (const surface of surfaces) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await observe(page);
+    if (surface === "terminal") {
+      await page.goto(`${base}/?demo=1&fallback=1`);
+      await page.getByRole("button", { name: "台面", exact: true }).click();
+      await page.getByRole("button", { name: /复古终端/ }).click();
+      const confirm = page.getByRole("button", { name: "确认全房切换", exact: true });
+      if (await confirm.count()) await confirm.click();
+      await page.waitForFunction(() => Boolean(document.documentElement.dataset.terminalMode));
+      if (await page.locator(".tray-overlay").count()) {
+        await page.keyboard.press("Escape");
+        await page.locator(".tray-overlay").waitFor({ state: "hidden" });
+      }
+      await page.locator(".term-os-archive-dir").click();
+    } else {
+      await page.goto(`${base}/?demo=1`);
+      await page.waitForFunction(() => (window.__veilboardDiagnostics?.()?.scene?.cards?.length ?? 0) >= 4, null, { timeout: 30_000 });
+      const archive = await page.evaluate(() => window.__veilboardDiagnostics().archive);
+      assert.ok(archive, "WebGPU 场景应在打开归档盒前保持可用");
+      await page.mouse.click(archive.x, archive.y);
+    }
+    await page.getByRole("tab", { name: /^证件/ }).click();
+    assert.equal(await page.locator(".archive-id-grid .pvc-id-card").count(), 4);
+    await page.getByRole("button", { name: "查阅NPC证件：老钟表匠", exact: true }).click();
+    await page.locator(".sheet-drawer--full").waitFor();
+    assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "老钟表匠");
+    checks.push({ scenario: `${surface === "terminal" ? "复古终端" : "WebGPU物理台面"}的统一归档盒证件入口`, passed: true });
+    if (surface === "gpu") {
+      await page.goto(`${base}/archive?demo=1`);
+      await page.reload();
+      await page.waitForFunction(() => (window.__veilboardDiagnostics?.()?.scene?.cards?.length ?? 0) >= 4, null, { timeout: 30_000 });
+      await page.getByRole("tab", { name: /^证件/ }).click();
+      assert.equal(await page.locator(".archive-id-grid .pvc-id-card").count(), 4);
+      checks.push({ scenario: "WebGPU归档路由直达、刷新与绳索场景清理", passed: true });
+    }
+    await context.close();
+  }
+}
+
+async function verifySheets() {
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 1440, height: 900 },
@@ -355,22 +443,6 @@ async function verifySheetsAndNoirTheme() {
     await page.locator(".sheet-drawer--full").waitFor();
 
     await page.getByRole("button", { name: "台面", exact: true }).click();
-    await page.getByRole("button", { name: /迷雾黑漫/ }).click();
-    await page.waitForFunction(
-      () =>
-        document.documentElement.dataset.surfaceStyle === "noir_comic" &&
-        window.__veilboardDiagnostics?.()?.theme?.worldId === "noir_comic" &&
-        window.__veilboardDiagnostics?.()?.theme?.renderStyle === "noir_comic",
-    );
-    const fallbackBg = await page
-      .locator(".fallback-board")
-      .evaluate((el) => getComputedStyle(el).backgroundImage);
-    assert.match(fallbackBg, /radial-gradient/);
-    await page.screenshot({
-      path: join(output, `noir-fallback-${viewport.width}.png`),
-      timeout: 30_000,
-    });
-
     await page.getByRole("button", { name: /复古终端/ }).click();
     const confirmToTerm = page.getByRole("button", { name: "确认全房切换", exact: true });
     if (await confirmToTerm.count()) {
@@ -403,7 +475,7 @@ async function verifySheetsAndNoirTheme() {
     }
     await page.waitForFunction(
       () =>
-        document.documentElement.dataset.surfaceStyle === "default" &&
+        !document.documentElement.dataset.terminalMode &&
         window.__veilboardDiagnostics?.()?.theme?.worldId === "physical",
     );
     if (await page.locator(".tray-overlay").count()) {
@@ -417,7 +489,7 @@ async function verifySheetsAndNoirTheme() {
     }));
     assert.deepEqual(overflow, { x: false, y: false });
     checks.push({
-      scenario: "角色卡三挡抽屉、三世界切换与 fallback 黑漫网点 parity",
+      scenario: "角色卡三挡抽屉与物理桌面/复古终端切换",
       viewport,
       passed: true,
     });
@@ -544,7 +616,7 @@ async function verifySheetsAndNoirTheme() {
       });
       await page.waitForFunction(
         () => {
-          const img = document.querySelector(".sheet-portrait-img");
+          const img = document.querySelector(".pvc-id-portrait img");
           return Boolean(img && img.getAttribute("src")?.startsWith("blob:"));
         },
         null,
@@ -560,7 +632,7 @@ async function verifySheetsAndNoirTheme() {
     await page.locator(".sheet-drawer--full").waitFor();
     await page.waitForFunction(
       () => {
-        const img = document.querySelector(".sheet-portrait-img");
+        const img = document.querySelector(".pvc-id-portrait img");
         return Boolean(img && img.getAttribute("src")?.startsWith("blob:"));
       },
       null,
@@ -708,7 +780,8 @@ try {
     await verifyFallback({ width: 1440, height: 900 });
     await verifyFallback({ width: 390, height: 844 });
   }
-  if (shouldRun("sheets")) await verifySheetsAndNoirTheme();
+  if (shouldRun("sheets")) await verifySheets();
+  if (shouldRun("idcards")) await verifyIdCards();
   if (shouldRun("gpu")) await verifyGPU();
   assert.deepEqual(errors, []);
   await writeFile(

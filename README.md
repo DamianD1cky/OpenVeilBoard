@@ -143,7 +143,9 @@ npm run preview        # 预览生产构建产物
 npm run check:browser  # 启动本机 Chrome 运行端到端浏览器验证
 ```
 
-`npm run check:browser` 支持以下环境变量：`CHROME_PATH`、`BASE_URL`、`OUTPUT_DIR`（截图与检查结果默认写入系统临时目录）。
+`npm run check:browser` 支持以下环境变量：`CHROME_PATH`、`BASE_URL`、`OUTPUT_DIR`、`CHROME_ARGS`（空格分隔的 Chrome 启动参数）、`VERIFY_SCENARIOS`（逗号分隔的验证场景，如 `auth,sheets,gpu,idcards`）。截图与检查结果默认写入系统临时目录。
+
+Linux 无头环境可用 `CHROME_ARGS='--use-angle=swiftshader --use-vulkan=swiftshader --enable-features=Vulkan --disable-vulkan-surface'` 验证 WebGPU；软件渲染帧率不代表真实设备性能。
 
 ---
 
