@@ -22,6 +22,7 @@ import {
   getClockStepUvRectsList,
 } from "../features/polaroids/noteTexture.js";
 import { createNoteBurnHooks } from "../features/polaroids/noteBurnHooks.js";
+import { resolveNoteCoverImageUrl } from "../domain/geometry.js";
 import { fitScaleInWell, wellSeatOffsetZ } from "./ArchiveWell.js";
 import { gsap, whenMotion } from "../shared/motion.js";
 export class NoteCard {
@@ -112,6 +113,7 @@ export class NoteCard {
     const isIdCard = note.cardStyle === "id_card";
     const terminalMode = this.ctx.surfaceInk?.terminalMode ?? null;
     const terminalPalette = this.ctx.surfaceInk?.terminalPalette ?? null;
+    const coverImageUrl = resolveNoteCoverImageUrl(note);
     this.pin.visible = !isIdCard && !terminalMode;
     const key = JSON.stringify([
       note.title,
@@ -119,7 +121,7 @@ export class NoteCard {
       note.cardStyle,
       note.color,
       note.capabilities,
-      note.imageUrl,
+      coverImageUrl,
       this.activeClockCapId,
       terminalMode,
     ]);
@@ -159,7 +161,7 @@ export class NoteCard {
       }
       this.material.needsUpdate = true;
       const token = (this.imageToken = {});
-      if (note.imageUrl) {
+      if (coverImageUrl) {
         const image = new Image();
         image.crossOrigin = "anonymous";
         image.onload = () => {
@@ -177,7 +179,7 @@ export class NoteCard {
           this.material.needsUpdate = true;
           this.ctx.app.invalidate();
         };
-        image.src = note.imageUrl;
+        image.src = coverImageUrl;
       }
     }
     if (!this.burningAway) {

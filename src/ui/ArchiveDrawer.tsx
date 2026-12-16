@@ -34,7 +34,10 @@ import { errorText, type BoardStore } from "../domain/boardStore";
 import { canReadNote, capabilityRegistry } from "../domain/capabilityRegistry";
 import {
   RealNoteCardSurface,
+  hasNoteBurn,
+  maskNoteForArchivePreview,
   realNoteCardSizeStyle,
+  resolveNoteCoverImageUrl,
 } from "./RealNoteCardSurface";
 import { playSound } from "../features/audio/audioEngine.js";
 import {
@@ -784,10 +787,13 @@ export function ArchiveDrawer({
               const pose =
                 NOTE_PILE_POSES[Math.max(0, poseIndex)] ?? NOTE_PILE_POSES[0];
               const readable = canReadNote(note, userId, role);
+              const displayNote = maskNoteForArchivePreview(note, readable);
+              const isBurned =
+                !activeTerminalMode && hasNoteBurn(displayNote);
               return (
                 <div
                   key={note.id}
-                  className={`archive-pile-card archive-pile-note ${note.cardStyle}`}
+                  className={`archive-pile-card archive-pile-note ${displayNote.cardStyle}${isBurned ? " is-burned" : ""}`}
                   data-pile-x={pose.x}
                   data-pile-y={pose.y}
                   data-pile-rot={pose.rot}
@@ -1712,15 +1718,20 @@ export function ArchiveDrawer({
                         <h3 className="term-file-heading">
                           {readable ? note.title || "(UNTITLED)" : "机密档案 [SEALED]"}
                         </h3>
-                        {readable && note.imageUrl && (
-                          <div className="term-file-thumb">
-                            <img
-                              src={note.imageUrl}
-                              alt={note.title}
-                              draggable={false}
-                            />
-                          </div>
-                        )}
+                        {(() => {
+                          const coverUrl = readable
+                            ? resolveNoteCoverImageUrl(note)
+                            : null;
+                          return coverUrl ? (
+                            <div className="term-file-thumb">
+                              <img
+                                src={coverUrl}
+                                alt={note.title}
+                                draggable={false}
+                              />
+                            </div>
+                          ) : null;
+                        })()}
                         {previewText && (
                           <p className="term-file-snippet">{previewText}</p>
                         )}
@@ -1913,13 +1924,16 @@ export function ArchiveDrawer({
             const canRestore =
               role !== "observer" && (note.authorId === userId || role === "gm");
             const readable = canReadNote(note, userId, role);
+            const displayNote = maskNoteForArchivePreview(note, readable);
+            const isBurned =
+              !activeTerminalMode && hasNoteBurn(displayNote);
             const rot = (idx % 2 === 0 ? 1 : -1) * (0.6 + (idx % 3) * 0.35);
             return (
               <article
                 key={note.id}
                 role="button"
                 tabIndex={0}
-                className={`fallback-card archive-physical-card ${note.cardStyle}`}
+                className={`fallback-card archive-physical-card ${displayNote.cardStyle}${isBurned ? " is-burned" : ""}`}
                 style={{
                   transform: `rotate(${rot}deg)`,
                   ...realNoteCardSizeStyle(note, readable),

@@ -589,22 +589,34 @@
 .archive-pile-note.id_card {
   border-radius: 10px;
 }
+.archive-pile-note.is-burned,
+.archive-tabletop-piles .archive-pile-note.is-burned {
+  border-radius: 0;
+  box-shadow: none;
+}
 .real-note-card-surface {
   position: relative;
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  aspect-ratio: var(--note-aspect, auto);
   border-radius: 2px;
-  overflow: hidden;
+  overflow: visible;
 }
 .real-note-card-surface.is-id-card {
   border-radius: 10px;
 }
+.real-note-card-surface.is-burned {
+  border-radius: 0;
+  overflow: visible;
+  filter: drop-shadow(0 3px 5px rgba(14, 16, 12, 0.24))
+    drop-shadow(0 12px 22px rgba(12, 14, 10, 0.28));
+}
 .real-note-card-canvas {
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  border-radius: inherit;
 }
 .real-note-card-pin {
   position: absolute;

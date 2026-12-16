@@ -14,6 +14,8 @@ import {
   cardAspect,
   noteRoughnessMap,
 } from "../features/polaroids/noteTexture.js";
+import { resolveNoteCoverImageUrl } from "../domain/geometry.js";
+import { createNoteBurnHooks } from "../features/polaroids/noteBurnHooks.js";
 import { DropDockCue } from "./DropDockCue.js";
 import { SurfaceStamp } from "./SurfaceClock3D.js";
 
@@ -52,12 +54,14 @@ export class ArchiveWell {
     this.surfaceMeshes = [wall, base];
     this.object.add(wall, base);
 
+    this.burnHooks = createNoteBurnHooks(null, 1);
     this.previewMaterial = new MeshStandardMaterial({
       color: "#ffffff",
       roughness: 0.85,
       metalness: 0,
-      alphaTest: 0.08,
+      alphaTest: 0,
     });
+    this.previewMaterial.hooks = this.burnHooks.hooks;
     this.preview = new Mesh(new PlaneGeometry(1, 1), this.previewMaterial);
     this.preview.rotation.x = -Math.PI / 2;
     this.preview.position.set(0, -0.084, wellSeatOffsetZ(zone));
@@ -167,6 +171,10 @@ export class ArchiveWell {
     this.lastCount = count;
     this.drawStamp(count);
     if (!count) {
+      this.burnHooks?.update?.(null, 1);
+      if (this.previewMaterial) {
+        this.previewMaterial.alphaTest = 0;
+      }
       this.updatePreviewVisibility();
       this.previewKey = null;
       this.previewTexture?.dispose();
@@ -189,6 +197,13 @@ export class ArchiveWell {
 
     const terminalMode = this.ctx.surfaceInk?.terminalMode ?? null;
     const terminalPalette = this.ctx.surfaceInk?.terminalPalette ?? null;
+    const coverImageUrl = resolveNoteCoverImageUrl(latest);
+    const burnActive =
+      this.burnHooks?.update?.(terminalMode ? null : latest, aspect) ?? 0;
+    if (this.previewMaterial) {
+      this.previewMaterial.alphaTest =
+        burnActive || latest.cardStyle === "id_card" ? 0.08 : 0;
+    }
     const key = JSON.stringify([
       latest.id,
       latest.title,
@@ -196,7 +211,8 @@ export class ArchiveWell {
       latest.cardStyle,
       latest.color,
       latest.capabilities,
-      latest.imageUrl,
+      coverImageUrl,
+      latest.burn ?? null,
       terminalMode,
     ]);
     if (key === this.previewKey) return;
@@ -211,7 +227,7 @@ export class ArchiveWell {
     this.previewMaterial.emissiveIntensity = terminalMode ? 0.55 : 1;
     this.previewMaterial.needsUpdate = true;
     const token = (this.imageToken = {});
-    if (latest.imageUrl) {
+    if (coverImageUrl && typeof Image !== "undefined") {
       const image = new Image();
       image.crossOrigin = "anonymous";
       image.onload = () => {
@@ -225,7 +241,7 @@ export class ArchiveWell {
         this.updatePreviewVisibility();
         this.ctx.app.invalidate();
       };
-      image.src = latest.imageUrl;
+      image.src = coverImageUrl;
     }
   }
   setCount(count) {

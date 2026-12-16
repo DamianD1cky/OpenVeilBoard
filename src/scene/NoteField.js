@@ -9,6 +9,15 @@ import { settlePosition, findFreePosition } from "../domain/geometry.js";
 import { computeAvoidanceOffsets } from "../domain/avoidance.ts";
 import { cardAspect } from "../features/polaroids/noteTexture.js";
 import { playSound, panForClientX } from "../features/audio/audioEngine.js";
+
+export function archiveItemWidthFor(note, baseWidth, maxColW = Infinity) {
+  if (note?.cardStyle === "polaroid") return baseWidth * 0.72;
+  if (note?.cardStyle === "id_card") {
+    return Math.min(maxColW, baseWidth * 1.12);
+  }
+  return baseWidth;
+}
+
 export class NoteField {
   constructor(ctx, callbacks) {
     this.ctx = ctx;
@@ -347,7 +356,7 @@ export class NoteField {
         (((idx % 2 === 0 ? 1 : -1) * (0.55 + (idx % 3) * 0.35)) * Math.PI) /
         180;
 
-      const itemWidth = note.cardStyle === "polaroid" ? width * 0.8 : width;
+      const itemWidth = archiveItemWidthFor(note, width, maxColW);
       let card = this.archiveCards.get(note.id);
       if (!card) {
         card = new NoteCard(this.ctx, note, itemWidth);

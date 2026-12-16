@@ -1,5 +1,8 @@
 import type { Note } from "../domain/types.ts";
-import { paperAspect } from "../domain/geometry.js";
+import { paperAspect, resolveNoteCoverImageUrl } from "../domain/geometry.js";
+import { hasNoteBurn } from "../features/polaroids/noteBurnHooks.js";
+
+export { resolveNoteCoverImageUrl, hasNoteBurn };
 
 export const REAL_PIN_COLORS: Readonly<Record<string, string>> = {
   red: "#a63125",

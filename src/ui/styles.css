@@ -4660,25 +4660,38 @@ body:has(.note-lightbox-overlay) .corner-bar,
   grid-template-columns: repeat(auto-fit, minmax(175px, 210px));
   justify-content: center;
   align-content: center;
+  align-items: center;
+  justify-items: center;
   gap: 24px;
   width: min(980px, 90vw);
   max-height: 76vh;
   overflow-y: auto;
   padding: 64px 20px 32px;
 }
-.archive-physical-card {
+.archive-table-grid-2d .fallback-card.archive-physical-card {
   position: relative !important;
   left: auto !important;
   top: auto !important;
-  width: 100%;
+  width: min(100%, calc(196px * var(--note-width-factor, 1)));
   height: auto;
   aspect-ratio: var(--note-aspect, 1);
   padding: 0 !important;
   border: 0 !important;
+  border-radius: 2px;
   background: transparent !important;
   background-image: none !important;
+  box-shadow:
+    0 3px 6px rgba(14, 16, 12, 0.18),
+    0 12px 24px rgba(12, 14, 10, 0.24);
   overflow: visible;
   cursor: pointer;
+}
+.archive-table-grid-2d .fallback-card.archive-physical-card.id_card {
+  border-radius: 10px;
+}
+.archive-table-grid-2d .fallback-card.archive-physical-card.is-burned {
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* ---------- Notion-Style WYSIWYG Rich Note Editor (Pure Silkscreen Ink) ---------- */

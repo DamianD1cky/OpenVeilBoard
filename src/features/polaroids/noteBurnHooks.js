@@ -50,6 +50,391 @@ function hashSeed(str) {
   return ((h >>> 0) % 997) * 0.137 + 1.1;
 }
 
+const LINEAR_LUT_MAX = 4095;
+const SRGB_TO_LINEAR = new Float32Array(256);
+const LINEAR_TO_SRGB = new Uint8Array(LINEAR_LUT_MAX + 1);
+
+for (let idx = 0; idx < 256; idx += 1) {
+  const srgb = idx / 255;
+  SRGB_TO_LINEAR[idx] =
+    srgb <= 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+}
+
+for (let idx = 0; idx <= LINEAR_LUT_MAX; idx += 1) {
+  const lin = idx / LINEAR_LUT_MAX;
+  const srgb =
+    lin <= 0.0031308
+      ? lin * 12.92
+      : 1.055 * Math.pow(lin, 1 / 2.4) - 0.055;
+  LINEAR_TO_SRGB[idx] = Math.max(0, Math.min(255, Math.round(srgb * 255)));
+}
+
+function clampNum(value, minVal, maxVal) {
+  return value < minVal ? minVal : value > maxVal ? maxVal : value;
+}
+
+function fractNum(value) {
+  return value - Math.floor(value);
+}
+
+function mixNum(startVal, endVal, factor) {
+  return startVal + (endVal - startVal) * factor;
+}
+
+function smoothstepNum(edge0, edge1, value) {
+  const denom = edge1 - edge0;
+  if (denom === 0) return value < edge0 ? 0 : 1;
+  const ratio = clampNum((value - edge0) / denom, 0, 1);
+  return ratio * ratio * (3 - 2 * ratio);
+}
+
+function nbHashCpu(px, py) {
+  let hx = fractNum(px * 123.34);
+  let hy = fractNum(py * 456.21);
+  const dotVal = hx * (hx + 45.32) + hy * (hy + 45.32);
+  hx += dotVal;
+  hy += dotVal;
+  return fractNum(hx * hy);
+}
+
+function nbVnoiseCpu(px, py) {
+  const ix = Math.floor(px);
+  const iy = Math.floor(py);
+  const f0x = px - ix;
+  const f0y = py - iy;
+  const fx = f0x * f0x * (3 - 2 * f0x);
+  const fy = f0y * f0y * (3 - 2 * f0y);
+  const row0 = mixNum(nbHashCpu(ix, iy), nbHashCpu(ix + 1, iy), fx);
+  const row1 = mixNum(nbHashCpu(ix, iy + 1), nbHashCpu(ix + 1, iy + 1), fx);
+  return mixNum(row0, row1, fy);
+}
+
+function nbFbmCpu(px, py) {
+  let curX = px;
+  let curY = py;
+  let sum = 0;
+  let amp = 0.5;
+  for (let octave = 0; octave < 5; octave += 1) {
+    sum += amp * nbVnoiseCpu(curX, curY);
+    curX = curX * 2.03 + 17.3;
+    curY = curY * 2.03 + 17.3;
+    amp *= 0.5;
+  }
+  return sum;
+}
+
+function nbRidgeCpu(px, py) {
+  return 1 - Math.abs(nbVnoiseCpu(px, py) * 2 - 1);
+}
+
+function nbSignedDistanceCpu(uvX, uvY, noiseLow, noiseHigh, cfg, aspect) {
+  const noiseAmt = 0.42;
+  const perturb =
+    (noiseLow - 0.5) * noiseAmt + (noiseHigh - 0.5) * noiseAmt * 0.35;
+  const topo = TOPO_INDEX[cfg.topology] ?? 0;
+  const progress = clampNum(cfg.progress, 0, 1.05);
+  const safeAspect = Math.max(aspect, 0.4);
+
+  if (topo === 1) {
+    const field = uvY + perturb * 0.58;
+    const front = mixNum(-0.1, 1.08, progress);
+    return field - front;
+  }
+  if (topo === 2) {
+    const edgeX = Math.min(uvX, 1 - uvX) * Math.min(safeAspect, 1.35);
+    const edgeY = Math.min(uvY, 1 - uvY);
+    const minEdge = Math.min(edgeX, edgeY);
+    const cornerDist = Math.hypot(edgeX, edgeY) * 0.62;
+    const baseField = mixNum(minEdge, cornerDist, 0.32);
+    const field = baseField + perturb * 0.3;
+    const front = mixNum(-0.06, 0.52, progress);
+    return field - front;
+  }
+  const originX = cfg.origin[0] * safeAspect;
+  const originY = cfg.origin[1];
+  const field =
+    Math.hypot(uvX * safeAspect - originX, uvY - originY) + perturb;
+  const d00 = Math.hypot(0 - originX, 0 - originY);
+  const d10 = Math.hypot(safeAspect - originX, 0 - originY);
+  const d01 = Math.hypot(0 - originX, 1 - originY);
+  const d11 = Math.hypot(safeAspect - originX, 1 - originY);
+  const maxCorner = Math.max(d00, d10, d01, d11) + noiseAmt * 0.55;
+  const front = mixNum(-0.14, maxCorner, progress);
+  return field - front;
+}
+
+function evalBurnCellAffine(uvX, uvY, cfg, aspect, burnTime, target, offset) {
+  const seed = cfg.seed;
+  const noiseLow = nbFbmCpu(uvX * 5.2 + seed, uvY * 5.2 + seed);
+  const noiseHigh = nbFbmCpu(uvX * 14.0 - seed * 1.7, uvY * 14.0 - seed * 1.7);
+  const dist = nbSignedDistanceCpu(uvX, uvY, noiseLow, noiseHigh, cfg, aspect);
+
+  const spreadWidth = 0.2;
+  if (dist >= spreadWidth * 1.7) {
+    target[offset] = 1;
+    target[offset + 1] = 0;
+    target[offset + 2] = 0;
+    target[offset + 3] = 0;
+    target[offset + 4] = 1;
+    return false;
+  }
+
+  const charWidth = 0.042;
+  const ashWidth = 0.095;
+  const emberWidth = 0.052;
+
+  if (dist < -ashWidth) {
+    target[offset] = 0;
+    target[offset + 1] = 0;
+    target[offset + 2] = 0;
+    target[offset + 3] = 0;
+    target[offset + 4] = 0;
+    return true;
+  }
+
+  const ashNoise = nbFbmCpu(uvX * 26.0 + seed * 3.1, uvY * 26.0 + seed * 3.1);
+  if (dist < -ashWidth * 0.45 && ashNoise < 0.42) {
+    target[offset] = 0;
+    target[offset + 1] = 0;
+    target[offset + 2] = 0;
+    target[offset + 3] = 0;
+    target[offset + 4] = 0;
+    return true;
+  }
+  if (dist < 0 && ashNoise < 0.18 * smoothstepNum(0, -ashWidth, dist)) {
+    target[offset] = 0;
+    target[offset + 1] = 0;
+    target[offset + 2] = 0;
+    target[offset + 3] = 0;
+    target[offset + 4] = 0;
+    return true;
+  }
+
+  if (dist >= 0) {
+    const scorch = smoothstepNum(spreadWidth, 0, dist);
+    const blotch = nbFbmCpu(uvX * 7.2 - seed, uvY * 7.2 - seed);
+    const amt = scorch * (0.55 + 0.45 * blotch);
+    const mixA = amt * 0.82;
+    const mixB = Math.pow(amt, 2.2) * 0.9;
+    const smokeFactor =
+      1 -
+      smoothstepNum(spreadWidth * 1.65, spreadWidth * 0.55, dist) *
+        0.24 *
+        (0.4 + 0.6 * blotch);
+    const lipFactor = 1 - 0.34 * Math.exp(-dist * 40);
+    const ridgeFactor = 1 + 0.12 * Math.exp(-Math.abs(dist - 0.042) * 62);
+    const mod = smokeFactor * lipFactor * ridgeFactor;
+    const invMixB = 1 - mixB;
+    target[offset] = (1 - mixA) * invMixB * mod;
+    target[offset + 1] = (0.3 * mixA * invMixB + 0.036 * mixB) * mod;
+    target[offset + 2] = (0.11 * mixA * invMixB + 0.008 * mixB) * mod;
+    target[offset + 3] = (0.015 * mixA * invMixB + 0.0018 * mixB) * mod;
+    target[offset + 4] = 1;
+    return true;
+  }
+
+  const behind = -dist;
+  const crack =
+    Math.pow(nbRidgeCpu(uvX * 34.0 + seed, uvY * 34.0 + seed), 6) * 0.7 +
+    Math.pow(nbRidgeCpu(uvX * 13.0 - seed, uvY * 13.0 - seed), 4) * 0.3;
+  const charGain = 0.6 + 0.8 * ashNoise;
+  const crackTint = crack * 0.018;
+  const charR = 0.006 * charGain + crackTint;
+  const charG = 0.0045 * charGain + crackTint;
+  const charB = 0.004 * charGain + crackTint;
+  const ashMix = smoothstepNum(charWidth, ashWidth, behind) * (0.35 + 0.65 * ashNoise);
+  const crackShade = 1 - crack * 0.45;
+  const ashR = mixNum(0.018, 0.2, ashMix) * crackShade;
+  const ashG = mixNum(0.016, 0.185, ashMix) * crackShade;
+  const ashB = mixNum(0.015, 0.165, ashMix) * crackShade;
+  const blendCharAsh = smoothstepNum(charWidth * 0.65, ashWidth, behind);
+  let outR = mixNum(charR, ashR, blendCharAsh);
+  let outG = mixNum(charG, ashG, blendCharAsh);
+  let outB = mixNum(charB, ashB, blendCharAsh);
+
+  if (cfg.mode === "burning") {
+    const emberBand = smoothstepNum(emberWidth, 0, behind);
+    const flicker =
+      0.72 +
+      0.28 *
+        Math.sin(
+          burnTime * 10.5 +
+            noiseLow * 42 +
+            Math.sin(burnTime * 21 + uvX * 31),
+        );
+    const sparks = smoothstepNum(
+      0.58,
+      0.94,
+      nbFbmCpu(uvX * 19 + seed, uvY * 19 - burnTime * 0.55 + seed),
+    );
+    const glowFactor =
+      cfg.glowIntensity * flicker * (0.55 + 0.75 * sparks) * emberBand;
+    const glowR = mixNum(2.4, 3.8, sparks) * glowFactor;
+    const glowG = mixNum(0.22, 1.35, sparks) * glowFactor;
+    const glowB = mixNum(0.01, 0.12, sparks) * glowFactor;
+    outR += glowR * 0.85;
+    outG += glowG * 0.85;
+    outB += glowB * 0.85;
+  }
+
+  target[offset] = 0;
+  target[offset + 1] = outR;
+  target[offset + 2] = outG;
+  target[offset + 3] = outB;
+  target[offset + 4] = mixNum(
+    1,
+    0.28 + 0.72 * ashNoise,
+    smoothstepNum(charWidth, ashWidth, behind),
+  );
+  return true;
+}
+
+function linearToSrgbByte(linearValue) {
+  if (linearValue <= 0) return 0;
+  const mapped =
+    linearValue > 1 ? linearValue / (1 + linearValue * 0.35) : linearValue;
+  const clamped = mapped >= 1 ? 1 : mapped;
+  return LINEAR_TO_SRGB[(clamped * LINEAR_LUT_MAX + 0.5) | 0];
+}
+
+export function hasNoteBurn(note) {
+  return Boolean(normalizeBurnConfig(note?.burn, hashSeed(note?.id)));
+}
+
+export function applyNoteBurnToCanvas(canvas, note, aspect = 0.8, options = {}) {
+  const cfg = normalizeBurnConfig(note?.burn, hashSeed(note?.id));
+  if (!cfg || cfg.progress <= 0.001) return false;
+  const width = canvas?.width | 0;
+  const height = canvas?.height | 0;
+  if (width <= 0 || height <= 0) return false;
+  const ctx =
+    canvas.getContext?.("2d", { willReadFrequently: true }) ??
+    canvas.getContext?.("2d");
+  if (!ctx) return false;
+
+  const burnTime = Number(options.burnTime) || 0;
+  const sampleW = Math.min(width, Math.max(32, Number(options.sampleWidth) || 192));
+  const sampleH = Math.max(1, Math.round((height * sampleW) / width));
+  const grid = new Float32Array(sampleW * sampleH * 5);
+
+  let minRow = sampleH;
+  let maxRow = -1;
+  let minCol = sampleW;
+  let maxCol = -1;
+
+  for (let row = 0; row < sampleH; row += 1) {
+    const uvY = 1 - (row + 0.5) / sampleH;
+    for (let col = 0; col < sampleW; col += 1) {
+      const uvX = (col + 0.5) / sampleW;
+      const offset = (row * sampleW + col) * 5;
+      if (evalBurnCellAffine(uvX, uvY, cfg, aspect, burnTime, grid, offset)) {
+        if (row < minRow) minRow = row;
+        if (row > maxRow) maxRow = row;
+        if (col < minCol) minCol = col;
+        if (col > maxCol) maxCol = col;
+      }
+    }
+  }
+
+  if (maxRow < minRow || maxCol < minCol) return false;
+
+  const startX = Math.max(0, Math.floor(((minCol - 1) * width) / sampleW));
+  const endX = Math.min(width, Math.ceil(((maxCol + 2) * width) / sampleW));
+  const startY = Math.max(0, Math.floor(((minRow - 1) * height) / sampleH));
+  const endY = Math.min(height, Math.ceil(((maxRow + 2) * height) / sampleH));
+  const regionW = endX - startX;
+  const regionH = endY - startY;
+  if (regionW <= 0 || regionH <= 0) return false;
+
+  const imageData = ctx.getImageData(startX, startY, regionW, regionH);
+  const pixels = imageData.data;
+  const stepX = sampleW / width;
+  const stepY = sampleH / height;
+  const maxGridX = sampleW - 1;
+  const maxGridY = sampleH - 1;
+
+  for (let localY = 0; localY < regionH; localY += 1) {
+    const gy = clampNum((startY + localY + 0.5) * stepY - 0.5, 0, maxGridY);
+    const y0 = gy | 0;
+    const y1 = y0 < maxGridY ? y0 + 1 : maxGridY;
+    const ty = gy - y0;
+    const invTy = 1 - ty;
+    const row0Base = y0 * sampleW;
+    const row1Base = y1 * sampleW;
+
+    for (let localX = 0; localX < regionW; localX += 1) {
+      const gx = clampNum((startX + localX + 0.5) * stepX - 0.5, 0, maxGridX);
+      const x0 = gx | 0;
+      const x1 = x0 < maxGridX ? x0 + 1 : maxGridX;
+      const tx = gx - x0;
+      const invTx = 1 - tx;
+      const w00 = invTx * invTy;
+      const w10 = tx * invTy;
+      const w01 = invTx * ty;
+      const w11 = tx * ty;
+
+      const i00 = (row0Base + x0) * 5;
+      const i10 = (row0Base + x1) * 5;
+      const i01 = (row1Base + x0) * 5;
+      const i11 = (row1Base + x1) * 5;
+
+      const burnAlpha =
+        grid[i00 + 4] * w00 +
+        grid[i10 + 4] * w10 +
+        grid[i01 + 4] * w01 +
+        grid[i11 + 4] * w11;
+
+      const pixelIdx = (localY * regionW + localX) * 4;
+      const baseAlpha = pixels[pixelIdx + 3];
+      if (baseAlpha === 0) continue;
+
+      if (burnAlpha <= 0.08) {
+        pixels[pixelIdx + 3] = 0;
+        continue;
+      }
+
+      const scale =
+        grid[i00] * w00 + grid[i10] * w10 + grid[i01] * w01 + grid[i11] * w11;
+      const offR =
+        grid[i00 + 1] * w00 +
+        grid[i10 + 1] * w10 +
+        grid[i01 + 1] * w01 +
+        grid[i11 + 1] * w11;
+      const offG =
+        grid[i00 + 2] * w00 +
+        grid[i10 + 2] * w10 +
+        grid[i01 + 2] * w01 +
+        grid[i11 + 2] * w11;
+      const offB =
+        grid[i00 + 3] * w00 +
+        grid[i10 + 3] * w10 +
+        grid[i01 + 3] * w01 +
+        grid[i11 + 3] * w11;
+
+      if (
+        scale > 0.999 &&
+        burnAlpha > 0.999 &&
+        offR < 0.0001 &&
+        offG < 0.0001 &&
+        offB < 0.0001
+      ) {
+        continue;
+      }
+
+      const outR = SRGB_TO_LINEAR[pixels[pixelIdx]] * scale + offR;
+      const outG = SRGB_TO_LINEAR[pixels[pixelIdx + 1]] * scale + offG;
+      const outB = SRGB_TO_LINEAR[pixels[pixelIdx + 2]] * scale + offB;
+      pixels[pixelIdx] = linearToSrgbByte(outR);
+      pixels[pixelIdx + 1] = linearToSrgbByte(outG);
+      pixels[pixelIdx + 2] = linearToSrgbByte(outB);
+      pixels[pixelIdx + 3] = Math.round(baseAlpha * clampNum(burnAlpha, 0, 1));
+    }
+  }
+
+  ctx.putImageData(imageData, startX, startY);
+  return true;
+}
+
 const NOTE_BURN_WGSL = `
 struct NoteBurnOut {
   color: vec3f,

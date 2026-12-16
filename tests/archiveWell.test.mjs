@@ -8,8 +8,10 @@ import {
   REAL_PIN_COLORS,
   cardWidthFactorForNote,
   collectNoteFontSample,
+  hasNoteBurn,
   maskNoteForArchivePreview,
   realNoteCardSizeStyle,
+  resolveNoteCoverImageUrl,
   resolvePinColor,
   shouldShowNotePin,
 } from "../src/ui/archiveNoteSurface.ts";
@@ -17,6 +19,7 @@ import {
 let server;
 let ArchiveWell;
 let NoteField;
+let archiveItemWidthFor;
 let RealNoteCardSurface;
 
 before(async () => {
@@ -26,7 +29,9 @@ before(async () => {
     server: { middlewareMode: true, hmr: false },
   });
   ({ ArchiveWell } = await server.ssrLoadModule("/src/scene/ArchiveWell.js"));
-  ({ NoteField } = await server.ssrLoadModule("/src/scene/NoteField.js"));
+  ({ NoteField, archiveItemWidthFor } = await server.ssrLoadModule(
+    "/src/scene/NoteField.js",
+  ));
   ({ RealNoteCardSurface } = await server.ssrLoadModule(
     "/src/ui/RealNoteCardSurface.tsx",
   ));
@@ -167,6 +172,179 @@ test("archiveNoteSurface 保持真实纸卡比例、图钉调色与机密遮罩�
   );
   assert.match(maskedHtml, /机密便签/);
   assert.doesNotMatch(maskedHtml, /地下室钥匙/);
+
+  assert.equal(
+    resolveNoteCoverImageUrl({
+      imageUrl: "https://example.com/primary.png",
+      media: [{ id: "m1", path: "m1.png", url: "https://example.com/media.png" }],
+    }),
+    "https://example.com/primary.png",
+  );
+  assert.equal(
+    resolveNoteCoverImageUrl({
+      imageUrl: null,
+      media: [
+        { id: "m0", path: "empty.png", url: "   " },
+        { id: "m1", path: "m1.png", url: "https://example.com/media.png" },
+      ],
+    }),
+    "https://example.com/media.png",
+  );
+  assert.equal(resolveNoteCoverImageUrl({ imageUrl: null, media: [] }), null);
+
+  const burnedNote = {
+    ...sampleNote,
+    cardStyle: "polaroid",
+    imageUrl: null,
+    media: [{ id: "m2", path: "p.png", url: "https://example.com/polaroid.png" }],
+    burn: {
+      mode: "scorched",
+      topology: "corner",
+      progress: 0.42,
+      origin: [0.9, 0.1],
+    },
+  };
+  assert.equal(hasNoteBurn(sampleNote), false);
+  assert.equal(hasNoteBurn(burnedNote), true);
+
+  const polaroidAspect = paperAspect(burnedNote);
+  const burnedHtml = renderToStaticMarkup(
+    createElement(RealNoteCardSurface, {
+      note: burnedNote,
+      readable: true,
+    }),
+  );
+  assert.match(burnedHtml, /real-note-card-surface\s+is-burned/);
+  assert.match(burnedHtml, new RegExp(`--note-aspect:${polaroidAspect}`));
+  assert.match(
+    burnedHtml,
+    new RegExp(`width="768"[^>]*height="${Math.round(768 / polaroidAspect)}"`),
+  );
+
+  const terminalBurnedHtml = renderToStaticMarkup(
+    createElement(RealNoteCardSurface, {
+      note: burnedNote,
+      readable: true,
+      terminalMode: "green",
+    }),
+  );
+  assert.doesNotMatch(terminalBurnedHtml, /\bis-burned\b/);
+
+  const idAspect = paperAspect(sampleNote);
+  assert.match(
+    idCardHtml,
+    new RegExp(`width="1024"[^>]*height="${Math.round(1024 / idAspect)}"`),
+  );
+});
+
+test("archiveItemWidthFor 与 2D 归档卡片宽度系数对齐", () => {
+  assert.equal(archiveItemWidthFor({ cardStyle: "note" }, 0.5, 0.54), 0.5);
+  assert.equal(archiveItemWidthFor({ cardStyle: "dossier" }, 0.5, 0.54), 0.5);
+  assert.equal(
+    archiveItemWidthFor({ cardStyle: "polaroid" }, 0.5, 0.54),
+    0.5 * 0.72,
+  );
+  assert.equal(archiveItemWidthFor({ cardStyle: "id_card" }, 0.5, 0.8), 0.5 * 1.12);
+  assert.equal(archiveItemWidthFor({ cardStyle: "id_card" }, 0.5, 0.54), 0.54);
+});
+
+test("ArchiveWell.setArchived 同步烧灼状态、alphaTest 与封面/烧灼预览键", () => {
+  const { well } = createWellStub({ count: 0 });
+  const burnUpdates = [];
+  const scaleCalls = [];
+  well.zone = { width: 0.7, height: 0.5 };
+  well.preview = {
+    visible: false,
+    scale: {
+      set(x, y, z) {
+        scaleCalls.push([x, y, z]);
+      },
+    },
+    position: { set() {} },
+  };
+  well.previewMaterial = { alphaTest: 0.08, dispose() {} };
+  well.burnHooks = {
+    update(note, aspect) {
+      burnUpdates.push({ note, aspect });
+      return note?.burn && note.burn.mode !== "none" ? 1 : 0;
+    },
+  };
+
+  well.setArchived([]);
+  assert.equal(well.previewMaterial.alphaTest, 0);
+  assert.equal(burnUpdates.at(-1).note, null);
+
+  const mediaBurnNote = {
+    id: "n-burn",
+    title: "残页",
+    body: "焦痕",
+    cardStyle: "dossier",
+    color: "ivory",
+    capabilities: [],
+    imageUrl: null,
+    media: [{ id: "m1", path: "burn.png", url: "https://example.com/burn.png" }],
+    burn: {
+      mode: "scorched",
+      topology: "perimeter",
+      progress: 0.35,
+      origin: [0.5, 0.5],
+    },
+    archivedAt: "2026-12-16T01:00:00.000Z",
+  };
+  const expectedKey = JSON.stringify([
+    mediaBurnNote.id,
+    mediaBurnNote.title,
+    mediaBurnNote.body,
+    mediaBurnNote.cardStyle,
+    mediaBurnNote.color,
+    mediaBurnNote.capabilities,
+    "https://example.com/burn.png",
+    mediaBurnNote.burn,
+    null,
+  ]);
+  well.previewKey = expectedKey;
+  well.setArchived([mediaBurnNote]);
+  assert.equal(well.previewMaterial.alphaTest, 0.08);
+  assert.equal(burnUpdates.at(-1).note, mediaBurnNote);
+  assert.equal(burnUpdates.at(-1).aspect, paperAspect(mediaBurnNote));
+  assert.equal(scaleCalls.length, 1);
+
+  well.ctx.surfaceInk.terminalMode = "green";
+  well.previewKey = JSON.stringify([
+    mediaBurnNote.id,
+    mediaBurnNote.title,
+    mediaBurnNote.body,
+    mediaBurnNote.cardStyle,
+    mediaBurnNote.color,
+    mediaBurnNote.capabilities,
+    "https://example.com/burn.png",
+    mediaBurnNote.burn,
+    "green",
+  ]);
+  well.setArchived([mediaBurnNote]);
+  assert.equal(burnUpdates.at(-1).note, null);
+  assert.equal(well.previewMaterial.alphaTest, 0);
+
+  well.ctx.surfaceInk.terminalMode = null;
+  const idNote = {
+    ...mediaBurnNote,
+    id: "n-id",
+    cardStyle: "id_card",
+    burn: null,
+  };
+  well.previewKey = JSON.stringify([
+    idNote.id,
+    idNote.title,
+    idNote.body,
+    idNote.cardStyle,
+    idNote.color,
+    idNote.capabilities,
+    "https://example.com/burn.png",
+    null,
+    null,
+  ]);
+  well.setArchived([idNote]);
+  assert.equal(well.previewMaterial.alphaTest, 0.08);
 });
 
 test("ArchiveWell 打开归档盒时隐藏缩略图，关闭后按落位或延时恢复", async () => {

@@ -22,6 +22,21 @@ function estimateWrappedLines(text, unitsPerLine, maxLines) {
   return Math.min(maxLines, total);
 }
 
+export function resolveNoteCoverImageUrl(note) {
+  if (!note || typeof note !== "object") return null;
+  if (typeof note.imageUrl === "string" && note.imageUrl.trim()) {
+    return note.imageUrl;
+  }
+  if (Array.isArray(note.media)) {
+    for (const item of note.media) {
+      if (item && typeof item.url === "string" && item.url.trim()) {
+        return item.url;
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Returns the physical paper width/height aspect ratio.
  * Accepts either a style string (legacy default) or a full note object
