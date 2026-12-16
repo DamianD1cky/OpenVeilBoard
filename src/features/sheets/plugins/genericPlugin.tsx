@@ -11,6 +11,7 @@ import {
   genericPluginCore,
   validateAttributeFormula,
 } from "./genericPluginCore";
+import { usePhysicalSheetMode } from "../ui/physicalSheetContext";
 
 function sortAttributes(
   items: Record<string, GenericAttributeItem>,
@@ -186,6 +187,7 @@ function GenericAttributesFullView({
   const [editName, setEditName] = useState("");
   const [editMax, setEditMax] = useState("");
   const [editFormula, setEditFormula] = useState("");
+  const isPhysical = usePhysicalSheetMode();
 
   const isQuarantined = normalized.quarantinedModules.includes(GENERIC_MODULE_KEY);
   const effectiveEditable = canEdit && !isQuarantined;
@@ -308,6 +310,221 @@ function GenericAttributesFullView({
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : String(cause));
     }
+  }
+
+  if (isPhysical) {
+    return (
+      <div
+        className={`sheet-attr-list sheet-attr-list--full phys-ledger ${effectiveEditable ? "" : "phys-ledger--readonly"}`}
+      >
+        {(isQuarantined || formError) && (
+          <div className="phys-ledger-banners">
+            {isQuarantined && (
+              <div className="sheet-banner sheet-banner--warn" role="status">
+                属性数据格式受保护（只读模式），原始数据未被覆盖。
+              </div>
+            )}
+            {formError && (
+              <div className="sheet-banner sheet-banner--error" role="alert">
+                {formError}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="phys-ledger-head" aria-hidden="true">
+          <span>项目 ({items.length}/24)</span>
+          <span>公式</span>
+          <span className="phys-ledger-col-num">数值 / 上限</span>
+          <span className="phys-ledger-col-act">掷骰</span>
+        </div>
+        {!items.length && (
+          <div className="phys-ledger-empty">
+            尚未登记属性项{effectiveEditable ? "，可在下方直接录入。" : "。"}
+          </div>
+        )}
+        {items.map((item) => {
+          const isEditing = editingId === item.id;
+          const formulaText =
+            item.diceFormula ||
+            (item.value >= 0 ? `2d6+${item.value}` : `2d6${item.value}`);
+          if (isEditing) {
+            return (
+              <div key={item.id} className="phys-ledger-edit-row">
+                <input
+                  type="text"
+                  aria-label="编辑属性名"
+                  value={editName}
+                  maxLength={32}
+                  placeholder="属性名"
+                  onChange={(event) => setEditName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") saveEdit(item);
+                    if (event.key === "Escape") setEditingId(null);
+                  }}
+                />
+                <input
+                  type="number"
+                  aria-label="编辑属性上限"
+                  value={editMax}
+                  placeholder="上限(可选)"
+                  onChange={(event) => setEditMax(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") saveEdit(item);
+                    if (event.key === "Escape") setEditingId(null);
+                  }}
+                />
+                <input
+                  type="text"
+                  aria-label="编辑掷骰公式"
+                  value={editFormula}
+                  placeholder="自定义公式 如 1d20+2"
+                  onChange={(event) => setEditFormula(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") saveEdit(item);
+                    if (event.key === "Escape") setEditingId(null);
+                  }}
+                />
+                <div className="phys-ledger-edit-actions">
+                  <button
+                    type="button"
+                    className="phys-ledger-save-btn"
+                    onClick={() => saveEdit(item)}
+                  >
+                    保存
+                  </button>
+                  <button
+                    type="button"
+                    className="phys-ledger-cancel-btn"
+                    onClick={() => setEditingId(null)}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div key={item.id} className="phys-ledger-row">
+              <span className="sheet-attr-name phys-ledger-name" title={item.name}>
+                {item.name}
+              </span>
+              <span className="sheet-attr-formula phys-ledger-formula" title={formulaText}>
+                {formulaText}
+              </span>
+              <div className="sheet-attr-stepper phys-ledger-stepper">
+                {effectiveEditable && (
+                  <button
+                    type="button"
+                    className="sheet-step-btn phys-ledger-step-btn"
+                    aria-label={`减少 ${item.name}`}
+                    onClick={() =>
+                      emitOps([{ op: "delta_value", itemId: item.id, delta: -1 }])
+                    }
+                  >
+                    -
+                  </button>
+                )}
+                <span className="sheet-attr-val phys-ledger-val">
+                  {item.value}
+                  {typeof item.max === "number" ? `/${item.max}` : ""}
+                </span>
+                {effectiveEditable && (
+                  <button
+                    type="button"
+                    className="sheet-step-btn phys-ledger-step-btn"
+                    aria-label={`增加 ${item.name}`}
+                    onClick={() =>
+                      emitOps([{ op: "delta_value", itemId: item.id, delta: 1 }])
+                    }
+                  >
+                    +
+                  </button>
+                )}
+              </div>
+              <div className="sheet-attr-actions phys-ledger-actions">
+                <button
+                  type="button"
+                  className="sheet-roll-btn phys-ledger-roll-btn"
+                  onClick={() => triggerRoll(item)}
+                  title={formulaText}
+                >
+                  投骰
+                </button>
+                {effectiveEditable && (
+                  <span className="phys-ledger-row-tools">
+                    <button
+                      type="button"
+                      className="sheet-icon-btn phys-ledger-tool-btn"
+                      onClick={() => startEdit(item)}
+                      aria-label={`编辑 ${item.name}`}
+                    >
+                      改
+                    </button>
+                    <button
+                      type="button"
+                      className="sheet-icon-btn sheet-icon-btn--danger phys-ledger-tool-btn phys-ledger-tool-btn--danger"
+                      onClick={() =>
+                        emitOps([
+                          {
+                            op: "remove_item",
+                            itemId: item.id,
+                            expectedItemVersion: item.v,
+                          },
+                        ])
+                      }
+                      aria-label={`删除 ${item.name}`}
+                    >
+                      删
+                    </button>
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {effectiveEditable && items.length < 24 && (
+          <div className="phys-ledger-add-row">
+            <input
+              type="text"
+              aria-label="新属性名"
+              value={newName}
+              maxLength={32}
+              placeholder="新属性名"
+              onChange={(event) => setNewName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") handleAdd();
+              }}
+            />
+            <input
+              type="text"
+              aria-label="新属性公式"
+              value={newFormula}
+              placeholder="公式(默认2d6+值)"
+              onChange={(event) => setNewFormula(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") handleAdd();
+              }}
+            />
+            <input
+              type="number"
+              aria-label="初始属性值"
+              value={newValue}
+              onChange={(event) => setNewValue(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") handleAdd();
+              }}
+            />
+            <button
+              type="button"
+              className="phys-ledger-add-btn"
+              onClick={handleAdd}
+            >
+              添加
+            </button>
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (

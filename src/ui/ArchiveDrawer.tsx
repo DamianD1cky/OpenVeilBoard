@@ -28,6 +28,10 @@ import {
   useDismissStackEntry,
   useHasDismissStackProvider,
 } from "./dismissStack";
+import { PhysicalArchiveIdCards } from "../features/sheets/ui/PhysicalArchiveIdCards";
+import { PhysicalPvcIdCard } from "../features/sheets/ui/PhysicalPvcIdCard";
+import { PhysicalSheetDetailPanel } from "../features/sheets/ui/PhysicalSheetDetailPanel";
+import { PhysicalSheetProvider } from "../features/sheets/ui/physicalSheetContext";
 import type { IndentRect } from "./PaperDialog";
 import type { Note } from "../domain/types";
 import { errorText, type BoardStore } from "../domain/boardStore";
@@ -771,7 +775,7 @@ export function ArchiveDrawer({
     return idCards.slice(0, ID_PILE_POSES.length).reverse();
   }, [idCards]);
 
-  const renderPileButtons = () => (
+  const renderPileButtons = (physical = false) => (
     <>
       <button
         type="button"
@@ -849,7 +853,11 @@ export function ArchiveDrawer({
                   data-pile-rot={pose.rot}
                   style={pileStyleFromPose(pose, idx)}
                 >
-                  <PvcIdCard sheet={sheet} />
+                  {physical ? (
+                    <PhysicalPvcIdCard sheet={sheet} />
+                  ) : (
+                    <PvcIdCard sheet={sheet} />
+                  )}
                 </div>
               );
             })
@@ -1121,7 +1129,7 @@ export function ArchiveDrawer({
           className="archive-piles-stage archive-tabletop-piles"
           style={tabletopPilesStyle}
         >
-          {renderPileButtons()}
+          {renderPileButtons(true)}
         </div>
       </div>
     );
@@ -1514,7 +1522,52 @@ export function ArchiveDrawer({
           onPointerDown={(event) => event.stopPropagation()}
           onWheel={(event) => event.stopPropagation()}
         >
-          {renderIdsBody()}
+          <PhysicalSheetProvider value={true}>
+            {settingsOpen && (
+              <SheetSettingsPopover
+                store={sheetStore}
+                effectiveRole={effectiveSheetRole}
+                demo={demo}
+                readOnly={readOnly}
+              />
+            )}
+
+            {createOpen && effectiveSheetRole === "gm" && !readOnly && (
+              <SheetCreatePopover
+                store={sheetStore}
+                onCreated={(createdId) => {
+                  setCreateOpen(false);
+                  setSelectedSheetId(createdId);
+                }}
+              />
+            )}
+
+            {activeSheet ? (
+              <PhysicalSheetDetailPanel
+                store={sheetStore}
+                sheet={activeSheet}
+                effectiveRole={effectiveSheetRole}
+                userId={userId}
+                members={members}
+                demo={demo}
+                readOnly={readOnly}
+                onRoll={onRoll}
+                onDeleted={() => setSelectedSheetId(null)}
+              />
+            ) : (
+              <PhysicalArchiveIdCards
+                sheets={idCards}
+                loading={sheetSnapshot.loading}
+                error={sheetSnapshot.error}
+                onOpen={(sheetId) => {
+                  setSettingsOpen(false);
+                  setCreateOpen(false);
+                  sheetStore.selectSheet(sheetId);
+                  setSelectedSheetId(sheetId);
+                }}
+              />
+            )}
+          </PhysicalSheetProvider>
         </div>
       </div>
     );
