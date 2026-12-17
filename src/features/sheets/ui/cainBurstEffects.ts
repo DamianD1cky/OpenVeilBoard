@@ -1,3 +1,5 @@
+import type { CainBlasphemyId } from "../domain/cainIdCard.ts";
+
 export const CAIN_BURST_WIDTH = 1680;
 export const CAIN_BURST_HEIGHT = 1200;
 export const CAIN_BURST_DURATION_MS = 1510;
@@ -934,24 +936,27 @@ function drawSympathy(info: BurstDrawState): void {
   drawSpecks(info, 52, 192);
 }
 
-const CAIN_BURST_DRAWERS: readonly ((info: BurstDrawState) => void)[] = [
-  drawTension,
-  drawArdence,
-  drawFlux,
-  drawVector,
-  drawGate,
-  drawSmother,
-  drawWhisper,
-  drawEdit,
-  drawBind,
-  drawJaunt,
-  drawPalace,
-  drawSympathy,
-];
+const CAIN_BURST_DRAWERS: Record<
+  CainBlasphemyId,
+  (info: BurstDrawState) => void
+> = {
+  tension: drawTension,
+  ardence: drawArdence,
+  flux: drawFlux,
+  vector: drawVector,
+  gate: drawGate,
+  smother: drawSmother,
+  whisper: drawWhisper,
+  edit: drawEdit,
+  bind: drawBind,
+  palace: drawPalace,
+  jaunt: drawJaunt,
+  sympathy: drawSympathy,
+};
 
 export function drawCainBurstFrame(
   canvas: HTMLCanvasElement,
-  blasphemyIndex: number,
+  blasphemyId: CainBlasphemyId,
   time: number,
   color: string,
   portrait: HTMLImageElement | null,
@@ -991,7 +996,7 @@ export function drawCainBurstFrame(
   ctx.restore();
 
   if (grow > 0.001) {
-    const drawer = CAIN_BURST_DRAWERS[blasphemyIndex];
+    const drawer = CAIN_BURST_DRAWERS[blasphemyId];
     if (drawer) {
       ctx.save();
       ctx.globalAlpha *= smooth((time - 0.115) * 11);
