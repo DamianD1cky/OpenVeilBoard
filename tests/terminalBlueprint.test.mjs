@@ -22,6 +22,17 @@ import { createBlueprintStore } from "../src/features/terminal-blueprint/bluepri
 import { createSupabaseBlueprintRepository } from "../src/features/terminal-blueprint/supabaseBlueprintRepository.ts";
 import { createLocalBlueprintRepository } from "../src/features/terminal-blueprint/localBlueprintRepository.ts";
 import { BLUEPRINT_ERROR_CODES } from "../src/features/terminal-blueprint/types.ts";
+import {
+  PROCEDURAL_TEMPLATES,
+  generateProceduralFloors,
+} from "../src/features/terminal-blueprint/proceduralGenerator.ts";
+import {
+  computeCameraMatrices,
+  createDefaultHoloCamera,
+  decodeHoloFloor,
+  projectPoint3D,
+  screenToHorizontalPlane,
+} from "../src/features/terminal-blueprint/holo3dEngine.ts";
 import { readRegisteredDiagnostics } from "../src/lib/diagnosticsRegistry.ts";
 
 function makeFloorSnapshot(overrides = {}) {
@@ -479,5 +490,126 @@ test("createLocalBlueprintRepository surfaces STORAGE_QUOTA_EXCEEDED on QuotaExc
         isUnlocked: true,
       }),
     /STORAGE_QUOTA_EXCEEDED/,
+  );
+});
+
+test("proceduralGenerator produces deterministic, valid doors/stamps/labels for all 4 templates", () => {
+  assert.equal(PROCEDURAL_TEMPLATES.length, 4);
+
+  for (const tpl of PROCEDURAL_TEMPLATES) {
+    const opts = {
+      template: tpl.id,
+      gridW: 48,
+      gridH: 32,
+      seed: `SEED-${tpl.code}-42`,
+      density: "medium",
+      symmetric: tpl.defaultSymmetric,
+      includeDoors: true,
+      includeStamps: true,
+      includeLabels: true,
+      revealMode: "all",
+    };
+    const runA = generateProceduralFloors(opts);
+    const runB = generateProceduralFloors(opts);
+    assert.equal(runA.length, tpl.multiFloor ? 3 : 1);
+    assert.deepEqual(runA, runB, `template ${tpl.id} must be deterministic`);
+
+    for (const floor of runA) {
+      const walk = decodeBitsetBase64(
+        floor.body.walkableBitsB64,
+        floor.gridW,
+        floor.gridH,
+      );
+      const rev = decodeBitsetBase64(
+        floor.body.revealedBitsB64,
+        floor.gridW,
+        floor.gridH,
+      );
+      let walkCount = 0;
+      for (let y = 0; y < floor.gridH; y += 1) {
+        for (let x = 0; x < floor.gridW; x += 1) {
+          walkCount += getGridBit(walk, floor.gridW, floor.gridH, x, y);
+        }
+      }
+      assert.ok(walkCount > 40, `${tpl.id} should carve substantial walkable space`);
+      assert.equal(getGridBit(rev, floor.gridW, floor.gridH, 0, 0), 1);
+
+      for (const door of floor.body.doors) {
+        assert.equal(
+          isValidDoorSlot(floor.gridW, floor.gridH, walk, door.x, door.y),
+          door.orientation,
+          `${tpl.id} door (${door.x},${door.y}) must sit in a valid 1-cell wall slot`,
+        );
+      }
+      for (const stamp of floor.body.stamps) {
+        assert.equal(
+          getGridBit(walk, floor.gridW, floor.gridH, stamp.x, stamp.y),
+          1,
+          `${tpl.id} stamp (${stamp.x},${stamp.y}) must sit on walkable cell`,
+        );
+      }
+      for (const label of floor.body.labels) {
+        assert.equal(
+          getGridBit(walk, floor.gridW, floor.gridH, label.x, label.y),
+          1,
+          `${tpl.id} label (${label.x},${label.y}) must sit on walkable cell`,
+        );
+      }
+    }
+
+    if (tpl.id === "complex") {
+      const shafts = runA[0].shaftCells;
+      assert.ok(shafts.length >= 2);
+      for (const shaft of shafts) {
+        for (const floor of runA) {
+          const walk = decodeBitsetBase64(
+            floor.body.walkableBitsB64,
+            floor.gridW,
+            floor.gridH,
+          );
+          assert.equal(
+            getGridBit(walk, floor.gridW, floor.gridH, shaft.x, shaft.y),
+            1,
+          );
+          assert.ok(
+            floor.body.stamps.some(
+              (s) =>
+                s.kind === shaft.kind && s.x === shaft.x && s.y === shaft.y,
+            ),
+            `complex floor ${floor.code} must align ${shaft.kind} shaft at (${shaft.x},${shaft.y})`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("holo3dEngine round-trips 3D projection to floor plane and enforces PL fog secrecy", () => {
+  const cam = createDefaultHoloCamera(48, 32);
+  const m = computeCameraMatrices(cam, 1200, 720);
+  const p = projectPoint3D({ x: 19.5, y: 0, z: 12.5 }, m);
+  assert.equal(p.visible, true);
+  const unproj = screenToHorizontalPlane(p.x, p.y, 0, m);
+  assert.ok(unproj);
+  assert.ok(Math.abs(unproj.x - 19.5) < 1e-4);
+  assert.ok(Math.abs(unproj.z - 12.5) < 1e-4);
+
+  // Build a floor with a revealed room on the left and a hidden room on the right
+  const snap = makeFloorSnapshot({ gridW: 20, gridH: 12 });
+  const walk = createEmptyBitset(20, 12);
+  const rev = createEmptyBitset(20, 12);
+  fillRectBits(walk, 20, 12, 2, 2, 8, 9, 1);
+  fillRectBits(walk, 20, 12, 12, 2, 17, 9, 1);
+  fillRectBits(rev, 20, 12, 1, 1, 7, 10, 1);
+  snap.walkableBitsB64 = encodeBitsetBase64(walk, 20, 12);
+  snap.revealedBitsB64 = encodeBitsetBase64(rev, 20, 12);
+
+  const plDecoded = decodeHoloFloor(snap, true);
+  // Unrevealed cell (8, 5) and hidden room (14, 5) must emit zero walkable or wall geometry
+  assert.equal(plDecoded.cellKind[5 * 20 + 8], 0);
+  assert.equal(plDecoded.cellKind[5 * 20 + 14], 0);
+  assert.ok(
+    plDecoded.fogEdges.some((e) => e.x1 === 8 && e.x2 === 8),
+    "must emit dashed fog cutoff edge at x=8 boundary",
   );
 });

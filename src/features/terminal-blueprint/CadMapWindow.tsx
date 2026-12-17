@@ -18,9 +18,12 @@ import {
 import type { BlueprintStore } from "./blueprintStore.ts";
 import { CadMapCanvas } from "./CadMapCanvas.tsx";
 import { CadMapFloorBar } from "./CadMapFloorBar.tsx";
+import { CadMapGeneratorPanel } from "./CadMapGeneratorPanel.tsx";
+import { CadMapHolo3D } from "./CadMapHolo3D.tsx";
 import { CadMapInspector } from "./CadMapInspector.tsx";
 import { CadMapToolbar } from "./CadMapToolbar.tsx";
 import type {
+  BlueprintFloorSnapshot,
   BlueprintRotation,
   BlueprintSelection,
   BlueprintStampKind,
@@ -61,6 +64,11 @@ export function CadMapWindow({
   const [symY, setSymY] = useState(false);
   const [selection, setSelection] = useState<BlueprintSelection>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
+  const [multiFloorXray, setMultiFloorXray] = useState(true);
+  const [stackFloors, setStackFloors] = useState<BlueprintFloorSnapshot[]>([]);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [localToast, setLocalToast] = useState("");
   const [zoomSignal, setZoomSignal] = useState(0);
   const [fitSignal, setFitSignal] = useState(0);
@@ -112,6 +120,50 @@ export function CadMapWindow({
     setSelection(null);
   }, [state.activeFloorId]);
 
+  // Close generator panel if leaving GM editor mode
+  useEffect(() => {
+    if (!isGmEditor && generatorOpen) {
+      setGeneratorOpen(false);
+    }
+  }, [isGmEditor, generatorOpen]);
+
+  // Load all accessible floors of active map for 3D multi-floor X-ray stacking
+  const activeMapFloorCount = useMemo(
+    () =>
+      state.floorHeaders.filter((h) => h.mapId === state.activeMapId).length,
+    [state.floorHeaders, state.activeMapId],
+  );
+
+  useEffect(() => {
+    if (viewMode !== "3d" || !state.activeMapId) return;
+    let cancelled = false;
+    void store.loadMapFloorSnapshots(state.activeMapId).then((snaps) => {
+      if (!cancelled) setStackFloors(snaps);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    viewMode,
+    state.activeMapId,
+    state.catalogRev,
+    state.previewAsPlayer,
+    activeMapFloorCount,
+    store,
+  ]);
+
+  const mergedStackFloors = useMemo(() => {
+    if (!state.floor) return stackFloors;
+    if (stackFloors.length === 0) return [state.floor];
+    const exists = stackFloors.some(
+      (f) => f.header.id === state.floor!.header.id,
+    );
+    if (!exists) return [...stackFloors, state.floor];
+    return stackFloors.map((f) =>
+      f.header.id === state.floor!.header.id ? state.floor! : f,
+    );
+  }, [stackFloors, state.floor]);
+
   // CAD single-key hotkeys (suppressed when typing in inputs)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -130,6 +182,8 @@ export function CadMapWindow({
         e.preventDefault();
         if (exportMenuOpen) {
           setExportMenuOpen(false);
+        } else if (generatorOpen) {
+          setGeneratorOpen(false);
         } else if (selection) {
           setSelection(null);
         } else if (tool !== "select") {
@@ -148,6 +202,11 @@ export function CadMapWindow({
       if (key === "p" && role !== "observer") {
         e.preventDefault();
         setTool("ping");
+        return;
+      }
+      if (key === "3" && state.floor) {
+        e.preventDefault();
+        setViewMode((m) => (m === "2d" ? "3d" : "2d"));
         return;
       }
       if (!isGmEditor) return;
@@ -179,7 +238,17 @@ export function CadMapWindow({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isGmEditor, role, selection, tool, exportMenuOpen, onCollapse, store]);
+  }, [
+    isGmEditor,
+    role,
+    selection,
+    tool,
+    exportMenuOpen,
+    generatorOpen,
+    state.floor,
+    onCollapse,
+    store,
+  ]);
 
   const handleExportPng = (mode: "phosphor" | "print", scale: 2 | 3) => {
     if (!isGm || !state.floor) return;
@@ -233,6 +302,28 @@ export function CadMapWindow({
         </div>
 
         <div className="cad-map-header-actions">
+          <button
+            type="button"
+            className={`cad-map-btn ${viewMode === "3d" ? "active" : ""}`}
+            aria-pressed={viewMode === "3d"}
+            disabled={!state.floor}
+            title="切换 2D CAD 平面编辑与 3D 全息视图 (快捷键 3)"
+            onClick={() => setViewMode((m) => (m === "2d" ? "3d" : "2d"))}
+          >
+            {viewMode === "3d" ? "3D 全息 · 开" : "3D 全息"}
+          </button>
+          {isGmEditor && (
+            <button
+              type="button"
+              className={`cad-map-btn ${generatorOpen ? "active" : ""}`}
+              aria-pressed={generatorOpen}
+              disabled={!state.floor}
+              title="按冷战/科幻模板随机生成工程蓝图"
+              onClick={() => setGeneratorOpen((v) => !v)}
+            >
+              随机生成
+            </button>
+          )}
           {isGm && (
             <button
               type="button"
@@ -345,28 +436,93 @@ export function CadMapWindow({
       <div className="cad-map-stage">
         {state.floor ? (
           <>
-            <CadMapCanvas
-              store={store}
-              floor={state.floor}
-              palette={palette}
-              role={role}
-              userId={userId}
-              previewAsPlayer={state.previewAsPlayer}
-              disabled={state.migrationMissing}
-              tool={tool}
-              stampKind={stampKind}
-              stampRotation={stampRotation}
-              symX={symX}
-              symY={symY}
-              selection={selection}
-              onSelect={setSelection}
-              dragPreviews={state.dragPreviews}
-              pings={state.pings}
-              viewportRef={viewportRef}
-              zoomSignal={zoomSignal}
-              fitSignal={fitSignal}
-              onStatusMessage={showToast}
-            />
+            {viewMode === "3d" ? (
+              <CadMapHolo3D
+                store={store}
+                floor={state.floor}
+                stackFloors={mergedStackFloors}
+                multiFloorXray={multiFloorXray}
+                onToggleMultiFloorXray={() => setMultiFloorXray((v) => !v)}
+                palette={palette}
+                role={role}
+                userId={userId}
+                previewAsPlayer={state.previewAsPlayer}
+                disabled={state.migrationMissing}
+                canAuthorMap={isGmEditor}
+                canMoveOwnToken={role !== "observer"}
+                canMoveAnyToken={role === "gm"}
+                tool={tool}
+                selection={selection}
+                onSelect={setSelection}
+                dragPreviews={state.dragPreviews}
+                pings={state.pings}
+                zoomSignal={zoomSignal}
+                fitSignal={fitSignal}
+                onStatusMessage={showToast}
+              />
+            ) : (
+              <CadMapCanvas
+                store={store}
+                floor={state.floor}
+                palette={palette}
+                role={role}
+                userId={userId}
+                previewAsPlayer={state.previewAsPlayer}
+                disabled={state.migrationMissing}
+                tool={tool}
+                stampKind={stampKind}
+                stampRotation={stampRotation}
+                symX={symX}
+                symY={symY}
+                selection={selection}
+                onSelect={setSelection}
+                dragPreviews={state.dragPreviews}
+                pings={state.pings}
+                viewportRef={viewportRef}
+                zoomSignal={zoomSignal}
+                fitSignal={fitSignal}
+                onStatusMessage={showToast}
+              />
+            )}
+            {generatorOpen && isGmEditor && (
+              <CadMapGeneratorPanel
+                gridW={state.floor.header.gridW}
+                gridH={state.floor.header.gridH}
+                busy={generating || state.saving}
+                onClose={() => setGeneratorOpen(false)}
+                onApplySingleFloor={async (res) => {
+                  setGenerating(true);
+                  try {
+                    await store.commitFloorBodyEdit(() => res.body);
+                    showToast(
+                      `已生成「${res.title}」（${res.body.doors.length} 扇门 · ${res.body.stamps.length} 设施，可 Ctrl+Z 撤销）`,
+                    );
+                  } finally {
+                    setGenerating(false);
+                  }
+                }}
+                onApplyMultiFloor={async (results) => {
+                  setGenerating(true);
+                  try {
+                    await store.applyMultiFloorBodies(
+                      results.map((r) => ({
+                        code: r.code,
+                        title: r.title,
+                        gridW: r.gridW,
+                        gridH: r.gridH,
+                        body: r.body,
+                      })),
+                    );
+                    setMultiFloorXray(true);
+                    showToast(
+                      `已生成 ${results.length} 层联动设施（电梯/楼梯已垂直对齐），切至 3D 全息可查看多层透视`,
+                    );
+                  } finally {
+                    setGenerating(false);
+                  }
+                }}
+              />
+            )}
             <CadMapInspector
               floor={state.floor}
               selection={selection}
