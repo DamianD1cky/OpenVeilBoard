@@ -21,6 +21,7 @@ import {
   extractSavedCoreFields,
   hasCoreDraftChanges,
 } from "../src/features/sheets/domain/physicalPreview.ts";
+import { drawCainBurstFrame } from "../src/features/sheets/ui/cainBurstEffects.ts";
 import { createLocalSheetRepository } from "../src/features/sheets/data/localSheetRepository.ts";
 
 function makeMemoryStorage() {
@@ -88,24 +89,249 @@ function makeSheet(overrides = {}) {
   };
 }
 
-test("十二亵渎目录完整、顺序正确，印鉴 sprite 坐标公式与样稿一致", () => {
+function makeRecordingCanvas() {
+  const calls = [];
+  const fillStyles = new Set();
+  const strokeStyles = new Set();
+  let currentFillStyle = "";
+  let currentStrokeStyle = "";
+  const ctx = {
+    globalAlpha: 1,
+    lineWidth: 1,
+    filter: "none",
+    font: "",
+    textAlign: "left",
+    get fillStyle() {
+      return currentFillStyle;
+    },
+    set fillStyle(value) {
+      currentFillStyle = value;
+      if (typeof value === "string") fillStyles.add(value);
+    },
+    get strokeStyle() {
+      return currentStrokeStyle;
+    },
+    set strokeStyle(value) {
+      currentStrokeStyle = value;
+      if (typeof value === "string") strokeStyles.add(value);
+    },
+    setTransform() {},
+    clearRect() {},
+    save() {},
+    restore() {},
+    translate() {},
+    rotate() {},
+    scale() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    rect() {},
+    clip() {
+      calls.push("clip");
+    },
+    ellipse() {
+      calls.push("ellipse");
+    },
+    bezierCurveTo() {
+      calls.push("bezierCurveTo");
+    },
+    quadraticCurveTo() {},
+    fill() {
+      calls.push("fill");
+    },
+    stroke() {
+      calls.push("stroke");
+    },
+    fillRect() {
+      calls.push("fillRect");
+    },
+    strokeRect() {},
+    fillText() {},
+    drawImage() {},
+    setLineDash() {},
+    createRadialGradient() {
+      return { addColorStop() {} };
+    },
+  };
+  return {
+    calls,
+    fillStyles,
+    strokeStyles,
+    canvas: {
+      width: 1680,
+      height: 1200,
+      getContext(kind) {
+        return kind === "2d" ? ctx : null;
+      },
+    },
+  };
+}
+
+test("十二亵渎目录顺序、编号、译名、说明与原印鉴 sprite 坐标精确一致", () => {
+  const expected = [
+    {
+      index: 0,
+      code: "01",
+      roman: "I",
+      id: "tension",
+      zh: "张力",
+      en: "TENSION",
+      page: 54,
+      spriteX: 118,
+      spriteY: 148,
+      ability: "投射强大的力场以阻挡、切斩或诱困。",
+    },
+    {
+      index: 1,
+      code: "02",
+      roman: "II",
+      id: "ardence",
+      zh: "炽热",
+      en: "ARDENCE",
+      page: 56,
+      spriteX: 269,
+      spriteY: 148,
+      ability: "将势能转化为狂暴的破坏力。",
+    },
+    {
+      index: 2,
+      code: "03",
+      roman: "III",
+      id: "flux",
+      zh: "时流",
+      en: "FLUX",
+      page: 58,
+      spriteX: 428,
+      spriteY: 148,
+      ability: "探索时间的涨落。",
+    },
+    {
+      index: 3,
+      code: "04",
+      roman: "IV",
+      id: "vector",
+      zh: "矢量",
+      en: "VECTOR",
+      page: 60,
+      spriteX: 118,
+      spriteY: 379,
+      ability: "为任何你触摸到的东西注入强烈的速度爆发。",
+    },
+    {
+      index: 4,
+      code: "05",
+      roman: "V",
+      id: "gate",
+      zh: "门扉",
+      en: "GATE",
+      page: 62,
+      spriteX: 268,
+      spriteY: 379,
+      ability: "像雕塑家塑造黏土一样操控空间。",
+    },
+    {
+      index: 5,
+      code: "06",
+      roman: "VI",
+      id: "smother",
+      zh: "遏制",
+      en: "SMOTHER",
+      page: 64,
+      spriteX: 429,
+      spriteY: 379,
+      ability: "抑制事物固有属性，如摩擦、声音或光线。",
+    },
+    {
+      index: 6,
+      code: "07",
+      roman: "VII",
+      id: "whisper",
+      zh: "低语",
+      en: "WHISPER",
+      page: 66,
+      spriteX: 121,
+      spriteY: 613,
+      ability: "你的影子与你对话。它通晓未来。",
+    },
+    {
+      index: 7,
+      code: "08",
+      roman: "VIII",
+      id: "edit",
+      zh: "剪切",
+      en: "EDIT",
+      page: 68,
+      spriteX: 269,
+      spriteY: 613,
+      ability: "从不同可能现实中抽离来改变自己、世界或他人。",
+    },
+    {
+      index: 8,
+      code: "09",
+      roman: "IX",
+      id: "bind",
+      zh: "束缚",
+      en: "BIND",
+      page: 70,
+      spriteX: 431,
+      spriteY: 613,
+      ability: "将弱小的罪孽束缚于你的意愿之下，并将它们作为仆人或武器使用。",
+    },
+    {
+      index: 9,
+      code: "10",
+      roman: "X",
+      id: "palace",
+      zh: "心宫",
+      en: "PALACE",
+      page: 72,
+      spriteX: 274,
+      spriteY: 854,
+      ability: "你内心之物是你可以访问的有形之地。",
+    },
+    {
+      index: 10,
+      code: "11",
+      roman: "XI",
+      id: "jaunt",
+      zh: "远足",
+      en: "JAUNT",
+      page: 74,
+      spriteX: 127,
+      spriteY: 854,
+      ability: "分离身体与灵魂，感知与肉体。",
+    },
+    {
+      index: 11,
+      code: "12",
+      roman: "XII",
+      id: "sympathy",
+      zh: "共鸣",
+      en: "SYMPATHY",
+      page: 76,
+      spriteX: 434,
+      spriteY: 854,
+      ability: "利用人类工具或物品的内在维系。",
+    },
+  ];
+
   assert.equal(CAIN_BLASPHEMIES.length, 12);
   assert.deepEqual(
-    CAIN_BLASPHEMIES.map((item) => item.id),
-    [
-      "tension",
-      "ardence",
-      "flux",
-      "vector",
-      "gate",
-      "smother",
-      "whisper",
-      "edit",
-      "bind",
-      "jaunt",
-      "palace",
-      "sympathy",
-    ],
+    CAIN_BLASPHEMIES.map((item) => ({
+      index: item.index,
+      code: item.code,
+      roman: item.roman,
+      id: item.id,
+      zh: item.zh,
+      en: item.en,
+      page: item.page,
+      spriteX: item.spriteX,
+      spriteY: item.spriteY,
+      ability: item.ability,
+    })),
+    expected,
   );
   assert.deepEqual(CAIN_CATEGORIES, ["I", "II", "III", "IV", "V", "VI", "VII"]);
 
@@ -115,6 +341,26 @@ test("十二亵渎目录完整、顺序正确，印鉴 sprite 坐标公式与样
     `${((118 - 68) / 383) * 100}% ${((148 - 106) / 812) * 100}%`,
   );
 
+  const palace = getCainBlasphemy("palace");
+  assert.equal(palace.roman, "X");
+  assert.equal(palace.code, "10");
+  assert.equal(palace.zh, "心宫");
+  assert.equal(palace.page, 72);
+  assert.equal(
+    getCainMarkBackgroundPosition(palace),
+    `${((274 - 68) / 383) * 100}% ${((854 - 106) / 812) * 100}%`,
+  );
+
+  const jaunt = getCainBlasphemy("jaunt");
+  assert.equal(jaunt.roman, "XI");
+  assert.equal(jaunt.code, "11");
+  assert.equal(jaunt.zh, "远足");
+  assert.equal(jaunt.page, 74);
+  assert.equal(
+    getCainMarkBackgroundPosition(jaunt),
+    `${((127 - 68) / 383) * 100}% ${((854 - 106) / 812) * 100}%`,
+  );
+
   const sympathyPos = getCainMarkBackgroundPosition(getCainBlasphemy("sympathy"));
   assert.equal(
     sympathyPos,
@@ -122,6 +368,87 @@ test("十二亵渎目录完整、顺序正确，印鉴 sprite 坐标公式与样
   );
 
   assert.equal(getCainBlasphemy("unknown-id").id, DEFAULT_CAIN_ID_CARD.blasphemy);
+});
+
+test("旧档 palace/jaunt 英文 ID 保持原能力、原印鉴与原动效画法不互换", () => {
+  const legacyPalaceSheet = makeSheet({
+    coreData: {
+      subtitle: "旧档驱魔人",
+      intro: "持久化仍为 palace。",
+      cainIdCard: {
+        enabled: true,
+        blasphemy: "palace",
+        category: "IV",
+        agenda: "Temperance",
+        latinName: "LIN ZHEN",
+      },
+    },
+  });
+  const legacyJauntSheet = makeSheet({
+    coreData: {
+      subtitle: "旧档驱魔人",
+      intro: "持久化仍为 jaunt。",
+      cainIdCard: {
+        enabled: true,
+        blasphemy: "jaunt",
+        category: "III",
+        agenda: "Shadow",
+        latinName: "SHEN QIU",
+      },
+    },
+  });
+
+  const palaceCard = getIdCardIdentity(legacyPalaceSheet).cainCard;
+  const jauntCard = getIdCardIdentity(legacyJauntSheet).cainCard;
+  assert.ok(palaceCard);
+  assert.ok(jauntCard);
+
+  assert.equal(palaceCard.blasphemy.id, "palace");
+  assert.equal(palaceCard.blasphemy.roman, "X");
+  assert.equal(palaceCard.blasphemy.code, "10");
+  assert.equal(palaceCard.blasphemy.zh, "心宫");
+  assert.equal(palaceCard.blasphemy.spriteX, 274);
+
+  assert.equal(jauntCard.blasphemy.id, "jaunt");
+  assert.equal(jauntCard.blasphemy.roman, "XI");
+  assert.equal(jauntCard.blasphemy.code, "11");
+  assert.equal(jauntCard.blasphemy.zh, "远足");
+  assert.equal(jauntCard.blasphemy.spriteX, 127);
+
+  const palaceDraw = makeRecordingCanvas();
+  drawCainBurstFrame(
+    palaceDraw.canvas,
+    palaceCard.blasphemy.id,
+    0.5,
+    palaceCard.blasphemy.accent,
+    null,
+  );
+  assert.equal(palaceDraw.fillStyles.has("#522072"), true);
+  assert.equal(palaceDraw.fillStyles.has("#b3aabc"), true);
+  assert.equal(palaceDraw.calls.includes("bezierCurveTo"), false);
+  assert.equal(palaceDraw.calls.includes("ellipse"), false);
+
+  const jauntDraw = makeRecordingCanvas();
+  drawCainBurstFrame(
+    jauntDraw.canvas,
+    jauntCard.blasphemy.id,
+    0.5,
+    jauntCard.blasphemy.accent,
+    null,
+  );
+  assert.equal(jauntDraw.calls.includes("ellipse"), true);
+  assert.equal(jauntDraw.calls.includes("bezierCurveTo"), true);
+  assert.equal(jauntDraw.fillStyles.has("#c98cfd60"), true);
+  assert.equal(jauntDraw.fillStyles.has("#b3aabc"), false);
+
+  for (const spec of CAIN_BLASPHEMIES) {
+    const probe = makeRecordingCanvas();
+    drawCainBurstFrame(probe.canvas, spec.id, 0.5, spec.accent, null);
+    assert.ok(
+      probe.calls.length > 0,
+      `Blasphemy ${spec.id} burst drawer must render frame`,
+    );
+  }
 });
 
 test("默认通用 PC 不启用 CAIN 卡样，不污染 coreData，也不把身份自动当作英文名", () => {
