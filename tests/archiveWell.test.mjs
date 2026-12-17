@@ -487,6 +487,45 @@ test("NoteField.resolveArchiveAnchor 支持从便签堆当前位置展开与收�
   const defaultWell = field.resolveArchiveAnchor(null);
   assert.equal(defaultWell.fromPile, false);
   assert.equal(defaultWell.x, 1.4);
+
+  // Returning from notes -> piles should gather 3D cards to the left note pile & invoke onLanded
+  const { well } = createWellStub({ count: 2 });
+  field.ctx.counterObject = { well };
+  field.archiveMode = true;
+  field.hovered = null;
+  field.callbacks = {};
+  field.exitingArchiveCards = new Set();
+  const exitCalls = [];
+  const fakeCard = {
+    note: { id: "n-gather" },
+    object: { position: { x: 0.4, z: 0.1 } },
+    exitToWell(destX, destZ, delay, done, opts) {
+      exitCalls.push({ destX, destZ, delay, done, opts });
+    },
+    dispose() {},
+  };
+  field.archiveCards = new Map([["n-gather", fakeCard]]);
+  let landed = false;
+  field.point = ({ clientX, clientY }) => ({
+    x: (clientX - 500) * 0.004,
+    z: (clientY - 300) * 0.004,
+  });
+  field.setArchiveView(true, [], {
+    target: { clientX: 250, clientY: 300, fromPile: true },
+    onLanded: () => {
+      landed = true;
+    },
+  });
+  assert.equal(exitCalls.length, 1);
+  assert.ok(
+    exitCalls[0].destX < -0.5,
+    "返回归档盒时 3D 便签应飞回左侧便签堆位置而非右下角归档盒",
+  );
+  assert.equal(exitCalls[0].opts?.endScale, 0.88);
+  assert.equal(landed, false);
+  exitCalls[0].done();
+  assert.equal(landed, true, "全部 3D 便签落回便签堆后应立即触发 onLanded 无缝接管 DOM 便签堆");
+  well.dispose();
 });
 
 test("Inspector 新建便签不提供证件卡纸张选项，旧证件卡编辑仅保留禁用回退项", () => {

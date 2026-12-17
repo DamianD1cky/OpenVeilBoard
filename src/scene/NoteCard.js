@@ -661,6 +661,13 @@ export class NoteCard {
     const arcHeight = Number.isFinite(options?.arcHeight)
       ? options.arcHeight
       : 0.055;
+    const ease =
+      typeof options?.ease === "string" && options.ease
+        ? options.ease
+        : "power3.in";
+    const targetYOffset = Number.isFinite(options?.targetYOffset)
+      ? options.targetYOffset
+      : 0.025;
     this.printing = true;
     this.archiving = true;
     gsap.killTweensOf(this.object.position);
@@ -671,14 +678,14 @@ export class NoteCard {
     const startX = this.object.position.x;
     const startY = this.object.position.y;
     const startZ = this.object.position.z;
-    const targetY = this.floor + 0.025;
+    const targetY = this.floor + targetYOffset;
     const travel = { t: 0 };
     this.exitWellAnim = travel;
     gsap.to(travel, {
       t: 1,
       duration: whenMotion(duration),
       delay: whenMotion(delaySec),
-      ease: "power3.in",
+      ease,
       onUpdate: () => {
         const t = travel.t;
         const arc = Math.sin(t * Math.PI) * arcHeight;
@@ -699,14 +706,14 @@ export class NoteCard {
       z: endScale,
       duration: whenMotion(Math.max(0.2, duration - 0.02)),
       delay: whenMotion(delaySec),
-      ease: "power3.in",
+      ease,
     });
     gsap.to(this.object.rotation, {
       x: 0,
       y: endYaw,
-      duration: whenMotion(Math.max(0.2, duration - 0.06)),
+      duration: whenMotion(Math.max(0.2, duration - 0.04)),
       delay: whenMotion(delaySec),
-      ease: "power2.in",
+      ease,
     });
   }
   returnToDesk(exitX, done) {

@@ -278,20 +278,31 @@ export class NoteField {
       pan: isPileGather ? -0.25 : 0.25,
     });
     let remaining = closing.length;
-    const pileExitYaws = [-0.24, 0.2, 0.09, -0.14, 0.04];
+    const pileExitPoses = [
+      { dx: -0.05, dz: 0.025, yaw: -0.24 },
+      { dx: 0.048, dz: -0.02, yaw: 0.2 },
+      { dx: -0.028, dz: -0.028, yaw: 0.09 },
+      { dx: 0.032, dz: 0.022, yaw: -0.14 },
+      { dx: -0.008, dz: -0.004, yaw: 0.04 },
+    ];
     closing.forEach((card, index) => {
       this.exitingArchiveCards.add(card);
+      const pilePose = pileExitPoses[index % pileExitPoses.length];
+      const destX = isPileGather ? wellX + pilePose.dx : wellX;
+      const destZ = isPileGather ? wellZ + pilePose.dz : wellZ;
       const exitOpts = isPileGather
         ? {
-            endScale: 0.78,
-            endYaw: pileExitYaws[index % pileExitYaws.length],
-            duration: 0.26,
-            arcHeight: 0.032,
+            endScale: 0.88,
+            endYaw: pilePose.yaw,
+            duration: 0.32,
+            arcHeight: 0.036,
+            ease: "power3.inOut",
+            targetYOffset: 0.012 + Math.min(index, 5) * 0.004,
           }
         : undefined;
       card.exitToWell(
-        wellX,
-        wellZ,
+        destX,
+        destZ,
         Math.min(index, 7) * (isPileGather ? 0.018 : 0.03),
         () => {
           this.exitingArchiveCards.delete(card);
@@ -330,7 +341,7 @@ export class NoteField {
     }
     well?.setArchiveMode?.(true);
     if (Array.isArray(visibleIds) && visibleIds.length === 0) {
-      this.tuckArchiveCardsToWell(undefined, options?.target ?? null);
+      this.tuckArchiveCardsToWell(options?.onLanded, options?.target ?? null);
       return;
     }
     if (this.exitingArchiveCards.size) {
