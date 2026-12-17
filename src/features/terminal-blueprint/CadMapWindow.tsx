@@ -22,6 +22,7 @@ import { CadMapGeneratorPanel } from "./CadMapGeneratorPanel.tsx";
 import { CadMapHolo3D } from "./CadMapHolo3D.tsx";
 import { CadMapInspector } from "./CadMapInspector.tsx";
 import { CadMapToolbar } from "./CadMapToolbar.tsx";
+import { useViewportStage } from "../../ui/ViewportStageProvider";
 import type {
   BlueprintFloorSnapshot,
   BlueprintRotation,
@@ -38,6 +39,9 @@ export interface CadMapWindowProps {
   terminalMode: "green" | "amber" | "ice";
   viewportRef: MutableRefObject<BlueprintViewport | null>;
   onCollapse: () => void;
+  canAuthorMap?: boolean;
+  canMoveOwnToken?: boolean;
+  canMoveAnyToken?: boolean;
 }
 
 function isTextInputFocused(target: EventTarget | null): boolean {
@@ -55,8 +59,12 @@ export function CadMapWindow({
   terminalMode,
   viewportRef,
   onCollapse,
+  canAuthorMap,
+  canMoveOwnToken,
+  canMoveAnyToken,
 }: CadMapWindowProps) {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { isMobileUi } = useViewportStage();
   const [tool, setTool] = useState<BlueprintTool>("select");
   const [stampKind, setStampKind] = useState<BlueprintStampKind>("elevator");
   const [stampRotation, setStampRotation] = useState<BlueprintRotation>(0);
@@ -75,7 +83,11 @@ export function CadMapWindow({
   const toastTimerRef = useRef<number | null>(null);
 
   const isGm = role === "gm";
-  const isGmEditor = isGm && !state.previewAsPlayer && !state.migrationMissing;
+  const isGmEditor =
+    isGm &&
+    (canAuthorMap ?? true) &&
+    !state.previewAsPlayer &&
+    !state.migrationMissing;
   const palette = useMemo(
     () => deriveBlueprintPalette(terminalMode),
     [terminalMode],
@@ -302,6 +314,16 @@ export function CadMapWindow({
         </div>
 
         <div className="cad-map-header-actions">
+          {isMobileUi && !isGmEditor && (
+            <button
+              type="button"
+              className="cad-map-btn"
+              disabled={!state.floor}
+              onClick={() => setFitSignal((n) => n + 1)}
+            >
+              适应
+            </button>
+          )}
           <button
             type="button"
             className={`cad-map-btn ${viewMode === "3d" ? "active" : ""}`}
@@ -324,7 +346,7 @@ export function CadMapWindow({
               随机生成
             </button>
           )}
-          {isGm && (
+          {isGm && (!isMobileUi || isGmEditor) && (
             <button
               type="button"
               className={`cad-map-btn ${state.previewAsPlayer ? "active" : ""}`}
@@ -374,39 +396,41 @@ export function CadMapWindow({
           )}
           <button
             type="button"
-            className="cad-map-btn"
+            className="cad-map-btn cad-map-close-btn"
             onClick={onCollapse}
             title="收起蓝图返回线索板 (ESC)"
           >
-            收起 [ESC]
+            {isMobileUi ? "返回桌面" : "收起 [ESC]"}
           </button>
         </div>
       </header>
 
-      <CadMapToolbar
-        role={role}
-        previewAsPlayer={state.previewAsPlayer}
-        disabled={state.migrationMissing || !state.floor}
-        tool={tool}
-        onSelectTool={setTool}
-        stampKind={stampKind}
-        onSelectStampKind={setStampKind}
-        stampRotation={stampRotation}
-        onRotateStamp={() =>
-          setStampRotation(((stampRotation + 90) % 360) as BlueprintRotation)
-        }
-        symX={symX}
-        symY={symY}
-        onToggleSymX={() => setSymX((v) => !v)}
-        onToggleSymY={() => setSymY((v) => !v)}
-        canUndo={state.canUndo}
-        canRedo={state.canRedo}
-        onUndo={() => void store.undo()}
-        onRedo={() => void store.redo()}
-        onZoomIn={() => setZoomSignal((n) => (n >= 0 ? n + 1 : 1))}
-        onZoomOut={() => setZoomSignal((n) => (n <= 0 ? n - 1 : -1))}
-        onFit={() => setFitSignal((n) => n + 1)}
-      />
+      {(!isMobileUi || isGmEditor) && (
+        <CadMapToolbar
+          role={role}
+          previewAsPlayer={state.previewAsPlayer}
+          disabled={state.migrationMissing || !state.floor}
+          tool={tool}
+          onSelectTool={setTool}
+          stampKind={stampKind}
+          onSelectStampKind={setStampKind}
+          stampRotation={stampRotation}
+          onRotateStamp={() =>
+            setStampRotation(((stampRotation + 90) % 360) as BlueprintRotation)
+          }
+          symX={symX}
+          symY={symY}
+          onToggleSymX={() => setSymX((v) => !v)}
+          onToggleSymY={() => setSymY((v) => !v)}
+          canUndo={state.canUndo}
+          canRedo={state.canRedo}
+          onUndo={() => void store.undo()}
+          onRedo={() => void store.redo()}
+          onZoomIn={() => setZoomSignal((n) => (n >= 0 ? n + 1 : 1))}
+          onZoomOut={() => setZoomSignal((n) => (n <= 0 ? n - 1 : -1))}
+          onFit={() => setFitSignal((n) => n + 1)}
+        />
+      )}
 
       {(state.migrationMissing || state.error || state.notice || localToast) && (
         <div
@@ -449,8 +473,8 @@ export function CadMapWindow({
                 previewAsPlayer={state.previewAsPlayer}
                 disabled={state.migrationMissing}
                 canAuthorMap={isGmEditor}
-                canMoveOwnToken={role !== "observer"}
-                canMoveAnyToken={role === "gm"}
+                canMoveOwnToken={canMoveOwnToken ?? role !== "observer"}
+                canMoveAnyToken={canMoveAnyToken ?? role === "gm"}
                 tool={tool}
                 selection={selection}
                 onSelect={setSelection}
@@ -469,6 +493,10 @@ export function CadMapWindow({
                 userId={userId}
                 previewAsPlayer={state.previewAsPlayer}
                 disabled={state.migrationMissing}
+                canAuthorMap={isGmEditor}
+                canMoveOwnToken={canMoveOwnToken ?? role !== "observer"}
+                canMoveAnyToken={canMoveAnyToken ?? role === "gm"}
+                isMobileTouch={isMobileUi}
                 tool={tool}
                 stampKind={stampKind}
                 stampRotation={stampRotation}

@@ -11,6 +11,10 @@ import type {
   AppSession,
 } from "../features/access/domain/types";
 import { createBoardStore, errorText } from "../domain/boardStore";
+import {
+  createRoomSyncHub,
+  type RoomSyncHubStatus,
+} from "../data/roomSyncHub";
 import { createSupabaseRepository } from "../data/supabaseRepository";
 import { createLocalRepository } from "../data/localRepository";
 import type { NormalizedRect } from "../domain/avoidance";
@@ -19,6 +23,11 @@ import {
   registerSurfaceDiagnostics,
   registerThemeDiagnostics,
 } from "../lib/diagnosticsRegistry";
+import type { WebGpuLifecycleState } from "../lib/diagnosticsRegistry";
+import { resolveInteractionPolicy } from "../domain/interactionPolicy";
+import { useViewportStage } from "./ViewportStageProvider";
+import { MobileTopBar, type MobileRealtimeIndicator } from "./MobileTopBar";
+import { MobileWebGpuUnsupportedView } from "./MobileWebGpuUnsupportedView";
 import { createSheetStore } from "../features/sheets/domain/sheetStore";
 import { createSupabaseSheetRepository } from "../features/sheets/data/supabaseSheetRepository";
 import { createLocalSheetRepository } from "../features/sheets/data/localSheetRepository";
@@ -39,9 +48,13 @@ import {
   type SurfaceDrawerTab,
 } from "./SurfaceThemeDrawer";
 import { TacticalMapView } from "./TacticalMapView";
+import { createTacticalMapStore } from "../features/map/mapStore";
+import { createLocalTacticalMapRepository } from "../features/map/localTacticalMapRepository";
+import { createSupabaseTacticalMapRepository } from "../features/map/supabaseTacticalMapRepository";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
 import { TerminalAsciiDiceLayer } from "../features/terminal-os/TerminalAsciiDiceLayer";
 import { createBlueprintStore } from "../features/terminal-blueprint/blueprintStore";
+import { createHubBlueprintChannel } from "../features/terminal-blueprint/blueprintChannel";
 import { createLocalBlueprintRepository } from "../features/terminal-blueprint/localBlueprintRepository";
 import { createSupabaseBlueprintRepository } from "../features/terminal-blueprint/supabaseBlueprintRepository";
 import type { BlueprintViewport } from "../features/terminal-blueprint/blueprintRenderer";
@@ -122,6 +135,14 @@ interface BoardProps {
   session: AppSession;
   scene: any;
   demo: boolean;
+  networkDegraded?: boolean;
+  webgpuState?: WebGpuLifecycleState;
+  recoveryExhausted?: boolean;
+  lastLostReason?: string | null;
+  onManualRecoverWebGpu?: () => void;
+  onTriggerDebugDeviceLost?: () => void;
+  onSetRenderPaused?: (paused: boolean) => void;
+  onEffectiveSurfaceModeChange?: (mode: RoomSurfaceMode) => void;
   accountOpen?: boolean;
   canManageStagingCodes?: boolean;
   onRooms: () => void;
@@ -143,6 +164,14 @@ function BoardInner({
   session,
   scene,
   demo,
+  networkDegraded = false,
+  webgpuState = "idle",
+  recoveryExhausted = false,
+  lastLostReason = null,
+  onManualRecoverWebGpu,
+  onTriggerDebugDeviceLost,
+  onSetRenderPaused,
+  onEffectiveSurfaceModeChange,
   accountOpen = false,
   canManageStagingCodes = false,
   onRooms,
@@ -150,26 +179,65 @@ function BoardInner({
   onCloseAccount,
   onOpenStagingCodes,
 }: BoardProps) {
+  const stage = useViewportStage();
+  const { isMobileUi } = stage;
+  const [temporaryUnlock, setTemporaryUnlock] = useState(false);
+  const [hubStatus, setHubStatus] = useState<RoomSyncHubStatus | "demo">(
+    demo ? "demo" : "idle",
+  );
+  useEffect(() => {
+    setTemporaryUnlock(false);
+  }, [room.campaignId]);
   const placementScene = useRef(scene);
   placementScene.current = scene;
+  const roomSyncHub = useMemo(
+    () => (demo ? null : createRoomSyncHub(room.campaignId)),
+    [demo, room.campaignId],
+  );
+  useEffect(() => {
+    if (!roomSyncHub) {
+      setHubStatus("demo");
+      return;
+    }
+    setHubStatus(roomSyncHub.getStatus());
+    const unsub = roomSyncHub.onStatusChange((next) => setHubStatus(next));
+    return () => {
+      unsub();
+      roomSyncHub?.dispose();
+    };
+  }, [roomSyncHub]);
   const store = useMemo(
     () =>
       createBoardStore(
         demo
           ? createLocalRepository(room.campaignId)
-          : createSupabaseRepository(room.campaignId),
+          : createSupabaseRepository(room.campaignId, {
+              hub: roomSyncHub ?? undefined,
+            }),
         room.campaignId,
         { id: session.user.id, name: session.user.displayName, role: room.role },
         (style, preferred) =>
           boardPlacement(style, placementScene.current, preferred),
       ),
-    [room.campaignId, session.user.id, room.role, demo],
+    [room.campaignId, session.user.id, room.role, demo, roomSyncHub],
   );
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const effectiveRole =
     state.members.find((m) => m.userId === session.user.id)?.role ?? room.role;
   const effectiveSurfaceMode: RoomSurfaceMode =
     state.surfaceMode ?? room.surfaceMode ?? "physical";
+  const policy = useMemo(
+    () =>
+      resolveInteractionPolicy({
+        effectiveRole,
+        deviceClass: stage.deviceClass,
+        temporaryUnlock,
+      }),
+    [effectiveRole, stage.deviceClass, temporaryUnlock],
+  );
+  useEffect(() => {
+    onEffectiveSurfaceModeChange?.(effectiveSurfaceMode);
+  }, [effectiveSurfaceMode, onEffectiveSurfaceModeChange]);
   const surfaceModeSource: "db" | "fallback" | "demo" = demo
     ? "demo"
     : state.surfaceMode
@@ -197,8 +265,11 @@ function BoardInner({
         repository: demo
           ? createLocalBlueprintRepository(room.campaignId)
           : createSupabaseBlueprintRepository(room.campaignId),
+        channelFactory: roomSyncHub
+          ? createHubBlueprintChannel(roomSyncHub)
+          : undefined,
       }),
-    [room.campaignId, demo, session.user.id],
+    [room.campaignId, demo, session.user.id, roomSyncHub],
   );
   useEffect(() => {
     blueprintStore.updateActor({
@@ -218,6 +289,31 @@ function BoardInner({
       blueprintStore.reset();
     }
   }, [blueprintStore, effectiveSurfaceMode]);
+  const tacticalMapStore = useMemo(
+    () =>
+      createTacticalMapStore({
+        campaignId: room.campaignId,
+        isGm: room.role === "gm",
+        currentUserId: session.user.id,
+        repository: demo
+          ? createLocalTacticalMapRepository(room.campaignId)
+          : createSupabaseTacticalMapRepository(room.campaignId, {
+              hub: roomSyncHub ?? undefined,
+            }),
+      }),
+    [room.campaignId, demo, roomSyncHub],
+  );
+  useEffect(() => {
+    tacticalMapStore.updateActor({
+      isGm: effectiveRole === "gm",
+      currentUserId: session.user.id,
+    });
+  }, [tacticalMapStore, effectiveRole, session.user.id]);
+  useEffect(() => {
+    return () => {
+      tacticalMapStore.dispose();
+    };
+  }, [tacticalMapStore]);
   const audioPrefs = useSyncExternalStore(
     subscribeAudioPreferences,
     getAudioPreferences,
@@ -319,9 +415,12 @@ function BoardInner({
       scene?.setSurfaceDescriptor?.({ shellKind: "counter3d" });
     };
   }, [scene]);
-  const activeIndentRect = shellKind === "terminal2d"
-    ? (terminalViewportRect ?? indentRect)
-    : indentRect;
+  const boardIndentRect = isMobileUi ? null : indentRect;
+  const activeIndentRect = isMobileUi
+    ? null
+    : shellKind === "terminal2d"
+      ? (terminalViewportRect ?? indentRect)
+      : indentRect;
   const [edge, setEdge] = useState<NoteEdge | null>(null),
     [quickEdge, setQuickEdge] = useState<NoteEdge | null>(null),
     [quickText, setQuickText] = useState(""),
@@ -346,14 +445,23 @@ function BoardInner({
     [zoomLevel, setZoomLevel] = useState(1),
     [mapOpen, setMapOpen] = useState(false),
     [mapMounted, setMapMounted] = useState(false);
+  useEffect(() => {
+    tacticalMapStore.setOpen(
+      mapOpen && effectiveSurfaceMode === "physical" && route.kind === "home",
+    );
+  }, [tacticalMapStore, mapOpen, effectiveSurfaceMode, route.kind]);
   const sheetStore = useMemo(
     () =>
       createSheetStore(
         demo
-          ? createLocalSheetRepository(room.campaignId)
-          : createSupabaseSheetRepository(room.campaignId),
+          ? createLocalSheetRepository(room.campaignId, {
+              initialRole: room.role,
+            })
+          : createSupabaseSheetRepository(room.campaignId, {
+              hub: roomSyncHub ?? undefined,
+            }),
       ),
-    [demo, room.campaignId],
+    [demo, room.campaignId, room.role, roomSyncHub],
   );
   useEffect(() => {
     void sheetStore.refresh();
@@ -558,6 +666,8 @@ function BoardInner({
     const channel = createTerminalChatChannel({
       campaignId: room.campaignId,
       demo,
+      hub: roomSyncHub,
+      enabled: effectiveSurfaceMode === "terminal",
       onMessage: (message) => {
         setTerminalChatMessages((prev) =>
           prev.some((item) => item.id === message.id)
@@ -573,7 +683,7 @@ function BoardInner({
         terminalChatChannelRef.current = null;
       }
     };
-  }, [room.campaignId, demo]);
+  }, [room.campaignId, demo, roomSyncHub, effectiveSurfaceMode]);
   useEffect(() => {
     if (!focusedNoteId) return;
     const timer = window.setTimeout(() => {
@@ -771,7 +881,7 @@ function BoardInner({
     }
   };
   const handlePinClick = (id: string) => {
-    if (room.role === "observer") return;
+    if (!policy.canLinkRedString) return;
     if (!linkStart) {
       playSound("polaroid.dock", { volume: 0.24, rate: 1.5 });
       setLinkStart(id);
@@ -957,10 +1067,11 @@ function BoardInner({
   };
   bridge.current = {
     canEdit: (note) =>
-      room.role !== "observer" &&
-      (note.authorId === session.user.id || room.role === "gm"),
-    canLink: () => room.role !== "observer",
-    canRoll: () => room.role !== "observer",
+      effectiveRole !== "observer" &&
+      (note.authorId === session.user.id || effectiveRole === "gm"),
+    canLink: () => policy.canLinkRedString,
+    canRoll: () => policy.canRollDice,
+    canDragNotes: () => policy.canDragNotes,
     onSelect: (id) => {
       if (linkStart) {
         if (linkStart === id) setLinkStart(null);
@@ -1000,7 +1111,7 @@ function BoardInner({
       toggleCardClockBackdrop(id, capId);
     },
     onCardRoll: (id) => {
-      if (room.role === "observer" || rolling) return;
+      if (!policy.canRollDice || rolling) return;
       const target = store.getSnapshot().notes.find((n) => n.id === id);
       const diceCap = target?.capabilities.find(
         (c) => c.enabled && c.type === "dice_action",
@@ -1018,7 +1129,10 @@ function BoardInner({
       setResult(null);
       setQuickEdge(null);
     },
-    onMove: (id, point) => safe(store.patch(id, point)),
+    onMove: (id, point) => {
+      if (!policy.canDragNotes) return;
+      safe(store.patch(id, point));
+    },
     onArchive: (id) =>
       safe(store.patch(id, { archivedAt: new Date().toISOString() })),
     onRestore: (id) => safe(store.patch(id, { archivedAt: null })),
@@ -1065,7 +1179,7 @@ function BoardInner({
       scene?.dice.tidyToCorner();
     },
     onLinkStart: (id) => {
-      if (room.role !== "observer") {
+      if (policy.canLinkRedString) {
         setLinkStart(id);
       }
     },
@@ -1524,7 +1638,79 @@ function BoardInner({
     });
   }, [scene, room.name, roomMenu, surfaceMenuItems]);
   useEffect(() => {
-    if (!scene || !showCornerBar || !activeModal || shellKind === "terminal2d") return;
+    scene?.setSurfaceMenuSuppressed?.(policy.topBarHost === "dom");
+  }, [scene, policy.topBarHost]);
+  useEffect(() => {
+    scene?.setCanDragNotes?.(policy.canDragNotes);
+  }, [scene, policy.canDragNotes]);
+  useEffect(() => {
+    if (!scene?.setPullRingAnchorCss) return;
+    if (isMobileUi && shellKind === "counter3d") {
+      scene.setPullRingAnchorCss({
+        x: stage.stageWidth * 0.5,
+        y: stage.safeAreaInsets.top + 24,
+      });
+    } else {
+      scene.setPullRingAnchorCss(null);
+    }
+  }, [
+    scene,
+    isMobileUi,
+    shellKind,
+    stage.stageWidth,
+    stage.safeAreaInsets.top,
+  ]);
+  const shouldPause3d = Boolean(
+    isMobileUi &&
+      shellKind === "counter3d" &&
+      (mapOpen ||
+        isArchiveView ||
+        route.kind === "note" ||
+        route.kind === "new" ||
+        readerOpen ||
+        Boolean(overlay) ||
+        accountOpen ||
+        Boolean(edge)),
+  );
+  useEffect(() => {
+    onSetRenderPaused?.(shouldPause3d);
+    return () => {
+      onSetRenderPaused?.(false);
+    };
+  }, [shouldPause3d, onSetRenderPaused]);
+  const showMobileWebGpuGate = Boolean(
+    isMobileUi &&
+      shellKind === "counter3d" &&
+      (webgpuState === "unsupported" ||
+        (webgpuState === "lost" && recoveryExhausted)),
+  );
+  const mobileRealtimeIndicator: MobileRealtimeIndicator = demo
+    ? "demo"
+    : networkDegraded
+      ? "degraded"
+      : hubStatus === "subscribed"
+        ? "connected"
+        : "reconnecting";
+  const openMobileTacticalMap = () => {
+    onCloseAccount?.();
+    setRoomMenu(false);
+    setOverlay(null);
+    setEdge(null);
+    setReaderNoteId(null);
+    setResult(null);
+    setMapMounted(true);
+    setMapOpen(true);
+  };
+  useEffect(() => {
+    if (
+      !scene ||
+      policy.topBarHost === "dom" ||
+      !showCornerBar ||
+      !activeModal ||
+      shellKind === "terminal2d"
+    ) {
+      return;
+    }
     const onMove = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && target.classList.contains("tray-overlay-stage")) {
@@ -1780,18 +1966,18 @@ function BoardInner({
         .includes(q),
     );
   }, [rollHistory, diceHistoryQuery, room.role, session.user.id]);
-  const cornerBarStyle = indentRect
+  const cornerBarStyle = boardIndentRect
     ? {
-        left: `${indentRect.left + 28}px`,
-        top: `${indentRect.top + 22}px`,
-        width: `${Math.max(220, indentRect.width - 56)}px`,
+        left: `${boardIndentRect.left + 28}px`,
+        top: `${boardIndentRect.top + 22}px`,
+        width: `${Math.max(220, boardIndentRect.width - 56)}px`,
         right: "auto",
       }
     : undefined;
-  const dockHintStyle = indentRect
+  const dockHintStyle = boardIndentRect
     ? {
-        left: `${indentRect.left + 26}px`,
-        bottom: `${Math.max(24, window.innerHeight - (indentRect.top + indentRect.height) + 74)}px`,
+        left: `${boardIndentRect.left + 26}px`,
+        bottom: `${Math.max(24, window.innerHeight - (boardIndentRect.top + boardIndentRect.height) + 74)}px`,
       }
     : undefined;
   return (
@@ -1816,7 +2002,7 @@ function BoardInner({
           musicMuted={!audioPrefs.enabled || audioPrefs.musicVolume <= 0.001}
           frameId={resolvedSurface.frameId}
           terminalMode={terminalMode}
-          indentRect={indentRect}
+          indentRect={boardIndentRect}
           activeOverlay={overlay}
           roomMenuOpen={roomMenu}
           accountOpen={accountOpen}
@@ -1850,9 +2036,19 @@ function BoardInner({
           onSaveRollNote={(record) => void saveRollAsPolaroid(record)}
           onClearDiceRoll={() => setResult(null)}
           onSendTerminalChat={handleSendTerminalChat}
+          policy={policy}
+          onToggleTemporaryUnlock={
+            policy.deviceClass === "mobile" && policy.effectiveRole !== "observer"
+              ? () => setTemporaryUnlock((prev) => !prev)
+              : undefined
+          }
+          onSwitchRoom={() => {
+            navigateBoard("/", { replace: true });
+            onRooms();
+          }}
         />
       )}
-      {!scene && shellKind === "counter3d" && (
+      {!isMobileUi && !scene && shellKind === "counter3d" && (
         <FallbackBoard2D
           notes={state.notes}
           edges={state.edges}
@@ -1865,13 +2061,91 @@ function BoardInner({
           archiveOpen={isArchiveView}
         />
       )}
+      {showMobileWebGpuGate && !mapOpen && (
+        <MobileWebGpuUnsupportedView
+          mode={webgpuState === "unsupported" ? "unsupported" : "lost"}
+          roomName={room.name}
+          lastLostReason={lastLostReason}
+          recovering={webgpuState === "loading"}
+          canBackToLobby={!demo}
+          onManualRecover={onManualRecoverWebGpu}
+          onOpenTacticalMap={
+            webgpuState === "lost" && recoveryExhausted
+              ? openMobileTacticalMap
+              : undefined
+          }
+          onBackToLobby={() => {
+            navigateBoard("/", { replace: true });
+            onRooms();
+          }}
+        />
+      )}
+      {isMobileUi &&
+        shellKind === "counter3d" &&
+        !showMobileWebGpuGate &&
+        !scene &&
+        !mapOpen && (
+          <div className="mobile-loading-banner" role="status" aria-live="polite">
+            {webgpuState === "lost"
+              ? "3D 渲染恢复中，可先点击顶部拉环查看 2D 战术地图…"
+              : "正在初始化 3D 真实台面…"}
+          </div>
+        )}
+      {policy.topBarHost === "dom" &&
+        shellKind === "counter3d" &&
+        route.kind === "home" &&
+        !mapOpen &&
+        !showMobileWebGpuGate && (
+          <MobileTopBar
+            roomName={room.name}
+            orientation={stage.orientation}
+            stageWidth={stage.stageWidth}
+            safeAreaInsets={stage.safeAreaInsets}
+            policy={policy}
+            realtimeStatus={mobileRealtimeIndicator}
+            activeOverlay={overlay}
+            archiveActive={isArchiveView}
+            sceneReady={Boolean(scene)}
+            demo={demo}
+            debugMode={stage.debugMode}
+            onPullRingTap={openMobileTacticalMap}
+            onRoomMenu={() => handleSurfaceMenu("room")}
+            onOpenSheets={() => {
+              onCloseAccount?.();
+              setRoomMenu(false);
+              setOverlay(null);
+              setEdge(null);
+              setReaderNoteId(null);
+              navigateBoard("/archive");
+            }}
+            onOpenDice={() => handleSurfaceMenu("dice")}
+            onOpenClock={() => {
+              onCloseAccount?.();
+              setRoomMenu(false);
+              setEdge(null);
+              setReaderNoteId(null);
+              setOverlay((prev) => (prev === "clock" ? null : "clock"));
+            }}
+            onOpenSearch={() => handleSurfaceMenu("search")}
+            onCreateNote={() => handleSurfaceMenu("new")}
+            onToggleTemporaryUnlock={() => setTemporaryUnlock((prev) => !prev)}
+            onResetView={() => scene?.resetView?.()}
+            onOpenAccount={() => handleSurfaceMenu("account")}
+            onSwitchRoom={() => {
+              navigateBoard("/", { replace: true });
+              onRooms();
+            }}
+            onSwitchToDesktopUi={() => stage.switchUiMode("desktop")}
+            onTriggerDebugDeviceLost={onTriggerDebugDeviceLost}
+          />
+        )}
       {shellKind === "counter3d" && (
         <PhysicalClockFxOverlay
           clock={activeFloorClock}
           scene={scene}
           hidden={route.kind !== "home" || mapOpen}
           isDarkTray={isDarkTray}
-          indentRect={indentRect}
+          indentRect={boardIndentRect}
           onOpenNote={(noteId) => {
             setOverlay(null);
             setFocusedNoteId(noteId);
@@ -1879,9 +2153,9 @@ function BoardInner({
           }}
         />
       )}
-      {showCornerBar && !scene && shellKind === "counter3d" && (
+      {!isMobileUi && showCornerBar && !scene && shellKind === "counter3d" && (
         <div
-          className={`corner-bar ${indentRect ? "in-tray" : ""} ${isDarkTray ? "on-dark" : "on-light"}`}
+          className={`corner-bar ${boardIndentRect ? "in-tray" : ""} ${isDarkTray ? "on-dark" : "on-light"}`}
           style={cornerBarStyle}
         >
           <div className="room-control">
@@ -2082,7 +2356,7 @@ function BoardInner({
           }
           pinHint={pinHint}
           raised={diceDocked}
-          indentRect={indentRect}
+          indentRect={boardIndentRect}
         />
       )}
       {quickEdgePresence.mounted && quickEdgeShown && (
@@ -2197,6 +2471,11 @@ function BoardInner({
           <button onClick={() => void store.refresh()}>重试</button>
         </div>
       )}
+      {!error && !state.error && networkDegraded && (
+        <div role="status" className="board-error">
+          <span>网络波动，正在恢复会话同步…</span>
+        </div>
+      )}
       {(route.kind === "new" || (route.kind === "note" && currentNote)) && (
         <Inspector
           key={`${selectedId ?? "new"}:${inspectorOpenTools ? "tools" : "body"}`}
@@ -2236,16 +2515,29 @@ function BoardInner({
       {mapMounted && effectiveSurfaceMode === "physical" && (
         <TacticalMapView
           campaignId={room.campaignId}
-          role={room.role}
+          tacticalMapStore={tacticalMapStore}
+          demo={demo}
+          role={effectiveRole}
           userId={session.user.id}
           userName={session.user.displayName}
           notes={state.notes}
+          members={state.members}
           indentRect={activeIndentRect}
+          presentationMode={
+            isMobileUi
+              ? "mobileFullscreen2d"
+              : scene && activeIndentRect
+                ? "projected3d"
+                : "desktopFallback2d"
+          }
+          canAuthorMap={policy.canAuthorMap}
+          canMoveOwnToken={policy.canMoveOwnToken}
+          canMoveAnyToken={policy.canMoveAnyToken}
           open={mapOpen && route.kind === "home"}
           modalBlocked={Boolean(
             overlay || readerNoteId || accountOpen || edge || roomMenu,
           )}
-          scene3d={shellKind === "terminal2d" ? null : scene}
+          scene3d={isMobileUi || shellKind === "terminal2d" ? null : scene}
           onClose={() => {
             setOverlay(null);
             setMapOpen(false);
@@ -2266,7 +2558,7 @@ function BoardInner({
             setOverlay(overlay === "dice" ? null : "dice");
           }}
           onCreateNote={
-            room.role !== "observer" ? handleQuickCreateNote : undefined
+            policy.canCreateNotes ? handleQuickCreateNote : undefined
           }
         />
       )}
@@ -2343,14 +2635,14 @@ function BoardInner({
           }}
         />
       )}
-      {shellKind === "counter3d" && zoomPillPresence.mounted && (
+      {!isMobileUi && shellKind === "counter3d" && zoomPillPresence.mounted && (
         <div
           className={`tray-zoom-pill ${zoomPillPresence.state === "exiting" ? "exiting" : ""}`}
           style={
-            indentRect
+            boardIndentRect
               ? {
-                  left: `${indentRect.left + 26}px`,
-                  bottom: `${Math.max(20, window.innerHeight - (indentRect.top + indentRect.height) + 20)}px`,
+                  left: `${boardIndentRect.left + 26}px`,
+                  bottom: `${Math.max(20, window.innerHeight - (boardIndentRect.top + boardIndentRect.height) + 20)}px`,
                 }
               : undefined
           }
@@ -2414,7 +2706,8 @@ function BoardInner({
       {clockPresence.mounted && (
         <ClockDialog
           store={store}
-          role={room.role}
+          role={effectiveRole}
+          editingLocked={isMobileUi && !policy.temporaryUnlock}
           eventClocks={floorClockItems}
           activeFloorClockKey={activeFloorClock?.key ?? null}
           canEditNoteId={(noteId) => {
@@ -2521,7 +2814,7 @@ function BoardInner({
           exiting={dicePresence.state === "exiting"}
           overMap={mapOpen && effectiveSurfaceMode === "physical"}
         >
-          {room.role !== "observer" ? (
+          {policy.canRollDice ? (
             <>
               <div className="dice-preset-grid">
                 {DICE_PRESETS.map((notation) => (
@@ -2529,7 +2822,12 @@ function BoardInner({
                     key={notation}
                     type="button"
                     className="tray-chip"
-                    onClick={() => setFormula(notation)}
+                    onClick={() => {
+                      setFormula(notation);
+                      if (isMobileUi && !rolling) {
+                        void roll(notation, diceLabel.trim());
+                      }
+                    }}
                     aria-pressed={formula === notation}
                   >
                     {notation}
@@ -2683,14 +2981,16 @@ function BoardInner({
                         >
                           重投
                         </button>
-                        <button
-                          type="button"
-                          className="tray-chip"
-                          disabled={savingRollNote}
-                          onClick={() => void saveRollAsPolaroid(item)}
-                        >
-                          贴成{surfaceCopy.noteNoun}
-                        </button>
+                        {policy.canCreateNotes && (
+                          <button
+                            type="button"
+                            className="tray-chip dice-save-note-btn"
+                            disabled={savingRollNote}
+                            onClick={() => void saveRollAsPolaroid(item)}
+                          >
+                            贴成{surfaceCopy.noteNoun}
+                          </button>
+                        )}
                       </div>
                     )}
                   </li>
@@ -2718,9 +3018,10 @@ function BoardInner({
             {resultShown.notation} = <strong>{resultShown.result.total}</strong>
           </span>
           <i className="dice-result-sep" aria-hidden="true" />
-          {room.role !== "observer" && (
+          {policy.canCreateNotes && (
             <button
               type="button"
+              className="dice-save-note-btn"
               disabled={savingRollNote}
               onClick={() => void saveRollAsPolaroid(resultShown)}
             >

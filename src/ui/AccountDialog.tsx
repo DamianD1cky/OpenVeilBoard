@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { IndentRect } from "./PaperDialog";
 import { TrayOverlay } from "./TrayOverlay";
+import { useViewportStage } from "./ViewportStageProvider";
+import { exportSanitizedDiagnosticsJson } from "../lib/diagnosticsRegistry";
 import {
   changePassword,
   updateAccountName,
@@ -38,9 +40,11 @@ export function AccountDialog({
   indentRect?: IndentRect | null;
   exiting?: boolean;
 }) {
+  const { isMobileUi, switchUiMode } = useViewportStage();
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [saved, setSaved] = useState("");
+    [saved, setSaved] = useState(""),
+    [diagCopied, setDiagCopied] = useState(false);
   const [applications, setApplications] = useState<GmApplication[]>([]),
     [requests, setRequests] = useState<CampaignJoinRequest[]>([]);
   async function load() {
@@ -222,6 +226,34 @@ export function AccountDialog({
           {saved}
         </p>
       )}
+      <section className="tray-overlay-form tray-overlay-divider">
+        <div className="tray-pill-row">
+          <button
+            type="button"
+            className="tray-chip"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(
+                  exportSanitizedDiagnosticsJson(),
+                );
+                setDiagCopied(true);
+                window.setTimeout(() => setDiagCopied(false), 1800);
+              } catch {
+                setError("无法访问剪贴板，请检查浏览器权限");
+              }
+            }}
+          >
+            {diagCopied ? "已复制脱敏诊断 JSON" : "复制脱敏诊断 JSON"}
+          </button>
+          <button
+            type="button"
+            className="tray-chip"
+            onClick={() => switchUiMode(isMobileUi ? "desktop" : "mobile")}
+          >
+            {isMobileUi ? "切换桌面视图（?ui=desktop）" : "切换移动视图（?ui=mobile）"}
+          </button>
+        </div>
+      </section>
       <div className="tray-overlay-footer tray-overlay-divider">
         <button
           type="button"

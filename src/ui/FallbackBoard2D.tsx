@@ -42,6 +42,7 @@ export interface BoardCallbacks {
   canEdit: (note: Note) => boolean;
   canLink?: () => boolean;
   canRoll?: () => boolean;
+  canDragNotes?: () => boolean;
   onDiceHover?: (
     info: { notation: string; label: string; count: number } | null,
   ) => void;

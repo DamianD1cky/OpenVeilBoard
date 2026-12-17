@@ -1,10 +1,18 @@
-import { useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { useAuthSession } from "./features/access/hooks/useAuthSession";
 import type {
   ActiveCampaignAccess,
   AppSession,
 } from "./features/access/domain/types";
+import type { RoomSurfaceMode } from "./domain/types";
 import { AuthSplash } from "./ui/AuthSplash";
 import { RoomLobby } from "./ui/RoomLobby";
 import { AccountDialog } from "./ui/AccountDialog";
@@ -12,6 +20,16 @@ import { Board } from "./ui/Board";
 import { AccessGate } from "./ui/AccessGate";
 import { StagingBadge } from "./ui/StagingBadge";
 import { StagingAccessCodeDialog } from "./ui/StagingAccessCodeDialog";
+import {
+  ViewportStageProvider,
+  useViewportStage,
+} from "./ui/ViewportStageProvider";
+import { parseDemoUrlOverrides } from "./lib/mobile/deviceEnvironment";
+import {
+  createWebGpuController,
+  probeWebGpuAdapter,
+  resolveSceneProfile,
+} from "./scene/webgpuLifecycle";
 import {
   ACCESS_PASSCODE,
   IS_ACCESS_GATE_ENABLED,
@@ -45,6 +63,7 @@ import {
 } from "./features/audio/audioPreferences.js";
 import { readRegisteredDiagnostics } from "./lib/diagnosticsRegistry";
 import "./ui/styles.css";
+import "./ui/mobile.css";
 declare global {
   interface Window {
     __webgpu: Promise<any>;
@@ -52,12 +71,18 @@ declare global {
   }
 }
 const query = new URLSearchParams(location.search);
-const demo = query.get("demo") === "1";
+const demoOverrides = parseDemoUrlOverrides(location.search);
+const demo = demoOverrides.demo;
 const demoSession: AppSession = {
   user: {
     id: "demo",
     authUserId: "demo",
-    displayName: "守秘人",
+    displayName:
+      demoOverrides.role === "gm"
+        ? "守秘人"
+        : demoOverrides.role === "observer"
+          ? "观察者"
+          : "调查员",
     isAnonymous: false,
   },
 };
@@ -66,32 +91,91 @@ const demoRoom: ActiveCampaignAccess = {
   name: "灰雾港调查档案",
   joinCode: "DEMO",
   status: "active",
-  role: "gm",
-  characterName: "守秘人",
-  jobTitle: "主持人",
-  surfaceMode: "physical",
+  role: demoOverrides.role,
+  characterName:
+    demoOverrides.role === "gm"
+      ? "守秘人"
+      : demoOverrides.role === "observer"
+        ? "观察者"
+        : "林雾",
+  jobTitle:
+    demoOverrides.role === "gm"
+      ? "主持人"
+      : demoOverrides.role === "observer"
+        ? "旁观者"
+        : "调查员",
+  surfaceMode: demoOverrides.surfaceMode,
   joinedAt: new Date().toISOString(),
 };
 function Application({
   session,
   loading,
   error,
+  networkDegraded = false,
   refresh,
 }: {
   session: AppSession | null;
   loading: boolean;
   error: string;
+  networkDegraded?: boolean;
   refresh: () => Promise<void>;
 }) {
+  const stage = useViewportStage();
   const [room, setRoom] = useState<ActiveCampaignAccess | null>(
       demo ? demoRoom : null,
+    ),
+    [liveSurfaceMode, setLiveSurfaceMode] = useState<RoomSurfaceMode | null>(
+      demo ? demoRoom.surfaceMode : null,
     ),
     [account, setAccount] = useState(false),
     [stagingCodesOpen, setStagingCodesOpen] = useState(false),
     [canManageStagingCodes, setCanManageStagingCodes] = useState(false),
     [auto, setAuto] = useState(true),
-    [scene, setScene] = useState<any>(null),
     [indentRect, setIndentRect] = useState<IndentRect | null>(null);
+  const forceFallback = query.get("fallback") === "1";
+  const controller = useMemo(
+    () =>
+      createWebGpuController({
+        probeAdapter: async () => {
+          if (forceFallback) {
+            return {
+              supported: false,
+              adapterInfo: null,
+              reason: "fallback_query",
+            };
+          }
+          return probeWebGpuAdapter();
+        },
+        createScene: async (container, profile, hooks) => {
+          const root = container ?? document.getElementById("scene-root");
+          if (!root) {
+            throw new Error("Missing #scene-root container");
+          }
+          const { CounterScene } = await import("./scene/CounterScene.js");
+          return CounterScene.create(
+            root,
+            {
+              onLost: hooks.onDeviceLost,
+              onUncapturedError: hooks.onUncapturedError,
+            },
+            profile,
+          );
+        },
+      }),
+    [forceFallback],
+  );
+  const gpuSnap = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+  );
+  const scene = gpuSnap.scene as any;
+  const activeDeviceClassRef = useRef<string | null>(null);
+  const effectiveSurfaceMode: RoomSurfaceMode | null = room
+    ? (liveSurfaceMode ?? room.surfaceMode ?? "physical")
+    : null;
+  const shouldRunWebGpu = stage.isMobileUi
+    ? Boolean(session && room && effectiveSurfaceMode === "physical")
+    : true;
   useEffect(() => {
     if (!scene?.onIndentRect) {
       setIndentRect(null);
@@ -100,10 +184,50 @@ function Application({
     return scene.onIndentRect((rect: IndentRect | null) => setIndentRect(rect));
   }, [scene]);
   useEffect(() => {
-    let disposed = false,
-      live: any = null;
-    const root = document.getElementById("scene-root")!;
+    const root = document.getElementById("scene-root");
+    if (!shouldRunWebGpu) {
+      activeDeviceClassRef.current = null;
+      controller.stop();
+      window.__webgpu = Promise.resolve(null);
+      return;
+    }
+    const currentState = controller.getSnapshot().state;
+    if (
+      activeDeviceClassRef.current === stage.deviceClass &&
+      currentState !== "idle"
+    ) {
+      return;
+    }
+    activeDeviceClassRef.current = stage.deviceClass;
+    const shortEdge = Math.min(
+      window.screen?.width || stage.stageWidth,
+      window.screen?.height || stage.stageHeight,
+    );
+    const profile = resolveSceneProfile({
+      deviceClass: stage.deviceClass,
+      screenShortEdge: shortEdge,
+    });
+    window.__webgpu = forceFallback
+      ? Promise.resolve(null)
+      : ((navigator as any).gpu?.requestAdapter?.({
+          powerPreference: profile.powerPreference,
+        }) ?? Promise.resolve(null));
+    void controller.start(profile, root);
+  }, [controller, shouldRunWebGpu, stage.deviceClass, forceFallback]);
+  useEffect(() => {
+    const desktopFallback =
+      !stage.isMobileUi &&
+      (gpuSnap.state === "unsupported" ||
+        (gpuSnap.state === "lost" && gpuSnap.recoveryExhausted));
+    if (desktopFallback) {
+      document.documentElement.setAttribute("data-scene-fallback", "");
+    } else {
+      document.documentElement.removeAttribute("data-scene-fallback");
+    }
+  }, [stage.isMobileUi, gpuSnap.state, gpuSnap.recoveryExhausted]);
+  useEffect(() => {
     window.__veilboardDiagnostics = () => {
+      const live = controller.getSnapshot().scene as any;
       const sceneDiag = live?.diagnostics?.() ?? null;
       const registered = readRegisteredDiagnostics();
       const theme = registered.theme
@@ -128,41 +252,13 @@ function Application({
         surfaceMode: registered.surfaceMode,
         surfaceModeSource: registered.surfaceModeSource,
         blueprint: registered.blueprint,
+        gpu: registered.gpu,
+        mobile: registered.mobile,
+        tacticalMap: registered.tacticalMap,
+        boardRealtime: registered.boardRealtime,
         lastRpcError: registered.lastRpcError,
       };
     };
-    const start = async () => {
-      try {
-        window.__webgpu =
-          query.get("fallback") === "1"
-            ? Promise.resolve(null)
-            : ((navigator as any).gpu?.requestAdapter() ??
-              Promise.resolve(null));
-        if (!(await window.__webgpu) || disposed) {
-          document.documentElement.setAttribute("data-scene-fallback", "");
-          return;
-        }
-        const { CounterScene } = await import("./scene/CounterScene.js");
-        live = await CounterScene.create(root, {
-          onLost: () => {
-            live?.dispose();
-            live = null;
-            setScene(null);
-            document.documentElement.setAttribute("data-scene-fallback", "");
-          },
-        });
-        if (disposed) {
-          live.dispose();
-          live = null;
-          return;
-        }
-        setScene(live);
-      } catch (cause) {
-        console.error("VeilBoard scene unavailable", cause);
-        document.documentElement.setAttribute("data-scene-fallback", "");
-      }
-    };
-    void start();
     applyAudioPreferences(getAudioPreferences());
     const unsubAudio = subscribeAudioPreferences(() => {
       applyAudioPreferences(getAudioPreferences());
@@ -173,18 +269,17 @@ function Application({
     };
     window.addEventListener("pointerdown", unlock, { once: true });
     return () => {
-      disposed = true;
-      live?.dispose();
-      live = null;
+      controller.dispose();
       delete window.__veilboardDiagnostics;
       unsubAudio();
       window.removeEventListener("pointerdown", unlock);
       setAudioActive(false);
     };
-  }, []);
+  }, [controller]);
   useEffect(() => {
     if (!session) {
       setRoom(null);
+      setLiveSurfaceMode(null);
       setAccount(false);
       setStagingCodesOpen(false);
       setCanManageStagingCodes(false);
@@ -233,7 +328,21 @@ function Application({
         next.campaignId,
       );
     setRoom(next);
+    setLiveSurfaceMode(next.surfaceMode ?? "physical");
   };
+  const handleSetRenderPaused = useCallback(
+    (paused: boolean) => {
+      controller.setRenderPaused(paused);
+    },
+    [controller],
+  );
+  const handleManualRecoverWebGpu = useCallback(() => {
+    void controller.manualRecover();
+  }, [controller]);
+  const handleTriggerDebugDeviceLost = useCallback(() => {
+    controller.triggerDebugDeviceLost();
+  }, [controller]);
+  const effectiveIndentRect = stage.isMobileUi ? null : indentRect;
   const accountPresence = usePresence(
     Boolean(account && session && !demo),
     185,
@@ -245,7 +354,7 @@ function Application({
           loading={loading}
           error={error}
           onAuth={refresh}
-          indentRect={indentRect}
+          indentRect={effectiveIndentRect}
         />
       ) : room ? (
         <Board
@@ -254,6 +363,14 @@ function Application({
           session={session}
           scene={scene}
           demo={demo}
+          networkDegraded={networkDegraded}
+          webgpuState={gpuSnap.state}
+          recoveryExhausted={gpuSnap.recoveryExhausted}
+          lastLostReason={gpuSnap.lastLostReason}
+          onManualRecoverWebGpu={handleManualRecoverWebGpu}
+          onTriggerDebugDeviceLost={handleTriggerDebugDeviceLost}
+          onSetRenderPaused={handleSetRenderPaused}
+          onEffectiveSurfaceModeChange={setLiveSurfaceMode}
           accountOpen={!demo && account}
           canManageStagingCodes={canManageStagingCodes}
           onOpenStagingCodes={() => {
@@ -271,6 +388,7 @@ function Application({
             if (demo) return;
             setAuto(false);
             setRoom(null);
+            setLiveSurfaceMode(null);
           }}
         />
       ) : (
@@ -287,13 +405,13 @@ function Application({
             setStagingCodesOpen(false);
             setAccount(true);
           }}
-          indentRect={indentRect}
+          indentRect={effectiveIndentRect}
         />
       )}
       {stagingCodesOpen && canManageStagingCodes && session && !demo && (
         <StagingAccessCodeDialog
           onClose={() => setStagingCodesOpen(false)}
-          indentRect={indentRect}
+          indentRect={effectiveIndentRect}
         />
       )}
       {accountPresence.mounted && session && !demo && (
@@ -302,7 +420,7 @@ function Application({
           room={room}
           onClose={() => setAccount(false)}
           onRefresh={refresh}
-          indentRect={indentRect}
+          indentRect={effectiveIndentRect}
           exiting={accountPresence.state === "exiting"}
         />
       )}
@@ -370,4 +488,8 @@ function RootEntry() {
 }
 applyTrayInkTokens(loadLastSurfaceTheme(), loadLastLighting());
 applyCrtPrefs(loadCrtPrefs());
-createRoot(document.getElementById("ui-root")!).render(<RootEntry />);
+createRoot(document.getElementById("ui-root")!).render(
+  <ViewportStageProvider>
+    <RootEntry />
+  </ViewportStageProvider>,
+);

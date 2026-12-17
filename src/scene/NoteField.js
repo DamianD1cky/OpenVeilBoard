@@ -9,6 +9,7 @@ import { settlePosition, findFreePosition } from "../domain/geometry.js";
 import { computeAvoidanceOffsets } from "../domain/avoidance.ts";
 import { cardAspect } from "../features/polaroids/noteTexture.js";
 import { playSound, panForClientX } from "../features/audio/audioEngine.js";
+import { PinchZoomTracker } from "../lib/input/pinchZoomTracker.ts";
 
 export function archiveItemWidthFor(note, baseWidth, maxColW = Infinity) {
   if (note?.cardStyle === "polaroid") return baseWidth * 0.72;
@@ -38,12 +39,18 @@ export class NoteField {
     this.archiveCards = new Map();
     this.exitingArchiveCards = new Set();
     this.archiveVisibleIds = null;
+    this.canDragNotes = true;
+    this.pinchTracker = new PinchZoomTracker({
+      onPinchStart: () => {
+        this.cancelSingleDrag();
+      },
+    });
     this.canvas = ctx.app.canvas;
     this.handlers = {
       pointerdown: (e) => this.down(e),
       pointermove: (e) => this.move(e),
       pointerup: (e) => this.up(e),
-      pointercancel: () => this.cancel(),
+      pointercancel: (e) => this.onPointerCancel(e),
       contextmenu: (e) => this.contextMenu(e),
       wheel: (e) => this.wheel(e),
       dblclick: (e) => this.dblClick(e),
@@ -832,8 +839,43 @@ export class NoteField {
     }
     scene.resetView();
   }
+  setCanDragNotes(canDrag) {
+    this.canDragNotes = Boolean(canDrag);
+  }
+  isDragAllowed() {
+    if (!this.canDragNotes) return false;
+    return this.callbacks.canDragNotes ? Boolean(this.callbacks.canDragNotes()) : true;
+  }
+  cancelSingleDrag() {
+    if (this.downState) {
+      this.downState.card?.release();
+      this.downState.card?.place();
+      this.downState = null;
+    }
+    this.ctx.counterObject.well?.highlight(false);
+    this.canvas.style.cursor = "default";
+    this.releaseCapture();
+  }
+  onPointerCancel(e) {
+    if (e && typeof e.pointerId === "number") {
+      this.pinchTracker.onPointerCancel(e.pointerId);
+    } else {
+      this.pinchTracker.reset();
+    }
+    this.cancel();
+  }
   down(e) {
-    if (!this.enabled || (e.button !== 0 && e.button !== 1)) return;
+    if (!this.enabled || (e.button !== 0 && e.button !== 1 && e.pointerType !== "touch")) return;
+    if (e.pointerType === "touch") {
+      const pinchState = this.pinchTracker.onPointerDown(
+        e.pointerId,
+        e.clientX,
+        e.clientY,
+      );
+      if (pinchState.active || pinchState.ignored) {
+        return;
+      }
+    }
     const point = this.point(e);
     if (!point) return;
     this.lastPointerPoint = point.clone();
@@ -863,7 +905,8 @@ export class NoteField {
       this.canvas.style.cursor = "grabbing";
       return;
     }
-    const canLink = !this.archiveMode && (this.callbacks.canLink?.() ?? true);
+    const dragAllowed = this.isDragAllowed();
+    const canLink = dragAllowed && !this.archiveMode && (this.callbacks.canLink?.() ?? true);
     const canRoll = !this.archiveMode && (this.callbacks.canRoll?.() ?? true);
     const pinCard = canLink ? this.pinAt(point) : null;
     const clockHit = !pinCard ? this.clockAt(point) : null;
@@ -901,13 +944,14 @@ export class NoteField {
       offsetZ: card ? card.object.position.z - point.z : 0,
       moved: false,
       canPan:
-        !card &&
+        (!card || !dragAllowed) &&
         !menuHit &&
         !this.archiveMode &&
         !this.linkStartId &&
         zoom > 1.02,
       panning: false,
       wasDocked,
+      pointerType: e.pointerType ?? "mouse",
     };
     this.canvas.setPointerCapture(e.pointerId);
     this.pointerId = e.pointerId;
@@ -915,12 +959,39 @@ export class NoteField {
   }
   move(e) {
     if (!this.enabled) return;
+    if (e.pointerType === "touch" && this.pinchTracker.hasPointer(e.pointerId)) {
+      const pinchMove = this.pinchTracker.onPointerMove(
+        e.pointerId,
+        e.clientX,
+        e.clientY,
+      );
+      if (pinchMove) {
+        const scene = this.ctx.scene;
+        const { layout } = this.ctx.counter.get();
+        if (scene?.setViewZoom) {
+          const anchor = this.point({
+            clientX: pinchMove.midX,
+            clientY: pinchMove.midY,
+          });
+          const currentZoom = scene.viewCam?.targetZoom ?? 1;
+          scene.setViewZoom(currentZoom * pinchMove.scaleDelta, anchor);
+        }
+        if (layout && scene?.panViewBy) {
+          const rect = this.canvas.getBoundingClientRect();
+          const z = Math.max(1, scene.viewCam?.targetZoom ?? 1);
+          const worldPerPx = layout.view.height / z / Math.max(rect.height, 1);
+          scene.panViewBy(-pinchMove.panDx * worldPerPx, -pinchMove.panDy * worldPerPx);
+        }
+        return;
+      }
+    }
+    if (this.pinchTracker.isPinching()) return;
     const point = this.point(e);
     if (!point) return;
     this.lastPointerPoint = point.clone();
     const down = this.downState;
     if (!down) {
-      const canLink = !this.archiveMode && (this.callbacks.canLink?.() ?? true);
+      const canLink = this.isDragAllowed() && !this.archiveMode && (this.callbacks.canLink?.() ?? true);
       if (this.linkStartId && canLink) {
         const pinCard = this.pinAt(point);
         const card = this.at(point);
@@ -974,7 +1045,8 @@ export class NoteField {
       }
       return;
     }
-    down.moved ||= Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 6;
+    const tapThreshold = down.pointerType === "touch" || !this.isDragAllowed() ? 8 : 6;
+    down.moved ||= Math.hypot(e.clientX - down.x, e.clientY - down.y) >= tapThreshold;
     if (down.panning || (down.canPan && down.moved)) {
       down.panning = true;
       const { layout } = this.ctx.counter.get();
@@ -993,6 +1065,7 @@ export class NoteField {
       return;
     }
     if (!down.card || !down.moved) return;
+    if (!this.isDragAllowed()) return;
     if (!this.callbacks.canEdit?.(down.card.note)) return;
     const { layout, zone } = this.ctx.counter.get();
     const x = Math.max(
@@ -1029,6 +1102,13 @@ export class NoteField {
     this.canvas.style.cursor = "grabbing";
   }
   up(e) {
+    if (e && e.pointerType === "touch" && this.pinchTracker.hasPointer(e.pointerId)) {
+      const pinchRelease = this.pinchTracker.onPointerUp(e.pointerId);
+      if (pinchRelease.ended || this.pinchTracker.isPinching()) {
+        this.cancelSingleDrag();
+        return;
+      }
+    }
     const down = this.downState;
     if (!down) return;
     this.downState = null;
@@ -1183,8 +1263,10 @@ export class NoteField {
     this.setLinkStart(null);
     this.ctx.counterObject.well?.highlight(false);
     this.callbacks.onLinkEnd?.(null);
+    this.releaseCapture();
   }
   dispose() {
+    this.pinchTracker.reset();
     this.cancel();
     clearTimeout(this.hoverTimer);
     this.off();
