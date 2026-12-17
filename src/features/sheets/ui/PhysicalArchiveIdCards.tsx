@@ -56,7 +56,7 @@ export function PhysicalArchiveIdCards({
         if (kind && sheet.kind !== kind) return false;
         const card = getIdCardIdentity(sheet);
         const cainSearch = card.cainCard
-          ? `${card.cainCard.latinName} ${card.cainCard.agenda} CAT ${card.cainCard.category} ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} ${card.cainCard.blasphemy.en}`
+          ? `${card.cainCard.variant === "obsidian" ? "CAIN 黑卡 obsidian" : "CAIN 白卡 classic"} ${card.cainCard.latinName} ${card.cainCard.agenda} CAT ${card.cainCard.category} ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} ${card.cainCard.blasphemy.en}`
           : "";
         return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${cainSearch}`
           .toLowerCase()

@@ -6,6 +6,7 @@ import {
   CAIN_BLASPHEMIES,
   CAIN_CATEGORIES,
   CAIN_LATIN_NAME_MAX_LENGTH,
+  CAIN_OBSIDIAN_PLATES,
   DEFAULT_CAIN_ID_CARD,
   areCainIdCardDraftsEqual,
   extractSavedCainIdCard,
@@ -13,6 +14,7 @@ import {
   getCainMarkBackgroundPosition,
   mergeCainIdCardIntoCoreData,
   normalizeCainIdCard,
+  normalizeCainVariant,
   resolveCainIdCard,
 } from "../src/features/sheets/domain/cainIdCard.ts";
 import { getIdCardIdentity } from "../src/features/sheets/domain/idCard.ts";
@@ -21,7 +23,11 @@ import {
   extractSavedCoreFields,
   hasCoreDraftChanges,
 } from "../src/features/sheets/domain/physicalPreview.ts";
-import { drawCainBurstFrame } from "../src/features/sheets/ui/cainBurstEffects.ts";
+import {
+  CAIN_BURST_WIDTH,
+  CAIN_OBSIDIAN_BURST_HEIGHT,
+  drawCainBurstFrame,
+} from "../src/features/sheets/ui/cainBurstEffects.ts";
 import { createLocalSheetRepository } from "../src/features/sheets/data/localSheetRepository.ts";
 
 function makeMemoryStorage() {
@@ -89,10 +95,11 @@ function makeSheet(overrides = {}) {
   };
 }
 
-function makeRecordingCanvas() {
+function makeRecordingCanvas(width = 1680, height = 1200) {
   const calls = [];
   const fillStyles = new Set();
   const strokeStyles = new Set();
+  const transforms = [];
   let currentFillStyle = "";
   let currentStrokeStyle = "";
   const ctx = {
@@ -115,7 +122,9 @@ function makeRecordingCanvas() {
       currentStrokeStyle = value;
       if (typeof value === "string") strokeStyles.add(value);
     },
-    setTransform() {},
+    setTransform(...args) {
+      transforms.push(args);
+    },
     clearRect() {},
     save() {},
     restore() {},
@@ -159,9 +168,10 @@ function makeRecordingCanvas() {
     calls,
     fillStyles,
     strokeStyles,
+    transforms,
     canvas: {
-      width: 1680,
-      height: 1200,
+      width,
+      height,
       getContext(kind) {
         return kind === "2d" ? ctx : null;
       },
@@ -402,6 +412,8 @@ test("旧档 palace/jaunt 英文 ID 保持原能力、原印鉴与原动效画�
   const jauntCard = getIdCardIdentity(legacyJauntSheet).cainCard;
   assert.ok(palaceCard);
   assert.ok(jauntCard);
+  assert.equal(palaceCard.variant, "classic");
+  assert.equal(jauntCard.variant, "classic");
 
   assert.equal(palaceCard.blasphemy.id, "palace");
   assert.equal(palaceCard.blasphemy.roman, "X");
@@ -448,7 +460,157 @@ test("旧档 palace/jaunt 英文 ID 保持原能力、原印鉴与原动效画�
       probe.calls.length > 0,
       `Blasphemy ${spec.id} burst drawer must render frame`,
     );
+
+    const obsProbe = makeRecordingCanvas(
+      CAIN_BURST_WIDTH,
+      CAIN_OBSIDIAN_BURST_HEIGHT,
+    );
+    drawCainBurstFrame(
+      obsProbe.canvas,
+      spec.id,
+      0.5,
+      spec.obsidian.accent,
+      null,
+      278,
+      "obsidian",
+    );
+    assert.ok(
+      obsProbe.calls.length > 0,
+      `Blasphemy ${spec.id} obsidian burst drawer must render frame`,
+    );
+    assert.equal(
+      obsProbe.transforms.some(
+        (args) => args[0] === 1.2 && args[4] === 240 && args[5] === 386,
+      ),
+      true,
+      `Blasphemy ${spec.id} obsidian burst must use obsidian transform`,
+    );
   }
+
+  const obsPalace = makeRecordingCanvas(
+    CAIN_BURST_WIDTH,
+    CAIN_OBSIDIAN_BURST_HEIGHT,
+  );
+  drawCainBurstFrame(
+    obsPalace.canvas,
+    "palace",
+    0.5,
+    CAIN_OBSIDIAN_PLATES.palace.accent,
+    null,
+    278,
+    "obsidian",
+  );
+  assert.equal(obsPalace.fillStyles.has("#522072"), true);
+  assert.equal(obsPalace.fillStyles.has("#b3aabc"), true);
+  assert.equal(obsPalace.calls.includes("ellipse"), false);
+
+  const obsJaunt = makeRecordingCanvas(
+    CAIN_BURST_WIDTH,
+    CAIN_OBSIDIAN_BURST_HEIGHT,
+  );
+  drawCainBurstFrame(
+    obsJaunt.canvas,
+    "jaunt",
+    0.5,
+    CAIN_OBSIDIAN_PLATES.jaunt.accent,
+    null,
+    278,
+    "obsidian",
+  );
+  assert.equal(obsJaunt.calls.includes("ellipse"), true);
+  assert.equal(obsJaunt.calls.includes("bezierCurveTo"), true);
+  assert.equal(obsJaunt.fillStyles.has("#b3aabc"), false);
+});
+
+test("CAIN 黑卡变体归一化、旧档回落 classic、三态切换保留字段且草稿脏检测生效", () => {
+  assert.equal(normalizeCainVariant(undefined), "classic");
+  assert.equal(normalizeCainVariant("invalid"), "classic");
+  assert.equal(normalizeCainVariant("classic"), "classic");
+  assert.equal(normalizeCainVariant("obsidian"), "obsidian");
+  assert.equal(normalizeCainVariant(" OBSIDIAN "), "obsidian");
+
+  assert.equal(CAIN_OBSIDIAN_PLATES.whisper.mirrorX, true);
+  assert.equal(CAIN_OBSIDIAN_PLATES.whisper.darkRelief, true);
+  assert.equal(CAIN_OBSIDIAN_PLATES.sympathy.mirrorX, true);
+  assert.equal(CAIN_OBSIDIAN_PLATES.sympathy.darkRelief, true);
+  assert.equal(CAIN_OBSIDIAN_PLATES.jaunt.darkRelief, true);
+  assert.equal(CAIN_OBSIDIAN_PLATES.jaunt.mirrorX, false);
+  assert.equal(CAIN_OBSIDIAN_PLATES.ardence.h, "101.5%");
+  assert.equal(CAIN_OBSIDIAN_PLATES.bind.right, "-1%");
+
+  const legacyWhite = makeSheet({
+    coreData: {
+      subtitle: "外勤驱魔人",
+      intro: "线上白卡旧档无 variant 字段。",
+      cainIdCard: {
+        enabled: true,
+        blasphemy: "edit",
+        category: "IV",
+        agenda: "Shadow",
+        latinName: "LIN ZHEN",
+        futureFlag: "stay-intact",
+      },
+    },
+  });
+
+  const savedLegacy = extractSavedCoreFields(legacyWhite);
+  assert.equal(savedLegacy.cainIdCard.variant, "classic");
+  assert.equal(hasCoreDraftChanges(legacyWhite, savedLegacy), false);
+
+  const obsidianDraft = {
+    ...savedLegacy,
+    cainIdCard: {
+      ...savedLegacy.cainIdCard,
+      enabled: true,
+      variant: "obsidian",
+    },
+  };
+  assert.equal(
+    areCainIdCardDraftsEqual(savedLegacy.cainIdCard, obsidianDraft.cainIdCard),
+    false,
+  );
+  assert.equal(hasCoreDraftChanges(legacyWhite, obsidianDraft), true);
+
+  const previewObsidian = buildPhysicalPreviewSheet(legacyWhite, obsidianDraft);
+  const previewCard = getIdCardIdentity(previewObsidian).cainCard;
+  assert.ok(previewCard);
+  assert.equal(previewCard.variant, "obsidian");
+  assert.equal(previewCard.blasphemy.id, "edit");
+  assert.equal(previewCard.category, "IV");
+  assert.equal(previewCard.agenda, "Shadow");
+  assert.equal(previewCard.latinName, "LIN ZHEN");
+
+  const mergedObsidian = mergeCainIdCardIntoCoreData(
+    legacyWhite.coreData,
+    "pc",
+    obsidianDraft.cainIdCard,
+  );
+  assert.equal(mergedObsidian.cainIdCard.variant, "obsidian");
+  assert.equal(mergedObsidian.cainIdCard.futureFlag, "stay-intact");
+
+  const mergedGeneric = mergeCainIdCardIntoCoreData(mergedObsidian, "pc", {
+    ...obsidianDraft.cainIdCard,
+    enabled: false,
+  });
+  assert.equal(mergedGeneric.cainIdCard.enabled, false);
+  assert.equal(mergedGeneric.cainIdCard.variant, "obsidian");
+  assert.equal(mergedGeneric.cainIdCard.category, "IV");
+  assert.equal(mergedGeneric.cainIdCard.agenda, "Shadow");
+  assert.equal(mergedGeneric.cainIdCard.latinName, "LIN ZHEN");
+  assert.equal(mergedGeneric.cainIdCard.futureFlag, "stay-intact");
+
+  const mergedBackClassic = mergeCainIdCardIntoCoreData(mergedGeneric, "pc", {
+    ...obsidianDraft.cainIdCard,
+    enabled: true,
+    variant: "classic",
+  });
+  assert.equal(mergedBackClassic.cainIdCard.enabled, true);
+  assert.equal(mergedBackClassic.cainIdCard.variant, "classic");
+  assert.equal(mergedBackClassic.cainIdCard.blasphemy, "edit");
+  assert.equal(mergedBackClassic.cainIdCard.category, "IV");
+  assert.equal(mergedBackClassic.cainIdCard.agenda, "Shadow");
+  assert.equal(mergedBackClassic.cainIdCard.latinName, "LIN ZHEN");
+  assert.equal(mergedBackClassic.cainIdCard.futureFlag, "stay-intact");
 });
 
 test("默认通用 PC 不启用 CAIN 卡样，不污染 coreData，也不把身份自动当作英文名", () => {
@@ -634,6 +796,7 @@ test("localSheetRepository 保存并重读时完整保留 coreData.cainIdCard �
     "pc",
     {
       enabled: true,
+      variant: "obsidian",
       blasphemy: "sympathy",
       category: "IV",
       agenda: "Mercy",
@@ -660,6 +823,7 @@ test("localSheetRepository 保存并重读时完整保留 coreData.cainIdCard �
 
   const card = getIdCardIdentity(reloadedPc);
   assert.ok(card.cainCard);
+  assert.equal(card.cainCard.variant, "obsidian");
   assert.equal(card.cainCard.blasphemy.id, "sympathy");
   assert.equal(card.cainCard.category, "IV");
   assert.equal(card.cainCard.agenda, "Mercy");

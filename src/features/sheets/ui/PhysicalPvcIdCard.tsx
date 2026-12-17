@@ -90,12 +90,14 @@ export function PhysicalPvcIdCard({
     body.style.setProperty("--phys-tilt-ry", "0deg");
     body.style.setProperty("--phys-tilt-lift", "0px");
     body.style.setProperty("--phys-glare-pos", "22%");
+    body.style.setProperty("--phys-glare-y", "50%");
     body.style.setProperty("--phys-glare-opacity", "0");
     body.style.setProperty("--phys-foil-shift", "50%");
     body.style.setProperty("--phys-foil-hue", "0deg");
     body.style.setProperty("--phys-portrait-glare", "18%");
     body.style.setProperty("--phys-shadow-x", "3px");
     body.style.setProperty("--phys-shadow-y", "11px");
+    cainBurstRef.current?.setTilt?.(-0.18, 0);
   };
 
   useEffect(() => {
@@ -120,6 +122,7 @@ export function PhysicalPvcIdCard({
     const rotateX = (-ny * 3).toFixed(2);
     const rotateY = (nx * 3).toFixed(2);
     const glarePos = (50 + nx * 36 + ny * 12).toFixed(1);
+    const glareY = (50 - ny * 24).toFixed(1);
     const foilShift = (50 + nx * 42 - ny * 18).toFixed(1);
     const foilHue = (nx * 24 + ny * 10).toFixed(1);
     const portraitGlare = (46 + nx * 34).toFixed(1);
@@ -131,12 +134,14 @@ export function PhysicalPvcIdCard({
     body.style.setProperty("--phys-tilt-ry", `${rotateY}deg`);
     body.style.setProperty("--phys-tilt-lift", "-5px");
     body.style.setProperty("--phys-glare-pos", `${glarePos}%`);
+    body.style.setProperty("--phys-glare-y", `${glareY}%`);
     body.style.setProperty("--phys-glare-opacity", "1");
     body.style.setProperty("--phys-foil-shift", `${foilShift}%`);
     body.style.setProperty("--phys-foil-hue", `${foilHue}deg`);
     body.style.setProperty("--phys-portrait-glare", `${portraitGlare}%`);
     body.style.setProperty("--phys-shadow-x", `${shadowX}px`);
     body.style.setProperty("--phys-shadow-y", `${shadowY}px`);
+    cainBurstRef.current?.setTilt?.(nx, ny);
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
