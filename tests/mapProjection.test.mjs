@@ -9,10 +9,12 @@ import {
 } from "../src/engine/index.js";
 import {
   HOVER_DEPLOY,
+  HUD_MARGIN_LIMITS,
   MapProjection3D,
   PARKED_DEPLOY,
   SCREEN_LATCH_THRESHOLDS,
   SCREEN_MASK_BORDERS,
+  normalizeHudMargins,
   projectWorldPointToMapUv,
   projectWorldPointToScrolledMapUv,
   resolveMapProjectionSceneRules,
@@ -140,6 +142,8 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
   assert.doesNotMatch(proj.material.hooks.functions, /clothHemBorder|blackMaskBorder/);
   assert.match(proj.material.hooks.functions, /smoothstep\(0\.0, 0\.0015, seamDist\)\) \* 0\.045/);
   assert.match(proj.material.hooks.functions, /result\.ambientFloor = baseAlbedo \* 0\.025;/);
+  assert.match(proj.material.hooks.functions, /let hudMargins = material\.uHudMargins;/);
+  assert.match(proj.material.hooks.functions, /let effectiveInk = inkMask \* \(1\.0 - hudClear\);/);
   assert.equal(proj.material.transparent, false, "same-tone hem remains opaque linen");
   assert.equal(proj.cassetteGroup, undefined, "no top storage cassette rod mounted at screen top");
   assert.equal(proj.barLeftCap.geometry.type, "LatheGeometry");
@@ -274,6 +278,89 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
   assert.equal(proj.object.visible, false);
   assert.deepEqual(unsubCalls.sort(), ["counter", "frame", "size"]);
   assert.ok(invalidations > 0);
+});
+
+test("normalizeHudMargins and MapProjection3D.setHudMargins clamp ratios, tween smoothly, respect reduced-motion, and clean up on dispose", () => {
+  assert.deepEqual(
+    normalizeHudMargins({ left: -0.2, right: 0.99, top: NaN, bottom: 0.12 }),
+    {
+      left: 0,
+      right: HUD_MARGIN_LIMITS.right,
+      top: 0,
+      bottom: 0.12,
+    },
+  );
+
+  let invalidations = 0;
+  const motionPreference = { matches: false };
+  const ctx = {
+    app: {
+      stores: { size: { subscribe: () => () => {} } },
+      onFrame: () => () => {},
+      invalidate: () => {
+        invalidations += 1;
+      },
+    },
+    counter: {
+      subscribe: () => () => {},
+      get: () => ({
+        layout: {
+          view: { width: 5.8, height: 3.6 },
+          indentWidth: 3.4,
+          indentHeight: 2.0,
+          indentRadius: 0.08,
+          thickness: 0.055,
+          indentDepth: 0.059,
+          bevelThickness: 0.04,
+        },
+        zone: { x: 1.1, z: 0.65, width: 0.45, height: 0.25, radius: 0.04 },
+        floorY: 0,
+      }),
+    },
+    counterObject: { trayTextures: { normalMap: null } },
+    controls: { camera: { height: 6.4 } },
+    scene: { motionPreference },
+  };
+
+  const proj = new MapProjection3D(ctx);
+  const marginVec = proj.material.projUniforms.uHudMargins.value;
+  assert.deepEqual(
+    [marginVec.x, marginVec.y, marginVec.z, marginVec.w],
+    [0, 0, 0, 0],
+  );
+
+  // Normal motion starts a smooth tween and marks projection animating
+  proj.setHudMargins({ left: 0.3, right: 0.25, top: 0.08, bottom: 0.1 });
+  assert.ok(proj.hudMarginTween !== null);
+  assert.equal(proj.isAnimating(), true);
+  proj.hudMarginTween.seek(proj.hudMarginTween.duration(), false);
+  assert.ok(Math.abs(marginVec.x - 0.3) < 1e-5);
+  assert.ok(Math.abs(marginVec.y - 0.25) < 1e-5);
+  assert.ok(Math.abs(marginVec.z - 0.08) < 1e-5);
+  assert.ok(Math.abs(marginVec.w - 0.1) < 1e-5);
+  assert.equal(proj.hudMarginTween, null);
+  assert.equal(proj.isAnimating(), false);
+
+  // Duplicate target is a no-op
+  const beforeInv = invalidations;
+  proj.setHudMargins({ left: 0.3, right: 0.25, top: 0.08, bottom: 0.1 });
+  assert.equal(invalidations, beforeInv);
+
+  // Reduced-motion updates synchronously without spawning a tween
+  motionPreference.matches = true;
+  proj.setHudMargins({ left: 0, right: 0.8, top: 0.5, bottom: 0.5 });
+  assert.equal(proj.hudMarginTween, null);
+  assert.equal(marginVec.x, 0);
+  assert.equal(marginVec.y, HUD_MARGIN_LIMITS.right);
+  assert.equal(marginVec.z, HUD_MARGIN_LIMITS.top);
+  assert.equal(marginVec.w, HUD_MARGIN_LIMITS.bottom);
+
+  // Active tween is killed cleanly on dispose
+  motionPreference.matches = false;
+  proj.setHudMargins({ left: 0.2, right: 0, top: 0.05, bottom: 0.05 });
+  assert.ok(proj.hudMarginTween !== null);
+  proj.dispose();
+  assert.equal(proj.hudMarginTween, null);
 });
 
 test("CounterScene state machine keeps clues and dice underneath white screen without sweeping through cloth, prevents terminalOsMode self-lock, and suspends ClockAtmosphere3D", () => {

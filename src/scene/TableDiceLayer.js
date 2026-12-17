@@ -36,6 +36,55 @@ const SAMPLE_STRIDE = 2;
 const SAMPLE_DT = SIM_DT * SAMPLE_STRIDE; // 60Hz recorded trajectory, interpolated smoothly at any display Hz
 const MAX_SIM_TIME = 5.5;
 const STRIDE_FLOATS = 8; // px, py, pz, qx, qy, qz, qw, speed
+export const SCROLL_DICE_SURFACE_OFFSET = 0.003;
+
+export function resolveDiceRollSurface({
+  counterState = null,
+  mapProjectionState = null,
+  mapPlaneBounds = null,
+  mapMounted = true,
+} = {}) {
+  const layout = counterState?.layout ?? null;
+  if (!layout) return null;
+  const counterFloorY = Number.isFinite(counterState.floorY)
+    ? counterState.floorY
+    : -(layout.indentDepth ?? 0.059) + 0.0016;
+  const useScroll = Boolean(
+    mapMounted &&
+      mapProjectionState?.active &&
+      !mapProjectionState?.peek &&
+      mapPlaneBounds &&
+      Number.isFinite(mapPlaneBounds.floorY) &&
+      Number.isFinite(mapPlaneBounds.width) &&
+      Number.isFinite(mapPlaneBounds.height) &&
+      mapPlaneBounds.width > 0.1 &&
+      mapPlaneBounds.height > 0.1,
+  );
+  if (useScroll) {
+    return {
+      layer: "scroll",
+      floorY: mapPlaneBounds.floorY + SCROLL_DICE_SURFACE_OFFSET,
+      width: mapPlaneBounds.width,
+      height: mapPlaneBounds.height,
+      centerX: Number.isFinite(mapPlaneBounds.centerX) ? mapPlaneBounds.centerX : 0,
+      centerZ: Number.isFinite(mapPlaneBounds.centerZ) ? mapPlaneBounds.centerZ : 0,
+      zone: null,
+      rimLift: 0.02,
+      pulseCards: false,
+    };
+  }
+  return {
+    layer: "tabletop",
+    floorY: counterFloorY,
+    width: layout.indentWidth,
+    height: layout.indentHeight,
+    centerX: 0,
+    centerZ: 0,
+    zone: counterState.zone ?? null,
+    rimLift: layout.indentDepth ?? 0.059,
+    pulseCards: true,
+  };
+}
 
 function resolveTargetFaceValue(die, landedValue) {
   if (die.result.sides === "F") {
@@ -71,6 +120,8 @@ export class TableDiceLayer {
     this.throwToken = 0;
     this.launchTimer = null;
     this.swept = false;
+    this.surfaceLayer = "tabletop";
+    this.activeSurface = null;
     this.dockBounds = null;
     this.dockHovered = false;
     this.disposed = false;
@@ -95,7 +146,38 @@ export class TableDiceLayer {
     this.ctx.app.invalidate();
   }
 
-  createWorld(layout, floorY, zone) {
+  resolveTargetSurface() {
+    return resolveDiceRollSurface({
+      counterState: this.ctx.counter.get(),
+      mapProjectionState: this.ctx.getMapProjectionState?.() ?? null,
+      mapPlaneBounds: this.ctx.mapProjection?.getPlaneBounds?.() ?? null,
+      mapMounted: this.ctx.mapProjection?.mounted !== false,
+    });
+  }
+
+  resolveSurfaceForLayer(layer = this.surfaceLayer) {
+    const counterState = this.ctx.counter.get();
+    const mapPlaneBounds = this.ctx.mapProjection?.getPlaneBounds?.() ?? null;
+    if (layer === "scroll") {
+      return (
+        resolveDiceRollSurface({
+          counterState,
+          mapProjectionState: { active: true, peek: false },
+          mapPlaneBounds,
+          mapMounted: true,
+        }) ?? this.activeSurface
+      );
+    }
+    return resolveDiceRollSurface({
+      counterState,
+      mapProjectionState: { active: false, peek: false },
+      mapPlaneBounds: null,
+      mapMounted: false,
+    });
+  }
+
+  createWorld(surface) {
+    const { floorY, width, height, centerX, centerZ, zone } = surface;
     const world = new CANNON.World({
       gravity: new CANNON.Vec3(0, -9.81, 0),
       allowSleep: true,
@@ -106,13 +188,13 @@ export class TableDiceLayer {
     ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     ground.position.y = floorY;
     world.addBody(ground);
-    const halfWidth = layout.indentWidth / 2 - 0.03,
-      halfHeight = layout.indentHeight / 2 - 0.03;
+    const halfWidth = Math.max(0.18, width / 2 - 0.03),
+      halfHeight = Math.max(0.18, height / 2 - 0.03);
     for (const [x, z, w, h] of [
-      [-halfWidth, 0, 0.06, halfHeight],
-      [halfWidth, 0, 0.06, halfHeight],
-      [0, -halfHeight, halfWidth, 0.06],
-      [0, halfHeight, halfWidth, 0.06],
+      [centerX - halfWidth, centerZ, 0.06, halfHeight],
+      [centerX + halfWidth, centerZ, 0.06, halfHeight],
+      [centerX, centerZ - halfHeight, halfWidth, 0.06],
+      [centerX, centerZ + halfHeight, halfWidth, 0.06],
     ]) {
       world.addBody(
         new CANNON.Body({
@@ -137,13 +219,13 @@ export class TableDiceLayer {
       new CANNON.Body({
         mass: 0,
         shape: new CANNON.Box(new CANNON.Vec3(halfWidth, 0.03, halfHeight)),
-        position: new CANNON.Vec3(0, floorY + 1.2, 0),
+        position: new CANNON.Vec3(centerX, floorY + 1.2, centerZ),
       }),
     );
     return { world, halfWidth, halfHeight };
   }
 
-  createDieBody(shape, scale, layout, random, onImpact = null) {
+  createDieBody(shape, scale, surface, random, onImpact = null) {
     const hull = new CANNON.ConvexPolyhedron({
       vertices: shape.vertices.map(
         (p) => new CANNON.Vec3(p.x * scale, p.y * scale, p.z * scale),
@@ -167,7 +249,7 @@ export class TableDiceLayer {
           volume: Math.min(0.8, impulse / 5),
           rate: 1.3 + random() * 0.35,
           pan: panForClientX(
-            (body.position.x / layout.indentWidth + 0.5) *
+            ((body.position.x - surface.centerX) / Math.max(surface.width, 0.1) + 0.5) *
               this.ctx.app.size.width,
           ),
         };
@@ -353,6 +435,7 @@ export class TableDiceLayer {
     const f1 = frames[i1];
     const q0 = this._q0;
     const q1 = this._q1;
+    const shouldPulseCards = pulseCards && (this.activeSurface?.pulseCards ?? true);
 
     for (let i = 0; i < this.dice.length; i++) {
       const die = this.dice[i];
@@ -368,7 +451,7 @@ export class TableDiceLayer {
         q1.set(f1[off + 3], f1[off + 4], f1[off + 5], f1[off + 6]);
         die.group.quaternion.slerpQuaternions(q0, q1, alpha);
       }
-      if (pulseCards) {
+      if (shouldPulseCards) {
         const speed = f0[off + 7] + (f1[off + 7] - f0[off + 7]) * alpha;
         if (speed > 0.9) {
           for (const card of this.field.cards.values()) {
@@ -454,8 +537,12 @@ export class TableDiceLayer {
     this.dockBounds = null;
     this.dockHovered = false;
 
-    const { layout, floorY, zone } = this.ctx.counter.get();
-    if (!layout) return;
+    const surface = this.resolveTargetSurface();
+    if (!surface) return;
+    const { floorY, width, height, centerX, centerZ } = surface;
+    const prevLayer = this.surfaceLayer;
+    const prevSurface = this.activeSurface;
+    const sameLayer = prevLayer === surface.layer;
 
     let seed =
       [...roll.id].reduce((s, c) => Math.imul(s, 31) + c.charCodeAt(0), 1) >>>
@@ -485,12 +572,12 @@ export class TableDiceLayer {
       return;
     }
 
-    const scale = Math.min(0.245, layout.indentWidth * 0.104);
+    const scale = Math.min(0.245, width * 0.104);
     const config = materialPresets[preset] ?? materialPresets.ivory;
 
     // Match existing on-table dice of the same material & sides for tactile in-place reuse
     const canReuse =
-      this.dice.length > 0 && !wasSwept && prevPreset === preset;
+      this.dice.length > 0 && !wasSwept && prevPreset === preset && sameLayer;
     const pool = canReuse ? [...this.dice] : [];
     const matched = [];
     const unmatchedNew = [];
@@ -509,22 +596,24 @@ export class TableDiceLayer {
     // Case A: Reuse existing dice in-place via a tactile scoop-up & launch!
     if (matched.length > 0) {
       if (unmatchedOld.length) {
-        this.sweepBatchOut(unmatchedOld, false);
+        this.sweepBatchOut(unmatchedOld, false, prevSurface);
       }
+      this.surfaceLayer = surface.layer;
+      this.activeSurface = surface;
       this.world = null;
       this.playback = null;
       this.settled = false;
       this.stats.stepping = false;
       this.setState("rolling");
 
-      const halfWidth = layout.indentWidth / 2 - 0.03;
-      const halfHeight = layout.indentHeight / 2 - 0.03;
+      const halfWidth = Math.max(0.18, width / 2 - 0.03);
+      const halfHeight = Math.max(0.18, height / 2 - 0.03);
       const fromDocked = fromCorner || prevState === "docked";
 
       let anchorX, anchorZ;
       if (fromDocked) {
-        anchorX = -halfWidth * 0.62;
-        anchorZ = halfHeight * 0.52;
+        anchorX = centerX - halfWidth * 0.62;
+        anchorZ = centerZ + halfHeight * 0.52;
       } else {
         let sumX = 0,
           sumZ = 0;
@@ -533,12 +622,12 @@ export class TableDiceLayer {
           sumZ += die.group.position.z;
         }
         anchorX = Math.max(
-          -halfWidth * 0.65,
-          Math.min(halfWidth * 0.65, sumX / matched.length),
+          centerX - halfWidth * 0.65,
+          Math.min(centerX + halfWidth * 0.65, sumX / matched.length),
         );
         anchorZ = Math.max(
-          -halfHeight * 0.58,
-          Math.min(halfHeight * 0.58, sumZ / matched.length),
+          centerZ - halfHeight * 0.58,
+          Math.min(centerZ + halfHeight * 0.58, sumZ / matched.length),
         );
       }
 
@@ -577,16 +666,16 @@ export class TableDiceLayer {
         const row = Math.floor(i / cols);
         const spacing = scale * 1.85;
         const tx = Math.max(
-          -halfWidth * 0.76,
+          centerX - halfWidth * 0.76,
           Math.min(
-            halfWidth * 0.76,
+            centerX + halfWidth * 0.76,
             anchorX + (col - (cols - 1) / 2) * spacing,
           ),
         );
         const tz = Math.max(
-          -halfHeight * 0.68,
+          centerZ - halfHeight * 0.68,
           Math.min(
-            halfHeight * 0.68,
+            centerZ + halfHeight * 0.68,
             anchorZ + (row - Math.floor((matched.length - 1) / cols) / 2) * spacing,
           ),
         );
@@ -613,7 +702,7 @@ export class TableDiceLayer {
         world,
         halfWidth: hw,
         halfHeight: hh,
-      } = this.createWorld(layout, floorY, zone);
+      } = this.createWorld(surface);
       const soundEvents = [];
       const simTimeRef = { value: 0 };
       const allDice = [];
@@ -621,7 +710,7 @@ export class TableDiceLayer {
 
       scoopPlans.forEach(({ die, tx, ty, tz, endBodyQuat }) => {
         let lastSound = -1;
-        const body = this.createDieBody(die.shape, scale, layout, random, (s) => {
+        const body = this.createDieBody(die.shape, scale, surface, random, (s) => {
           if (soundEvents.length < 48 && simTimeRef.value - lastSound >= 0.025) {
             lastSound = simTimeRef.value;
             soundEvents.push({ time: simTimeRef.value, ...s });
@@ -642,16 +731,18 @@ export class TableDiceLayer {
           );
         } else {
           // Toss briskly toward the opposite side of center so dice tumble cleanly
+          const relAnchorX = anchorX - centerX;
+          const relAnchorZ = anchorZ - centerZ;
           const dirX =
-            anchorX > 0.15
+            relAnchorX > 0.15
               ? -(0.9 + random() * 1.1)
-              : anchorX < -0.15
+              : relAnchorX < -0.15
                 ? 0.9 + random() * 1.1
                 : (random() - 0.5) * 2.1;
           const dirZ =
-            anchorZ > 0.15
+            relAnchorZ > 0.15
               ? -(0.75 + random() * 0.95)
-              : anchorZ < -0.15
+              : relAnchorZ < -0.15
                 ? 0.75 + random() * 0.95
                 : (random() - 0.5) * 1.8;
           body.velocity.set(dirX, 0.55 + random() * 0.55, dirZ);
@@ -670,16 +761,16 @@ export class TableDiceLayer {
         const die = this.createDieEntry(result, config, scale, floorY, random);
         if (scoopDur > 0.005) die.group.visible = false;
         let lastSound = -1;
-        const body = this.createDieBody(die.shape, scale, layout, random, (s) => {
+        const body = this.createDieBody(die.shape, scale, surface, random, (s) => {
           if (soundEvents.length < 48 && simTimeRef.value - lastSound >= 0.025) {
             lastSound = simTimeRef.value;
             soundEvents.push({ time: simTimeRef.value, ...s });
           }
         });
         body.position.set(
-          -hw * 0.72 + random() * 0.14,
+          centerX - hw * 0.72 + random() * 0.14,
           floorY + 0.42 + idx * 0.015,
-          (fromDocked ? hh * 0.45 : (random() - 0.5) * hh * 0.65) +
+          centerZ + (fromDocked ? hh * 0.45 : (random() - 0.5) * hh * 0.65) +
             (random() - 0.5) * 0.12,
         );
         body.velocity.set(
@@ -762,8 +853,10 @@ export class TableDiceLayer {
     // Case B: Empty table, switched material, or completely different dice set
     const hadOld = this.dice.length > 0;
     if (hadOld) {
-      this.sweepOut(false);
+      this.sweepOut(!sameLayer);
     }
+    this.surfaceLayer = surface.layer;
+    this.activeSurface = surface;
 
     const launchFresh = () => {
       if (this.disposed || token !== this.throwToken) return;
@@ -771,7 +864,7 @@ export class TableDiceLayer {
         world,
         halfWidth,
         halfHeight,
-      } = this.createWorld(layout, floorY, zone);
+      } = this.createWorld(surface);
       const soundEvents = [];
       const simTimeRef = { value: 0 };
       this.world = null;
@@ -780,7 +873,7 @@ export class TableDiceLayer {
       for (const [i, result] of results.entries()) {
         const die = this.createDieEntry(result, config, scale, floorY, random);
         let lastSound = -1;
-        const body = this.createDieBody(die.shape, scale, layout, random, (s) => {
+        const body = this.createDieBody(die.shape, scale, surface, random, (s) => {
           if (soundEvents.length < 48 && simTimeRef.value - lastSound >= 0.025) {
             lastSound = simTimeRef.value;
             soundEvents.push({ time: simTimeRef.value, ...s });
@@ -788,9 +881,9 @@ export class TableDiceLayer {
         });
         if (fromCorner) {
           body.position.set(
-            -halfWidth * 0.72 + (i % 4) * 0.06 + random() * 0.05,
+            centerX - halfWidth * 0.72 + (i % 4) * 0.06 + random() * 0.05,
             floorY + 0.3 + i * 0.015,
-            halfHeight * 0.62 - Math.floor(i / 4) * 0.07 + (random() - 0.5) * 0.06,
+            centerZ + halfHeight * 0.62 - Math.floor(i / 4) * 0.07 + (random() - 0.5) * 0.06,
           );
           body.velocity.set(
             1.35 + random() * 1.15,
@@ -799,9 +892,9 @@ export class TableDiceLayer {
           );
         } else {
           body.position.set(
-            -halfWidth * 0.7 + random() * 0.15,
+            centerX - halfWidth * 0.7 + random() * 0.15,
             floorY + 0.45 + i * 0.008,
-            (random() - 0.5) * halfHeight * 0.8,
+            centerZ + (random() - 0.5) * halfHeight * 0.8,
           );
           body.velocity.set(
             1.1 + random() * 1.3,
@@ -840,7 +933,7 @@ export class TableDiceLayer {
       this.setState("rolling");
     };
 
-    if (hadOld && whenMotion(0.22) > 0.01) {
+    if (hadOld && sameLayer && whenMotion(0.22) > 0.01) {
       this.setState("rolling");
       this.launchTimer = setTimeout(launchFresh, Math.round(whenMotion(0.22) * 1000));
     } else {
@@ -952,22 +1045,24 @@ export class TableDiceLayer {
   }
 
   layoutDocked(immediate = false) {
-    const { layout, floorY } = this.ctx.counter.get();
-    if (!layout || !this.dice.length) return;
+    const surface = this.resolveSurfaceForLayer(this.surfaceLayer);
+    if (!surface || !this.dice.length) return;
+    this.activeSurface = surface;
+    const { floorY, width, height, centerX, centerZ } = surface;
     const sorted = [...this.dice].sort(
       (a, b) => a.group.position.x - b.group.position.x,
     );
     this.dice = sorted;
     const baseScale = sorted[0].baseScale;
-    const dockScale = Math.min(baseScale * 0.72, layout.indentWidth * 0.056, 0.155);
+    const dockScale = Math.min(baseScale * 0.72, width * 0.056, 0.155);
     const stepX = dockScale * 2.25;
     const stepZ = dockScale * 2.25;
     const maxCols = Math.max(
       4,
-      Math.min(12, Math.floor((layout.indentWidth * 0.62) / stepX)),
+      Math.min(12, Math.floor((width * 0.62) / stepX)),
     );
-    const leftEdge = -layout.indentWidth / 2 + dockScale * 1.45 + 0.045;
-    const bottomEdge = layout.indentHeight / 2 - dockScale * 1.45 - 0.045;
+    const leftEdge = centerX - width / 2 + dockScale * 1.45 + 0.045;
+    const bottomEdge = centerZ + height / 2 - dockScale * 1.45 - 0.045;
     let minX = Infinity,
       maxX = -Infinity,
       minZ = Infinity,
@@ -1105,9 +1200,10 @@ export class TableDiceLayer {
     if (this.swept === swept) return;
     this.swept = swept;
     if (!this.dice.length || this.state === "rolling") return;
-    const { layout, floorY } = this.ctx.counter.get();
-    if (!layout) return;
-    const exitX = -layout.indentWidth * 0.5 - 0.45;
+    const surface = this.resolveSurfaceForLayer(this.surfaceLayer);
+    if (!surface) return;
+    const { floorY, width, centerX, rimLift } = surface;
+    const exitX = centerX - width * 0.5 - 0.45;
     this.dice.forEach((die, i) => {
       gsap.killTweensOf(die.group.position);
       if (die.tweenObj) gsap.killTweensOf(die.tweenObj);
@@ -1115,7 +1211,7 @@ export class TableDiceLayer {
         this.state === "docked" ? die.dockPos : die.settledPos;
       gsap.to(die.group.position, {
         x: swept ? exitX : target.x,
-        y: swept ? floorY + layout.indentDepth + die.group.scale.x * 1.2 : target.y,
+        y: swept ? floorY + rimLift + die.group.scale.x * 1.2 : target.y,
         z: target.z,
         duration: whenMotion(swept ? 0.36 : 0.44),
         delay: whenMotion(i * 0.015),
@@ -1137,7 +1233,7 @@ export class TableDiceLayer {
       return;
     }
     const { slot, floorY } = this.ctx.counter.get();
-    if (!slot) {
+    if (!slot || this.surfaceLayer === "scroll") {
       this.sweepOut(false);
       onArrived?.();
       return;
@@ -1200,11 +1296,12 @@ export class TableDiceLayer {
   /**
    * Sweep a specific batch of dice smoothly off the left rim.
    */
-  sweepBatchOut(dice, immediate = false) {
+  sweepBatchOut(dice, immediate = false, surface = null) {
     if (!dice?.length) return;
-    const { layout, floorY } = this.ctx.counter.get();
-    const exitX = layout ? -layout.indentWidth * 0.5 - 0.5 : -2.5;
-    const rimY = layout ? floorY + layout.indentDepth : floorY + 0.02;
+    const resolved = surface ?? this.activeSurface ?? this.resolveSurfaceForLayer(this.surfaceLayer);
+    const floorY = resolved?.floorY ?? 0;
+    const exitX = resolved ? resolved.centerX - resolved.width * 0.5 - 0.5 : -2.5;
+    const rimY = resolved ? floorY + resolved.rimLift : floorY + 0.02;
 
     const sorted = [...dice].sort(
       (a, b) => a.group.position.x - b.group.position.x,
@@ -1266,6 +1363,7 @@ export class TableDiceLayer {
     this.settled = true;
     this.stats.stepping = false;
     const dice = this.dice;
+    const batchSurface = this.activeSurface;
     this.dice = [];
     this.world = null;
     this.playback = null;
@@ -1273,7 +1371,15 @@ export class TableDiceLayer {
     this.dockBounds = null;
     this.dockHovered = false;
     this.setState("idle");
-    this.sweepBatchOut(dice, immediate);
+    this.sweepBatchOut(dice, immediate, batchSurface);
+  }
+
+  clearLayer(layer, immediate = false) {
+    if (this.surfaceLayer !== layer) return;
+    if (!this.dice.length && this.state === "idle") return;
+    this.clear(immediate);
+    this.surfaceLayer = "tabletop";
+    this.activeSurface = null;
   }
 
   clear(immediate = false) {

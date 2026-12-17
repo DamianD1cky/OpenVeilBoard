@@ -116,6 +116,7 @@ export class CounterScene {
         state: { phase: "live" },
       }),
       route: createStore({ pathname: "/", notFound: false }),
+      getMapProjectionState: () => this.mapProjectionState,
     };
     app.shouldContinue = () => this.needsNextFrame();
     app.events.disconnect(); // The note field owns one explicit pointer classifier.
@@ -573,6 +574,9 @@ export class CounterScene {
   markMapProjectionDirty() {
     this.mapProjection?.markDirty();
   }
+  setMapHudMargins(margins) {
+    this.mapProjection?.setHudMargins?.(margins);
+  }
   setMapProjection({
     active = false,
     peek = false,
@@ -586,6 +590,9 @@ export class CounterScene {
       active: nextActive,
       peek: nextPeek,
     };
+    if (!(nextActive && !nextPeek)) {
+      this.dice?.clearLayer?.("scroll", Boolean(immediate));
+    }
     if (nextActive && !wasActive) {
       this.resetView();
     }
@@ -1690,6 +1697,7 @@ export class CounterScene {
           this.pullScreenHandler?.(true);
         } else if (!this.pullBarStartPeek) {
           this.mapProjectionState.peek = true;
+          this.dice?.clearLayer?.("scroll", false);
           this.mapPeekHandler?.(true);
         }
         return;
@@ -1703,6 +1711,7 @@ export class CounterScene {
       event.stopImmediatePropagation();
       this.field?.hover?.(null);
       if (uv?.inside) {
+        this.dice?.tidyToCorner?.();
         this.mapPointerActive = true;
         this.mapInputHandler({ type: "pointerdown", event, uv });
       }
