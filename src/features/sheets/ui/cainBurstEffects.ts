@@ -1,7 +1,11 @@
-import type { CainBlasphemyId } from "../domain/cainIdCard.ts";
+import type {
+  CainBlasphemyId,
+  CainCardVariant,
+} from "../domain/cainIdCard.ts";
 
 export const CAIN_BURST_WIDTH = 1680;
 export const CAIN_BURST_HEIGHT = 1200;
+export const CAIN_OBSIDIAN_BURST_HEIGHT = 1355;
 export const CAIN_BURST_DURATION_MS = 1510;
 export const CAIN_DEFAULT_EYE_Y = 278;
 
@@ -961,6 +965,7 @@ export function drawCainBurstFrame(
   color: string,
   portrait: HTMLImageElement | null,
   eye = CAIN_DEFAULT_EYE_Y,
+  variant: CainCardVariant = "classic",
 ): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -968,6 +973,53 @@ export function drawCainBurstFrame(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (time <= 0 || time >= 1) return;
+
+  if (variant === "obsidian") {
+    ctx.setTransform(1.2, 0, 0, 1.2, 240, 386);
+    ctx.save();
+    const grow = ease((time - 0.115) * 3.8);
+    ctx.globalAlpha = 1 - smooth((time - 0.66) / 0.34);
+    const charge = ease(time * 7);
+
+    ctx.save();
+    ctx.globalAlpha *= 1 - smooth((time - 0.18) * 2.7);
+    drawGleam(ctx, 749, 296, 236 * charge, `${color}7f`);
+    for (let ring = 0; ring < 3; ring++) {
+      const span = charge * 160 + ring * 16;
+      drawCircle(
+        ctx,
+        749,
+        296,
+        span,
+        ring === 1 ? BONE : color,
+        ring === 0 ? 4 : 1.7,
+      );
+    }
+    const progress = ease((time - 0.018) * 6);
+    const beamEnd = 762 - progress * 552;
+    const eyeLevel = 314 + progress * (-84.2 + eye * 1.064 - 314);
+    drawShape(
+      ctx,
+      [749, 296, beamEnd, eyeLevel - 5, beamEnd, eyeLevel + 5],
+      color,
+    );
+    drawStar(ctx, beamEnd, eyeLevel, 35 * charge, BONE, 0.36);
+    ctx.restore();
+
+    if (grow > 0.001) {
+      const drawer = CAIN_BURST_DRAWERS[blasphemyId];
+      if (drawer) {
+        ctx.save();
+        ctx.translate(6.6, -84.2);
+        ctx.scale(1.155, 1.064);
+        ctx.globalAlpha *= smooth((time - 0.115) * 11);
+        drawer({ ctx, grow, eye, time, color, portrait });
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    return;
+  }
 
   ctx.setTransform(1.2, 0, 0, 1.2, 240, 230.4);
   ctx.save();
