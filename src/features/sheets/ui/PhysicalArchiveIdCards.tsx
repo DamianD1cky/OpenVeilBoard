@@ -25,7 +25,10 @@ export function PhysicalArchiveIdCards({
       sheets.filter((sheet) => {
         if (kind && sheet.kind !== kind) return false;
         const card = getIdCardIdentity(sheet);
-        return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag}`
+        const cainSearch = card.cainCard
+          ? `${card.cainCard.latinName} ${card.cainCard.agenda} CAT ${card.cainCard.category} ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} ${card.cainCard.blasphemy.en}`
+          : "";
+        return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${cainSearch}`
           .toLowerCase()
           .includes(query.trim().toLowerCase());
       }),

@@ -1,13 +1,28 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type ChangeEvent,
   type ComponentType,
+  type CSSProperties,
 } from "react";
 import { normalizePortraitImage } from "../data/portraitImage";
+import {
+  CAIN_AGENDA_MAX_LENGTH,
+  CAIN_AGENDA_SUGGESTIONS,
+  CAIN_BLASPHEMIES,
+  CAIN_CATEGORIES,
+  CAIN_LATIN_NAME_MAX_LENGTH,
+  extractSavedCainIdCard,
+  getCainBlasphemy,
+  getCainMarkBackgroundPosition,
+  mergeCainIdCardIntoCoreData,
+  type CainCategory,
+  type CainIdCardDraft,
+} from "../domain/cainIdCard";
 import { getIdCardIdentity } from "../domain/idCard";
 import {
   buildPhysicalPreviewSheet,
@@ -96,6 +111,7 @@ export function PhysicalSheetDetailPanel({
 }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const agendaListId = useId();
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
   const [savingCore, setSavingCore] = useState(false);
   const [justSavedCore, setJustSavedCore] = useState(false);
@@ -107,6 +123,9 @@ export function PhysicalSheetDetailPanel({
   const [draftSubtitle, setDraftSubtitle] = useState(initialFields.subtitle);
   const [draftThreatTag, setDraftThreatTag] = useState(initialFields.threatTag);
   const [draftIntro, setDraftIntro] = useState(initialFields.intro);
+  const [draftCain, setDraftCain] = useState<CainIdCardDraft>(() =>
+    extractSavedCainIdCard(sheet),
+  );
   const [draftGmNotes, setDraftGmNotes] = useState(readGmNotes(sheet));
 
   useEffect(() => {
@@ -115,6 +134,7 @@ export function PhysicalSheetDetailPanel({
     setDraftSubtitle(fields.subtitle);
     setDraftThreatTag(fields.threatTag);
     setDraftIntro(fields.intro);
+    setDraftCain(extractSavedCainIdCard(sheet));
     setDraftGmNotes(readGmNotes(sheet));
     setJustSavedCore(false);
   }, [
@@ -155,8 +175,9 @@ export function PhysicalSheetDetailPanel({
       subtitle: draftSubtitle,
       threatTag: draftThreatTag,
       intro: draftIntro,
+      ...(sheet.kind === "pc" ? { cainIdCard: draftCain } : {}),
     }),
-    [draftName, draftSubtitle, draftThreatTag, draftIntro],
+    [draftName, draftSubtitle, draftThreatTag, draftIntro, sheet.kind, draftCain],
   );
 
   const coreDirty = useMemo(
@@ -174,6 +195,10 @@ export function PhysicalSheetDetailPanel({
   const identity = getIdCardIdentity(previewSheet);
   const formHeading = DOSSIER_FORM_TITLES[sheet.kind];
   const savedCore = extractSavedCoreFields(sheet);
+  const selectedDraftBlasphemy = useMemo(
+    () => getCainBlasphemy(draftCain.blasphemy),
+    [draftCain.blasphemy],
+  );
 
   async function handleSaveCore() {
     if (!canEditActive || savingCore) return;
@@ -185,25 +210,26 @@ export function PhysicalSheetDetailPanel({
     setSavingCore(true);
     setLocalNotice("");
     try {
-      const coreData: Record<string, unknown> = {
+      const baseCoreData = {
         ...sheet.coreData,
         intro: draftIntro,
         subtitle: draftSubtitle.trim(),
+        ...(sheet.kind === "danger" || draftThreatTag.trim()
+          ? { threatTag: draftThreatTag.trim() }
+          : {}),
       };
-      if (sheet.kind === "danger" || draftThreatTag.trim()) {
-        coreData.threatTag = draftThreatTag.trim();
-      }
+      const coreData = mergeCainIdCardIntoCoreData(
+        baseCoreData,
+        sheet.kind,
+        sheet.kind === "pc" ? draftCain : undefined,
+      );
       const portraitPath = activeIsSecretMode
         ? (sheet.secretOverlay?.secretPortraitPath ?? null)
         : sheet.portraitPath;
       await store.saveCore(sheet.id, {
         name: trimmed,
         portraitPath,
-        coreData: coreData as {
-          intro: string;
-          subtitle?: string;
-          threatTag?: string;
-        },
+        coreData,
         expectedVersion: sheet.version,
       });
       setJustSavedCore(true);
@@ -393,10 +419,16 @@ export function PhysicalSheetDetailPanel({
               sheet={previewSheet}
               interactive
               previewDraft={coreDirty}
+              detailTrigger
             />
             {coreDirty && (
               <p className="phys-card-preview-note" role="status">
                 实时草稿预览 · 保存前仅本机可见
+              </p>
+            )}
+            {identity.cainCard && (
+              <p className="phys-cain-trigger-hint">
+                悬停或点按证件触发亵渎异象 · 装饰效果不消耗灵能
               </p>
             )}
           </div>
@@ -603,6 +635,184 @@ export function PhysicalSheetDetailPanel({
                       }}
                     />
                   </label>
+                  {sheet.kind === "pc" && (
+                    <div
+                      className="phys-card-style-block"
+                      data-cain-style-section="true"
+                    >
+                      <div className="phys-card-style-head">
+                        <span>证件卡样</span>
+                        <div
+                          className="phys-style-seg"
+                          role="group"
+                          aria-label="选择角色证件卡样"
+                        >
+                          <button
+                            type="button"
+                            className={`phys-style-seg-btn ${!draftCain.enabled ? "is-active" : ""}`}
+                            aria-pressed={!draftCain.enabled}
+                            onClick={() => {
+                              setDraftCain((prev) => ({
+                                ...prev,
+                                enabled: false,
+                              }));
+                              setJustSavedCore(false);
+                            }}
+                          >
+                            通用
+                          </button>
+                          <button
+                            type="button"
+                            className={`phys-style-seg-btn ${draftCain.enabled ? "is-active" : ""}`}
+                            aria-pressed={draftCain.enabled}
+                            onClick={() => {
+                              setDraftCain((prev) => ({
+                                ...prev,
+                                enabled: true,
+                              }));
+                              setJustSavedCore(false);
+                            }}
+                          >
+                            CAIN 驱魔人
+                          </button>
+                        </div>
+                      </div>
+
+                      {draftCain.enabled && (
+                        <div className="phys-cain-fields">
+                          <div className="phys-cain-meta-row">
+                            <label className="sheet-field phys-ruled-field">
+                              <span>英文名（可选）</span>
+                              <input
+                                type="text"
+                                value={draftCain.latinName}
+                                maxLength={CAIN_LATIN_NAME_MAX_LENGTH}
+                                placeholder="可选，如 LIN ZHEN"
+                                onChange={(event) => {
+                                  const nextValue = event.target.value;
+                                  setDraftCain((prev) => ({
+                                    ...prev,
+                                    latinName: nextValue,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="sheet-field phys-ruled-field">
+                              <span>CAT 等级</span>
+                              <select
+                                aria-label="CAT 等级"
+                                value={draftCain.category}
+                                onChange={(event) => {
+                                  const nextCategory = event.target
+                                    .value as CainCategory;
+                                  setDraftCain((prev) => ({
+                                    ...prev,
+                                    category: nextCategory,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              >
+                                {CAIN_CATEGORIES.map((category) => (
+                                  <option key={category} value={category}>
+                                    CAT {category}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="sheet-field phys-ruled-field">
+                              <span>议程 AGND</span>
+                              <input
+                                type="text"
+                                list={agendaListId}
+                                value={draftCain.agenda}
+                                maxLength={CAIN_AGENDA_MAX_LENGTH}
+                                placeholder="如 Temperance / 节制"
+                                onChange={(event) => {
+                                  const nextAgenda = event.target.value;
+                                  setDraftCain((prev) => ({
+                                    ...prev,
+                                    agenda: nextAgenda,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                              <datalist id={agendaListId}>
+                                {CAIN_AGENDA_SUGGESTIONS.map((item) => (
+                                  <option key={item} value={item} />
+                                ))}
+                              </datalist>
+                            </label>
+                          </div>
+
+                          <div className="phys-cain-blsph-picker">
+                            <div className="phys-cain-blsph-head">
+                              <span>主显亵渎 BLSPH（用于证件展示）</span>
+                              <em>
+                                {selectedDraftBlasphemy.roman}{" "}
+                                {selectedDraftBlasphemy.zh} ·{" "}
+                                {selectedDraftBlasphemy.en}
+                              </em>
+                            </div>
+                            <div
+                              className="phys-cain-mark-grid"
+                              role="group"
+                              aria-label="选择主显亵渎印鉴"
+                            >
+                              {CAIN_BLASPHEMIES.map((item) => {
+                                const active =
+                                  item.id === selectedDraftBlasphemy.id;
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    className={`phys-cain-mark-btn ${active ? "is-active" : ""}`}
+                                    aria-pressed={active}
+                                    title={`${item.roman} ${item.zh} ${item.en} (${item.page})`}
+                                    style={
+                                      {
+                                        "--cain-item-accent": item.accent,
+                                      } as CSSProperties
+                                    }
+                                    onClick={() => {
+                                      setDraftCain((prev) => ({
+                                        ...prev,
+                                        blasphemy: item.id,
+                                      }));
+                                      setJustSavedCore(false);
+                                    }}
+                                  >
+                                    <span className="phys-cain-mark-roman">
+                                      {item.roman}
+                                    </span>
+                                    <span
+                                      className="cain-mark-sprite"
+                                      aria-hidden="true"
+                                      style={{
+                                        backgroundPosition:
+                                          getCainMarkBackgroundPosition(item),
+                                      }}
+                                    />
+                                    <span className="phys-cain-mark-zh">
+                                      {item.zh}
+                                    </span>
+                                    <span className="phys-cain-mark-en">
+                                      {item.en}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <p className="phys-cain-blsph-note">
+                              {selectedDraftBlasphemy.ability}（CAIN 1.3{" "}
+                              {selectedDraftBlasphemy.page}
+                              ）· 多系成长角色仅挑选一枚主显于证件，不影响实际规则。
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="sheet-core-actions phys-core-actions">
                     <span className="phys-save-hint">
                       {coreDirty
@@ -647,6 +857,32 @@ export function PhysicalSheetDetailPanel({
                     <span className="phys-readonly-label">档案介绍</span>
                     <p>{savedCore.intro || "暂无角色介绍。"}</p>
                   </div>
+                  {identity.cainCard && (
+                    <div className="phys-cain-readonly-band">
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">证件卡样</span>
+                        <strong className="phys-readonly-val">
+                          CAIN 驱魔人 · CAT {identity.cainCard.category}
+                        </strong>
+                      </div>
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">议程 AGND</span>
+                        <span className="phys-readonly-val">
+                          {identity.cainCard.agenda || "—"}
+                        </span>
+                      </div>
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">
+                          主显亵渎 BLSPH
+                        </span>
+                        <span className="phys-readonly-val">
+                          {identity.cainCard.blasphemy.roman}{" "}
+                          {identity.cainCard.blasphemy.zh}{" "}
+                          {identity.cainCard.blasphemy.en}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
