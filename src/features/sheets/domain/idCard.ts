@@ -1,4 +1,5 @@
 import type { SheetEnvelope, SheetKind, SheetRole } from "./types.ts";
+import { resolveCainIdCard } from "./cainIdCard.ts";
 
 export const ID_CARD_KINDS: Record<
   SheetKind,
@@ -78,6 +79,7 @@ export function getIdCardIdentity(sheet: SheetEnvelope) {
     serial: registrationNumber(sheet.id),
     attributes,
     privateCard,
+    cainCard: resolveCainIdCard(sheet),
     ...ID_CARD_KINDS[sheet.kind],
   };
 }

@@ -1,0 +1,849 @@
+/* ==========================================================================
+   CAIN Exorcist PVC ID Card & Paper Form Controls (Physical Tabletop ONLY)
+   Strictly scoped to :root:not([data-terminal-mode]) — ZERO terminal leakage.
+   ========================================================================== */
+
+:root:not([data-terminal-mode]) .cain-id-shell {
+  --cain-accent: #ff5945;
+  --cain-print: #aa231c;
+  --cain-mono: "SFMono-Regular", Consolas, "Liberation Mono", "Noto Sans Mono",
+    monospace;
+  --cain-serif: "Times New Roman", "Noto Serif CJK SC", "Songti SC", Georgia,
+    serif;
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 85.6 / 54;
+  container-type: inline-size;
+  user-select: none;
+  text-align: left;
+}
+
+:root:not([data-terminal-mode]) .cain-pvc-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 2.96cqw;
+  overflow: hidden;
+  background: linear-gradient(
+    114deg,
+    #eeeee6 0%,
+    #f6f5eb 19%,
+    #dadcd8 55%,
+    #ebedea 82%,
+    #d1d2cd 100%
+  );
+  color: #191a19;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  box-shadow:
+    inset 1px 1px 1px #ffffff,
+    inset 0 -1px 2px rgba(0, 0, 0, 0.27),
+    0 1px 0.3px #8e9088,
+    0 2px 0 #d3d4ce,
+    0 3px 0 #888b85,
+    0 4px 2px rgba(8, 9, 6, 0.74),
+    0 8px 12px rgba(0, 0, 0, 0.38),
+    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 22px rgba(0, 0, 0, 0.36);
+  transition: box-shadow 0.28s ease;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .cain-pvc-card {
+  box-shadow:
+    inset 1px 1px 1px #ffffff,
+    inset 0 -1px 2px rgba(0, 0, 0, 0.2),
+    0 1px 0 #8e9088,
+    0 2px 0 #d3d4ce,
+    0 3px 0 #666961,
+    0 9px 10px rgba(8, 9, 6, 0.49),
+    0 19px 22px rgba(0, 0, 0, 0.46),
+    var(--phys-shadow-x, 3px) 25px 40px rgba(0, 0, 0, 0.34);
+}
+
+:root:not([data-terminal-mode]) .cain-pvc-card--draft::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px rgba(170, 35, 28, 0.65);
+  pointer-events: none;
+  z-index: 4;
+}
+
+:root:not([data-terminal-mode]) .cain-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .cain-spiro,
+:root:not([data-terminal-mode]) .cain-scuff,
+:root:not([data-terminal-mode]) .cain-glare {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .cain-scuff {
+  opacity: 0.22;
+  background:
+    radial-gradient(rgba(18, 19, 17, 0.22) 0.5px, transparent 0.7px) 0 0 / 5px
+      5px,
+    repeating-linear-gradient(
+      117deg,
+      rgba(255, 255, 255, 0) 0 15px,
+      rgba(255, 255, 255, 0.34) 16px,
+      rgba(0, 0, 0, 0) 17px 49px
+    ),
+    repeating-linear-gradient(
+      -28deg,
+      rgba(0, 0, 0, 0) 0 28px,
+      rgba(35, 37, 33, 0.08) 29px,
+      rgba(0, 0, 0, 0) 30px 71px
+    );
+  mix-blend-mode: multiply;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .cain-glare {
+  background: linear-gradient(
+      116deg,
+      rgba(255, 255, 255, 0) 19%,
+      rgba(255, 255, 255, 0.08) 42%,
+      rgba(255, 255, 255, 0.52) 50%,
+      rgba(255, 255, 255, 0.14) 53%,
+      rgba(255, 255, 255, 0) 62%
+    )
+    var(--phys-glare-pos, 22%) 0 / 245% 100%;
+  opacity: 0.3;
+  mix-blend-mode: screen;
+  transition: opacity 0.25s ease;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .cain-glare {
+  opacity: 0.62;
+}
+
+:root:not([data-terminal-mode]) .cain-cap {
+  display: flex;
+  position: absolute;
+  inset: 5.1% 3.85% auto;
+  height: 16.2%;
+  align-items: flex-start;
+  border-bottom: 0.45cqw solid #171915;
+}
+
+:root:not([data-terminal-mode]) .cain-cap::after {
+  content: "";
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  position: absolute;
+  bottom: -1.02cqw;
+  left: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-wordmark {
+  font-family: "Times New Roman", "Liberation Serif", Georgia, serif;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  letter-spacing: -0.065em;
+  font-size: 8.1cqw;
+  gap: 1.1cqw;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-wordmark svg {
+  width: 7cqw;
+  height: 8cqw;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-official {
+  border-left: 1px solid rgba(41, 41, 39, 0.53);
+  line-height: 1.1;
+  padding-left: 2.6cqw;
+  margin: 0.9cqw 0 0 3cqw;
+  font-size: 3.28cqw;
+  letter-spacing: 0.24em;
+  font-weight: 900;
+  font-family: var(--cain-serif);
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .cain-official small {
+  display: block;
+  font: 700 1.48cqw var(--cain-mono);
+  letter-spacing: 0.155em;
+  margin-top: 0.76cqw;
+}
+
+:root:not([data-terminal-mode]) .cain-cat {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  background: #1b1d1b;
+  color: #f4f3ec;
+  min-width: 15cqw;
+  justify-content: center;
+  height: 7.55cqw;
+  gap: 1.45cqw;
+  padding: 0 1.6cqw;
+  font: 700 2.3cqw var(--cain-mono);
+  letter-spacing: 0.025em;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-cat b {
+  font: 700 4.5cqw "Times New Roman", Georgia, serif;
+  letter-spacing: -0.04em;
+}
+
+:root:not([data-terminal-mode]) .cain-photo {
+  position: absolute;
+  left: 3.85%;
+  top: 26.2%;
+  width: 27.6%;
+  height: 56.8%;
+  border: 0.2cqw solid #282b2a;
+  padding: 0.57cqw;
+  background: #f4f3eb;
+  box-shadow: 0 0 0.34cqw rgba(0, 0, 0, 0.25);
+  box-sizing: border-box;
+}
+
+:root:not([data-terminal-mode]) .cain-photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  filter: grayscale(1) contrast(1.1);
+  mix-blend-mode: multiply;
+}
+
+:root:not([data-terminal-mode]) .cain-photo-fallback {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #e5e4dc 0%, #d5d4cc 100%);
+  color: #3a3c38;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .cain-photo-fallback svg {
+  width: 78%;
+  height: 82%;
+  opacity: 0.78;
+}
+
+:root:not([data-terminal-mode]) .cain-photo-fallback span {
+  position: absolute;
+  top: 7%;
+  font: 700 1.55cqw var(--cain-mono);
+  letter-spacing: 0.14em;
+  opacity: 0.62;
+}
+
+:root:not([data-terminal-mode]) .cain-photo-glare {
+  position: absolute;
+  inset: 0.55cqw;
+  background: linear-gradient(
+      127deg,
+      rgba(255, 255, 255, 0) 31%,
+      rgba(255, 255, 255, 0.34) 49%,
+      rgba(255, 255, 255, 0) 61%
+    )
+    var(--phys-glare-pos, 22%) 0 / 256% 100%;
+  opacity: 0.45;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .cain-seal {
+  position: absolute;
+  top: 64%;
+  left: 22.1%;
+  width: 14.6%;
+  transform: rotate(-19deg);
+  color: #a5231f;
+  mix-blend-mode: multiply;
+  opacity: 0.94;
+  mask: repeating-linear-gradient(
+    155deg,
+    #000000 0 3px,
+    rgba(0, 0, 0, 0.53) 3.35px,
+    rgba(0, 0, 0, 0.93) 4px
+  );
+  -webkit-mask: repeating-linear-gradient(
+    155deg,
+    #000000 0 3px,
+    rgba(0, 0, 0, 0.53) 3.35px,
+    rgba(0, 0, 0, 0.93) 4px
+  );
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .cain-seal svg {
+  width: 100%;
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .cain-info {
+  position: absolute;
+  top: 25.65%;
+  bottom: 17%;
+  left: 37.25%;
+  width: 37.25%;
+  display: grid;
+  grid-template-rows: 30% 16% 16% 38%;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-name-line,
+:root:not([data-terminal-mode]) .cain-row {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(46, 48, 44, 0.46);
+  min-width: 0;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .cain-name-line {
+  align-items: baseline;
+  padding-top: 1cqw;
+  gap: 1.5cqw;
+}
+
+:root:not([data-terminal-mode]) .cain-name-zh {
+  font: 900 6.15cqw/1.2 var(--cain-serif);
+  letter-spacing: 0.045em;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .cain-name-latin {
+  font: 700 2.21cqw var(--cain-mono);
+  letter-spacing: 0.025em;
+  min-width: 0;
+  flex: 0 2 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .cain-row {
+  gap: 1.1cqw;
+  font: 700 1.94cqw var(--cain-mono);
+}
+
+:root:not([data-terminal-mode]) .cain-row span {
+  min-width: 7.1cqw;
+  flex-shrink: 0;
+  font-size: 1.71cqw;
+  color: #545451;
+  letter-spacing: 0.06em;
+}
+
+:root:not([data-terminal-mode]) .cain-row b {
+  display: block;
+  font: 700 2.12cqw var(--cain-mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .cain-serial {
+  font-size: 2.69cqw;
+  letter-spacing: 0.11em;
+}
+
+:root:not([data-terminal-mode]) .cain-blasphemy {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  line-height: 1;
+  color: var(--cain-print);
+  min-width: 0;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .cain-blasphemy-top {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  margin-bottom: 0.25cqw;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-roman {
+  display: block;
+  font: 700 2.1cqw/1.38 "Times New Roman", Georgia, serif;
+  min-width: 4.3cqw;
+  text-align: center;
+  background: var(--cain-print);
+  color: #fafaf3;
+  padding: 0 0.55cqw;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-zh {
+  font-weight: 900;
+  font-size: 2.85cqw;
+  letter-spacing: 0.11em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .cain-blasphemy-top small {
+  font: 700 1.58cqw var(--cain-mono);
+  margin-left: auto;
+  letter-spacing: 0.1em;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-en {
+  display: block;
+  font: 900 6.45cqw/1.14 "Arial Black", "DejaVu Sans", Impact, sans-serif;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+  transform-origin: left center;
+  width: max-content;
+}
+
+:root:not([data-terminal-mode]) .cain-imprint {
+  position: absolute;
+  right: 3.85%;
+  top: 26.2%;
+  width: 18.55%;
+  height: 56.8%;
+  background: #111211;
+  color: #e8e4db;
+  text-align: center;
+  box-shadow: inset 0 0 0 0.12cqw #000000;
+}
+
+:root:not([data-terminal-mode]) .cain-mark-box {
+  width: 100%;
+  height: 88%;
+  margin: auto;
+  display: grid;
+  place-content: center;
+  background: #030404;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .cain-mark-sprite {
+  display: block;
+  pointer-events: none;
+  background-image: url("../assets/cain-blasphemy-marks.png");
+  background-repeat: no-repeat;
+  background-color: #030303;
+  aspect-ratio: 136 / 212;
+  background-size: 381.62% 483.02%;
+}
+
+:root:not([data-terminal-mode]) .cain-mark-box .cain-mark-sprite {
+  width: 18.4cqw;
+  max-width: 100%;
+  mix-blend-mode: screen;
+}
+
+:root:not([data-terminal-mode]) .cain-register {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 12%;
+  display: grid;
+  place-items: center;
+  background: var(--cain-print);
+  color: #ffffff;
+  font: 700 1.45cqw var(--cain-mono);
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 0 0.35cqw;
+  box-sizing: border-box;
+}
+
+:root:not([data-terminal-mode]) .cain-bottom {
+  position: absolute;
+  top: 86.6%;
+  height: 9%;
+  left: 3.85%;
+  right: 3.85%;
+  border-top: 0.26cqw solid #20211f;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 1.25cqw;
+  gap: 1.2cqw;
+}
+
+:root:not([data-terminal-mode]) .cain-barcode {
+  width: 30%;
+  height: 3.55cqw;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-motto {
+  font: 700 1.56cqw var(--cain-mono);
+  letter-spacing: 0.125em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .cain-castle {
+  display: flex;
+  align-items: center;
+  font: 900 2.32cqw "Arial Black", "DejaVu Sans", sans-serif;
+  letter-spacing: 0.04em;
+  gap: 0.85cqw;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-castle i {
+  background: #181916;
+  color: #e7eae6;
+  padding: 0.2cqw 0.7cqw;
+  font: 700 2.1cqw var(--cain-mono);
+  font-style: normal;
+}
+
+:root:not([data-terminal-mode]) .cain-burst-canvas {
+  position: absolute;
+  left: -20%;
+  top: -30.4%;
+  width: 140%;
+  height: 158.55%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* Keep overview scroll free of horizontal scrollbars & let hovered/bursting cards rise */
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-id-scroll {
+  overflow-x: hidden;
+  padding: 40px 18px 28px;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-id-grid {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
+  overflow-x: hidden;
+  padding: 24px 16px 28px;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-detail-layout {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-piles
+  .archive-pile-id
+  .cain-pvc-card {
+  box-shadow:
+    inset 1px 1px 1px #ffffff,
+    inset 0 -1px 2px rgba(0, 0, 0, 0.24),
+    0 1px 0.3px #8e9088,
+    0 2px 0 #d3d4ce,
+    0 3px 0 #888b85,
+    3px 13px 26px rgba(10, 14, 13, 0.32);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .archive-id-card-button.phys-id-card-btn:hover,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .archive-id-card-button.phys-id-card-btn:focus-visible,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .archive-id-card-button.phys-id-card-btn:has([data-cain-bursting="true"]) {
+  z-index: 8;
+}
+
+:root:not([data-terminal-mode]) .phys-card-stage {
+  z-index: 3;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-hitbox[data-detail-trigger="true"] {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-hitbox[data-detail-trigger="true"]:focus-visible {
+  outline: 2px solid var(--tray-ink-strong, #f2efe4);
+  outline-offset: 6px;
+  border-radius: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-trigger-hint {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: var(--tray-ink-strong, #ebe7da);
+  text-shadow: var(--tray-halo, none);
+  opacity: 0.82;
+}
+
+/* ==========================================================================
+   Paper Registration Form — Restrained Generic / CAIN Exorcist Controls
+   ========================================================================== */
+
+:root:not([data-terminal-mode]) .phys-card-style-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--phys-paper-rule, rgba(35, 36, 33, 0.22));
+}
+
+:root:not([data-terminal-mode]) .phys-card-style-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+:root:not([data-terminal-mode]) .phys-card-style-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--phys-paper-ink-muted, #5c5b53);
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-style-seg {
+  display: inline-flex;
+  border: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.28));
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.32);
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-style-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--phys-paper-ink, #32332e);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 5px 12px;
+  cursor: pointer;
+  box-shadow: none;
+  text-shadow: none;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-style-seg-btn + .phys-style-seg-btn {
+  border-left: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.24));
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-style-seg-btn:hover {
+  background: rgba(27, 29, 27, 0.08);
+  color: var(--phys-paper-ink-strong, #1b1d1b);
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-style-seg-btn[aria-pressed="true"] {
+  background: #1b1d1b;
+  color: #f4f2ea;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  background: rgba(27, 29, 27, 0.035);
+  border: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.2));
+  border-left: 3px solid var(--cain-form-print, #aa231c);
+  border-radius: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-meta-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(88px, 0.55fr) minmax(0, 1.15fr);
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.3));
+  border-radius: 0;
+  color: var(--phys-paper-ink-strong, #1b1d1b);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 2px 6px;
+  text-shadow: none;
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select:focus {
+  outline: none;
+  border-bottom-color: var(--cain-form-print, #aa231c);
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select option {
+  background: #f5f1e6;
+  color: #1b1d1b;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-blsph-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-blsph-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-blsph-head span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--phys-paper-ink-muted, #5c5b53);
+}
+
+:root:not([data-terminal-mode]) .phys-cain-blsph-head small {
+  font-size: 11px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  color: var(--cain-form-print, #aa231c);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 3px 5px;
+  border: 1px solid rgba(25, 26, 24, 0.24);
+  border-radius: 2px;
+  background: #141514;
+  color: #dcd8cd;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-btn:hover {
+  border-color: var(--cain-item-accent, #ff5945);
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-btn[aria-pressed="true"] {
+  border-color: var(--cain-item-accent, #ff5945);
+  box-shadow: inset 0 0 0 1px var(--cain-item-accent, #ff5945);
+  background: #1d1414;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-roman {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font: 700 9px "Times New Roman", Georgia, serif;
+  color: rgba(220, 216, 205, 0.72);
+}
+
+:root:not([data-terminal-mode])
+  .phys-cain-mark-btn[aria-pressed="true"]
+  .phys-cain-mark-roman {
+  color: var(--cain-item-accent, #ff5945);
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-btn .cain-mark-sprite {
+  width: 24px;
+  mix-blend-mode: screen;
+  filter: saturate(0.86) brightness(1.18);
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-zh {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-en {
+  font: 600 8px "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-blsph-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--phys-paper-ink-muted, #55544d);
+}
+
+:root:not([data-terminal-mode]) .phys-cain-readonly-band {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--phys-paper-rule, rgba(35, 36, 33, 0.22));
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
+    padding: 20px 10px 24px;
+  }
+  :root:not([data-terminal-mode]) .phys-cain-meta-row {
+    grid-template-columns: 1fr;
+  }
+  :root:not([data-terminal-mode]) .phys-cain-mark-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  :root:not([data-terminal-mode]) .phys-cain-readonly-band {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-terminal-mode]) .cain-pvc-card,
+  :root:not([data-terminal-mode]) .cain-glare {
+    transition: none;
+  }
+}

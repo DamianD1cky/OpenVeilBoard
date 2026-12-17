@@ -1,10 +1,18 @@
 import type { SheetCoreData, SheetEnvelope } from "./types.ts";
+import {
+  areCainIdCardDraftsEqual,
+  extractSavedCainIdCard,
+  mergeCainIdCardIntoCoreData,
+  mergeCainIdCardIntoCoreRecord,
+  type CainIdCardDraft,
+} from "./cainIdCard.ts";
 
 export interface CoreDraftFields {
   name: string;
   subtitle: string;
   threatTag: string;
   intro: string;
+  cainIdCard?: CainIdCardDraft;
 }
 
 function readString(value: unknown): string {
@@ -12,6 +20,8 @@ function readString(value: unknown): string {
 }
 
 export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
+  const cainIdCard =
+    sheet.kind === "pc" ? extractSavedCainIdCard(sheet) : undefined;
   if (sheet.visibility === "gm_only") {
     const secretCore = sheet.secretOverlay?.secretCore ?? {};
     return {
@@ -19,6 +29,7 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
       subtitle: readString(secretCore.subtitle),
       threatTag: readString(secretCore.threatTag),
       intro: readString(secretCore.intro),
+      ...(cainIdCard ? { cainIdCard } : {}),
     };
   }
   return {
@@ -26,6 +37,7 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
     subtitle: readString(sheet.coreData.subtitle),
     threatTag: readString(sheet.coreData.threatTag),
     intro: readString(sheet.coreData.intro),
+    ...(cainIdCard ? { cainIdCard } : {}),
   };
 }
 
@@ -45,6 +57,12 @@ export function hasCoreDraftChanges(
   ) {
     return true;
   }
+  if (sheet.kind === "pc" && draft.cainIdCard) {
+    const savedCain = saved.cainIdCard ?? extractSavedCainIdCard(sheet);
+    if (!areCainIdCardDraftsEqual(draft.cainIdCard, savedCain)) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -59,12 +77,16 @@ export function buildPhysicalPreviewSheet(
   if (sheet.visibility === "gm_only") {
     const prevSecretCore = sheet.secretOverlay?.secretCore ?? {};
     const fallbackName = readString(prevSecretCore.name).trim() || sheet.name;
-    const nextSecretCore: Record<string, unknown> = {
-      ...prevSecretCore,
-      name: trimmedName || fallbackName,
-      subtitle: trimmedSubtitle,
-      intro: draft.intro,
-    };
+    const nextSecretCore = mergeCainIdCardIntoCoreRecord(
+      {
+        ...prevSecretCore,
+        name: trimmedName || fallbackName,
+        subtitle: trimmedSubtitle,
+        intro: draft.intro,
+      },
+      sheet.kind,
+      draft.cainIdCard,
+    );
     if (
       sheet.kind === "danger" ||
       trimmedThreatTag ||
@@ -84,11 +106,15 @@ export function buildPhysicalPreviewSheet(
     };
   }
 
-  const nextCoreData: SheetCoreData = {
-    ...sheet.coreData,
-    subtitle: trimmedSubtitle,
-    intro: draft.intro,
-  };
+  const nextCoreData: SheetCoreData = mergeCainIdCardIntoCoreData(
+    {
+      ...sheet.coreData,
+      subtitle: trimmedSubtitle,
+      intro: draft.intro,
+    },
+    sheet.kind,
+    draft.cainIdCard,
+  );
   if (
     sheet.kind === "danger" ||
     trimmedThreatTag ||
