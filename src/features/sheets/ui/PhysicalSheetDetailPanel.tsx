@@ -44,6 +44,7 @@ import type {
 } from "../domain/types";
 import "../plugins/genericPlugin";
 import type { SheetMemberOption } from "./SheetDetailPanel";
+import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import "./physicalSheets.css";
 
@@ -665,87 +666,125 @@ export function PhysicalSheetDetailPanel({
                           </button>
                           <button
                             type="button"
-                            className={`phys-style-seg-btn ${draftCain.enabled ? "is-active" : ""}`}
-                            aria-pressed={draftCain.enabled}
+                            className={`phys-style-seg-btn ${draftCain.enabled && draftCain.variant === "classic" ? "is-active" : ""}`}
+                            aria-pressed={
+                              draftCain.enabled &&
+                              draftCain.variant === "classic"
+                            }
                             onClick={() => {
                               setDraftCain((prev) => ({
                                 ...prev,
                                 enabled: true,
+                                variant: "classic",
                               }));
                               setJustSavedCore(false);
                             }}
                           >
-                            CAIN 驱魔人
+                            CAIN 白卡
+                          </button>
+                          <button
+                            type="button"
+                            className={`phys-style-seg-btn ${draftCain.enabled && draftCain.variant === "obsidian" ? "is-active" : ""}`}
+                            aria-pressed={
+                              draftCain.enabled &&
+                              draftCain.variant === "obsidian"
+                            }
+                            onClick={() => {
+                              setDraftCain((prev) => ({
+                                ...prev,
+                                enabled: true,
+                                variant: "obsidian",
+                              }));
+                              setJustSavedCore(false);
+                            }}
+                          >
+                            CAIN 黑卡
                           </button>
                         </div>
                       </div>
 
                       {draftCain.enabled && (
-                        <div className="phys-cain-fields">
-                          <div className="phys-cain-meta-row">
-                            <label className="sheet-field phys-ruled-field">
-                              <span>英文名（可选）</span>
-                              <input
-                                type="text"
-                                value={draftCain.latinName}
-                                maxLength={CAIN_LATIN_NAME_MAX_LENGTH}
-                                placeholder="可选，如 LIN ZHEN"
-                                onChange={(event) => {
-                                  const nextValue = event.target.value;
-                                  setDraftCain((prev) => ({
-                                    ...prev,
-                                    latinName: nextValue,
-                                  }));
-                                  setJustSavedCore(false);
-                                }}
-                              />
-                            </label>
-                            <label className="sheet-field phys-ruled-field">
-                              <span>CAT 等级</span>
-                              <select
-                                aria-label="CAT 等级"
-                                value={draftCain.category}
-                                onChange={(event) => {
-                                  const nextCategory = event.target
-                                    .value as CainCategory;
-                                  setDraftCain((prev) => ({
-                                    ...prev,
-                                    category: nextCategory,
-                                  }));
-                                  setJustSavedCore(false);
-                                }}
-                              >
-                                {CAIN_CATEGORIES.map((category) => (
-                                  <option key={category} value={category}>
-                                    CAT {category}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <label className="sheet-field phys-ruled-field">
-                              <span>议程 AGND</span>
-                              <input
-                                type="text"
-                                list={agendaListId}
-                                value={draftCain.agenda}
-                                maxLength={CAIN_AGENDA_MAX_LENGTH}
-                                placeholder="如 Temperance / 节制"
-                                onChange={(event) => {
-                                  const nextAgenda = event.target.value;
-                                  setDraftCain((prev) => ({
-                                    ...prev,
-                                    agenda: nextAgenda,
-                                  }));
-                                  setJustSavedCore(false);
-                                }}
-                              />
-                              <datalist id={agendaListId}>
-                                {CAIN_AGENDA_SUGGESTIONS.map((item) => (
-                                  <option key={item} value={item} />
-                                ))}
-                              </datalist>
-                            </label>
-                          </div>
+                        <div
+                          className="phys-cain-fields"
+                          style={
+                            {
+                              "--cain-form-print":
+                                draftCain.variant === "obsidian"
+                                  ? selectedDraftBlasphemy.obsidian.accent
+                                  : selectedDraftBlasphemy.print,
+                            } as CSSProperties
+                          }
+                        >
+                          {draftCain.variant === "obsidian" ? (
+                            <p className="phys-cain-obsidian-hint">
+                              黑卡卡面仅印制姓名、XID 编号与亵渎原画（局部 UV）；原有英文名、CAT 与议程仍会保留，切回白卡即可继续显示。
+                            </p>
+                          ) : (
+                            <div className="phys-cain-meta-row">
+                              <label className="sheet-field phys-ruled-field">
+                                <span>英文名（可选）</span>
+                                <input
+                                  type="text"
+                                  value={draftCain.latinName}
+                                  maxLength={CAIN_LATIN_NAME_MAX_LENGTH}
+                                  placeholder="可选，如 LIN ZHEN"
+                                  onChange={(event) => {
+                                    const nextValue = event.target.value;
+                                    setDraftCain((prev) => ({
+                                      ...prev,
+                                      latinName: nextValue,
+                                    }));
+                                    setJustSavedCore(false);
+                                  }}
+                                />
+                              </label>
+                              <label className="sheet-field phys-ruled-field">
+                                <span>CAT 等级</span>
+                                <select
+                                  aria-label="CAT 等级"
+                                  value={draftCain.category}
+                                  onChange={(event) => {
+                                    const nextCategory = event.target
+                                      .value as CainCategory;
+                                    setDraftCain((prev) => ({
+                                      ...prev,
+                                      category: nextCategory,
+                                    }));
+                                    setJustSavedCore(false);
+                                  }}
+                                >
+                                  {CAIN_CATEGORIES.map((category) => (
+                                    <option key={category} value={category}>
+                                      CAT {category}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="sheet-field phys-ruled-field">
+                                <span>议程 AGND</span>
+                                <input
+                                  type="text"
+                                  list={agendaListId}
+                                  value={draftCain.agenda}
+                                  maxLength={CAIN_AGENDA_MAX_LENGTH}
+                                  placeholder="如 Temperance / 节制"
+                                  onChange={(event) => {
+                                    const nextAgenda = event.target.value;
+                                    setDraftCain((prev) => ({
+                                      ...prev,
+                                      agenda: nextAgenda,
+                                    }));
+                                    setJustSavedCore(false);
+                                  }}
+                                />
+                                <datalist id={agendaListId}>
+                                  {CAIN_AGENDA_SUGGESTIONS.map((item) => (
+                                    <option key={item} value={item} />
+                                  ))}
+                                </datalist>
+                              </label>
+                            </div>
+                          )}
 
                           <div className="phys-cain-blsph-picker">
                             <div className="phys-cain-blsph-head">
@@ -764,16 +803,28 @@ export function PhysicalSheetDetailPanel({
                               {CAIN_BLASPHEMIES.map((item) => {
                                 const active =
                                   item.id === selectedDraftBlasphemy.id;
+                                const obsidianMode =
+                                  draftCain.variant === "obsidian";
                                 return (
                                   <button
                                     key={item.id}
                                     type="button"
-                                    className={`phys-cain-mark-btn ${active ? "is-active" : ""}`}
+                                    className={[
+                                      "phys-cain-mark-btn",
+                                      obsidianMode
+                                        ? "phys-cain-mark-btn--obsidian"
+                                        : "",
+                                      active ? "is-active" : "",
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" ")}
                                     aria-pressed={active}
                                     title={`${item.roman} ${item.zh} ${item.en} (${item.page})`}
                                     style={
                                       {
-                                        "--cain-item-accent": item.accent,
+                                        "--cain-item-accent": obsidianMode
+                                          ? item.obsidian.accent
+                                          : item.accent,
                                       } as CSSProperties
                                     }
                                     onClick={() => {
@@ -787,14 +838,23 @@ export function PhysicalSheetDetailPanel({
                                     <span className="phys-cain-mark-roman">
                                       {item.roman}
                                     </span>
-                                    <span
-                                      className="cain-mark-sprite"
-                                      aria-hidden="true"
-                                      style={{
-                                        backgroundPosition:
-                                          getCainMarkBackgroundPosition(item),
-                                      }}
-                                    />
+                                    {obsidianMode ? (
+                                      <img
+                                        className="phys-cain-obs-thumb"
+                                        src={CAIN_OBSIDIAN_ASSETS[item.id].art}
+                                        alt=""
+                                        draggable={false}
+                                      />
+                                    ) : (
+                                      <span
+                                        className="cain-mark-sprite"
+                                        aria-hidden="true"
+                                        style={{
+                                          backgroundPosition:
+                                            getCainMarkBackgroundPosition(item),
+                                        }}
+                                      />
+                                    )}
                                     <span className="phys-cain-mark-zh">
                                       {item.zh}
                                     </span>
@@ -860,19 +920,29 @@ export function PhysicalSheetDetailPanel({
                     <p>{savedCore.intro || "暂无角色介绍。"}</p>
                   </div>
                   {identity.cainCard && (
-                    <div className="phys-cain-readonly-band">
+                    <div
+                      className={`phys-cain-readonly-band${
+                        identity.cainCard.variant === "obsidian"
+                          ? " phys-cain-readonly-band--obsidian"
+                          : ""
+                      }`}
+                    >
                       <div className="phys-readonly-item">
                         <span className="phys-readonly-label">证件卡样</span>
                         <strong className="phys-readonly-val">
-                          CAIN 驱魔人 · CAT {identity.cainCard.category}
+                          {identity.cainCard.variant === "obsidian"
+                            ? "CAIN 黑卡 · 局部 UV"
+                            : `CAIN 白卡 · CAT ${identity.cainCard.category}`}
                         </strong>
                       </div>
-                      <div className="phys-readonly-item">
-                        <span className="phys-readonly-label">议程 AGND</span>
-                        <span className="phys-readonly-val">
-                          {identity.cainCard.agenda || "—"}
-                        </span>
-                      </div>
+                      {identity.cainCard.variant !== "obsidian" && (
+                        <div className="phys-readonly-item">
+                          <span className="phys-readonly-label">议程 AGND</span>
+                          <span className="phys-readonly-val">
+                            {identity.cainCard.agenda || "—"}
+                          </span>
+                        </div>
+                      )}
                       <div className="phys-readonly-item">
                         <span className="phys-readonly-label">
                           主显亵渎 BLSPH

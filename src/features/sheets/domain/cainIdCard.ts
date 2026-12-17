@@ -2,6 +2,8 @@ import type { SheetCoreData, SheetEnvelope } from "./types.ts";
 
 export type CainCardStyle = "generic" | "cain";
 
+export type CainCardVariant = "classic" | "obsidian";
+
 export type CainBlasphemyId =
   | "tension"
   | "ardence"
@@ -18,6 +20,17 @@ export type CainBlasphemyId =
 
 export type CainCategory = "I" | "II" | "III" | "IV" | "V" | "VI" | "VII";
 
+export interface CainObsidianPlateSpec {
+  accent: string;
+  ar: number;
+  h: string;
+  top: string;
+  bottom: string;
+  right: string;
+  darkRelief: boolean;
+  mirrorX: boolean;
+}
+
 export interface CainBlasphemySpec {
   index: number;
   id: CainBlasphemyId;
@@ -32,10 +45,12 @@ export interface CainBlasphemySpec {
   print: string;
   ability: string;
   effectDesc: string;
+  obsidian: CainObsidianPlateSpec;
 }
 
 export interface CainIdCardDraft {
   enabled: boolean;
+  variant: CainCardVariant;
   blasphemy: CainBlasphemyId;
   category: CainCategory;
   agenda: string;
@@ -43,6 +58,7 @@ export interface CainIdCardDraft {
 }
 
 export interface ResolvedCainIdCard {
+  variant: CainCardVariant;
   blasphemy: CainBlasphemySpec;
   category: CainCategory;
   agenda: string;
@@ -84,6 +100,131 @@ const CAIN_TIER_COLORS: readonly [string, string][] = [
   ["#6daaff", "#164ca0"],
   ["#ce94ff", "#622581"],
 ] as const;
+
+export const CAIN_OBSIDIAN_PLATES: Readonly<
+  Record<CainBlasphemyId, CainObsidianPlateSpec>
+> = {
+  tension: {
+    accent: "#ef1f28",
+    ar: 818 / 1221,
+    h: "79%",
+    top: "auto",
+    bottom: "-1%",
+    right: "4.5%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  ardence: {
+    accent: "#ff341f",
+    ar: 1104 / 1490,
+    h: "101.5%",
+    top: "auto",
+    bottom: "-1%",
+    right: "-3.8%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  flux: {
+    accent: "#e61922",
+    ar: 588 / 1351,
+    h: "80%",
+    top: "10%",
+    bottom: "auto",
+    right: "7.5%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  vector: {
+    accent: "#f59b14",
+    ar: 1031 / 1514,
+    h: "81%",
+    top: "auto",
+    bottom: "-1%",
+    right: "2%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  gate: {
+    accent: "#f59b14",
+    ar: 881 / 1370,
+    h: "76%",
+    top: "12%",
+    bottom: "auto",
+    right: "6.5%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  smother: {
+    accent: "#f59b14",
+    ar: 654 / 1089,
+    h: "80%",
+    top: "-1%",
+    bottom: "auto",
+    right: "7%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  whisper: {
+    accent: "#2780ff",
+    ar: 783 / 1190,
+    h: "82%",
+    top: "auto",
+    bottom: "-1%",
+    right: "2%",
+    darkRelief: true,
+    mirrorX: true,
+  },
+  edit: {
+    accent: "#2780ff",
+    ar: 1050 / 1400,
+    h: "80%",
+    top: "auto",
+    bottom: "-1%",
+    right: "2.2%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  bind: {
+    accent: "#2780ff",
+    ar: 1105 / 1400,
+    h: "82%",
+    top: "auto",
+    bottom: "-1%",
+    right: "-1%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  palace: {
+    accent: "#a642f5",
+    ar: 961 / 1607,
+    h: "80%",
+    top: "auto",
+    bottom: "-1%",
+    right: "6.5%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  jaunt: {
+    accent: "#a642f5",
+    ar: 1024 / 1400,
+    h: "86%",
+    top: "auto",
+    bottom: "-1%",
+    right: "2.5%",
+    darkRelief: true,
+    mirrorX: false,
+  },
+  sympathy: {
+    accent: "#a642f5",
+    ar: 803 / 1350,
+    h: "81%",
+    top: "-1.5%",
+    bottom: "auto",
+    right: "0%",
+    darkRelief: true,
+    mirrorX: true,
+  },
+} as const;
 
 const RAW_BLASPHEMIES: readonly {
   id: CainBlasphemyId;
@@ -242,6 +383,7 @@ export const CAIN_BLASPHEMIES: readonly CainBlasphemySpec[] = RAW_BLASPHEMIES.ma
       code: String(index + 1).padStart(2, "0"),
       accent,
       print,
+      obsidian: CAIN_OBSIDIAN_PLATES[entry.id],
     };
   },
 );
@@ -254,6 +396,7 @@ const CATEGORY_SET = new Set<string>(CAIN_CATEGORIES);
 
 export const DEFAULT_CAIN_ID_CARD: CainIdCardDraft = {
   enabled: false,
+  variant: "classic",
   blasphemy: "tension",
   category: "I",
   agenda: "",
@@ -298,12 +441,20 @@ export function normalizeCainBlasphemyId(value: unknown): CainBlasphemyId {
   return getCainBlasphemy(value).id;
 }
 
+export function normalizeCainVariant(value: unknown): CainCardVariant {
+  if (typeof value === "string" && value.trim().toLowerCase() === "obsidian") {
+    return "obsidian";
+  }
+  return "classic";
+}
+
 export function normalizeCainIdCard(raw: unknown): CainIdCardDraft {
   if (!isPlainRecord(raw)) {
     return { ...DEFAULT_CAIN_ID_CARD };
   }
   return {
     enabled: raw.enabled === true,
+    variant: normalizeCainVariant(raw.variant),
     blasphemy: normalizeCainBlasphemyId(raw.blasphemy),
     category: normalizeCainCategory(raw.category),
     agenda: clampText(raw.agenda, CAIN_AGENDA_MAX_LENGTH),
@@ -334,6 +485,7 @@ export function resolveCainIdCard(
   const normalized = normalizeCainIdCard(raw);
   if (!normalized.enabled) return null;
   return {
+    variant: normalized.variant,
     blasphemy: getCainBlasphemy(normalized.blasphemy),
     category: normalized.category,
     agenda: normalized.agenda,
@@ -349,6 +501,7 @@ export function areCainIdCardDraftsEqual(
   const normRight = normalizeCainIdCard(right);
   return (
     normLeft.enabled === normRight.enabled &&
+    normLeft.variant === normRight.variant &&
     normLeft.blasphemy === normRight.blasphemy &&
     normLeft.category === normRight.category &&
     normLeft.agenda === normRight.agenda &&
@@ -360,6 +513,7 @@ export function hasCainIdCardDraftValues(draft: CainIdCardDraft): boolean {
   const norm = normalizeCainIdCard(draft);
   return (
     norm.enabled ||
+    norm.variant !== DEFAULT_CAIN_ID_CARD.variant ||
     norm.blasphemy !== DEFAULT_CAIN_ID_CARD.blasphemy ||
     norm.category !== DEFAULT_CAIN_ID_CARD.category ||
     norm.agenda.length > 0 ||
@@ -386,6 +540,7 @@ export function mergeCainIdCardIntoCoreRecord(
   const nextCainRecord: Record<string, unknown> = {
     ...(hadExisting ? existingRaw : {}),
     enabled: normalized.enabled,
+    variant: normalized.variant,
     blasphemy: normalized.blasphemy,
     category: normalized.category,
     agenda: normalized.agenda,

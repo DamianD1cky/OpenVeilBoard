@@ -1,0 +1,47 @@
+import type { CainBlasphemyId } from "../domain/cainIdCard";
+import art01 from "../assets/cain-obsidian/art/01-tension.webp";
+import art02 from "../assets/cain-obsidian/art/02-ardence.webp";
+import art03 from "../assets/cain-obsidian/art/03-flux.webp";
+import art04 from "../assets/cain-obsidian/art/04-vector.webp";
+import art05 from "../assets/cain-obsidian/art/05-gate.webp";
+import art06 from "../assets/cain-obsidian/art/06-smother.webp";
+import art07 from "../assets/cain-obsidian/art/07-whisper.webp";
+import art08 from "../assets/cain-obsidian/art/08-edit.webp";
+import art09 from "../assets/cain-obsidian/art/09-bind.webp";
+import art10 from "../assets/cain-obsidian/art/10-palace.webp";
+import art11 from "../assets/cain-obsidian/art/11-jaunt.webp";
+import art12 from "../assets/cain-obsidian/art/12-sympathy.webp";
+import uv01 from "../assets/cain-obsidian/uv/01-tension.webp";
+import uv02 from "../assets/cain-obsidian/uv/02-ardence.webp";
+import uv03 from "../assets/cain-obsidian/uv/03-flux.webp";
+import uv04 from "../assets/cain-obsidian/uv/04-vector.webp";
+import uv05 from "../assets/cain-obsidian/uv/05-gate.webp";
+import uv06 from "../assets/cain-obsidian/uv/06-smother.webp";
+import uv07 from "../assets/cain-obsidian/uv/07-whisper.webp";
+import uv08 from "../assets/cain-obsidian/uv/08-edit.webp";
+import uv09 from "../assets/cain-obsidian/uv/09-bind.webp";
+import uv10 from "../assets/cain-obsidian/uv/10-palace.webp";
+import uv11 from "../assets/cain-obsidian/uv/11-jaunt.webp";
+import uv12 from "../assets/cain-obsidian/uv/12-sympathy.webp";
+
+export interface CainObsidianAssetPair {
+  art: string;
+  uvMask: string;
+}
+
+export const CAIN_OBSIDIAN_ASSETS: Readonly<
+  Record<CainBlasphemyId, CainObsidianAssetPair>
+> = {
+  tension: { art: art01, uvMask: uv01 },
+  ardence: { art: art02, uvMask: uv02 },
+  flux: { art: art03, uvMask: uv03 },
+  vector: { art: art04, uvMask: uv04 },
+  gate: { art: art05, uvMask: uv05 },
+  smother: { art: art06, uvMask: uv06 },
+  whisper: { art: art07, uvMask: uv07 },
+  edit: { art: art08, uvMask: uv08 },
+  bind: { art: art09, uvMask: uv09 },
+  palace: { art: art10, uvMask: uv10 },
+  jaunt: { art: art11, uvMask: uv11 },
+  sympathy: { art: art12, uvMask: uv12 },
+} as const;
