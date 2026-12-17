@@ -9,6 +9,10 @@ import {
 import { loadCrtPrefs, subscribeCrtPrefs } from "../scene/crtPrefs.js";
 import { playSound } from "../features/audio/audioEngine.js";
 import type { IndentRect } from "./PaperDialog";
+import {
+  useDismissStackEntry,
+  useHasDismissStackProvider,
+} from "./dismissStack";
 
 export interface PhysicalClockTriggerAlert {
   key: string;
@@ -78,6 +82,7 @@ export function PhysicalClockFxOverlay({
 
   const [phase, setPhase] = useState<PhysicalClockPhase>("idle");
   const [impulseNonce, setImpulseNonce] = useState(0);
+  const hasDismissStack = useHasDismissStackProvider();
   const [flashTick, setFlashTick] = useState(0);
   const [alert, setAlert] = useState<PhysicalClockTriggerAlert | null>(null);
 
@@ -293,6 +298,13 @@ export function PhysicalClockFxOverlay({
   }, [indentRect]);
 
   const showOverlay = fxEnabled && (vignetteOpacity > 0.01 || flashTick > 0 || phase === "calming");
+
+  useDismissStackEntry(
+    "physical-clock-trigger-alert",
+    960,
+    hasDismissStack && Boolean(alert),
+    dismissAlert,
+  );
 
   if (!showOverlay && !alert) return null;
 

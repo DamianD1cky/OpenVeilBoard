@@ -3,6 +3,7 @@ import {
   defaultRoomMusic,
   normalizeRoomMusic,
 } from "../features/audio/roomMusic.ts";
+import { registerRefreshCoalescedDiagnostics } from "../lib/diagnosticsRegistry.ts";
 import type {
   CardStyle,
   BoardRepository,
@@ -12,7 +13,7 @@ import type {
   NoteEdge,
   NotePatch,
   RoomSurfaceMode,
-} from "./types";
+} from "./types.ts";
 export function createBoardStore(
   repository: BoardRepository,
   campaignId: string,
@@ -38,7 +39,12 @@ export function createBoardStore(
   const chains = new Map<string, Promise<unknown>>();
   let disposed = false,
     loadVersion = 0,
-    savedVersion = 0;
+    savedVersion = 0,
+    refreshCoalescedCount = 0;
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  const unregisterRefreshDiagnostics = registerRefreshCoalescedDiagnostics(
+    () => refreshCoalescedCount,
+  );
   const emit = (patch: Partial<BoardSnapshot>) => {
     if (disposed) return;
     state = { ...state, ...patch };
@@ -51,8 +57,25 @@ export function createBoardStore(
     (left.fromNoteId === right.fromNoteId &&
       left.toNoteId === right.toNoteId) ||
     (left.fromNoteId === right.toNoteId && left.toNoteId === right.fromNoteId);
+  function scheduleRefresh(delayMs = 200) {
+    if (disposed) return;
+    if (refreshTimer !== null) {
+      refreshCoalescedCount += 1;
+      clearTimeout(refreshTimer);
+    }
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      if (!disposed) {
+        void refresh();
+      }
+    }, delayMs);
+  }
   async function refresh() {
     if (disposed) return;
+    if (refreshTimer !== null) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
     const ticket = ++loadVersion;
     const revision = savedVersion;
     try {
@@ -257,7 +280,7 @@ export function createBoardStore(
     return (await writeEdge(item)) ?? item;
   }
   const unsubscribe = repository.subscribe(
-    () => void refresh(),
+    () => scheduleRefresh(),
     (roll) => emit({ roll }),
     {
       onMemberEvent(event) {
@@ -295,6 +318,8 @@ export function createBoardStore(
       };
     },
     refresh,
+    scheduleRefresh,
+    getRefreshStats: () => ({ refreshCoalescedCount }),
     patch,
     create,
     edge,
@@ -375,6 +400,11 @@ export function createBoardStore(
     dismissRoll: () => emit({ roll: null }),
     dispose() {
       disposed = true;
+      if (refreshTimer !== null) {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
+      unregisterRefreshDiagnostics();
       unsubscribe();
       listeners.clear();
     },

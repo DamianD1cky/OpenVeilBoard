@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import type { Note } from "../domain/types";
+import type { Member, Note } from "../domain/types";
 import { canReadNote } from "../domain/capabilityRegistry";
 import { formatShortNoteId, stripNotePreview } from "../domain/noteSearch";
 import type { IndentRect } from "./PaperDialog";
@@ -19,7 +19,11 @@ import {
   DioramaCanvasEngine,
   type DioramaTelemetry,
 } from "../features/map/DioramaCanvasEngine";
-import { createTacticalMapStore } from "../features/map/mapStore";
+import {
+  createTacticalEntityId,
+  createTacticalMapStore,
+  type TacticalMapStore,
+} from "../features/map/mapStore";
 import { isHexGrid } from "../features/map/gridMath";
 import type { GridCalibrationState } from "../features/map/gridCalibration";
 import type {
@@ -52,13 +56,25 @@ function isTypingOrDrawerElement(node: EventTarget | Element | null): boolean {
   return Boolean(node.closest("[data-sheet-detail]"));
 }
 
+export type TacticalMapPresentationMode =
+  | "projected3d"
+  | "desktopFallback2d"
+  | "mobileFullscreen2d";
+
 export function TacticalMapView({
   campaignId,
+  tacticalMapStore,
+  demo = false,
   role,
   userId,
   userName,
   notes,
+  members = [],
   indentRect,
+  presentationMode,
+  canAuthorMap,
+  canMoveOwnToken,
+  canMoveAnyToken,
   open = true,
   modalBlocked = false,
   scene3d = null,
@@ -71,11 +87,18 @@ export function TacticalMapView({
   onCreateNote,
 }: {
   campaignId: string;
+  tacticalMapStore?: TacticalMapStore;
+  demo?: boolean;
   role: "gm" | "player" | "observer";
   userId: string;
   userName: string;
   notes: Note[];
+  members?: Member[];
   indentRect: IndentRect | null;
+  presentationMode?: TacticalMapPresentationMode;
+  canAuthorMap?: boolean;
+  canMoveOwnToken?: boolean;
+  canMoveAnyToken?: boolean;
   open?: boolean;
   modalBlocked?: boolean;
   scene3d?: any;
@@ -89,13 +112,36 @@ export function TacticalMapView({
 }) {
   const isGm = role === "gm";
   const canInteract = role !== "observer";
+  const resolvedPresentationMode: TacticalMapPresentationMode =
+    presentationMode ??
+    (indentRect && scene3d?.setMapProjection
+      ? "projected3d"
+      : "desktopFallback2d");
+  const isMobileFullscreen = resolvedPresentationMode === "mobileFullscreen2d";
+  const framed = !isMobileFullscreen;
+  const effectiveCanAuthor = canAuthorMap ?? isGm;
+  const showAuthorTools = effectiveCanAuthor;
+  const showGmTools = isGm && effectiveCanAuthor;
+  const effectiveCanMoveOwn = canMoveOwnToken ?? canInteract;
+  const effectiveCanMoveAny = canMoveAnyToken ?? isGm;
   const hasDismissStack = useHasDismissStackProvider();
 
-  const store = useMemo(
-    () => createTacticalMapStore(campaignId),
-    [campaignId],
+  const fallbackStore = useMemo(
+    () =>
+      tacticalMapStore
+        ? null
+        : createTacticalMapStore({
+            campaignId,
+            isGm,
+            currentUserId: userId,
+          }),
+    [tacticalMapStore, campaignId],
   );
-  useEffect(() => () => store.dispose(), [store]);
+  useEffect(() => {
+    if (!fallbackStore) return;
+    return () => fallbackStore.dispose();
+  }, [fallbackStore]);
+  const store = tacticalMapStore ?? fallbackStore!;
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const scene =
     snap.scenes.find((s) => s.id === snap.activeSceneId) ?? snap.scenes[0] ?? null;
@@ -117,9 +163,42 @@ export function TacticalMapView({
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [gmOpacity, setGmOpacity] = useState(0);
   const [playerPreview, setPlayerPreview] = useState(false);
-  const framed = true;
   const [projectionOpacity, setProjectionOpacity] = useState(0.92);
   const [projectionPeek, setProjectionPeek] = useState(false);
+  const [mapToast, setMapToast] = useState<string | null>(null);
+  const [legacyImportNotice, setLegacyImportNotice] = useState<string | null>(null);
+  const mapToastTimerRef = useRef<number | null>(null);
+  const showMapToast = (message: string) => {
+    setMapToast(message);
+    if (mapToastTimerRef.current !== null) {
+      window.clearTimeout(mapToastTimerRef.current);
+    }
+    mapToastTimerRef.current = window.setTimeout(() => {
+      setMapToast(null);
+      mapToastTimerRef.current = null;
+    }, 2200);
+  };
+  useEffect(
+    () => () => {
+      if (mapToastTimerRef.current !== null) {
+        window.clearTimeout(mapToastTimerRef.current);
+      }
+    },
+    [],
+  );
+  useEffect(() => {
+    store.updateActor({ isGm, currentUserId: userId, playerPreview });
+  }, [store, isGm, userId, playerPreview]);
+  useEffect(() => {
+    if (!tacticalMapStore) {
+      store.setOpen(open);
+    }
+  }, [tacticalMapStore, store, open]);
+  useEffect(() => {
+    if (!snap.error) return;
+    showMapToast(snap.error);
+    store.clearError();
+  }, [snap.error, store]);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [rulerText, setRulerText] = useState<string | null>(null);
@@ -228,7 +307,10 @@ export function TacticalMapView({
   }, [snap.scenes]);
 
   const use3dProjection = Boolean(
-    open && framed && indentRect && scene3d?.setMapProjection,
+    open &&
+      resolvedPresentationMode === "projected3d" &&
+      indentRect &&
+      scene3d?.setMapProjection,
   );
 
   // Keep fresh refs for engine callbacks
@@ -257,17 +339,18 @@ export function TacticalMapView({
     if (!canvas) return;
     const engine = new MapCanvasEngine(canvas, {
       onSelectIds: (ids) => setSelectedIds(ids),
-      onMoveItems: (updates) =>
-        cbRef.current.store.updateItems(
-          updates.map((u) => ({ id: u.id, patch: { x: u.x, y: u.y } })),
-          true,
-        ),
+      onMoveItems: (updates) => {
+        void cbRef.current.store.moveItems(updates);
+      },
+      onTokenDragPreview: (tokenId, x, y) => {
+        cbRef.current.store.broadcastTokenDrag(tokenId, x, y);
+      },
       onAddDrawing: (item: DrawingItem) => {
         cbRef.current.store.addItem(item);
       },
       onAddPin: (x, y) => {
         const pin: PinItem = {
-          id: `pin-${Date.now()}`,
+          id: createTacticalEntityId(),
           kind: "pin",
           layer: "NOTE",
           label: "新地标",
@@ -281,7 +364,7 @@ export function TacticalMapView({
       },
       onAddFog: (mode, a, b) => {
         cbRef.current.store.addFogShape({
-          id: `fog-${Date.now()}`,
+          id: createTacticalEntityId(),
           mode,
           shape: "rect",
           points: [a, b],
@@ -314,10 +397,25 @@ export function TacticalMapView({
           cbRef.current.scene3d?.markMapProjectionDirty?.();
         }
       },
+      resolveImageUrl: (path) => cbRef.current.store.resolveImageUrl(path),
+      onImageLoadError: async (path) => {
+        cbRef.current.store.evictImageUrl(path);
+        try {
+          return await cbRef.current.store.resolveImageUrl(path);
+        } catch {
+          return null;
+        }
+      },
+      registerDiagnostics: false,
     });
     engineRef.current = engine;
+    const unregisterCanvasDiagnostics =
+      cbRef.current.store.setCanvasDiagnosticsProvider(() =>
+        engine.getCanvasDiagnostics(),
+      );
     engine.setScene(scene);
     engine.setPings(snap.pings);
+    engine.setRemoteTokenPreviews(cbRef.current.store.getRemoteTokenPreviews());
     engine.setExternalInput(cbRef.current.use3dProjection);
     engine.setPaused(!open);
     if (
@@ -327,6 +425,7 @@ export function TacticalMapView({
       cbRef.current.scene3d.setMapProjectionSource(canvas);
     }
     return () => {
+      unregisterCanvasDiagnostics();
       engine.dispose();
       engineRef.current = null;
     };
@@ -338,14 +437,12 @@ export function TacticalMapView({
     if (!canvas) return;
     const engine = new DioramaCanvasEngine(canvas, {
       onSelectIds: (ids) => setSelectedIds(ids),
-      onMoveItems: (updates) =>
-        cbRef.current.store.updateItems(
-          updates.map((u) => ({ id: u.id, patch: { x: u.x, y: u.y } })),
-          true,
-        ),
+      onMoveItems: (updates) => {
+        void cbRef.current.store.moveItems(updates);
+      },
       onAddPin: (x, y) => {
         const pin: PinItem = {
-          id: `pin-${Date.now()}`,
+          id: createTacticalEntityId(),
           kind: "pin",
           layer: "NOTE",
           label: "新地标",
@@ -406,13 +503,16 @@ export function TacticalMapView({
     dioramaEngineRef.current?.setPaused(!open);
     if (!open) {
       engineRef.current?.cancelCalibration();
+      if (isMobileFullscreen) {
+        engineRef.current?.clearImageCache();
+      }
       setTool("select");
       setProjectionPeek(false);
       setLibraryOpen(false);
       setAddingToken(false);
       setImporting(false);
     }
-  }, [open]);
+  }, [open, isMobileFullscreen]);
 
   useEffect(() => {
     if (!scene3d?.setMapProjectionSource) return;
@@ -494,13 +594,14 @@ export function TacticalMapView({
   }, [scene3d, use3dProjection]);
 
   useEffect(() => {
-    if (!scene3d?.setMapProjection) return;
+    if (!scene3d?.setMapProjection || isMobileFullscreen) return;
     scene3d.setMapProjection({
       active: use3dProjection,
       peek: projectionPeek,
     });
   }, [
     scene3d,
+    isMobileFullscreen,
     use3dProjection,
     projectionPeek,
   ]);
@@ -521,6 +622,38 @@ export function TacticalMapView({
     };
   }, [scene3d]);
 
+  useEffect(() => {
+    engineRef.current?.setInteractionGuard({
+      userId,
+      canMoveOwnToken: effectiveCanMoveOwn,
+      canMoveAnyToken: effectiveCanMoveAny,
+      canAuthorMap: showAuthorTools,
+      isMobileTouch: isMobileFullscreen,
+      onBlockedTokenDrag: (reason: string) => {
+        showMapToast(reason);
+      },
+    });
+  }, [
+    userId,
+    effectiveCanMoveOwn,
+    effectiveCanMoveAny,
+    showAuthorTools,
+    isMobileFullscreen,
+  ]);
+
+  useEffect(() => {
+    if (
+      !showAuthorTools &&
+      tool !== "select" &&
+      tool !== "pan" &&
+      tool !== "ruler" &&
+      tool !== "ping" &&
+      tool !== "orbit"
+    ) {
+      setTool("select");
+    }
+  }, [showAuthorTools, tool]);
+
   // Push scene & pings into engine
   useEffect(() => {
     engineRef.current?.setScene(scene);
@@ -531,6 +664,10 @@ export function TacticalMapView({
     engineRef.current?.setPings(snap.pings);
     dioramaEngineRef.current?.setPings(snap.pings);
   }, [snap.pings]);
+
+  useEffect(() => {
+    engineRef.current?.setRemoteTokenPreviews(store.getRemoteTokenPreviews());
+  }, [snap, store]);
 
   // Reset GM layer opacity when switching to a map without GM layer
   useEffect(() => {
@@ -658,6 +795,7 @@ export function TacticalMapView({
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        if (!showAuthorTools) return;
         e.preventDefault();
         if (tool === "grid-calibrate") {
           engineRef.current?.restartCalibration();
@@ -677,10 +815,24 @@ export function TacticalMapView({
         else onClose();
         return;
       }
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedIds.length && canInteract && tool !== "grid-calibrate") {
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        selectedIds.length &&
+        showAuthorTools &&
+        tool !== "grid-calibrate"
+      ) {
         e.preventDefault();
-        store.removeItems(selectedIds);
-        setSelectedIds([]);
+        const removable = selectedIds.filter((id) => {
+          const target = scene?.items.find((it) => it.id === id);
+          return Boolean(target && !target.locked);
+        });
+        if (removable.length < selectedIds.length) {
+          showMapToast("已锁定的对象无法直接删除，请先解锁");
+        }
+        if (removable.length) {
+          store.removeItems(removable);
+          setSelectedIds(selectedIds.filter((id) => !removable.includes(id)));
+        }
         return;
       }
       if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) {
@@ -692,11 +844,11 @@ export function TacticalMapView({
       else if (k === "h") setTool("pan");
       else if (k === "m") setTool("ruler");
       else if (k === "p") setTool("ping");
-      else if (k === "d" && canInteract && !isDiorama) setTool("draw-freehand");
-      else if (k === "a" && canInteract && !isDiorama) setTool("aoe-blast");
-      else if (k === "f" && isGm && !isDiorama) setTool("fog-reveal");
-      else if (k === "n" && canInteract) setTool("pin");
-      else if (k === "g" && isGm && !isDiorama)
+      else if (k === "d" && showAuthorTools && !isDiorama) setTool("draw-freehand");
+      else if (k === "a" && showAuthorTools && !isDiorama) setTool("aoe-blast");
+      else if (k === "f" && showGmTools && !isDiorama) setTool("fog-reveal");
+      else if (k === "n" && showAuthorTools) setTool("pin");
+      else if (k === "g" && showGmTools && !isDiorama)
         setTool((prev) => (prev === "grid-calibrate" ? "select" : "grid-calibrate"));
       else if (k === "r") {
         if (isDiorama) dioramaEngineRef.current?.resetCamera();
@@ -714,13 +866,14 @@ export function TacticalMapView({
     indentRect,
     projectionPeek,
     store,
+    scene,
     libraryOpen,
     addingToken,
     importing,
     tool,
     selectedIds,
-    canInteract,
-    isGm,
+    showAuthorTools,
+    showGmTools,
     isDiorama,
     onClose,
     hasDismissStack,
@@ -730,13 +883,20 @@ export function TacticalMapView({
     scene && selectedIds.length === 1
       ? (scene.items.find((it) => it.id === selectedIds[0]) ?? null)
       : null;
+  const canEditSelected = Boolean(
+    selectedItem && showAuthorTools && !selectedItem.locked,
+  );
+  const memberNameById = useMemo(
+    () => new Map(members.map((m) => [m.userId, m.name])),
+    [members],
+  );
 
   const isDrawGroup = tool.startsWith("draw-");
   const isAoeGroup = tool.startsWith("aoe-");
   const isFogGroup = tool.startsWith("fog-");
 
   const handleAddToken = () => {
-    if (!scene) return;
+    if (!scene || !showAuthorTools) return;
     const center = isDiorama
       ? (dioramaEngineRef.current?.getViewportCenterItemCoords() ?? {
           x: scene.width * 0.5,
@@ -747,7 +907,7 @@ export function TacticalMapView({
           y: scene.height * 0.5,
         });
     const tok: TokenItem = {
-      id: `tok-${Date.now()}`,
+      id: createTacticalEntityId(),
       kind: "token",
       layer: "CHARACTER",
       label: newTokName.trim() || "棋子",
@@ -772,7 +932,7 @@ export function TacticalMapView({
     worldPos?: { x: number; y: number },
     hidden = false,
   ) => {
-    if (!canInteract || !scene) return;
+    if (!showAuthorTools || !scene) return;
     const pos =
       worldPos ??
       engineRef.current?.getViewportCenterWorld() ?? {
@@ -780,7 +940,7 @@ export function TacticalMapView({
         y: scene.height * 0.5,
       };
     const pin: PinItem = {
-      id: `pin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: createTacticalEntityId(),
       kind: "pin",
       layer: "NOTE",
       label: note.title || "线索图钉",
@@ -800,7 +960,7 @@ export function TacticalMapView({
   placeNotePinRef.current = placeNotePinAt;
 
   useEffect(() => {
-    if (!use3dProjection || !canInteract) return;
+    if (!use3dProjection || !showAuthorTools) return;
     const sceneCanvas: HTMLCanvasElement | null = scene3d?.getCanvas?.() ?? null;
     if (!sceneCanvas) return;
     const onDragOver = (e: DragEvent) => {
@@ -852,7 +1012,7 @@ export function TacticalMapView({
       sceneCanvas.removeEventListener("dragleave", onDragLeave);
       sceneCanvas.removeEventListener("drop", onDrop);
     };
-  }, [scene3d, use3dProjection, canInteract, isDiorama]);
+  }, [scene3d, use3dProjection, showAuthorTools, isDiorama]);
 
   const focusPinnedNote = (noteId: string) => {
     const pins = visibleScenePinsByNote.get(noteId);
@@ -864,7 +1024,7 @@ export function TacticalMapView({
 
   const handleCreateClueAndPin = async () => {
     const title = newClueTitle.trim();
-    if (!title || !onCreateNote || savingClue || !canInteract) return;
+    if (!title || !onCreateNote || savingClue || !showAuthorTools) return;
     setSavingClue(true);
     setClueNotice(null);
     try {
@@ -885,19 +1045,23 @@ export function TacticalMapView({
   };
 
   const handleQuickUploadFile = async (file: File | null) => {
-    if (!file) return;
+    if (!file || !showAuthorTools) return;
     setUploadError(null);
     try {
       await store.importLocalMap(file, null, "我的地图");
       setImporting(false);
       setLibraryOpen(false);
-    } catch {
-      setUploadError("地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）");
+    } catch (err) {
+      setUploadError(
+        err instanceof Error && err.message
+          ? err.message
+          : "地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）",
+      );
     }
   };
 
   const handleImportSubmit = async () => {
-    if (!pendingPlayerFile) return;
+    if (!pendingPlayerFile || !showAuthorTools) return;
     setUploadError(null);
     try {
       await store.importLocalMap(
@@ -909,8 +1073,33 @@ export function TacticalMapView({
       setPendingGmFile(null);
       setImporting(false);
       setLibraryOpen(false);
-    } catch {
-      setUploadError("地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）");
+    } catch (err) {
+      setUploadError(
+        err instanceof Error && err.message
+          ? err.message
+          : "地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）",
+      );
+    }
+  };
+
+  const handleLegacyImport = async () => {
+    if (!isGm || snap.legacyImporting) return;
+    setLegacyImportNotice(null);
+    try {
+      const summary = await store.importLegacyLocalMaps();
+      const brokenNote =
+        summary.skippedBrokenImages > 0
+          ? `，跳过 ${summary.skippedBrokenImages} 张失效底图`
+          : "";
+      setLegacyImportNotice(
+        `已导入 ${summary.importedCount} 张本地地图（上传 ${summary.uploadedImages} 张底图${brokenNote}）`,
+      );
+    } catch (err) {
+      showMapToast(
+        err instanceof Error && err.message
+          ? err.message
+          : "历史地图导入失败，请稍后重试",
+      );
     }
   };
 
@@ -936,7 +1125,10 @@ export function TacticalMapView({
       : undefined;
 
   const fallbackProjected2d = Boolean(
-    open && framed && indentRect && !use3dProjection,
+    open &&
+      resolvedPresentationMode === "desktopFallback2d" &&
+      indentRect &&
+      !use3dProjection,
   );
   const isProjectedHud = Boolean(use3dProjection || fallbackProjected2d);
   const canvasFallbackStyle: CSSProperties | undefined = fallbackProjected2d
@@ -1060,7 +1252,8 @@ export function TacticalMapView({
 
   return (
     <div
-      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""} ${tool === "grid-calibrate" ? "tmap-calibrating" : ""}`}
+      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${isMobileFullscreen ? "tmap-mobile-fullscreen" : ""} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""} ${tool === "grid-calibrate" ? "tmap-calibrating" : ""}`}
+      data-tmap-presentation={resolvedPresentationMode}
       style={stageStyle}
       role="region"
       aria-label="战术地图桌面"
@@ -1079,7 +1272,7 @@ export function TacticalMapView({
       }}
     >
       {fallbackProjected2d && <div className="tmap-proj-optics" aria-hidden="true" />}
-      {tool === "grid-calibrate" && scene && isGm && (
+      {tool === "grid-calibrate" && scene && showGmTools && (
         <div className="tmap-calibration-strip" aria-label="两点定格">
           <span aria-live="polite">
             {calibration?.error ?? (calibration?.grid
@@ -1125,7 +1318,7 @@ export function TacticalMapView({
           className={`tmap-canvas ${dragOverCanvas ? "drop-hot" : ""}`}
           style={canvasFallbackStyle}
           onDragOver={(e) => {
-            if (!canInteract) return;
+            if (!showAuthorTools) return;
             if (
               e.dataTransfer.types.includes("application/x-veilboard-note") ||
               e.dataTransfer.types.includes("Files")
@@ -1138,7 +1331,7 @@ export function TacticalMapView({
           onDragLeave={() => setDragOverCanvas(false)}
           onDrop={(e) => {
             setDragOverCanvas(false);
-            if (!canInteract) return;
+            if (!showAuthorTools) return;
             const noteId = e.dataTransfer.getData("application/x-veilboard-note");
             if (noteId) {
               e.preventDefault();
@@ -1184,7 +1377,7 @@ export function TacticalMapView({
       {/* Top Bar */}
       <div className="tmap-top-bar">
         <div className="tmap-cluster">
-          {!use3dProjection && (
+          {!use3dProjection && !isMobileFullscreen && (
             <button
               type="button"
               className="tmap-pill tmap-proj-power"
@@ -1209,7 +1402,7 @@ export function TacticalMapView({
             <strong>{scene ? scene.title : `地图集 (${snap.scenes.length})`}</strong>
             <span className="tmap-caret">▾</span>
           </button>
-          {canInteract && (
+          {showAuthorTools && (
             <button
               type="button"
               className="tmap-pill"
@@ -1261,7 +1454,7 @@ export function TacticalMapView({
               />
             </div>
           )}
-          {scene && !isDiorama && isGm && scene.gmSrc && !playerPreview && (
+          {scene && !isDiorama && showGmTools && scene.gmSrc && !playerPreview && (
             <div className="tmap-gm-switch">
               <button
                 type="button"
@@ -1284,7 +1477,7 @@ export function TacticalMapView({
             </div>
           )}
 
-          {hasScene && isGm && (
+          {hasScene && showGmTools && (
             <button
               type="button"
               className={`tmap-pill ${playerPreview ? "warn" : ""}`}
@@ -1295,7 +1488,7 @@ export function TacticalMapView({
             </button>
           )}
 
-          {hasScene && !isDiorama && isGm && (
+          {hasScene && !isDiorama && showGmTools && (
             <button
               type="button"
               className={`tmap-pill ${tool === "grid-calibrate" ? "active" : ""}`}
@@ -1329,8 +1522,55 @@ export function TacticalMapView({
           >
             线索 ({activeNotes.length})
           </button>
+          {isMobileFullscreen && (
+            <button
+              type="button"
+              className="tmap-pill tmap-proj-power tmap-mobile-close-btn"
+              data-tmap-mobile-close="true"
+              onClick={onClose}
+            >
+              返回台面
+            </button>
+          )}
         </div>
       </div>
+      {!demo &&
+        snap.repositoryMode === "supabase" &&
+        (snap.legacyImportAvailable || legacyImportNotice) &&
+        !projectionPeek && (
+          <div className="tmap-legacy-banner" role="status">
+            {snap.legacyImportAvailable ? (
+              isGm ? (
+                <>
+                  <span>
+                    检测到本机存有 {snap.legacyImportCount} 张历史战术地图，可一键导入至云端共享。
+                  </span>
+                  <button
+                    type="button"
+                    className="tmap-mini-btn primary"
+                    disabled={snap.legacyImporting}
+                    onClick={() => void handleLegacyImport()}
+                  >
+                    {snap.legacyImporting ? "导入中…" : "导入本地历史地图"}
+                  </button>
+                </>
+              ) : (
+                <span>检测到历史本地地图，等待 GM 导入历史地图至云端</span>
+              )
+            ) : (
+              <>
+                <span>{legacyImportNotice}</span>
+                <button
+                  type="button"
+                  className="tmap-mini-btn"
+                  onClick={() => setLegacyImportNotice(null)}
+                >
+                  ×
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="tmap-hud-workspace">
@@ -1440,7 +1680,7 @@ export function TacticalMapView({
           <div className="tmap-library-head">
             <strong>战役地图集</strong>
             <div className="tmap-library-actions">
-              {canInteract && (
+              {showAuthorTools && (
                 <button
                   type="button"
                   className="tmap-mini-btn primary"
@@ -1496,7 +1736,9 @@ export function TacticalMapView({
           <div className="tmap-folder-list">
             {groupedScenes.length === 0 && (
               <p className="tmap-note-tip">
-                暂无已上传地图，点击上方「＋ 导入地图」或直接把图片拖到白幕上。
+                {showAuthorTools
+                  ? "暂无已上传地图，点击上方「＋ 导入地图」或直接把图片拖到白幕上。"
+                  : "主持人尚未向玩家开放任何战术地图。"}
               </p>
             )}
             {groupedScenes.map(([folder, list]) => (
@@ -1519,17 +1761,39 @@ export function TacticalMapView({
                         <strong>{s.title}</strong>
                         <span>{s.systemTag}</span>
                       </div>
-                      <small>{s.subtitle}</small>
+                      <small>
+                        {s.subtitle}
+                        {isGm && s.isUnlocked === false ? " · 仅 GM 可见" : ""}
+                      </small>
                     </button>
-                    {canInteract && (
-                      <button
-                        type="button"
-                        className="tmap-mini-btn danger tmap-scene-del"
-                        title="删除此地图"
-                        onClick={() => store.removeScene(s.id)}
-                      >
-                        ×
-                      </button>
+                    {showGmTools && (
+                      <div className="tmap-scene-row-actions">
+                        <button
+                          type="button"
+                          className={`tmap-mini-btn tmap-scene-lock ${s.isUnlocked !== false ? "primary" : ""}`}
+                          title={
+                            s.isUnlocked !== false
+                              ? "已向玩家开放（点击锁定为仅 GM 可见）"
+                              : "仅 GM 可见（点击向玩家开放）"
+                          }
+                          aria-label={
+                            s.isUnlocked !== false ? "锁定地图" : "向玩家开放地图"
+                          }
+                          onClick={() =>
+                            store.toggleSceneUnlocked(s.id, s.isUnlocked === false)
+                          }
+                        >
+                          {s.isUnlocked !== false ? "🔓" : "🔒"}
+                        </button>
+                        <button
+                          type="button"
+                          className="tmap-mini-btn danger tmap-scene-del"
+                          title="删除此地图"
+                          onClick={() => store.removeScene(s.id)}
+                        >
+                          ×
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -1544,13 +1808,15 @@ export function TacticalMapView({
         {!hasScene && !projectionPeek && (
           <div className={`tmap-empty-scroll ${dragOverCanvas ? "drop-hot" : ""}`}>
             <div className="tmap-empty-kicker">LINEN SCROLL · 空白白幕</div>
-            <h2 className="tmap-empty-title">尚未铺设地图</h2>
+            <h2 className="tmap-empty-title">
+              {snap.loading ? "正在同步战术地图…" : "尚未铺设地图"}
+            </h2>
             <p className="tmap-empty-sub">
               上传本地地图图片直接印在白幕上，光影与树影随台面实时变化。
               <br />
               支持 PNG / JPG / WebP，超大图自动切片；文件名含 (25x18) 或 hex 自动匹配网格。
             </p>
-            {canInteract && (
+            {showAuthorTools && (
               <div className="tmap-empty-actions">
                 <button
                   type="button"
@@ -1573,7 +1839,9 @@ export function TacticalMapView({
             )}
             {uploadError && <p className="tmap-empty-error">{uploadError}</p>}
             <span className="tmap-empty-hint">
-              {canInteract ? "也可直接将图片文件拖放至白幕任意位置" : "等待主持人上传地图"}
+              {showAuthorTools
+                ? "也可直接将图片文件拖放至白幕任意位置"
+                : "等待主持人上传并开放地图"}
             </span>
           </div>
         )}
@@ -1767,12 +2035,12 @@ export function TacticalMapView({
             <div>
               <strong>房间线索 ({activeNotes.length})</strong>
               <small>
-                {canInteract && !isDiorama
+                {showAuthorTools && !isDiorama
                   ? "拖拽到地图插钉 · 点击已插钉项定位"
                   : "点击定位图钉或跳回档案阅读"}
               </small>
             </div>
-            {canInteract && onCreateNote && (
+            {showAuthorTools && onCreateNote && (
               <button
                 type="button"
                 className={`tmap-mini-btn ${creatingClue ? "active" : "primary"}`}
@@ -1786,7 +2054,7 @@ export function TacticalMapView({
             )}
           </div>
 
-          {creatingClue && canInteract && onCreateNote && (
+          {creatingClue && showAuthorTools && onCreateNote && (
             <form
               className="tmap-clue-create"
               onSubmit={(e) => {
@@ -1857,9 +2125,9 @@ export function TacticalMapView({
                   <div
                     key={note.id}
                     className={`tmap-clue-item ${hasPin ? "pinned" : ""} ${isSelectedPin ? "selected" : ""}`}
-                    draggable={canInteract && !isDiorama}
+                    draggable={showAuthorTools && !isDiorama}
                     onDragStart={(e) => {
-                      if (!canInteract || isDiorama) return;
+                      if (!showAuthorTools || isDiorama) return;
                       e.dataTransfer.setData("application/x-veilboard-note", note.id);
                       e.dataTransfer.effectAllowed = "copy";
                     }}
@@ -1888,7 +2156,7 @@ export function TacticalMapView({
                       </span>
                     </button>
                     <div className="tmap-clue-btns">
-                      {canInteract && (
+                      {showAuthorTools && (
                         <button
                           type="button"
                           className="tmap-mini-btn"
@@ -1929,27 +2197,35 @@ export function TacticalMapView({
                   className="tmap-dot"
                   style={{ background: selectedItem.color }}
                 />
-                <input
-                  className="tmap-inline-title"
-                  value={selectedItem.label}
-                  onChange={(e) =>
-                    store.updateItem(
-                      selectedItem.id,
-                      { label: e.target.value },
-                      false,
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="tmap-mini-btn danger"
-                  onClick={() => {
-                    store.removeItems([selectedItem.id]);
-                    setSelectedIds([]);
-                  }}
-                >
-                  删除
-                </button>
+                {showAuthorTools ? (
+                  <input
+                    className="tmap-inline-title"
+                    value={selectedItem.label}
+                    disabled={!canEditSelected}
+                    onChange={(e) =>
+                      store.updateItem(
+                        selectedItem.id,
+                        { label: e.target.value },
+                        false,
+                      )
+                    }
+                  />
+                ) : (
+                  <strong>{selectedItem.label}</strong>
+                )}
+                {showAuthorTools && (
+                  <button
+                    type="button"
+                    className="tmap-mini-btn danger"
+                    disabled={!canEditSelected}
+                    onClick={() => {
+                      store.removeItems([selectedItem.id]);
+                      setSelectedIds([]);
+                    }}
+                  >
+                    删除
+                  </button>
+                )}
               </div>
 
               <div className="tmap-field-row">
@@ -1957,6 +2233,7 @@ export function TacticalMapView({
                   <span>体型 (Size)</span>
                   <select
                     value={selectedItem.size}
+                    disabled={!canEditSelected}
                     onChange={(e) =>
                       store.updateItem(selectedItem.id, {
                         size: Number(e.target.value),
@@ -1975,6 +2252,7 @@ export function TacticalMapView({
                     <button
                       type="button"
                       className="tmap-mini-btn"
+                      disabled={!canEditSelected}
                       onClick={() =>
                         store.updateItem(selectedItem.id, {
                           hp: Math.max(0, (selectedItem.hp ?? 10) - 2),
@@ -1990,6 +2268,7 @@ export function TacticalMapView({
                     <button
                       type="button"
                       className="tmap-mini-btn"
+                      disabled={!canEditSelected}
                       onClick={() =>
                         store.updateItem(selectedItem.id, {
                           hp: Math.min(
@@ -2006,6 +2285,44 @@ export function TacticalMapView({
                 </label>
               </div>
 
+              {showGmTools ? (
+                <label className="tmap-field">
+                  <span>操控归属（PL 拖拽权限）</span>
+                  <select
+                    value={selectedItem.ownerUserId ?? ""}
+                    disabled={!canEditSelected}
+                    onChange={(e) =>
+                      store.updateItem(selectedItem.id, {
+                        ownerUserId: e.target.value || null,
+                      })
+                    }
+                  >
+                    <option value="">未分配（仅 GM 可拖）</option>
+                    {members.map((member) => (
+                      <option key={member.userId} value={member.userId}>
+                        {member.name} (
+                        {member.role === "gm"
+                          ? "GM"
+                          : member.role === "player"
+                            ? "PL"
+                            : "观战"}
+                        )
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="tmap-note-tip">
+                  归属：
+                  {selectedItem.ownerUserId
+                    ? selectedItem.ownerUserId === userId
+                      ? "你的棋子（可拖拽移动）"
+                      : memberNameById.get(selectedItem.ownerUserId) ?? "其他玩家"
+                    : "主持人控制"}
+                  {selectedItem.locked ? " · 已锁定" : ""}
+                </p>
+              )}
+
               <div className="tmap-chip-row">
                 {QUICK_CONDITIONS.map((cond) => {
                   const has = selectedItem.conditions?.includes(cond);
@@ -2014,6 +2331,7 @@ export function TacticalMapView({
                       key={cond}
                       type="button"
                       className={`tmap-chip ${has ? "active" : ""}`}
+                      disabled={!canEditSelected}
                       onClick={() => {
                         const prev = selectedItem.conditions ?? [];
                         const next = has
@@ -2033,6 +2351,7 @@ export function TacticalMapView({
                 <div className="tmap-link-row">
                   <select
                     value={selectedItem.noteId ?? ""}
+                    disabled={!canEditSelected}
                     onChange={(e) =>
                       store.updateItem(selectedItem.id, {
                         noteId: e.target.value || undefined,
@@ -2046,7 +2365,7 @@ export function TacticalMapView({
                       </option>
                     ))}
                   </select>
-                  {selectedItem.noteId && (
+                  {selectedItem.noteId && activeNoteMap.has(selectedItem.noteId) && (
                     <button
                       type="button"
                       className="tmap-mini-btn primary"
@@ -2058,19 +2377,34 @@ export function TacticalMapView({
                 </div>
               </label>
 
-              {isGm && (
-                <label className="tmap-check">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selectedItem.hidden)}
-                    onChange={(e) =>
-                      store.updateItem(selectedItem.id, {
-                        hidden: e.target.checked,
-                      })
-                    }
-                  />
-                  <span>仅 GM 可见（隐藏伏兵）</span>
-                </label>
+              {showGmTools && (
+                <>
+                  <label className="tmap-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedItem.hidden)}
+                      disabled={!canEditSelected}
+                      onChange={(e) =>
+                        store.updateItem(selectedItem.id, {
+                          hidden: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>仅 GM 可见（隐藏伏兵）</span>
+                  </label>
+                  <label className="tmap-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedItem.locked)}
+                      onChange={(e) =>
+                        store.updateItem(selectedItem.id, {
+                          locked: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>锁定位置（防止误拖与删除）</span>
+                  </label>
+                </>
               )}
             </>
           )}
@@ -2082,33 +2416,42 @@ export function TacticalMapView({
                   className="tmap-dot"
                   style={{ background: selectedItem.color }}
                 />
-                <input
-                  className="tmap-inline-title"
-                  value={selectedItem.label}
-                  onChange={(e) =>
-                    store.updateItem(
-                      selectedItem.id,
-                      { label: e.target.value },
-                      false,
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="tmap-mini-btn danger"
-                  onClick={() => {
-                    store.removeItems([selectedItem.id]);
-                    setSelectedIds([]);
-                  }}
-                >
-                  删除
-                </button>
+                {showAuthorTools ? (
+                  <input
+                    className="tmap-inline-title"
+                    value={selectedItem.label}
+                    disabled={!canEditSelected}
+                    onChange={(e) =>
+                      store.updateItem(
+                        selectedItem.id,
+                        { label: e.target.value },
+                        false,
+                      )
+                    }
+                  />
+                ) : (
+                  <strong>{selectedItem.label}</strong>
+                )}
+                {showAuthorTools && (
+                  <button
+                    type="button"
+                    className="tmap-mini-btn danger"
+                    disabled={!canEditSelected}
+                    onClick={() => {
+                      store.removeItems([selectedItem.id]);
+                      setSelectedIds([]);
+                    }}
+                  >
+                    删除
+                  </button>
+                )}
               </div>
               <label className="tmap-field">
                 <span>跳转子地图（双击图钉直达）</span>
                 <div className="tmap-link-row">
                   <select
                     value={selectedItem.targetMapId ?? ""}
+                    disabled={!canEditSelected}
                     onChange={(e) =>
                       store.updateItem(selectedItem.id, {
                         targetMapId: e.target.value || undefined,
@@ -2143,6 +2486,7 @@ export function TacticalMapView({
                 <div className="tmap-link-row">
                   <select
                     value={selectedItem.noteId ?? ""}
+                    disabled={!canEditSelected}
                     onChange={(e) =>
                       store.updateItem(selectedItem.id, {
                         noteId: e.target.value || undefined,
@@ -2167,11 +2511,12 @@ export function TacticalMapView({
                   )}
                 </div>
               </label>
-              {isGm && (
+              {showGmTools && (
                 <label className="tmap-check">
                   <input
                     type="checkbox"
                     checked={Boolean(selectedItem.hidden)}
+                    disabled={!canEditSelected}
                     onChange={(e) =>
                       store.updateItem(selectedItem.id, {
                         hidden: e.target.checked,
@@ -2185,19 +2530,39 @@ export function TacticalMapView({
           )}
 
           {selectedItem.kind === "drawing" && (
-            <div className="tmap-inspector-head">
-              <strong>{selectedItem.label || "地图标注 / 范围模板"}</strong>
-              <button
-                type="button"
-                className="tmap-mini-btn danger"
-                onClick={() => {
-                  store.removeItems([selectedItem.id]);
-                  setSelectedIds([]);
-                }}
-              >
-                删除
-              </button>
-            </div>
+            <>
+              <div className="tmap-inspector-head">
+                <strong>{selectedItem.label || "地图标注 / 范围模板"}</strong>
+                {showAuthorTools && (
+                  <button
+                    type="button"
+                    className="tmap-mini-btn danger"
+                    disabled={!canEditSelected}
+                    onClick={() => {
+                      store.removeItems([selectedItem.id]);
+                      setSelectedIds([]);
+                    }}
+                  >
+                    删除
+                  </button>
+                )}
+              </div>
+              {showGmTools && (
+                <label className="tmap-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedItem.hidden)}
+                    disabled={!canEditSelected}
+                    onChange={(e) =>
+                      store.updateItem(selectedItem.id, {
+                        hidden: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>仅 GM 可见（隐藏标注）</span>
+                </label>
+              )}
+            </>
           )}
         </aside>
       )}
@@ -2462,7 +2827,7 @@ export function TacticalMapView({
           信号
         </button>
 
-        {canInteract && (
+        {showAuthorTools && (
           <>
             <i className="tmap-sep" />
             {!isDiorama && (
@@ -2483,7 +2848,7 @@ export function TacticalMapView({
                 >
                   范围
                 </button>
-                {isGm && (
+                {showGmTools && (
                   <button
                     type="button"
                     className={`tmap-tool ${isFogGroup ? "active" : ""}`}
@@ -2634,6 +2999,11 @@ export function TacticalMapView({
       )}
       </div>
       </div>
+      {mapToast && (
+        <div className="tmap-mobile-toast" role="status" aria-live="polite">
+          {mapToast}
+        </div>
+      )}
     </div>
   );
 }

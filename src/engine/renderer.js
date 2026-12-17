@@ -249,9 +249,13 @@ export class Renderer {
     if (!navigator.gpu) {
       throw new Error(`WebGPU is not available`);
     }
-    const adapter = await navigator.gpu.requestAdapter({
-      powerPreference: `high-performance`,
+    const preferred = options.powerPreference ?? `high-performance`;
+    let adapter = await navigator.gpu.requestAdapter({
+      powerPreference: preferred,
     });
+    if (!adapter && preferred) {
+      adapter = await navigator.gpu.requestAdapter();
+    }
     if (!adapter) {
       throw new Error(`No WebGPU adapter`);
     }
@@ -270,12 +274,30 @@ export class Renderer {
     this.canvas = canvas;
     this.device = device;
     this.adapter = adapter;
+    this.options = options ?? {};
+    this.maxTextureDimension2D =
+      device?.limits?.maxTextureDimension2D ??
+      adapter?.limits?.maxTextureDimension2D ??
+      8192;
+    const rawInfo = adapter?.info;
+    this.adapterInfo =
+      rawInfo && typeof rawInfo === `object`
+        ? {
+            vendor: rawInfo.vendor || undefined,
+            architecture: rawInfo.architecture || undefined,
+            description: rawInfo.description || undefined,
+          }
+        : null;
     this.context = canvas.getContext(`webgpu`);
     this.format = navigator.gpu.getPreferredCanvasFormat();
+    const usage =
+      options.includeCopySrc === false
+        ? GPUTextureUsage.RENDER_ATTACHMENT
+        : GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
     this.context.configure({
       device,
       format: this.format,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+      usage,
       alphaMode: options.alphaMode ?? `premultiplied`,
     });
     this.pixelRatio = 1;
@@ -308,9 +330,15 @@ export class Renderer {
     this.frameBindGroupCache = new Map();
     this.layouts = this.createLayouts();
     this.defaults = this.createDefaults();
+    if (typeof device.addEventListener === `function`) {
+      device.addEventListener(`uncapturederror`, (event) => {
+        this.options.onUncapturedError?.(event?.error ?? event);
+      });
+    }
     device.lost.then((info) => {
       this.lost = true;
       console.error(`WebGPU device lost:`, info.message);
+      this.options.onDeviceLost?.(info);
     });
   }
   setPixelRatio(ratio) {
@@ -320,8 +348,9 @@ export class Renderer {
   setSize(width, height) {
     this.width = width;
     this.height = height;
-    this.canvas.width = Math.max(1, Math.floor(width * this.pixelRatio));
-    this.canvas.height = Math.max(1, Math.floor(height * this.pixelRatio));
+    const maxDim = Math.max(256, this.maxTextureDimension2D || 8192);
+    this.canvas.width = Math.min(maxDim, Math.max(1, Math.floor(width * this.pixelRatio)));
+    this.canvas.height = Math.min(maxDim, Math.max(1, Math.floor(height * this.pixelRatio)));
   }
   getDrawingBufferSize(
     target = {
@@ -681,6 +710,9 @@ export class Renderer {
           [entry.width, entry.height],
         );
       } catch (error) {
+        if (error?.name === `SecurityError`) {
+          this.options.onTextureCopySecurityError?.(error);
+        }
         if (!texture.isVideoTexture) {
           console.warn(`Texture upload failed`, error);
         }
