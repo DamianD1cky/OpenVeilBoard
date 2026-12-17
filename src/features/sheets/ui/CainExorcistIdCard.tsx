@@ -252,7 +252,7 @@ export const CainExorcistIdCard = forwardRef<
     if (burstRun.mode === "static") {
       drawCainBurstFrame(
         canvas,
-        blasphemy.index,
+        blasphemy.id,
         0.45,
         blasphemy.accent,
         portrait,
@@ -279,7 +279,7 @@ export const CainExorcistIdCard = forwardRef<
       const phase = Math.min(1, (now - startTime) / CAIN_BURST_DURATION_MS);
       drawCainBurstFrame(
         canvas,
-        blasphemy.index,
+        blasphemy.id,
         phase,
         blasphemy.accent,
         portraitBroken ? null : portraitImgRef.current,
@@ -300,7 +300,7 @@ export const CainExorcistIdCard = forwardRef<
         burstRafRef.current = null;
       }
     };
-  }, [burstRun, blasphemy.index, blasphemy.accent, portraitBroken, stopBurst]);
+  }, [burstRun, blasphemy.id, blasphemy.accent, portraitBroken, stopBurst]);
 
   useEffect(() => {
     const fitEnglishMark = () => {
