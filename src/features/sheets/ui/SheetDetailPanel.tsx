@@ -101,13 +101,68 @@ export function SheetSettingsPopover({
   effectiveRole,
   demo,
   readOnly,
+  surface = "default",
 }: {
   store: SheetStore;
   effectiveRole: SheetRole;
   demo: boolean;
   readOnly: boolean;
+  surface?: "default" | "tabletop";
 }) {
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
+  if (surface === "tabletop") {
+    return (
+      <div
+        className="tray-overlay-form sheet-tray-form"
+        role="region"
+        aria-label="角色卡设置"
+      >
+        {effectiveRole === "gm" && !readOnly && (
+          <label className="tray-form-field">
+            <span>房间规则系统</span>
+            <select
+              value={snapshot.ruleSystem}
+              onChange={(event) => {
+                const nextRule = event.target.value as SheetRuleSystemId;
+                void store.setRuleSystem(nextRule);
+              }}
+            >
+              <option value="generic">通用角色卡（Phase 1）</option>
+              <option value="city_of_mist">迷雾之城（预留兼容）</option>
+            </select>
+          </label>
+        )}
+        {demo && (
+          <div
+            className={`tray-form-field${effectiveRole === "gm" && !readOnly ? " tray-overlay-divider" : ""}`}
+          >
+            <span>Demo 视角预览</span>
+            <div className="tray-pill-row" role="group" aria-label="Demo 视角预览">
+              {(["gm", "player", "observer"] as const).map((previewRole) => (
+                <button
+                  key={previewRole}
+                  type="button"
+                  className="tray-chip"
+                  aria-pressed={effectiveRole === previewRole}
+                  onClick={() => void store.setPreviewRole(previewRole)}
+                >
+                  {previewRole === "gm"
+                    ? "GM"
+                    : previewRole === "player"
+                      ? "玩家"
+                      : "旁观者"}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="sheet-popover" role="region" aria-label="角色卡设置">
       {effectiveRole === "gm" && !readOnly && (
@@ -153,25 +208,34 @@ export function SheetSettingsPopover({
 export function SheetCreatePopover({
   store,
   onCreated,
+  surface = "default",
 }: {
   store: SheetStore;
   onCreated: (sheetId: string) => void;
+  surface?: "default" | "tabletop";
 }) {
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
   const pluginCore = getSheetPluginCore(snapshot.ruleSystem);
   const [newKind, setNewKind] = useState<"pc" | "npc" | "danger">("npc");
   const [newName, setNewName] = useState("");
   const [newVisibility, setNewVisibility] =
     useState<SheetVisibility>("gm_only");
   const [notice, setNotice] = useState("");
+  const [creating, setCreating] = useState(false);
 
   async function handleCreate() {
+    if (creating) return;
     const trimmed = newName.trim();
     if (!trimmed) {
       setNotice("请输入新档案名称。");
       return;
     }
     setNotice("");
+    setCreating(true);
     try {
       const created = await store.createSheet({
         kind: newKind,
@@ -184,7 +248,105 @@ export function SheetCreatePopover({
       onCreated(created.id);
     } catch {
       setNotice("创建档案失败，请稍后重试。");
+    } finally {
+      setCreating(false);
     }
+  }
+
+  if (surface === "tabletop") {
+    const kindOptions: ReadonlyArray<{
+      value: "npc" | "danger" | "pc";
+      label: string;
+    }> = [
+      { value: "npc", label: "NPC 档案" },
+      { value: "danger", label: "危险因素" },
+      { value: "pc", label: "玩家角色（PC）" },
+    ];
+    const visibilityOptions: ReadonlyArray<{
+      value: SheetVisibility;
+      label: string;
+    }> = [
+      { value: "gm_only", label: "仅 GM 可见" },
+      { value: "revealed", label: "对全队公开" },
+    ];
+
+    return (
+      <form
+        className="tray-overlay-form sheet-tray-form"
+        role="region"
+        aria-label="新建角色卡或档案"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleCreate();
+        }}
+      >
+        <div className="tray-form-field">
+          <span>档案类型</span>
+          <div className="tray-pill-row" role="group" aria-label="档案类型">
+            {kindOptions.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                className="tray-chip"
+                aria-pressed={newKind === item.value}
+                onClick={() => {
+                  setNewKind(item.value);
+                  if (item.value === "pc") setNewVisibility("revealed");
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {newKind !== "pc" && (
+          <div className="tray-form-field">
+            <span>初始可见性</span>
+            <div className="tray-pill-row" role="group" aria-label="初始可见性">
+              {visibilityOptions.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  className="tray-chip"
+                  aria-pressed={newVisibility === item.value}
+                  onClick={() => setNewVisibility(item.value)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <label className="tray-form-field">
+          <span>档案名称</span>
+          <input
+            type="text"
+            autoFocus
+            value={newName}
+            maxLength={newKind === "pc" ? 40 : 80}
+            placeholder="输入姓名或代号…"
+            onChange={(event) => {
+              setNewName(event.target.value);
+              if (notice) setNotice("");
+            }}
+          />
+        </label>
+        {notice && (
+          <p className="tray-inline-error" role="status">
+            {notice}
+          </p>
+        )}
+        <div className="tray-overlay-footer tray-overlay-divider">
+          <button
+            type="submit"
+            className="tray-primary-btn"
+            disabled={creating}
+          >
+            {creating ? "创建中…" : "创建"}
+          </button>
+        </div>
+      </form>
+    );
   }
 
   return (
@@ -238,6 +400,7 @@ export function SheetCreatePopover({
         <button
           type="button"
           className="sheet-primary-btn"
+          disabled={creating}
           onClick={() => void handleCreate()}
         >
           创建

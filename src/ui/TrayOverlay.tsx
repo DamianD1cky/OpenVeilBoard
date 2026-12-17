@@ -23,7 +23,9 @@ export type TrayMenuKey =
   | "edge"
   | "account"
   | "reader"
-  | "search";
+  | "search"
+  | "sheetCreate"
+  | "sheetSettings";
 
 const TERMINAL_PULLDOWN_ANCHOR: Partial<Record<TrayMenuKey, "left" | "right">> =
   {
@@ -42,6 +44,8 @@ const TERMINAL_MENU_TAG: Record<TrayMenuKey, string> = {
   reader: "DOSSIER.TXT",
   account: "OPERATOR.CFG",
   edge: "LINK.DAT",
+  sheetCreate: "RECORD_NEW.EXE",
+  sheetSettings: "SHEET_CFG.SYS",
 };
 
 const DRAG_INTERACTIVE_SELECTOR =
@@ -131,6 +135,18 @@ export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
     top: -0.41,
     bottom: 0.41,
     preferDir: "left",
+  },
+  sheetCreate: {
+    left: -0.17,
+    right: 0.17,
+    top: -0.25,
+    bottom: 0.25,
+  },
+  sheetSettings: {
+    left: -0.17,
+    right: 0.17,
+    top: -0.21,
+    bottom: 0.21,
   },
 };
 

@@ -98,6 +98,7 @@ export function PhysicalSheetDetailPanel({
   readOnly,
   onRoll,
   onDeleted,
+  menuParted = false,
 }: {
   store: SheetStore;
   sheet: SheetEnvelope;
@@ -108,6 +109,7 @@ export function PhysicalSheetDetailPanel({
   readOnly: boolean;
   onRoll: (payload: SheetRollPayload) => void;
   onDeleted: () => void;
+  menuParted?: boolean;
 }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -348,7 +350,7 @@ export function PhysicalSheetDetailPanel({
 
   return (
     <div
-      className="archive-sheet-detail phys-sheet-detail"
+      className={`archive-sheet-detail phys-sheet-detail${menuParted ? " is-menu-parted" : ""}`}
       data-sheet-detail="true"
     >
       {(snapshot.error ||

@@ -209,7 +209,49 @@ export class NoteField {
     this.refreshFonts();
     this.ctx.app.invalidate?.();
   }
-  tuckArchiveCardsToWell(onAllLanded) {
+  resolveArchiveAnchor(anchor, fallbackToWell = true) {
+    const { layout, zone } = this.ctx.counter.get();
+    const wellX = zone?.x ?? (layout ? layout.indentWidth * 0.36 : 1.1);
+    const wellZ = zone
+      ? zone.z + wellSeatOffsetZ(zone)
+      : layout
+        ? layout.indentHeight * 0.36
+        : 0.7;
+    if (anchor) {
+      if (Number.isFinite(anchor.x) && Number.isFinite(anchor.z)) {
+        return { x: anchor.x, z: anchor.z, fromPile: Boolean(anchor.fromPile) };
+      }
+      if (
+        Number.isFinite(anchor.clientX) &&
+        Number.isFinite(anchor.clientY) &&
+        this.canvas &&
+        this.ctx?.app?.camera
+      ) {
+        const hit = this.point({
+          clientX: anchor.clientX,
+          clientY: anchor.clientY,
+        });
+        if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)) {
+          return { x: hit.x, z: hit.z, fromPile: true };
+        }
+      }
+      if (anchor.fromPile && layout) {
+        return {
+          x: -layout.indentWidth * 0.24,
+          z: -layout.indentHeight * 0.02,
+          fromPile: true,
+        };
+      }
+    }
+    return fallbackToWell
+      ? { x: wellX, z: wellZ, fromPile: false }
+      : {
+          x: layout ? -layout.indentWidth * 0.24 : -0.6,
+          z: 0,
+          fromPile: true,
+        };
+  }
+  tuckArchiveCardsToWell(onAllLanded, targetAnchor = null) {
     if (this.hovered && this.archiveCards.has(this.hovered.note?.id)) {
       this.hovered.setHover(false);
       this.hovered = null;
@@ -222,30 +264,45 @@ export class NoteField {
       onAllLanded?.();
       return;
     }
-    const { layout, zone } = this.ctx.counter.get();
-    const wellX = zone?.x ?? (layout ? layout.indentWidth * 0.36 : 1.1);
-    const wellZ = zone
-      ? zone.z + wellSeatOffsetZ(zone)
-      : layout
-        ? layout.indentHeight * 0.36
-        : 0.7;
+    const target = this.resolveArchiveAnchor(targetAnchor, true);
+    const wellX = target.x;
+    const wellZ = target.z;
+    const isPileGather = Boolean(target.fromPile);
     closing.sort(
       (cardA, cardB) =>
         Math.hypot(cardB.object.position.x - wellX, cardB.object.position.z - wellZ) -
         Math.hypot(cardA.object.position.x - wellX, cardA.object.position.z - wellZ),
     );
-    playSound("polaroid.shuffle", { volume: 0.22, pan: 0.25 });
+    playSound("polaroid.shuffle", {
+      volume: 0.22,
+      pan: isPileGather ? -0.25 : 0.25,
+    });
     let remaining = closing.length;
+    const pileExitYaws = [-0.24, 0.2, 0.09, -0.14, 0.04];
     closing.forEach((card, index) => {
       this.exitingArchiveCards.add(card);
-      card.exitToWell(wellX, wellZ, Math.min(index, 7) * 0.03, () => {
-        this.exitingArchiveCards.delete(card);
-        card.dispose();
-        remaining -= 1;
-        if (remaining <= 0) {
-          onAllLanded?.();
-        }
-      });
+      const exitOpts = isPileGather
+        ? {
+            endScale: 0.78,
+            endYaw: pileExitYaws[index % pileExitYaws.length],
+            duration: 0.26,
+            arcHeight: 0.032,
+          }
+        : undefined;
+      card.exitToWell(
+        wellX,
+        wellZ,
+        Math.min(index, 7) * (isPileGather ? 0.018 : 0.03),
+        () => {
+          this.exitingArchiveCards.delete(card);
+          card.dispose();
+          remaining -= 1;
+          if (remaining <= 0) {
+            onAllLanded?.();
+          }
+        },
+        exitOpts,
+      );
     });
   }
   setArchiveView(active, visibleIds = null, options = {}) {
@@ -273,7 +330,7 @@ export class NoteField {
     }
     well?.setArchiveMode?.(true);
     if (Array.isArray(visibleIds) && visibleIds.length === 0) {
-      this.tuckArchiveCardsToWell();
+      this.tuckArchiveCardsToWell(undefined, options?.target ?? null);
       return;
     }
     if (this.exitingArchiveCards.size) {
@@ -282,9 +339,9 @@ export class NoteField {
     }
     this.setHoveredPin(null);
     this.setLinkStart(null);
-    this.syncArchiveCards(!wasActive || !hadVisibleCards);
+    this.syncArchiveCards(!wasActive || !hadVisibleCards, options?.origin ?? null);
   }
-  syncArchiveCards(animateFromWell = false) {
+  syncArchiveCards(animateFromOrigin = false, originAnchor = null) {
     const { layout, zone } = this.ctx.counter.get();
     if (!layout) return;
     const allArchived = (this.notes ?? []).filter((n) => n.archivedAt);
@@ -370,18 +427,26 @@ export class NoteField {
     });
 
     if (added.length) {
-      const originX = zone?.x ?? layout.indentWidth * 0.36;
-      const originZ = zone
-        ? zone.z + wellSeatOffsetZ(zone)
-        : layout.indentHeight * 0.36;
-      if (animateFromWell) {
-        playSound("polaroid.shuffle", { pan: 0.25 });
+      const origin = this.resolveArchiveAnchor(originAnchor, true);
+      const fromPile = Boolean(origin.fromPile);
+      if (animateFromOrigin) {
+        playSound("polaroid.shuffle", { pan: fromPile ? -0.25 : 0.25 });
       }
+      const pileStartYaws = [0.04, -0.14, 0.09, 0.2, -0.24];
       added.forEach((card, i) => {
+        const enterOpts = fromPile
+          ? {
+              startScale: 0.86,
+              startYOffset: 0.012 + Math.min(i, 5) * 0.005,
+              startYaw: pileStartYaws[i % pileStartYaws.length],
+              duration: 0.48,
+            }
+          : undefined;
         card.enterFromWell(
-          originX,
-          originZ,
-          animateFromWell ? Math.min(i, 7) * 0.045 : 0,
+          origin.x,
+          origin.z,
+          animateFromOrigin ? Math.min(i, 7) * (fromPile ? 0.036 : 0.045) : 0,
+          enterOpts,
         );
       });
     }

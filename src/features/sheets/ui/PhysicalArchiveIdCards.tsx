@@ -1,24 +1,54 @@
-import { useMemo, useState } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import {
+  type AvoidCardInput,
+  type NormalizedRect,
+} from "../../../domain/avoidance";
+import { computeIdCardPartingOffsets } from "../domain/idCardParting";
+import { playSound } from "../../audio/audioEngine.js";
+import type { IndentRect } from "../../../ui/PaperDialog";
 import { getIdCardIdentity, ID_CARD_KINDS } from "../domain/idCard";
 import type { SheetEnvelope, SheetKind } from "../domain/types";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 
 const PAGE_SIZE = 8;
 
+interface CardAvoidanceOffset {
+  dxPx: number;
+  dyPx: number;
+  yawDeg: number;
+  scale: number;
+}
+
 export function PhysicalArchiveIdCards({
   sheets,
   loading,
   error,
   onOpen,
+  avoidanceZone = null,
+  avoidanceStageRect = null,
 }: {
   sheets: SheetEnvelope[];
   loading: boolean;
   error: string;
   onOpen: (sheetId: string) => void;
+  avoidanceZone?: NormalizedRect | null;
+  avoidanceStageRect?: IndentRect | null;
 }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SheetKind | "">("");
   const [page, setPage] = useState(0);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const cardRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const hadAvoidanceRef = useRef(false);
+  const [avoidOffsets, setAvoidOffsets] = useState<
+    Record<string, CardAvoidanceOffset>
+  >({});
 
   const filtered = useMemo(
     () =>
@@ -41,10 +71,92 @@ export function PhysicalArchiveIdCards({
     currentPage * PAGE_SIZE,
     (currentPage + 1) * PAGE_SIZE,
   );
+  const pageIdsKey = pageItems.map((sheet) => sheet.id).join(",");
+
+  useLayoutEffect(() => {
+    if (!avoidanceZone) {
+      if (hadAvoidanceRef.current) {
+        hadAvoidanceRef.current = false;
+        playSound("polaroid.shuffle", { volume: 0.14, pan: 0 });
+      }
+      setAvoidOffsets({});
+      return;
+    }
+
+    const compute = (withSound: boolean) => {
+      const grid = gridRef.current;
+      if (!grid) {
+        setAvoidOffsets({});
+        return;
+      }
+      const gridRect = grid.getBoundingClientRect();
+      const stageLeft = avoidanceStageRect?.left ?? 0;
+      const stageTop = avoidanceStageRect?.top ?? 0;
+      const stageWidth = Math.max(
+        1,
+        avoidanceStageRect?.width ?? window.innerWidth,
+      );
+      const stageHeight = Math.max(
+        1,
+        avoidanceStageRect?.height ?? window.innerHeight,
+      );
+
+      const inputs: AvoidCardInput[] = [];
+      for (const sheet of pageItems) {
+        const el = cardRefs.current.get(sheet.id);
+        if (!el) continue;
+        const cardW = el.offsetWidth;
+        const cardH = el.offsetHeight;
+        if (cardW <= 0 || cardH <= 0) continue;
+        const restCenterX = gridRect.left + el.offsetLeft + cardW * 0.5;
+        const restCenterY = gridRect.top + el.offsetTop + cardH * 0.5;
+        inputs.push({
+          id: sheet.id,
+          x: (restCenterX - stageLeft) / stageWidth - 0.5,
+          y: (restCenterY - stageTop) / stageHeight - 0.5,
+          halfW: (cardW * 0.5) / stageWidth,
+          halfH: (cardH * 0.5) / stageHeight,
+        });
+      }
+
+      const solved = computeIdCardPartingOffsets(inputs, avoidanceZone);
+      const next: Record<string, CardAvoidanceOffset> = {};
+      let anyMoved = false;
+      for (const [id, off] of solved) {
+        const dxPx = Math.round(off.dx * stageWidth * 10) / 10;
+        const dyPx = Math.round(off.dy * stageHeight * 10) / 10;
+        if (Math.hypot(dxPx, dyPx) > 1 || off.scale !== 1) {
+          anyMoved = true;
+          next[id] = { dxPx, dyPx, yawDeg: off.yawDeg, scale: off.scale };
+        }
+      }
+      if (withSound && anyMoved && !hadAvoidanceRef.current) {
+        playSound("polaroid.shuffle", { volume: 0.16, pan: -0.15 });
+      }
+      hadAvoidanceRef.current = anyMoved;
+      setAvoidOffsets(next);
+    };
+
+    compute(true);
+    const onResize = () => compute(false);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+    };
+  }, [
+    avoidanceZone,
+    avoidanceStageRect?.left,
+    avoidanceStageRect?.top,
+    avoidanceStageRect?.width,
+    avoidanceStageRect?.height,
+    pageIdsKey,
+  ]);
+
+  const isAvoiding = Boolean(avoidanceZone);
 
   return (
     <>
-      <div className="archive-id-toolbar phys-id-toolbar">
+      <div className={`archive-id-toolbar phys-id-toolbar${isAvoiding ? " is-receded" : ""}`}>
         <label>
           <span>检索证件</span>
           <input
@@ -76,11 +188,13 @@ export function PhysicalArchiveIdCards({
           {filtered.length} 张 · 点击查阅角色卡
         </span>
       </div>
-      <div className="archive-id-scroll phys-id-scroll">
+      <div
+        className={`archive-id-scroll phys-id-scroll${isAvoiding ? " is-avoiding" : ""}`}
+      >
         {loading && <p role="status">正在读取证件档案…</p>}
         {error && <p role="alert">{error}</p>}
         {!loading && !error && !filtered.length && (
-          <div className="archive-id-empty">
+          <div className={`archive-id-empty${isAvoiding ? " is-receded" : ""}`}>
             <strong>
               {sheets.length ? "没有匹配的证件" : "还没有可查看的证件"}
             </strong>
@@ -91,27 +205,46 @@ export function PhysicalArchiveIdCards({
             </p>
           </div>
         )}
-        <div className="archive-id-grid phys-id-grid">
+        <div
+          ref={gridRef}
+          className={`archive-id-grid phys-id-grid${isAvoiding ? " is-avoiding" : ""}`}
+        >
           {pageItems.map((sheet, index) => {
             const card = getIdCardIdentity(sheet);
+            const baseRot = index % 2 === 0 ? -0.6 : 0.7;
+            const avoid = avoidOffsets[sheet.id];
+            const cardStyle = {
+              "--card-base-rot": `${baseRot}deg`,
+              "--avoid-x": `${avoid?.dxPx ?? 0}px`,
+              "--avoid-y": `${avoid?.dyPx ?? 0}px`,
+              "--avoid-rot": `${avoid?.yawDeg ?? 0}deg`,
+              "--avoid-scale": String(avoid?.scale ?? 1),
+            } as CSSProperties;
             return (
               <button
                 key={sheet.id}
-                className="archive-id-card-button phys-id-card-btn"
-                data-card-rot={index % 2 === 0 ? "-0.6" : "0.7"}
+                ref={(el) => {
+                  if (el) cardRefs.current.set(sheet.id, el);
+                  else cardRefs.current.delete(sheet.id);
+                }}
+                className={`archive-id-card-button phys-id-card-btn${avoid ? " is-parted" : ""}`}
+                data-card-rot={String(baseRot)}
+                data-avoid-parted={avoid ? "true" : undefined}
+                style={cardStyle}
                 type="button"
                 aria-label={`查阅${card.label}证件：${card.name}`}
                 onClick={() => onOpen(sheet.id)}
               >
-                <PhysicalPvcIdCard sheet={sheet} interactive />
+                <PhysicalPvcIdCard sheet={sheet} interactive={!isAvoiding} />
               </button>
             );
           })}
         </div>
       </div>
-      <footer className="archive-id-bottom phys-id-bottom">
-        <span>证件自动收录 · 可见范围与角色卡权限一致</span>
-        {pageCount > 1 && (
+      {pageCount > 1 && (
+        <footer
+          className={`archive-id-bottom phys-id-bottom${isAvoiding ? " is-receded" : ""}`}
+        >
           <div className="archive-id-pager">
             <button
               type="button"
@@ -133,8 +266,8 @@ export function PhysicalArchiveIdCards({
               ›
             </button>
           </div>
-        )}
-      </footer>
+        </footer>
+      )}
     </>
   );
 }

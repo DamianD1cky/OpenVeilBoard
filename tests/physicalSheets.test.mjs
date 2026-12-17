@@ -129,4 +129,119 @@ test("physicalSheets.css 严格限定非终端模式并消费 cain_hunt 物理�
   assert.match(css, /:root:not\(\[data-terminal-mode\]\)/);
   assert.match(css, /:root:not\(\[data-terminal-mode\]\)\[data-tray-variant="cain_hunt"\]/);
   assert.equal(css.includes(':root[data-terminal-mode]'), false);
+  assert.match(css, /\.phys-desk-controls\s*\{[\s\S]*mix-blend-mode:\s*var\(--tray-blend\)/);
+  assert.match(css, /\.phys-desk-btn\s*\{[\s\S]*background:\s*transparent;[\s\S]*backdrop-filter:\s*none;/);
+});
+
+test("归档盒证件页移除底部自动收录说明，且居中丝印菜单对称挤开周围卡片", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const { computeAvoidanceOffsets } = await import("../src/domain/avoidance.ts");
+  const server = await createServer({
+    configFile: false,
+    appType: "custom",
+    server: { middlewareMode: true, hmr: false },
+  });
+  try {
+    const { PhysicalArchiveIdCards } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/PhysicalArchiveIdCards.tsx",
+    );
+    const { ArchiveIdCards } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/ArchiveIdCards.tsx",
+    );
+    const { SheetCreatePopover, SheetSettingsPopover } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/SheetDetailPanel.tsx",
+    );
+    const { TRAY_MENU_ZONES } = await server.ssrLoadModule("/src/ui/TrayOverlay.tsx");
+
+    const sheets = [makeSheet({ id: "s1", name: "甲" }), makeSheet({ id: "s2", name: "乙" })];
+    const physHtml = renderToStaticMarkup(
+      createElement(PhysicalArchiveIdCards, {
+        sheets,
+        loading: false,
+        error: "",
+        onOpen() {},
+      }),
+    );
+    assert.equal(physHtml.includes("证件自动收录"), false);
+    assert.equal(physHtml.includes("可见范围与角色卡权限一致"), false);
+    assert.equal(physHtml.includes("archive-id-bottom"), false);
+
+    const plainHtml = renderToStaticMarkup(
+      createElement(ArchiveIdCards, {
+        sheets,
+        loading: false,
+        error: "",
+        onOpen() {},
+      }),
+    );
+    assert.equal(plainHtml.includes("证件自动收录"), false);
+    assert.equal(plainHtml.includes("可见范围与角色卡权限一致"), false);
+
+    const storeStub = {
+      subscribe: () => () => {},
+      getSnapshot: () => ({ ruleSystem: "generic", previewRole: null }),
+      setRuleSystem: async () => {},
+      setPreviewRole: async () => {},
+      createSheet: async () => makeSheet(),
+      selectSheet: () => {},
+    };
+    const createHtml = renderToStaticMarkup(
+      createElement(SheetCreatePopover, {
+        store: storeStub,
+        surface: "tabletop",
+        onCreated() {},
+      }),
+    );
+    assert.match(createHtml, /tray-overlay-form/);
+    assert.match(createHtml, /tray-chip/);
+    assert.match(createHtml, /tray-primary-btn/);
+    assert.match(createHtml, /aria-label="新建角色卡或档案"/);
+
+    const settingsHtml = renderToStaticMarkup(
+      createElement(SheetSettingsPopover, {
+        store: storeStub,
+        effectiveRole: "gm",
+        demo: true,
+        readOnly: false,
+        surface: "tabletop",
+      }),
+    );
+    assert.match(settingsHtml, /tray-overlay-form/);
+    assert.match(settingsHtml, /aria-label="角色卡设置"/);
+
+    const { computeIdCardPartingOffsets } = await server.ssrLoadModule(
+      "/src/features/sheets/domain/idCardParting.ts",
+    );
+    assert.equal(TRAY_MENU_ZONES.sheetCreate.left, -TRAY_MENU_ZONES.sheetCreate.right);
+    assert.equal(TRAY_MENU_ZONES.sheetSettings.left, -TRAY_MENU_ZONES.sheetSettings.right);
+
+    const demoGrid = [
+      { id: "c1", x: -0.32, y: -0.14, halfW: 0.15, halfH: 0.138 },
+      { id: "c2", x: 0.0, y: -0.14, halfW: 0.15, halfH: 0.138 },
+      { id: "c3", x: 0.32, y: -0.14, halfW: 0.15, halfH: 0.138 },
+      { id: "c4", x: -0.32, y: 0.18, halfW: 0.15, halfH: 0.138 },
+    ];
+    const zone = TRAY_MENU_ZONES.sheetCreate;
+    const offsets = computeIdCardPartingOffsets(demoGrid, zone);
+    assert.equal(offsets.size, 4);
+    for (const card of demoGrid) {
+      const off = offsets.get(card.id);
+      assert.ok(off, `卡片 ${card.id} 应计算避让偏移`);
+      const nx = card.x + off.dx;
+      const ny = card.y + off.dy;
+      const hw = card.halfW * off.scale;
+      const hh = card.halfH * off.scale;
+      const overlapsMenu =
+        nx + hw > zone.left &&
+        nx - hw < zone.right &&
+        ny + hh > zone.top &&
+        ny - hh < zone.bottom;
+      assert.equal(overlapsMenu, false, `卡片 ${card.id} 不得遮挡居中丝印菜单`);
+      assert.ok(ny - hh >= -0.35, `卡片 ${card.id} 不得上移遮挡顶部工具栏`);
+    }
+  } finally {
+    await server.close();
+  }
 });

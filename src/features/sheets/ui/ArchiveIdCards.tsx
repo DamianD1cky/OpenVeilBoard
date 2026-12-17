@@ -239,9 +239,8 @@ export function ArchiveIdCards({
           ))}
         </div>
       </div>
-      <footer className="archive-id-bottom">
-        <span>证件自动收录 · 可见范围与角色卡权限一致</span>
-        {pageCount > 1 && (
+      {pageCount > 1 && (
+        <footer className="archive-id-bottom">
           <div className="archive-id-pager">
             <button
               type="button"
@@ -263,8 +262,8 @@ export function ArchiveIdCards({
               ›
             </button>
           </div>
-        )}
-      </footer>
+        </footer>
+      )}
     </>
   );
 }

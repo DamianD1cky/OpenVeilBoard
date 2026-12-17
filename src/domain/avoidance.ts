@@ -232,7 +232,9 @@ export function computeAvoidanceOffsets(
         paddedZones.find((z) => rectsOverlap(c.x, c.y, c.halfW, c.halfH, z)) ??
         paddedZones[0];
       const zoneCenterX = (primary.left + primary.right) * 0.5;
-      c.x = zoneCenterX >= 0 ? -0.54 - c.halfW : 0.54 + c.halfW;
+      const pushLeft =
+        Math.abs(zoneCenterX) < 0.01 ? c.ox < zoneCenterX : zoneCenterX > 0;
+      c.x = pushLeft ? -0.54 - c.halfW : 0.54 + c.halfW;
     }
     const dx = c.x - c.ox;
     const dy = c.y - c.oy;

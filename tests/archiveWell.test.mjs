@@ -453,6 +453,42 @@ test("NoteField.setArchiveView 在关闭落位期间忽略重复关闭并等待 
   well.dispose();
 });
 
+test("NoteField.resolveArchiveAnchor 支持从便签堆当前位置展开与收拢，而非再次从右下角飞出", () => {
+  const field = Object.create(NoteField.prototype);
+  field.canvas = {};
+  field.ctx = {
+    app: { camera: {} },
+    counter: {
+      get: () => ({
+        layout: { indentWidth: 4, indentHeight: 3 },
+        zone: { x: 1.4, z: 0.9, width: 0.7, height: 0.5 },
+      }),
+    },
+  };
+  field.point = ({ clientX, clientY }) => ({
+    x: (clientX - 500) * 0.004,
+    z: (clientY - 300) * 0.004,
+  });
+
+  const fromClient = field.resolveArchiveAnchor({
+    clientX: 250,
+    clientY: 300,
+    fromPile: true,
+  });
+  assert.equal(fromClient.fromPile, true);
+  assert.equal(fromClient.x, -1);
+  assert.equal(fromClient.z, 0);
+
+  field.point = () => null;
+  const fallbackPile = field.resolveArchiveAnchor({ fromPile: true });
+  assert.equal(fallbackPile.fromPile, true);
+  assert.ok(fallbackPile.x < 0, "便签堆兜底锚点应位于台面左侧而非右下角归档盒");
+
+  const defaultWell = field.resolveArchiveAnchor(null);
+  assert.equal(defaultWell.fromPile, false);
+  assert.equal(defaultWell.x, 1.4);
+});
+
 test("Inspector 新建便签不提供证件卡纸张选项，旧证件卡编辑仅保留禁用回退项", () => {
   assert.deepEqual(
     CREATABLE_NOTE_STYLES.map((item) => item.value),
