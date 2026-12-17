@@ -53,8 +53,12 @@ export interface TokenItem {
   /** GM-only hidden token (translucent for GM, invisible to Players) */
   hidden?: boolean;
   locked?: boolean;
+  /** Optional player user ID that owns and may move this token */
+  ownerUserId?: string | null;
   /** Optional link to an OpenVeilBoard Clue Note ID */
   noteId?: string;
+  /** Server-side row optimistic lock revision (cloud tactical maps) */
+  revision?: number;
 }
 
 export type AoEKind = "blast" | "burst" | "cone" | "line";
@@ -77,6 +81,7 @@ export interface DrawingItem {
   y2?: number;
   points?: Array<{ x: number; y: number }>;
   label?: string;
+  hidden?: boolean;
   locked?: boolean;
 }
 
@@ -314,6 +319,7 @@ export interface DioramaSceneData {
 
 export interface MapScene {
   id: string;
+  sortOrder?: number;
   folder: string;
   title: string;
   subtitle: string;
@@ -324,6 +330,18 @@ export interface MapScene {
   diorama?: DioramaSceneData;
   playerSrc: string;
   gmSrc?: string;
+  /** Persistent storage object path for cloud maps (keyed stably in LRU cache) */
+  playerImagePath?: string;
+  /** Persistent GM-only storage object path for cloud maps */
+  gmImagePath?: string | null;
+  /** Whether players can view this map scene */
+  isUnlocked?: boolean;
+  /** Optimistic lock revision for scene body (fog/drawings/pins/gmImagePath) */
+  bodyRevision?: number;
+  /** Original localStorage scene id for idempotent legacy import */
+  legacyClientId?: string | null;
+  /** Whether cloud body & tokens have been fetched for this scene */
+  bodyLoaded?: boolean;
   tiles?: TilePyramidSpec;
   grid: MapGridConfig;
   fogEnabled: boolean;
@@ -364,4 +382,188 @@ export interface TacticalMapSnapshot {
   canUndo: boolean;
   canRedo: boolean;
   pings: MapPing[];
+  repositoryMode: "supabase" | "local";
+  loading: boolean;
+  error: string | null;
+  legacyImportAvailable: boolean;
+  legacyImportCount: number;
+  legacyImporting: boolean;
+}
+
+export interface TacticalMapSceneHeader {
+  id: string;
+  campaignId: string;
+  sortOrder: number;
+  folder: string;
+  title: string;
+  subtitle: string;
+  systemTag: string;
+  width: number;
+  height: number;
+  playerImagePath: string;
+  grid: MapGridConfig;
+  isUnlocked: boolean;
+  bodyRevision: number;
+  legacyClientId: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface TacticalMapSceneBody {
+  gmImagePath: string | null;
+  fogEnabled: boolean;
+  fogShapes: FogShape[];
+  drawings: DrawingItem[];
+  pins: PinItem[];
+}
+
+export interface TacticalMapSceneDetail {
+  scene: TacticalMapSceneHeader;
+  body: TacticalMapSceneBody;
+  tokens: TokenItem[];
+}
+
+export interface CreateTacticalMapSceneInput {
+  title: string;
+  subtitle?: string;
+  folder?: string;
+  systemTag?: string;
+  width: number;
+  height: number;
+  grid?: MapGridConfig;
+  isUnlocked?: boolean;
+  sortOrder?: number;
+  fogEnabled?: boolean;
+  legacyClientId?: string | null;
+}
+
+export interface UpdateTacticalMapScenePatch {
+  sortOrder?: number;
+  folder?: string;
+  title?: string;
+  subtitle?: string;
+  systemTag?: string;
+  width?: number;
+  height?: number;
+  playerImagePath?: string;
+  grid?: MapGridConfig;
+  isUnlocked?: boolean;
+}
+
+export interface SaveTacticalMapBodyInput {
+  gmImagePath?: string | null;
+  fogEnabled: boolean;
+  fogShapes: FogShape[];
+  drawings: DrawingItem[];
+  pins: PinItem[];
+}
+
+export interface TacticalMapSyncEvent {
+  catalogRev: number;
+  updatedSceneId: string | null;
+  bodyRev: number;
+  tokensRev: number;
+}
+
+export interface TacticalTokenDragPayload {
+  sceneId: string;
+  tokenId: string;
+  x: number;
+  y: number;
+  senderId: string;
+}
+
+export interface TacticalPingPayload {
+  sceneId: string;
+  x: number;
+  y: number;
+  color: string;
+  sender: string;
+  senderId?: string;
+}
+
+export interface TacticalMapSubscriptionHandlers {
+  onSync?: (event: TacticalMapSyncEvent) => void;
+  onTokenDrag?: (payload: TacticalTokenDragPayload) => void;
+  onPing?: (payload: TacticalPingPayload) => void;
+  onReconnect?: () => void;
+}
+
+export interface LegacyTacticalMapSceneInput {
+  legacyClientId: string;
+  title: string;
+  subtitle: string;
+  folder: string;
+  systemTag: string;
+  width: number;
+  height: number;
+  grid: MapGridConfig;
+  isUnlocked: boolean;
+  fogEnabled: boolean;
+  fogShapes: FogShape[];
+  drawings: DrawingItem[];
+  pins: PinItem[];
+  tokens: TokenItem[];
+}
+
+export interface TacticalMapImportResult {
+  idMap: Record<string, string>;
+  importedCount: number;
+  skippedCount: number;
+}
+
+export interface TacticalMapRepository {
+  readonly mode: "supabase" | "local";
+  listScenes(asPlayer?: boolean): Promise<TacticalMapSceneHeader[]>;
+  getSceneDetail(
+    sceneId: string,
+    asPlayer?: boolean,
+  ): Promise<TacticalMapSceneDetail | null>;
+  listTokens(sceneId: string, asPlayer?: boolean): Promise<TokenItem[]>;
+  createScene(
+    meta: CreateTacticalMapSceneInput,
+  ): Promise<TacticalMapSceneHeader>;
+  updateScene(
+    sceneId: string,
+    patch: UpdateTacticalMapScenePatch,
+  ): Promise<{ scene: TacticalMapSceneHeader; supersededPaths: string[] }>;
+  deleteScene(
+    sceneId: string,
+  ): Promise<{ deletedSceneId: string; supersededPaths: string[] }>;
+  saveSceneBody(
+    sceneId: string,
+    expectedBodyRev: number,
+    body: SaveTacticalMapBodyInput,
+  ): Promise<{ bodyRevision: number; supersededPaths: string[] }>;
+  upsertToken(
+    sceneId: string,
+    token: Partial<TokenItem> & { id?: string },
+  ): Promise<TokenItem>;
+  deleteToken(tokenId: string): Promise<void>;
+  moveToken(
+    tokenId: string,
+    x: number,
+    y: number,
+    expectedRevision: number,
+  ): Promise<TokenItem>;
+  uploadMapImage(
+    sceneId: string,
+    kind: "player" | "gm",
+    file: Blob,
+  ): Promise<{ storagePath: string; width: number; height: number }>;
+  removeStoragePaths(paths: readonly string[]): Promise<void>;
+  resolveImageUrl(path: string): Promise<string>;
+  evictImageUrl(path: string): void;
+  importLegacyMaps(
+    scenes: LegacyTacticalMapSceneInput[],
+  ): Promise<TacticalMapImportResult>;
+  subscribe(handlers: TacticalMapSubscriptionHandlers): () => void;
+  broadcastTokenDrag(payload: TacticalTokenDragPayload): void;
+  broadcastPing(payload: TacticalPingPayload): void;
+  getSyncRevisions(): {
+    catalogRev: number;
+    bodyRev: number;
+    tokensRev: number;
+  };
+  dispose(): void;
 }

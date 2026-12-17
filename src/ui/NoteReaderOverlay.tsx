@@ -9,6 +9,7 @@ import { parseEdgeLabel } from "../domain/edgeRelations";
 import type { CardStyle, Note, NoteEdge, NoteMediaItem } from "../domain/types";
 import type { IndentRect } from "./PaperDialog";
 import { TrayOverlay } from "./TrayOverlay";
+import { useViewportStage } from "./ViewportStageProvider";
 
 const STYLE_LABELS: Record<CardStyle, string> = {
   note: "纸笺",
@@ -228,9 +229,12 @@ export function NoteReaderOverlay({
   onArchiveToggle?: (noteId: string, archive: boolean) => void;
   onDelete?: (noteId: string) => void;
 }) {
+  const { isMobileUi } = useViewportStage();
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [confirmBurn, setConfirmBurn] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [historyStack, setHistoryStack] = useState<string[]>([]);
 
   const sealed = !canReadNote(note, userId, role);
   const canEdit =
@@ -281,6 +285,7 @@ export function NoteReaderOverlay({
     setLightboxIdx(null);
     setConfirmBurn(false);
     setConfirmArchive(false);
+    setOverflowOpen(false);
   }, [note.id]);
 
   // Keyboard shortcut: E opens Edit Mode for editors (Esc is handled via TrayOverlay / handleOverlayClose)
@@ -332,7 +337,24 @@ export function NoteReaderOverlay({
       setLightboxIdx(null);
       return;
     }
+    if (overflowOpen) {
+      setOverflowOpen(false);
+      return;
+    }
     onClose();
+  };
+
+  const handleJumpLinkedNote = (targetId: string) => {
+    if (!targetId || targetId === note.id) return;
+    setHistoryStack((prev) => [...prev.slice(-19), note.id]);
+    onSelectLinkedNote(targetId);
+  };
+
+  const handleBackPreviousNote = () => {
+    if (historyStack.length === 0) return;
+    const prevId = historyStack[historyStack.length - 1];
+    setHistoryStack((prev) => prev.slice(0, -1));
+    onSelectLinkedNote(prevId);
   };
 
   const activeLightbox =
@@ -350,12 +372,21 @@ export function NoteReaderOverlay({
       >
         <header className="tray-overlay-head note-reader-head">
           <div className="note-reader-kicker">
+            {historyStack.length > 0 && (
+              <button
+                type="button"
+                className="note-reader-back-btn"
+                onClick={handleBackPreviousNote}
+              >
+                ← 返回上一条
+              </button>
+            )}
             <span>{STYLE_LABELS[note.cardStyle] ?? "纸笺"}</span>
             {note.authorName && <span>· {note.authorName}</span>}
             {note.archivedAt && <span>· 归档盒</span>}
           </div>
           <div className="note-reader-head-actions">
-            {canEdit && !sealed && onArchiveToggle && (
+            {!isMobileUi && canEdit && !sealed && onArchiveToggle && (
               !note.archivedAt && relatedEdges.length > 0 && confirmArchive ? (
                 <>
                   <button
@@ -401,7 +432,7 @@ export function NoteReaderOverlay({
                 </button>
               )
             )}
-            {canEdit && !sealed && onDelete && (
+            {!isMobileUi && canEdit && !sealed && onDelete && (
               confirmBurn ? (
                 <>
                   <button
@@ -432,6 +463,55 @@ export function NoteReaderOverlay({
                   焚毁
                 </button>
               )
+            )}
+            {isMobileUi && canEdit && !sealed && (onArchiveToggle || onDelete) && (
+              <div className="note-reader-overflow-wrap">
+                <button
+                  type="button"
+                  className="note-reader-action-btn"
+                  aria-expanded={overflowOpen}
+                  aria-label="更多档案操作"
+                  onClick={() => setOverflowOpen((prev) => !prev)}
+                >
+                  ···
+                </button>
+                {overflowOpen && (
+                  <div className="note-reader-overflow-menu" role="menu">
+                    {onArchiveToggle && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOverflowOpen(false);
+                          onArchiveToggle(note.id, !note.archivedAt);
+                        }}
+                      >
+                        {note.archivedAt ? "放回台面" : "归档便签"}
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="danger"
+                        onClick={() => {
+                          setOverflowOpen(false);
+                          if (
+                            typeof window === "undefined" ||
+                            window.confirm(
+                              `确定永久焚毁「${note.title || "(无标题)"}」吗？此操作不可撤销。`,
+                            )
+                          ) {
+                            onDelete(note.id);
+                          }
+                        }}
+                      >
+                        永久焚毁
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
             {canEdit && !sealed && (
               <button
@@ -699,7 +779,7 @@ export function NoteReaderOverlay({
                             type="button"
                             className="note-reader-link-jump"
                             disabled={item.otherArchived}
-                            onClick={() => onSelectLinkedNote(item.otherId)}
+                            onClick={() => handleJumpLinkedNote(item.otherId)}
                             title={
                               item.otherArchived
                                 ? "对方已收纳在归档盒中"

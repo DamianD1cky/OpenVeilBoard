@@ -189,7 +189,7 @@ function getPlaceholderTexture() {
 }
 
 let clothPlaceholders = null;
-function getClothPlaceholders() {
+export function getClothPlaceholders() {
   if (!clothPlaceholders) {
     const make = (rgba, srgb) => {
       const tex = new DataTexture(new Uint8Array(rgba), 1, 1);
@@ -212,22 +212,30 @@ function getClothPlaceholders() {
 }
 
 const pbrSetPromises = new Map();
-function loadScreenPbrSet(key, urls, repeatX = 1, repeatY = 1) {
-  if (typeof window === "undefined" || typeof Image === "undefined") {
-    return null;
+function loadScreenPbrSet(key, urls, repeatX = 1, repeatY = 1, loader = loadTexture) {
+  if (
+    loader === loadTexture &&
+    (typeof window === "undefined" || typeof Image === "undefined")
+  ) {
+    return Promise.resolve(null);
   }
+  const useSharedCache = loader === loadTexture;
   const cacheKey = `${key}:${repeatX}:${repeatY}`;
-  if (!pbrSetPromises.has(cacheKey)) {
+  if (!useSharedCache || !pbrSetPromises.has(cacheKey)) {
     const promise = Promise.all([
-      loadTexture(urls.diffuse),
-      loadTexture(urls.normal),
-      loadTexture(urls.roughness),
+      loader(urls.diffuse),
+      loader(urls.normal),
+      loader(urls.roughness),
     ])
       .then(([diffuse, normal, roughness]) => {
+        if (!diffuse || !normal || !roughness) {
+          if (useSharedCache) pbrSetPromises.delete(cacheKey);
+          return null;
+        }
         for (const tex of [diffuse, normal, roughness]) {
           tex.wrapS = RepeatWrapping;
           tex.wrapT = RepeatWrapping;
-          tex.repeat.set(repeatX, repeatY);
+          tex.repeat?.set?.(repeatX, repeatY);
           tex.anisotropy = 4;
           tex.colorSpace = NoColorSpace;
           tex.needsUpdate = true;
@@ -235,7 +243,11 @@ function loadScreenPbrSet(key, urls, repeatX = 1, repeatY = 1) {
         diffuse.colorSpace = SRGBColorSpace;
         return { diffuse, normal, roughness };
       })
-      .catch(() => null);
+      .catch(() => {
+        if (useSharedCache) pbrSetPromises.delete(cacheKey);
+        return null;
+      });
+    if (!useSharedCache) return promise;
     pbrSetPromises.set(cacheKey, promise);
   }
   return pbrSetPromises.get(cacheKey);
@@ -619,7 +631,9 @@ export class MapProjection3D {
     this.material.projUniforms.uDeploy.value = PARKED_DEPLOY;
     this.hardwareMaterials = createDarkMetalMaterials();
     this.hardwareGeometries = [];
-    this.bindPbrTextures();
+    this.scrollTexturesLoaded = false;
+    this.scrollTexturesPromise = null;
+    this.pullRingAnchorCss = null;
 
     this.mesh = new Mesh(CLOTH_PLANE, this.material);
     this.mesh.rotation.x = FLOOR_ROT_X;
@@ -720,37 +734,60 @@ export class MapProjection3D {
     this.layout();
   }
 
-  bindPbrTextures() {
+  ensureScrollTexturesLoaded(loader = this.ctx.textureLoader ?? loadTexture) {
+    if (this.disposed) return Promise.resolve(false);
+    if (this.scrollTexturesLoaded) return Promise.resolve(true);
+    if (this.scrollTexturesPromise) return this.scrollTexturesPromise;
     const applyToMat = (mat, set, normalScale = 0.25) => {
       if (!set || !mat || this.disposed) return;
       mat.map = set.diffuse;
       mat.roughnessMap = set.roughness;
       mat.normalMap = set.normal;
-      mat.normalScale.set(normalScale, normalScale);
+      mat.normalScale?.set?.(normalScale, normalScale);
       mat.needsUpdate = true;
     };
-    const clothPromise = loadScreenPbrSet("cloth", PBR_MAP_URLS.cloth, 1, 1);
-    clothPromise?.then((set) => {
-      if (!set || this.disposed) return;
-      this.material.hooks.textures.clothDiff = set.diffuse;
-      this.material.hooks.textures.clothRough = set.roughness;
-      this.material.hooks.textures.clothNormal = set.normal;
-      this.material.needsUpdate = true;
-      this.app.invalidate();
-    });
-    const metalPromise = loadScreenPbrSet("darkMetal", PBR_MAP_URLS.darkMetal, 4, 1);
-    metalPromise?.then((set) => {
-      if (!set || this.disposed) return;
-      applyToMat(this.hardwareMaterials.housing, set, 0.28);
-      applyToMat(this.hardwareMaterials.bracket, set, 0.24);
-      this.app.invalidate();
-    });
-    const brassPromise = loadScreenPbrSet("brass", PBR_MAP_URLS.brass, 2, 2);
-    brassPromise?.then((set) => {
-      if (!set || this.disposed) return;
-      applyToMat(this.hardwareMaterials.brass, set, 0.22);
-      this.app.invalidate();
-    });
+    const promise = Promise.all([
+      loadScreenPbrSet("cloth", PBR_MAP_URLS.cloth, 1, 1, loader),
+      loadScreenPbrSet("darkMetal", PBR_MAP_URLS.darkMetal, 4, 1, loader),
+      loadScreenPbrSet("brass", PBR_MAP_URLS.brass, 2, 2, loader),
+    ])
+      .then(([clothSet, metalSet, brassSet]) => {
+        if (this.disposed) {
+          this.scrollTexturesPromise = null;
+          return false;
+        }
+        if (!clothSet || !metalSet || !brassSet) {
+          this.scrollTexturesPromise = null;
+          return false;
+        }
+        this.material.hooks.textures.clothDiff = clothSet.diffuse;
+        this.material.hooks.textures.clothRough = clothSet.roughness;
+        this.material.hooks.textures.clothNormal = clothSet.normal;
+        this.material.needsUpdate = true;
+        applyToMat(this.hardwareMaterials.housing, metalSet, 0.28);
+        applyToMat(this.hardwareMaterials.bracket, metalSet, 0.24);
+        applyToMat(this.hardwareMaterials.brass, brassSet, 0.22);
+        this.scrollTexturesLoaded = true;
+        this.app.invalidate();
+        return true;
+      })
+      .catch(() => {
+        this.scrollTexturesPromise = null;
+        return false;
+      });
+    this.scrollTexturesPromise = promise;
+    return promise;
+  }
+
+  setPullRingAnchorCss(anchor) {
+    this.pullRingAnchorCss =
+      anchor &&
+      Number.isFinite(anchor.x) &&
+      Number.isFinite(anchor.y)
+        ? { x: anchor.x, y: anchor.y }
+        : null;
+    this.syncHardwarePositions();
+    this.app.invalidate();
   }
 
   isReducedMotion() {
@@ -793,6 +830,7 @@ export class MapProjection3D {
     const next = Boolean(hovered);
     if (this.pullBarHovered === next) return;
     this.pullBarHovered = next;
+    if (next) void this.ensureScrollTexturesLoaded();
     this.syncHardwarePositions();
     this.app.invalidate();
   }
@@ -803,8 +841,20 @@ export class MapProjection3D {
     const isUnrolled = deploy > PARKED_DEPLOY + 0.004;
     const hoverNudge =
       this.pullBarHovered && !this.manualDragging && deploy < 0.08 ? 0.018 : 0;
-    const barZ = topZ + deploy * height + hoverNudge;
-    this.bottomBarGroup.position.set(0, screenY + 0.003, barZ);
+    let barX = 0;
+    let barZ = topZ + deploy * height + hoverNudge;
+    if (!isUnrolled && this.pullRingAnchorCss && this.ctx.scene?.intersectMapPlaneAtClient) {
+      const projected = this.ctx.scene.intersectMapPlaneAtClient(
+        this.pullRingAnchorCss.x,
+        this.pullRingAnchorCss.y,
+        screenY + 0.003,
+      );
+      if (projected) {
+        barX = projected.x;
+        barZ = projected.z - (this.pullBarBounds.ringZOffset ?? 0.058);
+      }
+    }
+    this.bottomBarGroup.position.set(barX, screenY + 0.003, barZ);
     this.bottomBarGroup.visible = this.mounted || this.active || deploy > 0.015;
     this.barRodGroup.visible = isUnrolled;
     this.mesh.visible = isUnrolled;
@@ -1000,6 +1050,7 @@ export class MapProjection3D {
 
   setManualPullDeploy(deployRatio) {
     if (this.disposed || (!this.mounted && !this.active)) return;
+    void this.ensureScrollTexturesLoaded();
     this.object.visible = true;
     this.manualDragging = true;
     this.killMotionTweens();
@@ -1021,6 +1072,7 @@ export class MapProjection3D {
     immediate = false,
   } = {}) {
     if (this.disposed) return;
+    if (active) void this.ensureScrollTexturesLoaded();
     const nextActive = Boolean(active);
     const nextPeek = Boolean(peek);
     const wasActive = this.active;
