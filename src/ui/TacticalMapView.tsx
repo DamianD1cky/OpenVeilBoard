@@ -509,6 +509,13 @@ export function TacticalMapView({
     return () => {
       scene3d?.setMapInputHandler?.(null);
       scene3d?.setMapPeekHandler?.(null);
+      scene3d?.setMapHudMargins?.({
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        immediate: true,
+      });
       scene3d?.setMapProjection?.({ active: false, immediate: true });
       scene3d?.setMapProjectionSource?.(null);
     };
@@ -981,6 +988,56 @@ export function TacticalMapView({
       onRightPanelsWidthChange?.(0);
     };
   }, [reportedRightPanelWidth, onRightPanelsWidthChange]);
+
+  const hasBottomSubbar = Boolean(
+    hasScene &&
+      ((!isDiorama && (isDrawGroup || isAoeGroup || (isFogGroup && isGm))) ||
+        addingToken),
+  );
+  const screenRectWidth = activeScreenRect?.width ?? 0;
+  const screenRectHeight = activeScreenRect?.height ?? 0;
+  useEffect(() => {
+    if (!scene3d?.setMapHudMargins) return;
+    if (
+      !open ||
+      !use3dProjection ||
+      projectionPeek ||
+      !hasScene ||
+      screenRectWidth < 100 ||
+      screenRectHeight < 100
+    ) {
+      scene3d.setMapHudMargins({ left: 0, right: 0, top: 0, bottom: 0 });
+      return;
+    }
+    const leftPx =
+      activeLeftPanel === "library"
+        ? 352
+        : activeLeftPanel === "diorama"
+          ? 288
+          : 0;
+    const rightPx =
+      activeRightPanel === "clues" ? 300 : activeRightPanel ? 308 : 0;
+    const topPx = tool === "grid-calibrate" ? 118 : 64;
+    const bottomPx = hasBottomSubbar ? 114 : 64;
+    scene3d.setMapHudMargins({
+      left: leftPx / screenRectWidth,
+      right: rightPx / screenRectWidth,
+      top: topPx / screenRectHeight,
+      bottom: bottomPx / screenRectHeight,
+    });
+  }, [
+    scene3d,
+    open,
+    use3dProjection,
+    projectionPeek,
+    hasScene,
+    screenRectWidth,
+    screenRectHeight,
+    activeLeftPanel,
+    activeRightPanel,
+    tool,
+    hasBottomSubbar,
+  ]);
 
   const prevActiveRightPanelRef = useRef<typeof activeRightPanel>(null);
   useEffect(() => {

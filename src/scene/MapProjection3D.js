@@ -68,6 +68,27 @@ export const SCREEN_MASK_BORDERS = Object.freeze({
   bottom: 0.018,
 });
 
+export const HUD_MARGIN_LIMITS = Object.freeze({
+  left: 0.55,
+  right: 0.55,
+  top: 0.28,
+  bottom: 0.32,
+});
+
+export function normalizeHudMargins(margins = {}) {
+  const clampEdge = (value, max) => {
+    const num = Number(value);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    return Math.min(max, num);
+  };
+  return {
+    left: clampEdge(margins?.left, HUD_MARGIN_LIMITS.left),
+    right: clampEdge(margins?.right, HUD_MARGIN_LIMITS.right),
+    top: clampEdge(margins?.top, HUD_MARGIN_LIMITS.top),
+    bottom: clampEdge(margins?.bottom, HUD_MARGIN_LIMITS.bottom),
+  };
+}
+
 export function projectWorldPointToMapUv(
   worldX,
   worldZ,
@@ -401,8 +422,31 @@ fn evalWhiteProjectionScreen(
   if (apertureMask > 0.001) {
     let mapSample = textureSample(mapSlide, mapSlide_sampler, apUv);
     let inkMask = clamp(mapSample.a, 0.0, 1.0);
+    let hudMargins = material.uHudMargins;
+    let leftClear = select(
+      0.0,
+      (1.0 - smoothstep(max(0.0, hudMargins.x - 0.006), hudMargins.x + 0.055, screenUv.x)) * 0.96,
+      hudMargins.x > 0.001,
+    );
+    let rightClear = select(
+      0.0,
+      (1.0 - smoothstep(max(0.0, hudMargins.y - 0.006), hudMargins.y + 0.055, 1.0 - screenUv.x)) * 0.96,
+      hudMargins.y > 0.001,
+    );
+    let topClear = select(
+      0.0,
+      (1.0 - smoothstep(max(0.0, hudMargins.z - 0.005), hudMargins.z + 0.042, 1.0 - screenUv.y)) * 0.92,
+      hudMargins.z > 0.001,
+    );
+    let bottomClear = select(
+      0.0,
+      (1.0 - smoothstep(max(0.0, hudMargins.w - 0.005), hudMargins.w + 0.042, screenUv.y)) * 0.92,
+      hudMargins.w > 0.001,
+    );
+    let hudClear = max(max(leftClear, rightClear), max(topClear, bottomClear));
+    let effectiveInk = inkMask * (1.0 - hudClear);
     let printedInk = linenBase * (mapSample.rgb * 0.96 + vec3f(0.032));
-    printedCloth = mix(linenBase, printedInk, inkMask);
+    printedCloth = mix(linenBase, printedInk, effectiveInk);
   }
 
   let baseAlbedo = mix(linenBase, printedCloth, apertureMask);
@@ -476,6 +520,7 @@ function createWhiteScreenMaterial(initialTexture) {
         SCREEN_MASK_BORDERS.bottom,
       ),
     ),
+    uHudMargins: uniform(new Vector4(0, 0, 0, 0)),
   };
 
   material.projUniforms = uniforms;
@@ -663,6 +708,8 @@ export class MapProjection3D {
     this.sourceCanvas = null;
     this.canvasTexture = null;
     this.sequenceTimeline = null;
+    this.hudMarginTween = null;
+    this.hudMarginTarget = { left: 0, right: 0, top: 0, bottom: 0 };
     this.disposed = false;
 
     this.cleanups = [
@@ -902,6 +949,53 @@ export class MapProjection3D {
   killMotionTweens() {
     this.sequenceTimeline?.kill?.();
     this.sequenceTimeline = null;
+  }
+
+  setHudMargins({ left = 0, right = 0, top = 0, bottom = 0, immediate = false } = {}) {
+    if (this.disposed) return;
+    const next = normalizeHudMargins({ left, right, top, bottom });
+    const prevTarget = this.hudMarginTarget;
+    const marginVec = this.material.projUniforms.uHudMargins.value;
+    const sameTarget =
+      Math.abs(prevTarget.left - next.left) < 1e-4 &&
+      Math.abs(prevTarget.right - next.right) < 1e-4 &&
+      Math.abs(prevTarget.top - next.top) < 1e-4 &&
+      Math.abs(prevTarget.bottom - next.bottom) < 1e-4;
+    const instant = Boolean(immediate || this.isReducedMotion());
+    if (sameTarget && (!instant || !this.hudMarginTween?.isActive?.())) {
+      return;
+    }
+    this.hudMarginTarget = next;
+    this.hudMarginTween?.kill?.();
+    this.hudMarginTween = null;
+    if (instant) {
+      marginVec.set(next.left, next.right, next.top, next.bottom);
+      this.app.invalidate();
+      return;
+    }
+    const tween = gsap.to(marginVec, {
+      x: next.left,
+      y: next.right,
+      z: next.top,
+      w: next.bottom,
+      duration: whenMotion(0.22),
+      ease: "power2.out",
+      onUpdate: () => {
+        this.app.invalidate();
+      },
+      onComplete: () => {
+        if (this.hudMarginTween === tween) {
+          this.hudMarginTween = null;
+        }
+      },
+      onInterrupt: () => {
+        if (this.hudMarginTween === tween) {
+          this.hudMarginTween = null;
+        }
+      },
+    });
+    this.hudMarginTween = tween;
+    this.app.invalidate();
   }
 
   setManualPullDeploy(deployRatio) {
@@ -1179,6 +1273,7 @@ export class MapProjection3D {
   isAnimating() {
     return Boolean(
       this.sequenceTimeline?.isActive?.() ||
+        this.hudMarginTween ||
         this.manualDragging,
     );
   }
@@ -1190,6 +1285,8 @@ export class MapProjection3D {
     this.manualDragging = false;
     this.object.visible = false;
     this.killMotionTweens();
+    this.hudMarginTween?.kill?.();
+    this.hudMarginTween = null;
     this.cleanups.forEach((fn) => fn());
     this.cleanups = [];
     if (this.canvasTexture) {
