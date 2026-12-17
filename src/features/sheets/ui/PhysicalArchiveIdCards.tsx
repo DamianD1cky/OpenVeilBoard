@@ -228,6 +228,7 @@ export function PhysicalArchiveIdCards({
                   else cardRefs.current.delete(sheet.id);
                 }}
                 className={`archive-id-card-button phys-id-card-btn${avoid ? " is-parted" : ""}`}
+                data-sheet-id={sheet.id}
                 data-card-rot={String(baseRot)}
                 data-avoid-parted={avoid ? "true" : undefined}
                 style={cardStyle}

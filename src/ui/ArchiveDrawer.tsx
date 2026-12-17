@@ -362,7 +362,19 @@ export function ArchiveDrawer({
     () => visibleIdCards(sheetSnapshot.sheets, effectiveSheetRole),
     [sheetSnapshot.sheets, effectiveSheetRole],
   );
-  const [view, setView] = useState<ArchiveView>("piles");
+  const [viewState, setViewState] = useState<{
+    view: ArchiveView;
+    from: ArchiveView | null;
+    seq: number;
+  }>({ view: "piles", from: null, seq: 0 });
+  const view = viewState.view;
+  const setView = (nextView: ArchiveView, from: ArchiveView | null = null) => {
+    setViewState((prev) => ({
+      view: nextView,
+      from,
+      seq: prev.seq + 1,
+    }));
+  };
   const [selectedSheetId, setSelectedSheetId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -382,8 +394,12 @@ export function ArchiveDrawer({
   const idPileOriginRef = useRef<PileScreenOrigin | null>(null);
   const shouldFlyIdsRef = useRef(false);
   const shouldFlyNotesRef = useRef(false);
-  const hasOpenedPilesRef = useRef(false);
-  const returningFromRef = useRef<"notes" | "ids" | null>(null);
+  const gatheringSeqRef = useRef(-1);
+  const landedSeqRef = useRef(-1);
+  const revealNotePileRef = useRef<(() => void) | null>(null);
+  const returningIdRectsRef = useRef<
+    Map<string, { x: number; y: number; width: number; rot: number }> | null
+  >(null);
 
   const openNotesFromPile = () => {
     const stackEl = pilesStageRef.current?.querySelector(
@@ -395,8 +411,7 @@ export function ArchiveDrawer({
       indentRect,
     );
     shouldFlyNotesRef.current = true;
-    returningFromRef.current = null;
-    setView("notes");
+    setView("notes", "piles");
   };
 
   const openIdsFromPile = () => {
@@ -409,16 +424,38 @@ export function ArchiveDrawer({
       indentRect,
     );
     shouldFlyIdsRef.current = true;
-    returningFromRef.current = null;
-    setView("ids");
+    setView("ids", "piles");
   };
 
   const returnToPiles = (from: "notes" | "ids") => {
-    returningFromRef.current = from;
+    if (from === "ids" && idPanelRef.current && !isTerminalShell) {
+      const rectMap = new Map<
+        string,
+        { x: number; y: number; width: number; rot: number }
+      >();
+      const cardEls = idPanelRef.current.querySelectorAll<HTMLElement>(
+        ".archive-id-card-button",
+      );
+      cardEls.forEach((el) => {
+        const sheetId = el.dataset.sheetId;
+        if (!sheetId) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        rectMap.set(sheetId, {
+          x: rect.left + rect.width * 0.5,
+          y: rect.top + rect.height * 0.5,
+          width: el.offsetWidth || rect.width,
+          rot: Number(el.dataset.cardRot ?? 0) || 0,
+        });
+      });
+      returningIdRectsRef.current = rectMap.size ? rectMap : null;
+    } else {
+      returningIdRectsRef.current = null;
+    }
     setSettingsOpen(false);
     setCreateOpen(false);
     setSelectedSheetId(null);
-    setView("piles");
+    setView("piles", from);
   };
 
   const activeSheet = useMemo(
@@ -511,19 +548,27 @@ export function ArchiveDrawer({
       );
       return;
     }
-    const target = notePileOriginRef.current;
-    scene.setArchiveView(
-      true,
-      [],
-      returningFromRef.current === "notes"
-        ? {
-            target: target
-              ? { clientX: target.x, clientY: target.y, fromPile: true }
-              : { fromPile: true },
-          }
-        : undefined,
-    );
-  }, [scene, visibleIdsKey, exiting, view, isTerminalShell, activeSheet]);
+    const isReturningFromNotes =
+      view === "piles" &&
+      viewState.from === "notes" &&
+      !isTerminalShell &&
+      !prefersReducedMotion();
+    if (isReturningFromNotes) {
+      if (gatheringSeqRef.current === viewState.seq) return;
+      gatheringSeqRef.current = viewState.seq;
+      const target = notePileOriginRef.current;
+      scene.setArchiveView(true, [], {
+        target: target
+          ? { clientX: target.x, clientY: target.y, fromPile: true }
+          : { fromPile: true },
+        onLanded: () => {
+          revealNotePileRef.current?.();
+        },
+      });
+      return;
+    }
+    scene.setArchiveView(true, []);
+  }, [scene, visibleIdsKey, exiting, view, viewState.from, viewState.seq, isTerminalShell, activeSheet]);
 
   useEffect(() => {
     return () => {
@@ -558,52 +603,196 @@ export function ArchiveDrawer({
     tweenEngine.killTweensOf(cards);
     tweenEngine.killTweensOf(labels);
 
-    const returningFrom = returningFromRef.current;
-    if (hasOpenedPilesRef.current && returningFrom) {
-      returningFromRef.current = null;
-      const returningCards = returningFrom === "notes" ? noteCards : idCardEls;
-      if (returningCards.length) {
-        container.classList.add("is-flying");
-        let remaining = returningCards.length;
-        returningCards.forEach((card, idx) => {
-          const pose = readElementRestingPose(card);
+    const noteStackEl = container.querySelector<HTMLElement>(
+      ".archive-pile-stack--notes",
+    );
+    const idStackEl = container.querySelector<HTMLElement>(
+      ".archive-pile-stack--ids",
+    );
+    if (noteStackEl) {
+      notePileOriginRef.current = measurePileScreenOrigin(
+        noteStackEl,
+        "notes",
+        indentRect,
+      );
+    }
+    if (idStackEl) {
+      idPileOriginRef.current = measurePileScreenOrigin(
+        idStackEl,
+        "ids",
+        indentRect,
+      );
+    }
+
+    const returningFrom = viewState.from;
+    if (returningFrom === "notes" || returningFrom === "ids") {
+      if (returningFrom === "notes") {
+        const waitingFor3d =
+          Boolean(scene?.setArchiveView) &&
+          noteCards.length > 0 &&
+          landedSeqRef.current !== viewState.seq;
+        let fallbackTimer: number | null = null;
+        if (waitingFor3d && noteStackEl) {
+          // Keep the DOM note pile invisible until the 3D note cards finish gathering onto it
+          noteStackEl.style.opacity = "0";
+          const reveal = () => {
+            if (fallbackTimer !== null) {
+              window.clearTimeout(fallbackTimer);
+              fallbackTimer = null;
+            }
+            landedSeqRef.current = viewState.seq;
+            revealNotePileRef.current = null;
+            noteStackEl.style.opacity = "";
+          };
+          revealNotePileRef.current = reveal;
+          fallbackTimer = window.setTimeout(reveal, 520);
+        }
+        if (idCardEls.length) {
           tweenEngine.fromTo(
-            card,
+            idCardEls,
+            { opacity: 0 },
             {
-              x: pose.x * 1.18,
-              y: pose.y * 1.18,
-              scale: 1.05,
-              rotation: pose.rot * 0.7,
-              opacity: 0.72,
-            },
-            {
-              x: pose.x,
-              y: pose.y,
-              scale: 1,
-              rotation: pose.rot,
               opacity: 1,
-              duration: 0.28,
-              delay: idx * 0.02,
+              duration: 0.24,
               ease: "power2.out",
-              clearProps: "transform,opacity",
-              onComplete: () => {
-                remaining -= 1;
-                if (remaining <= 0) {
-                  container.classList.remove("is-flying");
-                }
-              },
+              clearProps: "opacity",
             },
           );
+        }
+        if (labels.length) {
+          tweenEngine.fromTo(
+            labels,
+            { opacity: 0, y: 6 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.24,
+              delay: waitingFor3d ? 0.14 : 0.04,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+          );
+        }
+        return () => {
+          if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+          revealNotePileRef.current = null;
+          if (noteStackEl) noteStackEl.style.opacity = "";
+          tweenEngine.killTweensOf(cards);
+          tweenEngine.killTweensOf(labels);
+          container.classList.remove("is-flying");
+        };
+      }
+
+      // Returning from IDs -> gather visible ID cards back from their grid positions into the right pile
+      const prevRects = returningIdRectsRef.current;
+      if (idCardEls.length) {
+        container.classList.add("is-flying");
+        let remaining = idCardEls.length;
+        idCardEls.forEach((card, idx) => {
+          const pose = readElementRestingPose(card);
+          const sheetId = card.dataset.sheetId;
+          const prev = sheetId ? prevRects?.get(sheetId) : undefined;
+          if (prev) {
+            const rect = card.getBoundingClientRect();
+            const current = readCurrentTranslation(card);
+            const startX = current.x + (prev.x - (rect.left + rect.width * 0.5));
+            const startY = current.y + (prev.y - (rect.top + rect.height * 0.5));
+            const baseW = card.offsetWidth || rect.width || 180;
+            const startScale = Math.max(
+              0.75,
+              Math.min(1.4, prev.width / baseW),
+            );
+            tweenEngine.fromTo(
+              card,
+              {
+                x: startX,
+                y: startY,
+                scale: startScale,
+                rotation: prev.rot,
+                opacity: 1,
+              },
+              {
+                x: pose.x,
+                y: pose.y,
+                scale: 1,
+                rotation: pose.rot,
+                opacity: 1,
+                duration: 0.36,
+                delay: idx * 0.02,
+                ease: "power3.inOut",
+                clearProps: "transform,opacity",
+                onComplete: () => {
+                  remaining -= 1;
+                  if (remaining <= 0) {
+                    container.classList.remove("is-flying");
+                  }
+                },
+              },
+            );
+          } else {
+            tweenEngine.fromTo(
+              card,
+              {
+                x: pose.x * 1.15,
+                y: pose.y * 1.15,
+                scale: 1.04,
+                rotation: pose.rot * 0.7,
+                opacity: 0.72,
+              },
+              {
+                x: pose.x,
+                y: pose.y,
+                scale: 1,
+                rotation: pose.rot,
+                opacity: 1,
+                duration: 0.28,
+                delay: idx * 0.02,
+                ease: "power2.out",
+                clearProps: "transform,opacity",
+                onComplete: () => {
+                  remaining -= 1;
+                  if (remaining <= 0) {
+                    container.classList.remove("is-flying");
+                  }
+                },
+              },
+            );
+          }
         });
+      }
+      if (noteCards.length) {
+        tweenEngine.fromTo(
+          noteCards,
+          { opacity: 0 },
+          {
+            opacity: 1,
+            duration: 0.24,
+            ease: "power2.out",
+            clearProps: "opacity",
+          },
+        );
+      }
+      if (labels.length) {
+        tweenEngine.fromTo(
+          labels,
+          { opacity: 0, y: 6 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.24,
+            delay: 0.08,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          },
+        );
       }
       return () => {
         tweenEngine.killTweensOf(cards);
+        tweenEngine.killTweensOf(labels);
         container.classList.remove("is-flying");
       };
     }
 
-    hasOpenedPilesRef.current = true;
-    returningFromRef.current = null;
     if (cards.length) {
       const noteMetrics = noteCards.map((card, idx) => ({
         ...measureCardWellFlight(card, well, 0.44),
@@ -670,7 +859,7 @@ export function ArchiveDrawer({
       tweenEngine.killTweensOf(labels);
       container.classList.remove("is-flying");
     };
-  }, [view, exiting, isTerminalShell, scene]);
+  }, [view, viewState.from, viewState.seq, exiting, isTerminalShell, scene]);
 
   useLayoutEffect(() => {
     if (isTerminalShell || prefersReducedMotion()) return;
@@ -1093,6 +1282,7 @@ export function ArchiveDrawer({
                 <div
                   key={sheet.id}
                   className="archive-pile-card archive-pile-id"
+                  data-sheet-id={sheet.id}
                   data-pile-x={pose.x}
                   data-pile-y={pose.y}
                   data-pile-rot={pose.rot}
