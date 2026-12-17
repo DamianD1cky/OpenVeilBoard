@@ -25,11 +25,52 @@ import type {
 } from "../domain/types";
 import { paperOptions } from "../domain/paperColors.js";
 import {
-  ID_CARD_DEFAULT_BODY,
   parseIdCardFields,
   renderNotePreviewDataUrl,
   setIdCardEnrolledAt,
 } from "../features/polaroids/noteTexture.js";
+
+export const CREATABLE_NOTE_STYLES = [
+  { value: "note", label: "纸笺" },
+  { value: "polaroid", label: "拍立得" },
+  { value: "dossier", label: "案卷索引" },
+  { value: "urgent", label: "紧急封条" },
+] as const;
+
+export function NoteStyleSelect({
+  value,
+  allowLegacyIdCard = false,
+  disabled = false,
+  onChange,
+}: {
+  value: CardStyle;
+  allowLegacyIdCard?: boolean;
+  disabled?: boolean;
+  onChange: (nextStyle: CardStyle) => void;
+}) {
+  return (
+    <select
+      value={value}
+      disabled={disabled}
+      onChange={(e) => {
+        const nextStyle = e.target.value as CardStyle;
+        if (nextStyle === "id_card") return;
+        onChange(nextStyle);
+      }}
+    >
+      {CREATABLE_NOTE_STYLES.map(({ value: styleValue, label }) => (
+        <option key={styleValue} value={styleValue}>
+          {label}
+        </option>
+      ))}
+      {allowLegacyIdCard && value === "id_card" && (
+        <option value="id_card" disabled>
+          证件卡（旧版）
+        </option>
+      )}
+    </select>
+  );
+}
 
 const STYLE_LABELS: Record<CardStyle, string> = {
   note: "纸笺",
@@ -362,12 +403,14 @@ export function Inspector({
 
   const notePatch = () => {
     const firstMedia = (draft.media ?? [])[0] ?? null;
+    const cardStyle =
+      !note && draft.cardStyle === "id_card" ? "note" : draft.cardStyle;
     const all: Record<string, any> = {
       title: draft.title.trim(),
       body: draft.body,
       color: draft.color,
       pinColor: draft.pinColor,
-      cardStyle: draft.cardStyle,
+      cardStyle,
       imagePath: firstMedia?.path ?? draft.imagePath ?? null,
       media: draft.media ?? [],
       burn: draft.burn ?? null,
@@ -827,27 +870,17 @@ export function Inspector({
                       <div className="about-meta-row">
                         <label>
                           <span>纸张</span>
-                          <select
+                          <NoteStyleSelect
                             value={draft.cardStyle}
+                            allowLegacyIdCard={Boolean(note)}
                             disabled={readonly}
-                            onChange={(e) => {
-                              const nextStyle = e.target.value as CardStyle;
+                            onChange={(nextStyle) => {
                               setDraft((prev) => ({
                                 ...prev,
                                 cardStyle: nextStyle,
-                                body:
-                                  nextStyle === "id_card" && !prev.body.trim()
-                                    ? ID_CARD_DEFAULT_BODY
-                                    : prev.body,
                               }));
                             }}
-                          >
-                            <option value="note">纸笺</option>
-                            <option value="polaroid">拍立得</option>
-                            <option value="dossier">案卷索引</option>
-                            <option value="urgent">紧急封条</option>
-                            <option value="id_card">证件卡</option>
-                          </select>
+                          />
                         </label>
                         <label>
                           <span>纸色</span>

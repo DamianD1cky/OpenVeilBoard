@@ -21,6 +21,8 @@ let ArchiveWell;
 let NoteField;
 let archiveItemWidthFor;
 let RealNoteCardSurface;
+let NoteStyleSelect;
+let CREATABLE_NOTE_STYLES;
 
 before(async () => {
   server = await createServer({
@@ -34,6 +36,9 @@ before(async () => {
   ));
   ({ RealNoteCardSurface } = await server.ssrLoadModule(
     "/src/ui/RealNoteCardSurface.tsx",
+  ));
+  ({ NoteStyleSelect, CREATABLE_NOTE_STYLES } = await server.ssrLoadModule(
+    "/src/ui/Inspector.tsx",
   ));
 });
 
@@ -446,4 +451,44 @@ test("NoteField.setArchiveView 在关闭落位期间忽略重复关闭并等待 
   field.setArchiveView(false);
   assert.equal(well.previewSuppressed, true);
   well.dispose();
+});
+
+test("Inspector 新建便签不提供证件卡纸张选项，旧证件卡编辑仅保留禁用回退项", () => {
+  assert.deepEqual(
+    CREATABLE_NOTE_STYLES.map((item) => item.value),
+    ["note", "polaroid", "dossier", "urgent"],
+  );
+  const createHtml = renderToStaticMarkup(
+    createElement(NoteStyleSelect, {
+      value: "note",
+      allowLegacyIdCard: false,
+      onChange() {},
+    }),
+  );
+  assert.match(createHtml, /value="note"/);
+  assert.match(createHtml, /value="polaroid"/);
+  assert.match(createHtml, /value="dossier"/);
+  assert.match(createHtml, /value="urgent"/);
+  assert.doesNotMatch(createHtml, /value="id_card"/);
+  assert.doesNotMatch(createHtml, /证件卡/);
+
+  const editNormalHtml = renderToStaticMarkup(
+    createElement(NoteStyleSelect, {
+      value: "dossier",
+      allowLegacyIdCard: true,
+      onChange() {},
+    }),
+  );
+  assert.doesNotMatch(editNormalHtml, /value="id_card"/);
+  assert.doesNotMatch(editNormalHtml, /证件卡/);
+
+  const legacyIdCardHtml = renderToStaticMarkup(
+    createElement(NoteStyleSelect, {
+      value: "id_card",
+      allowLegacyIdCard: true,
+      onChange() {},
+    }),
+  );
+  assert.match(legacyIdCardHtml, /<option[^>]*value="id_card"[^>]*disabled/);
+  assert.match(legacyIdCardHtml, /证件卡（旧版）/);
 });
