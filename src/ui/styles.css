@@ -13208,6 +13208,145 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .cad-map-canvas.tool-ping {
   cursor: cell;
 }
+.cad-map-holo3d-canvas {
+  cursor: grab;
+}
+.cad-map-holo3d-canvas:active {
+  cursor: grabbing;
+}
+.cad-map-holo3d-canvas.moving-token {
+  cursor: crosshair;
+}
+.cad-map-holo-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 5px 7px;
+  background: color-mix(in srgb, var(--term-bg, #030a05) 88%, transparent);
+  border: 1px solid var(--term-line, rgba(61, 255, 127, 0.5));
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.65);
+}
+.cad-map-holo-hint {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 12;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--term-ink, #3dff7f);
+  background: color-mix(in srgb, var(--term-bg, #030a05) 88%, transparent);
+  border: 1px dashed var(--term-line, rgba(61, 255, 127, 0.45));
+  pointer-events: none;
+}
+.cad-map-generator {
+  width: 288px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px;
+  border-left: 1.5px solid var(--term-ink, #3dff7f);
+  background: color-mix(in srgb, var(--term-bg, #030a05) 95%, var(--term-ink, #3dff7f) 5%);
+  overflow-y: auto;
+}
+.cad-map-gen-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.cad-map-gen-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 6px 7px;
+  text-align: left;
+  border: 1px solid var(--term-line, rgba(61, 255, 127, 0.4));
+  background: transparent;
+  color: var(--term-ink, #3dff7f);
+  font-family: var(--font-mono);
+  cursor: pointer;
+}
+.cad-map-gen-card:hover:not(:disabled) {
+  border-color: var(--term-ink, #3dff7f);
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 10%, transparent);
+}
+.cad-map-gen-card.active {
+  border-color: var(--term-ink, #3dff7f);
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 20%, var(--term-bg, #030a05));
+  box-shadow: inset 0 0 0 1px var(--term-ink, #3dff7f);
+}
+.cad-map-gen-card-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.cad-map-gen-code {
+  font-size: 9.5px;
+  opacity: 0.78;
+}
+.cad-map-gen-summary {
+  font-size: 9.5px;
+  line-height: 1.35;
+  opacity: 0.76;
+}
+.cad-map-gen-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cad-map-gen-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.cad-map-gen-seed-wrap {
+  display: flex;
+  gap: 5px;
+}
+.cad-map-gen-seed-wrap .cad-map-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cad-map-gen-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+  padding: 6px 7px;
+  border: 1px dashed var(--term-line, rgba(61, 255, 127, 0.35));
+}
+.cad-map-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  color: var(--term-ink, #3dff7f);
+  cursor: pointer;
+}
+.cad-map-check input {
+  width: auto;
+  min-width: 0;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--term-ink, #3dff7f);
+}
+.cad-map-gen-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed var(--term-line, rgba(61, 255, 127, 0.4));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
 .cad-map-empty {
   position: absolute;
   inset: 0;
@@ -13320,6 +13459,11 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: var(--term-bg, #030a05);
   border-color: var(--term-ink, #3dff7f);
   font-weight: 700;
+}
+.cad-map-btn.active:hover:not(:disabled) {
+  background: var(--term-bright, #d4ffe2);
+  color: var(--term-bg, #030a05);
+  border-color: var(--term-bright, #d4ffe2);
 }
 .cad-map-btn.danger {
   border-color: rgba(255, 107, 87, 0.65);

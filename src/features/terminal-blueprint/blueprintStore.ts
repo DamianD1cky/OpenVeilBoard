@@ -685,6 +685,93 @@ export function createBlueprintStore(options: CreateBlueprintStoreOptions) {
     undo,
     redo,
 
+    async loadMapFloorSnapshots(mapId: string): Promise<BlueprintFloorSnapshot[]> {
+      const effectiveAsPlayer =
+        actor.role === "gm" ? state.previewAsPlayer : true;
+      const headers = state.floorHeaders
+        .filter((h) => h.mapId === mapId && (!effectiveAsPlayer || h.isUnlocked))
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      const results: BlueprintFloorSnapshot[] = [];
+      for (const header of headers) {
+        if (state.floor && state.floor.header.id === header.id) {
+          results.push(state.floor);
+          continue;
+        }
+        try {
+          const snap = await repository.getFloor(header.id, effectiveAsPlayer);
+          results.push(snap);
+        } catch {
+          // Skip locked or inaccessible floors cleanly for PL / preview
+        }
+      }
+      return results;
+    },
+
+    async applyMultiFloorBodies(
+      specs: Array<{
+        code: string;
+        title: string;
+        gridW: number;
+        gridH: number;
+        body: BlueprintFloorBodyPayload;
+      }>,
+    ): Promise<string | null> {
+      if (actor.role !== "gm") throw new Error("CAMPAIGN_ROLE_REQUIRED");
+      if (state.previewAsPlayer) {
+        throw new Error("PL 预览模式下禁止生成，请先关闭预览。");
+      }
+      const mapId = state.activeMapId;
+      if (!mapId) throw new Error("未选择目标蓝图。");
+
+      let firstFloorId: string | null = null;
+      const existingInMap = state.floorHeaders.filter((h) => h.mapId === mapId);
+      const usedCodes = new Set(
+        existingInMap.map((h) => h.code.toUpperCase()),
+      );
+
+      for (let i = 0; i < specs.length; i += 1) {
+        const spec = specs[i]!;
+        const match = existingInMap.find(
+          (h) =>
+            h.code.toUpperCase() === spec.code.toUpperCase() &&
+            h.gridW === spec.gridW &&
+            h.gridH === spec.gridH,
+        );
+        let targetHeader = match;
+        if (!targetHeader) {
+          let candidateCode = spec.code.toUpperCase();
+          let suffix = 2;
+          while (usedCodes.has(candidateCode)) {
+            candidateCode = `${spec.code.toUpperCase()}-${suffix++}`;
+          }
+          usedCodes.add(candidateCode);
+          const created = await repository.saveFloorMeta({
+            mapId,
+            code: candidateCode,
+            title: spec.title,
+            sortOrder: existingInMap.length + i,
+            isUnlocked: false,
+            gridW: spec.gridW,
+            gridH: spec.gridH,
+          });
+          targetHeader = created.floorHeader;
+        }
+        const fresh = await repository.getFloor(targetHeader.id, false);
+        await repository.saveFloorBody(
+          targetHeader.id,
+          fresh.header.revision,
+          cloneBody(spec.body),
+        );
+        if (i === 0) firstFloorId = targetHeader.id;
+      }
+
+      await refreshCatalog({ reloadActiveFloor: false });
+      if (firstFloorId) {
+        await loadFloor(firstFloorId, { preserveUndo: false });
+      }
+      return firstFloorId;
+    },
+
     async saveMap(input: SaveBlueprintMapInput) {
       if (actor.role !== "gm") throw new Error("CAMPAIGN_ROLE_REQUIRED");
       try {
