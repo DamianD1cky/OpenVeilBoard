@@ -170,7 +170,7 @@ export interface DeviceEnvironment {
 ```
 
 *   **判定规则**：
-    1.  **URL 逃生舱最高优先级**：读取 `?ui=desktop` 或 `?ui=mobile`（会话内内存保留），同时透传 `?debug=1` 与 `?demo=1&role=pl&surface=terminal` 供测试与排障复现。
+    1.  **URL 逃生舱最高优先级**：读取 `?ui=desktop` 或 `?ui=mobile`（会话内内存保留并同步写入 `sessionStorage["veilboard:ui-override"]` 以在同标签页刷新后保持），同时透传 `?debug=1` 与 `?demo=1&role=pl&surface=terminal` 供测试与排障复现。
     2.  **默认启发式**：仅当满足 `(pointer: coarse)` 且 `(hover: none)`，且 `Math.min(window.screen.width, window.screen.height) <= 520`（或 `navigator.userAgentData?.mobile === true` 且具备粗指针）时判定为 `deviceClass = "mobile"`；桌面窄窗（`pointer: fine`）恒定为 `"desktop"`。
     3.  **`inputProfile`**：`(any-pointer: coarse)` 且无 `(any-pointer: fine)` → `"touch"`；同时具备 `coarse` 与 `fine` → `"hybrid"`；其余 → `"mouse"`。
     4.  **`viewportTier`**：横屏且 `innerHeight <= 500` → `"landscape-compact"`；竖屏且 `innerWidth <= 520` → `"portrait-compact"`；其余 → `"regular"`。
@@ -615,8 +615,8 @@ sequenceDiagram
 *   实现领域无关单频道复用器 `createRoomSyncHub(campaignId, options?)`，托管唯一 `room:${campaignId}` 频道（`onPostgresChange`、`onBroadcast`、`sendBroadcast`、`onStatusChange`、`onReconnect`、`getStatus`、`getDiagnostics`、`dispose`），支持测试注入自定义 channel 工厂。
 *   实现指数退避重连、`visibilitychange` + `online` 前台恢复 `200–1200ms` 抖动协调，并向 `diagnosticsRegistry` 注册 `boardRealtime` 切片（进房后 `activeChannelCount` 目标恒为 1）。
 
-#### P1-4. `src/domain/types.ts` (Modify)
-*   保持既有 `BoardRepository` / `BoardSubscribeHooks` 签名向后兼容，按需补充可选 hub / 同步钩子类型。
+#### P1-4. `src/domain/types.ts` (Optional / Unchanged when compatible)
+*   保持既有 `BoardRepository` / `BoardSubscribeHooks` 签名向后兼容（若既有类型已兼容则无需修改，hub 参数由各仓储构造器选项独立声明）。
 
 #### P1-5. `src/data/supabaseRepository.ts` (Modify)
 *   `createSupabaseRepository(campaignId, options?: { hub?: RoomSyncHub })` 复用 `RoomSyncHub`，移除独立 `veilboard:${campaignId}:${uuid}` 与 `veilboard-music:${campaignId}` 频道；保留全部既有 filtered `INSERT`/`UPDATE` 流（含 `dice_rolls` 与 `campaign_settings` `rule_system`）；为 `campaign_settings`/`campaign_members` `DELETE` 增加 `filter: campaign_id=eq.${campaignId}`；监听 `room_delete_signals` 递增 `notes_del_rev`/`links_del_rev` 触发刷新；`room_music` Broadcast 仅在 `!supportsRoomMusicRpc` 降级分支复用 `hub`。
@@ -628,7 +628,7 @@ sequenceDiagram
 *   将默认 `maxAge` 延长至 `300_000`；扩展 `load(key, resolve, options?: { identityKey?: string; shouldClearOnError?: (error: unknown) => boolean })`，在相同 `identityKey`（`authUserId`）的 JWT 轮换或瞬时网络异常时保留已缓存会话。
 
 #### P1-8. `src/features/access/data/supabaseSession.ts` (Modify)
-*   导出 `classifyAuthSessionError(error)`（区分 `"auth_fatal"` 与 `"transient_network"`），并在 `resolveSupabaseAppSession` 调用 `sessionStore.load` 时传入 `identityKey: session.user.id` 与 `shouldClearOnError`。
+*   导出 `classifyAuthSessionError(error)`（区分 `"auth_fatal"` 与 `"transient_network"`），并在 `prepareSupabaseSession` 调用 `sessionStore.load` 时传入 `identityKey: session.user.id` 与 `shouldClearOnError`。
 
 #### P1-9. `src/features/access/hooks/useAuthSession.ts` (Modify)
 *   移除 30s `setInterval` 与 `window.focus` 监听；新增带 60s 冷却的 `visibilitychange`（visible）与 `window.online` 复核；遇 `"transient_network"` 保留当前内存会话、置 `networkDegraded = true` 并递增 `authTransientNetworkErrors`；遇 `"auth_fatal"` 清空会话退回登录页。
@@ -681,11 +681,13 @@ sequenceDiagram
 *   `src/scene/runtime/app.js`：透传 `CounterScene` 提供的渲染档位参数至 `Renderer.create`。
 *   `webgpuLifecycle.ts`：声明 `SceneProfile`、无状态 `probeWebGpuAdapter()` 与 5 态 `WebGPUController`（`idle | loading | ready | unsupported | lost` + `recoveryExhausted`，前台最多 2 次退避重建并重放快照与 `viewCam`，注册 `gpu` 切片）。
 
-#### P2-6. `src/scene/CounterScene.js` (Modify) & `src/scene/MapProjection3D.js` (Modify) & `src/scene/SurfaceMenu3D.js` (Modify) & `src/scene/NoteField.js` (Modify)
+#### P2-6. `src/scene/CounterScene.js` (Modify) & `src/scene/MapProjection3D.js` (Modify) & `src/scene/SurfaceMenu3D.js` (Modify) & `src/scene/SurfaceClock3D.js` (Modify) & `src/scene/NoteField.js` (Modify) & `src/ui/FallbackBoard2D.tsx` (Modify)
 *   `CounterScene.js`：接入 `SceneProfile`（移动端 `samples: 1`、DPR `1.5`/`1.25`、阴影 `1024×1024`、停用 `dust`/`gobo.cloudsEnabled`/`SurfaceClock3D`/`clockAtmosphere` 空转与临满危机钟脉冲、跳过 GPU 读回截屏）；保留 `setSuspended` 原义并新增正交 `setRenderPaused(paused)`（在 `visibilitychange`、`setShellKind` 与 `app.setFrameloop` 生效）；新增视觉对齐方法 `setPullRingAnchorCss` 并关闭移动端画布侧拉环下拉；接入 `PinchZoomTracker` 与 `pointercancel` 回滚；透传 `surfaceMenu.setSuppressed`。
 *   `MapProjection3D.js`：构造时不下载 9 张 1K 卷轴 PBR 贴图，提供幂等 `ensureScrollTexturesLoaded()`（失败清除在途 Promise 可重试），保持 `getClothPlaceholders()` 兼容。
 *   `SurfaceMenu3D.js`：新增持久 `setSuppressed(boolean)`，压制态阻止 `setRouteHidden(false)` 复活并清空命中与诊断输出。
+*   `SurfaceClock3D.js`：新增持久 `setSuppressed(boolean)`，压制态停止 1Hz 计时器并隐藏表盘与命中。
 *   `NoteField.js`：接入 `InteractionPolicy.canDragNotes`，锁定态解除「仅在未命中卡片时允许平移」的限制。
+*   `FallbackBoard2D.tsx`：在 `BoardCallbacks` 中补充可选 `canDragNotes?: () => boolean` 类型声明以对齐 `Board.tsx` 桥接签名。
 
 #### P2-7. `src/ui/styles.css` (Modify) & `src/ui/mobile.css` (Create) & `src/ui/MobileTopBar.tsx` (Create) & `src/ui/MobileWebGpuUnsupportedView.tsx` (Create)
 *   `styles.css`：保持无层，仅将 `@media (max-width: 760px) .tray-overlay-panel` 与 `.tray-clock-preset-chip` 限定为 `html:not([data-device-ui="mobile"])`。
@@ -704,7 +706,7 @@ sequenceDiagram
 *   `src/ui/ClockDialog.tsx`：移动端首屏展示只读活跃事件钟总览，锁定态收起编辑操作。
 *   `src/ui/NoteReaderOverlay.tsx`：新增栈式「← 返回上一条」，删除/归档移入溢出菜单。
 *   `src/ui/AccountDialog.tsx`：增加「复制脱敏诊断 JSON」与「切换桌面视图（`?ui=desktop`）」入口。
-*   `src/features/sheets/ui/SheetDetailPanel.tsx`、`src/features/sheets/ui/PhysicalSheetDetailPanel.tsx`、`src/features/sheets/plugins/genericPlugin.tsx`：移动端折叠装饰大图与静态表单、`delta_value` 步进钮扩大至 ≥44×44px 并隔离删除钮、CAIN 分段控件扩大至 ≥40×40px、关闭时调用 `sheetStore.flushPendingWrites()`。
+*   `src/features/sheets/ui/SheetDetailPanel.tsx`、`src/features/sheets/ui/PhysicalSheetDetailPanel.tsx`（配合 `src/ui/mobile.css` 中对 `genericPlugin` 渲染出的 `.sheet-step-btn` / `.phys-ledger-step-btn` 热区样式覆盖）：移动端折叠装饰大图与静态表单、`delta_value` 步进钮扩大至 ≥44×44px 并隔离删除钮、CAIN 分段控件扩大至 ≥40×40px、关闭时调用 `sheetStore.flushPendingWrites()`。
 *   `src/features/terminal-os/TerminalDesktop.tsx`、`src/features/terminal-blueprint/CadMapCanvas.tsx`、`src/features/terminal-blueprint/CadMapWindow.tsx`：移动端 `standalone-2d` 禁用 `feDisplacementMap`、单条紧凑顶栏 + 三态 `.term-os-console` 覆层（默认 `collapsed` 保留 `VEIL-COMMS` 预览）、接入 `PinchZoomTracker` + `pointercancel` 回滚 + 锁定平移降级与己方棋子按住 `>= 180ms` / 选中起拖（向上偏移 `24px`）、蓝图画布净高 ≥70%。
 *   `src/ui/TacticalMapView.tsx` (Phase 2 Delta)：新增 `presentationMode: "projected3d" | "desktopFallback2d" | "mobileFullscreen2d"`，移除硬编码 `const framed = true`，移动端全屏展示并带 ≥44×44px「返回台面」钮且联动 `setRenderPaused`。
 
@@ -717,7 +719,7 @@ sequenceDiagram
 
 ---
 
-### Phase 3: 物理战术地图云端联机、服务端脱敏与旧图迁移（12 文件）
+### Phase 3: 物理战术地图云端联机、服务端脱敏与旧图迁移（13 文件）
 
 #### P3-1. `supabase/migrations/20261217010000_physical_tactical_maps.sql` (Create)
 *   创建私有桶 `campaign-maps`（`public = false`、`4194304` 字节、MIME 仅限 `image/webp` & `image/jpeg`）、`private.storage_map_scene_id`、锚定路径正则、`private.map_storage_quota_available`（`< 30` 对象且房间 `active`）与分命令 `storage.objects` RLS。
@@ -727,13 +729,14 @@ sequenceDiagram
 #### P3-2. `src/lib/imageTranscoder.ts` (Create) & `src/features/sheets/data/portraitImage.ts` (Modify)
 *   抽取参数化前端图片转码器（`{ maxEdge, maxBytes, qualityLadder, edgeLadder }`），`portraitImage.ts` 改为预设包装，物理战术地图使用 `{ maxEdge: 2560, maxBytes: 4 MiB }` 单档转码。
 
-#### P3-3. `src/features/map/types.ts` (Modify) & `src/features/map/supabaseTacticalMapRepository.ts` (Create) & `src/features/map/localTacticalMapRepository.ts` (Create)
+#### P3-3. `src/features/map/types.ts` (Modify) & `src/features/map/fogMath.ts` (Create) & `src/features/map/supabaseTacticalMapRepository.ts` (Create) & `src/features/map/localTacticalMapRepository.ts` (Create)
 *   `types.ts`：为 `TokenItem` 增 `ownerUserId`/`revision`，为 `MapScene` 增 `playerImagePath`/`gmImagePath`/`isUnlocked`/`bodyRevision`/`legacyClientId`，定义 `TacticalMapRepository`。
-*   `supabaseTacticalMapRepository.ts`：实现先建图后上传、Storage 清理、`createSignedUrlCache({ ttlSeconds: 3600 })`、全套 RPC 调用、经由 `RoomSyncHub` 订阅 `tactical_map_sync` 与 `tactical_token_drag`/`tactical_ping` 并注册 `tacticalMap` 诊断切片。
+*   `fogMath.ts`：提供与数据库 `private.tactical_point_is_revealed` 同源的前端 `rect` 迷雾点可见性判定函数，供 `mapStore.ts` 过滤隐藏/迷雾下棋子广播。
+*   `supabaseTacticalMapRepository.ts`：实现先建图后上传、Storage 清理、`createSignedUrlCache({ ttlSeconds: 3600 })`、全套 RPC 调用，并经由 `RoomSyncHub` 订阅 `tactical_map_sync` 与 `tactical_token_drag`/`tactical_ping`。
 *   `localTacticalMapRepository.ts`：封装 `?demo=1` 本地仓储（内置含己方棋子与敌方棋子的演示场景）及旧 `veilboard:tactical-maps:v2:${campaignId}` 只读读取器与迁移标记键。
 
 #### P3-4. `src/features/map/mapStore.ts` (Modify) & `src/features/map/MapCanvasEngine.ts` (Modify)
-*   `mapStore.ts`：基于 `TacticalMapRepository` 重构；`bodyUndoStack` 仅快照场景体不含 `tokens`；新建实体用 `crypto.randomUUID()`；拖拽广播 `<= 12 Hz` 且禁止广播 `hidden` 或未揭示迷雾下棋子；松手提交 `move_tactical_token`；实现「先 `import_legacy_tactical_maps` → 再上传绑定底图」的 GM 专属幂等旧图导入。
+*   `mapStore.ts`：基于 `TacticalMapRepository` 重构并向 `diagnosticsRegistry` 注册 `tacticalMap` 诊断切片；`bodyUndoStack` 仅快照场景体不含 `tokens`；新建实体用 `crypto.randomUUID()`；拖拽广播 `<= 12 Hz` 且禁止广播 `hidden` 或未揭示迷雾下棋子；松手提交 `move_tactical_token`；实现「先 `import_legacy_tactical_maps` → 再上传绑定底图」的 GM 专属幂等旧图导入。
 *   `MapCanvasEngine.ts`：全部 `new Image()` 置 `crossOrigin = "anonymous"`；稳定 `storagePath` 自适应 LRU（移动端 `2` / 桌面端 `4`，关闭 `mobileFullscreen2d` 释放位图）；`onerror` 驱逐 URL 缓存并每路径最多自动重签重试 1 次；接入 `PinchZoomTracker`、`pointercancel` 回滚、`InteractionPolicy` + `ownerUserId` + `locked` 校验及按住 `>= 180ms` / 选中拖棋（向上偏移 `24px`）。
 
 #### P3-5. `src/ui/Board.tsx` (Modify — Phase 3 Delta) & `src/ui/TacticalMapView.tsx` (Modify — Phase 3 Delta)

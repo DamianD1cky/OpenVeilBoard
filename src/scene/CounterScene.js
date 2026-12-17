@@ -535,8 +535,12 @@ export class CounterScene {
     if (this.field?.object) this.field.object.visible = !next;
     if (this.pins?.object) this.pins.object.visible = !next;
     if (this.rope?.object) this.rope.object.visible = !next;
-    if (this.clock?.object) this.clock.object.visible = !next;
-    if (this.surfaceMenu?.object) this.surfaceMenu.object.visible = !next;
+    if (this.clock?.object) {
+      this.clock.object.visible = !next && !this.clock.suppressed;
+    }
+    if (this.surfaceMenu?.object) {
+      this.surfaceMenu.object.visible = !next && !this.surfaceMenu.suppressed;
+    }
     if (this.eventClock?.object) {
       if (next) {
         this.eventClock.object.visible = false;

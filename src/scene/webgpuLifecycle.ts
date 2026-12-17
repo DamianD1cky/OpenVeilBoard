@@ -299,8 +299,9 @@ export function createWebGpuController(
   const runStart = async (
     profile: SceneProfile,
     container: HTMLElement | null,
-    recovered: boolean,
+    opts: { recovered: boolean; allowAutoRetry: boolean },
   ): Promise<WebGpuSceneHandle | null> => {
+    const { recovered, allowAutoRetry } = opts;
     if (disposed) return null;
     clearPendingRetry();
     const myGen = ++generation;
@@ -372,7 +373,8 @@ export function createWebGpuController(
         });
         return null;
       }
-      const exhausted = state.attempts >= maxAutoRecoveryAttempts;
+      const exhausted =
+        !allowAutoRetry || state.attempts >= maxAutoRecoveryAttempts;
       emit({
         state: "lost",
         scene: null,
@@ -405,7 +407,10 @@ export function createWebGpuController(
     pendingRetryTimer = scheduleTimer(() => {
       pendingRetryTimer = null;
       if (disposed || state.state !== "lost" || !activeProfile) return;
-      void runStart(activeProfile, activeContainer, true);
+      void runStart(activeProfile, activeContainer, {
+        recovered: true,
+        allowAutoRetry: true,
+      });
     }, delay);
   };
 
@@ -482,7 +487,10 @@ export function createWebGpuController(
       };
     },
     start(profile, container) {
-      return runStart(profile, container, false);
+      return runStart(profile, container, {
+        recovered: false,
+        allowAutoRetry: false,
+      });
     },
     stop() {
       if (disposed) return;
@@ -513,7 +521,10 @@ export function createWebGpuController(
     manualRecover() {
       if (disposed || !activeProfile) return Promise.resolve(null);
       emit({ attempts: 0, recoveryExhausted: false });
-      return runStart(activeProfile, activeContainer, true);
+      return runStart(activeProfile, activeContainer, {
+        recovered: true,
+        allowAutoRetry: false,
+      });
     },
     recordUncapturedError,
     dispose() {

@@ -1,4 +1,3 @@
-import { supabase } from "../../lib/supabase/client";
 import type { RoomSyncHub } from "../../data/roomSyncHub";
 import {
   sanitizeTerminalChatMessage,
@@ -99,25 +98,11 @@ export function createTerminalChatChannel(options: {
   };
   window.addEventListener("storage", onStorage);
 
-  let realtimeChannel: ReturnType<NonNullable<typeof supabase>["channel"]> | null =
-    null;
-  let realtimeReady = false;
   let unsubscribeHub: (() => void) | null = null;
   if (!demo && hub) {
     unsubscribeHub = hub.onBroadcast("terminal_chat", (payload) => {
       deliver(payload);
     });
-  } else if (!demo && supabase) {
-    realtimeChannel = supabase.channel(`veilboard-chat:${campaignId}`, {
-      config: { broadcast: { self: false } },
-    });
-    realtimeChannel
-      .on("broadcast", { event: "terminal_chat" }, (packet) => {
-        deliver(packet?.payload);
-      })
-      .subscribe((status) => {
-        realtimeReady = status === "SUBSCRIBED";
-      });
   }
 
   return {
@@ -145,23 +130,6 @@ export function createTerminalChatChannel(options: {
               cause instanceof Error ? cause.message : "实时广播发送失败。",
           };
         }
-      } else if (!demo && realtimeChannel) {
-        try {
-          const status = await realtimeChannel.send({
-            type: "broadcast",
-            event: "terminal_chat",
-            payload: sanitized,
-          });
-          if (status !== "ok" && realtimeReady) {
-            return { ok: false, error: "实时广播发送失败，请检查网络连接。" };
-          }
-        } catch (cause) {
-          return {
-            ok: false,
-            error:
-              cause instanceof Error ? cause.message : "实时广播发送失败。",
-          };
-        }
       }
       return { ok: true };
     },
@@ -176,9 +144,6 @@ export function createTerminalChatChannel(options: {
       if (unsubscribeHub) {
         unsubscribeHub();
         unsubscribeHub = null;
-      }
-      if (realtimeChannel && supabase) {
-        void supabase.removeChannel(realtimeChannel);
       }
     },
   };

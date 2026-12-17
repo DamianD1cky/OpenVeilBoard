@@ -8,6 +8,7 @@ export interface MobileWebGpuUnsupportedViewProps {
   recovering?: boolean;
   canBackToLobby?: boolean;
   onManualRecover?: () => void;
+  onOpenTacticalMap?: () => void;
   onBackToLobby?: () => void;
 }
 
@@ -40,6 +41,7 @@ export function MobileWebGpuUnsupportedView({
   recovering = false,
   canBackToLobby = true,
   onManualRecover,
+  onOpenTacticalMap,
   onBackToLobby,
 }: MobileWebGpuUnsupportedViewProps) {
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -69,6 +71,17 @@ export function MobileWebGpuUnsupportedView({
       aria-label={mode === "unsupported" ? "需要支持 WebGPU 的浏览器" : "3D 渲染上下文已断开"}
       data-webgpu-gate-mode={mode}
     >
+      {mode === "lost" && onOpenTacticalMap && (
+        <button
+          type="button"
+          className="mobile-pull-ring-btn is-fallback-visual mobile-webgpu-pull-ring"
+          aria-label="打开战术地图"
+          title="点击打开 2D 战术地图"
+          onClick={onOpenTacticalMap}
+        >
+          <span className="mobile-pull-ring-halo" aria-hidden="true" />
+        </button>
+      )}
       <div className="mobile-webgpu-card">
         <div className="mobile-webgpu-badge">
           {mode === "unsupported" ? "WebGPU 不可用" : "3D 渲染上下文中断"}
@@ -103,6 +116,15 @@ export function MobileWebGpuUnsupportedView({
               onClick={onManualRecover}
             >
               {recovering ? "正在重建 3D 台面…" : "重建 3D 台面"}
+            </button>
+          )}
+          {mode === "lost" && onOpenTacticalMap && (
+            <button
+              type="button"
+              className="mobile-webgpu-btn"
+              onClick={onOpenTacticalMap}
+            >
+              查阅 2D 战术地图
             </button>
           )}
           {mode === "unsupported" && (
