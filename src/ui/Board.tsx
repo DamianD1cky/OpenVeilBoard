@@ -11,7 +11,10 @@ import type {
   AppSession,
 } from "../features/access/domain/types";
 import { createBoardStore, errorText } from "../domain/boardStore";
-import { createRoomSyncHub } from "../data/roomSyncHub";
+import {
+  createRoomSyncHub,
+  type RoomSyncHubStatus,
+} from "../data/roomSyncHub";
 import { createSupabaseRepository } from "../data/supabaseRepository";
 import { createLocalRepository } from "../data/localRepository";
 import type { NormalizedRect } from "../domain/avoidance";
@@ -179,7 +182,9 @@ function BoardInner({
   const stage = useViewportStage();
   const { isMobileUi } = stage;
   const [temporaryUnlock, setTemporaryUnlock] = useState(false);
-  const [hubStatus, setHubStatus] = useState<string>(demo ? "demo" : "SUBSCRIBED");
+  const [hubStatus, setHubStatus] = useState<RoomSyncHubStatus | "demo">(
+    demo ? "demo" : "idle",
+  );
   useEffect(() => {
     setTemporaryUnlock(false);
   }, [room.campaignId]);
@@ -1683,9 +1688,19 @@ function BoardInner({
     ? "demo"
     : networkDegraded
       ? "degraded"
-      : hubStatus === "SUBSCRIBED"
+      : hubStatus === "subscribed"
         ? "connected"
         : "reconnecting";
+  const openMobileTacticalMap = () => {
+    onCloseAccount?.();
+    setRoomMenu(false);
+    setOverlay(null);
+    setEdge(null);
+    setReaderNoteId(null);
+    setResult(null);
+    setMapMounted(true);
+    setMapOpen(true);
+  };
   useEffect(() => {
     if (
       !scene ||
@@ -2046,7 +2061,7 @@ function BoardInner({
           archiveOpen={isArchiveView}
         />
       )}
-      {showMobileWebGpuGate && (
+      {showMobileWebGpuGate && !mapOpen && (
         <MobileWebGpuUnsupportedView
           mode={webgpuState === "unsupported" ? "unsupported" : "lost"}
           roomName={room.name}
@@ -2054,6 +2069,11 @@ function BoardInner({
           recovering={webgpuState === "loading"}
           canBackToLobby={!demo}
           onManualRecover={onManualRecoverWebGpu}
+          onOpenTacticalMap={
+            webgpuState === "lost" && recoveryExhausted
+              ? openMobileTacticalMap
+              : undefined
+          }
           onBackToLobby={() => {
             navigateBoard("/", { replace: true });
             onRooms();
@@ -2088,16 +2108,7 @@ function BoardInner({
             sceneReady={Boolean(scene)}
             demo={demo}
             debugMode={stage.debugMode}
-            onPullRingTap={() => {
-              onCloseAccount?.();
-              setRoomMenu(false);
-              setOverlay(null);
-              setEdge(null);
-              setReaderNoteId(null);
-              setResult(null);
-              setMapMounted(true);
-              setMapOpen(true);
-            }}
+            onPullRingTap={openMobileTacticalMap}
             onRoomMenu={() => handleSurfaceMenu("room")}
             onOpenSheets={() => {
               onCloseAccount?.();

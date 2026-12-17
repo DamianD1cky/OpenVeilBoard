@@ -397,6 +397,14 @@ html[data-device-ui="mobile"] .mobile-webgpu-gate {
   box-sizing: border-box;
 }
 
+html[data-device-ui="mobile"] .mobile-webgpu-gate[data-webgpu-gate-mode="lost"] {
+  padding-top: calc(var(--safe-top, 0px) + 56px);
+}
+
+html[data-device-ui="mobile"] .mobile-webgpu-pull-ring {
+  z-index: 50;
+}
+
 html[data-device-ui="mobile"] .mobile-webgpu-card {
   width: min(500px, 100%);
   margin: auto;

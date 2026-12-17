@@ -513,4 +513,34 @@ test("WebGPUController covers 5 states, foreground auto-recovery limit (2x), cam
   controller.stop();
   assert.equal(controller.getSnapshot().state, "idle");
   controller.dispose();
+
+  // Startup initialization error goes directly to lost(recoveryExhausted=true) without auto-retry
+  const initErrorTimers = [];
+  const initErrorCtrl = createWebGpuController({
+    probeAdapter: async () => ({
+      supported: true,
+      adapterInfo: { vendor: "swiftshader" },
+    }),
+    createScene: async () => {
+      throw new Error("shader_compile_failed");
+    },
+    isDocumentVisible: () => true,
+    scheduleTimer: (fn, delayMs) => {
+      const handle = { fn, delayMs };
+      initErrorTimers.push(handle);
+      return handle;
+    },
+    clearTimer: () => {},
+    registerDiagnostics: false,
+  });
+  await initErrorCtrl.start(mobileSmall, null);
+  assert.equal(initErrorCtrl.getSnapshot().state, "lost");
+  assert.equal(initErrorCtrl.getSnapshot().recoveryExhausted, true);
+  assert.equal(initErrorCtrl.getSnapshot().lastLostReason, "shader_compile_failed");
+  assert.equal(
+    initErrorTimers.length,
+    0,
+    "startup init failure must not schedule auto-retry timers",
+  );
+  initErrorCtrl.dispose();
 });

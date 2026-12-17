@@ -387,9 +387,25 @@ export function readRegisteredDiagnostics(): {
 export function exportSanitizedDiagnosticsJson(
   extra?: Record<string, unknown>,
 ): string {
+  const registered = readRegisteredDiagnostics();
+  const sanitizedTacticalMap = registered.tacticalMap
+    ? {
+        activeSceneId: registered.tacticalMap.activeSceneId,
+        repositoryMode: registered.tacticalMap.repositoryMode,
+        bodyRev: registered.tacticalMap.bodyRev,
+        tokensRev: registered.tacticalMap.tokensRev,
+        pendingMoveCount: registered.tacticalMap.pendingMoveCount,
+        imageCacheSize: registered.tacticalMap.imageCacheSize,
+        imageErrorCount: registered.tacticalMap.imageErrorCount,
+        textureCopySecurityErrorCount:
+          registered.tacticalMap.textureCopySecurityErrorCount,
+        authDeniedCount: registered.tacticalMap.authDeniedCount,
+      }
+    : null;
   const payload = {
     exportedAt: new Date().toISOString(),
-    ...readRegisteredDiagnostics(),
+    ...registered,
+    tacticalMap: sanitizedTacticalMap,
     ...(extra ?? {}),
   };
   return JSON.stringify(sanitizeDiagnosticsValue(payload), null, 2);

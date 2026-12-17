@@ -4,6 +4,8 @@ import {
 } from "../lib/diagnosticsRegistry.ts";
 import { requireSupabase } from "../lib/supabase/client.ts";
 
+export type { RoomSyncHubStatus };
+
 export type PostgresChangeEvent = "INSERT" | "UPDATE" | "DELETE" | "*";
 
 export interface PostgresChangeFilter {

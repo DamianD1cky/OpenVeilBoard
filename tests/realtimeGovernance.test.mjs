@@ -14,6 +14,7 @@ import {
   exportSanitizedDiagnosticsJson,
   readRegisteredDiagnostics,
   recordAuthTransientNetworkError,
+  registerTacticalMapDiagnostics,
   resetAuthTransientNetworkErrorsForTest,
   sanitizeDiagnosticsValue,
 } from "../src/lib/diagnosticsRegistry.ts";
@@ -223,8 +224,36 @@ test("diagnosticsRegistry：脱敏剥离 JWT、签名 URL、邮箱与 GM 机密�
 
   const diag = readRegisteredDiagnostics();
   assert.equal(diag.boardRealtime.authTransientNetworkErrors, 1);
+  const unregisterMap = registerTacticalMapDiagnostics(() => ({
+    activeSceneId: "scene-1",
+    repositoryMode: "supabase",
+    bodyRev: 2,
+    tokensRev: 5,
+    pendingMoveCount: 0,
+    imageCacheSize: 1,
+    imageErrorCount: 0,
+    textureCopySecurityErrorCount: 0,
+    authDeniedCount: 0,
+    tokens: [
+      {
+        id: "tok-secret",
+        label: "潜伏教主",
+        faction: "enemy",
+        ownerUserId: "gm-secret-user",
+        x: 320,
+        y: 640,
+        screenX: 120,
+        screenY: 240,
+      },
+    ],
+  }));
   const exported = exportSanitizedDiagnosticsJson({ extraEmail: "x@y.com" });
+  unregisterMap();
   assert.ok(!exported.includes("x@y.com"));
+  assert.ok(!exported.includes("潜伏教主"));
+  assert.ok(!exported.includes("gm-secret-user"));
+  assert.ok(!exported.includes("\"tokens\""));
+  assert.ok(exported.includes("\"activeSceneId\": \"scene-1\""));
   resetAuthTransientNetworkErrorsForTest();
 });
 

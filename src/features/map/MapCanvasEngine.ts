@@ -333,7 +333,6 @@ export class MapCanvasEngine {
   }
 
   public getCanvasDiagnostics(): Partial<TacticalMapDiagnosticsSlice> {
-    const gmView = this.isEffectiveGmView();
     let loadedCount = 0;
     for (const value of this.imageCache.values()) {
       if (value !== "loading" && value !== "error") loadedCount += 1;
@@ -341,7 +340,7 @@ export class MapCanvasEngine {
     const tokens = (this.scene?.items ?? [])
       .filter(
         (item): item is TokenItem =>
-          item.kind === "token" && (!item.hidden || gmView),
+          item.kind === "token" && !item.hidden,
       )
       .map((token) => ({
         id: token.id,
