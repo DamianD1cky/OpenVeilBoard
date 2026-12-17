@@ -1,6 +1,16 @@
-import { useEffect, useMemo, useRef, type PointerEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import { getIdCardIdentity } from "../domain/idCard";
 import type { SheetEnvelope } from "../domain/types";
+import {
+  CainExorcistIdCard,
+  type CainBurstHandle,
+} from "./CainExorcistIdCard";
 import "./idCards.css";
 import "./physicalSheets.css";
 
@@ -48,14 +58,17 @@ export function PhysicalPvcIdCard({
   sheet,
   interactive = false,
   previewDraft = false,
+  detailTrigger = false,
 }: {
   sheet: SheetEnvelope;
   interactive?: boolean;
   previewDraft?: boolean;
+  detailTrigger?: boolean;
 }) {
   const card = getIdCardIdentity(sheet);
   const hitboxRef = useRef<HTMLDivElement>(null);
   const tiltBodyRef = useRef<HTMLDivElement>(null);
+  const cainBurstRef = useRef<CainBurstHandle>(null);
   const rafRef = useRef<number | null>(null);
   const pendingCoordsRef = useRef<{ nx: number; ny: number } | null>(null);
 
@@ -93,6 +106,10 @@ export function PhysicalPvcIdCard({
       }
     };
   }, []);
+
+  useEffect(() => {
+    resetTilt();
+  }, [sheet.id]);
 
   const flushTilt = () => {
     rafRef.current = null;
@@ -144,7 +161,52 @@ export function PhysicalPvcIdCard({
     }
   };
 
-  const articleNode = (
+  const handlePointerEnter = (event: PointerEvent<HTMLDivElement>) => {
+    if (!interactive || !card.cainCard) return;
+    if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+    if (!canUseFinePointerTilt()) return;
+    const hitbox = hitboxRef.current;
+    if (!hitbox || hitbox.closest(".is-flying")) return;
+    cainBurstRef.current?.triggerHover();
+  };
+
+  const handlePointerLeave = () => {
+    resetTilt();
+    cainBurstRef.current?.stopHover();
+  };
+
+  const handlePointerCancel = () => {
+    resetTilt();
+    cainBurstRef.current?.stopAll();
+  };
+
+  const canManualTrigger = interactive && detailTrigger && Boolean(card.cainCard);
+
+  const handleManualClick = () => {
+    if (!canManualTrigger) return;
+    cainBurstRef.current?.triggerManual();
+  };
+
+  const handleManualKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!canManualTrigger) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      cainBurstRef.current?.triggerManual();
+    }
+  };
+
+  const articleNode = card.cainCard ? (
+    <CainExorcistIdCard
+      ref={cainBurstRef}
+      sheetId={sheet.id}
+      name={card.name}
+      serial={card.serial}
+      portraitUrl={card.portraitUrl}
+      privateCard={card.privateCard}
+      previewDraft={previewDraft}
+      cain={card.cainCard}
+    />
+  ) : (
     <article
       className={[
         "pvc-id-card",
@@ -300,9 +362,20 @@ export function PhysicalPvcIdCard({
     <div
       ref={hitboxRef}
       className="phys-id-hitbox"
+      data-detail-trigger={canManualTrigger ? "true" : undefined}
+      role={canManualTrigger ? "button" : undefined}
+      tabIndex={canManualTrigger ? 0 : undefined}
+      aria-label={
+        canManualTrigger && card.cainCard
+          ? `触发 ${card.name} 的 ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} 亵渎异象`
+          : undefined
+      }
+      onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}
-      onPointerLeave={resetTilt}
-      onPointerCancel={resetTilt}
+      onPointerLeave={handlePointerLeave}
+      onPointerCancel={handlePointerCancel}
+      onClick={canManualTrigger ? handleManualClick : undefined}
+      onKeyDown={canManualTrigger ? handleManualKeyDown : undefined}
     >
       <div ref={tiltBodyRef} className="phys-id-tilt-body">
         {articleNode}
