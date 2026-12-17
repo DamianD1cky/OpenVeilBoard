@@ -601,10 +601,11 @@
   margin: 0;
   padding: 0 2px;
   font-size: 11px;
-  letter-spacing: 0.03em;
-  color: var(--tray-ink-strong, #ebe7da);
+  letter-spacing: 0.06em;
+  color: var(--tray-ink-muted, #ebe7da);
   text-shadow: var(--tray-halo, none);
-  opacity: 0.82;
+  mix-blend-mode: var(--tray-blend);
+  opacity: var(--tray-ui-opacity);
 }
 
 /* ==========================================================================

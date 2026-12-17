@@ -4605,11 +4605,16 @@ body:has(.note-lightbox-overlay) .corner-bar,
 }
 
 /* ---------- 3D Physical Archive Tabletop View ---------- */
-.archive-tray-layer,
-#ui-root > .archive-tray-layer.mode-3d {
+.archive-tray-layer {
   position: fixed;
   inset: 0;
   z-index: 128;
+  pointer-events: none;
+}
+#ui-root > .archive-tray-layer.mode-3d {
+  position: fixed;
+  inset: 0;
+  z-index: auto;
   pointer-events: none;
 }
 .archive-tray-layer.mode-2d {
@@ -4629,6 +4634,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
   top: 22px;
   left: 28px;
   right: 28px;
+  z-index: 165;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4637,6 +4643,10 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: var(--tray-ink);
   text-shadow: var(--tray-halo);
   animation: in-frame-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root:not([data-terminal-mode]) .archive-tray-layer.mode-3d .archive-tray-bar {
+  mix-blend-mode: var(--tray-blend);
+  opacity: var(--tray-ui-opacity);
 }
 .archive-back-btn,
 .archive-close-btn {
@@ -12372,6 +12382,49 @@ body:has(.note-lightbox-overlay) .corner-bar,
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+:root:not([data-terminal-mode]) .archive-tray-bar .sheet-detail-actions {
+  gap: clamp(10px, 1.3vw, 18px);
+}
+:root:not([data-terminal-mode]) .archive-tray-bar .sheet-role-pill {
+  background: transparent;
+  color: var(--tray-ink-strong);
+  border: 1px solid var(--tray-line-strong);
+  border-radius: 0;
+  padding: 2px 5px;
+  letter-spacing: 0.1em;
+  text-shadow: var(--tray-halo);
+}
+:root:not([data-terminal-mode]) .archive-tray-bar .sheet-head-btn {
+  border: none;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tray-ink);
+  padding: 4px 2px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-shadow: var(--tray-halo);
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+:root:not([data-terminal-mode]) .archive-tray-bar .sheet-head-btn:hover,
+:root:not([data-terminal-mode]) .archive-tray-bar .sheet-head-btn[aria-expanded="true"] {
+  background: transparent;
+  color: var(--tray-ink-strong);
+  border-bottom-color: var(--tray-line-strong);
+}
+:root:not([data-terminal-mode]) .archive-tray-bar .sheet-head-btn--warn {
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--tray-danger) 65%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tray-danger);
+}
+:root:not([data-terminal-mode]) .archive-tray-bar .sheet-head-btn--warn:hover {
+  background: transparent;
+  border-bottom-color: var(--tray-danger);
+  color: var(--tray-danger);
 }
 .sheet-head-btn,
 .sheet-secondary-btn,

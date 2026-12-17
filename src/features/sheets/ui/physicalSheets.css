@@ -119,24 +119,39 @@
 }
 
 /* Keep outer overview button hitbox completely stationary on fine-pointer hover
-   without touching GSAP inline transform during flight */
+   while allowing smooth avoidance parting around centered silkscreen menus */
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-id-grid {
+  position: relative;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-id-scroll.is-avoiding {
+  overflow: visible;
+}
+
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .archive-id-card-button.phys-id-card-btn {
   position: relative;
   transform-origin: center center;
+  transform: translate3d(var(--avoid-x, 0px), var(--avoid-y, 0px), 0)
+    rotate(calc(var(--card-base-rot, 0deg) + var(--avoid-rot, 0deg)))
+    scale(var(--avoid-scale, 1));
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
-  .archive-id-card-button.phys-id-card-btn:nth-child(2n):hover {
-  transform: rotate(0.7deg);
-}
-
+  .archive-id-card-button.phys-id-card-btn:nth-child(2n):hover,
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
-  .archive-id-card-button.phys-id-card-btn:nth-child(2n + 1):hover {
-  transform: rotate(-0.6deg);
+  .archive-id-card-button.phys-id-card-btn:nth-child(2n + 1):hover,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .archive-id-card-button.phys-id-card-btn:focus-visible {
+  transform: translate3d(var(--avoid-x, 0px), var(--avoid-y, 0px), 0)
+    rotate(calc(var(--card-base-rot, 0deg) + var(--avoid-rot, 0deg)))
+    scale(var(--avoid-scale, 1));
 }
 
 :root:not([data-terminal-mode])
@@ -549,7 +564,7 @@
   align-items: start;
 }
 
-/* Left Column: Floating PVC Card + Minimal Desk Controls on Open Tabletop */
+/* Left Column: Floating PVC Card + Silkscreen Ink Desk Controls on Open Tabletop */
 :root:not([data-terminal-mode]) .phys-card-stage {
   position: sticky;
   top: 6px;
@@ -557,6 +572,25 @@
   flex-direction: column;
   gap: 16px;
   padding-top: 8px;
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease;
+}
+
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail.is-menu-parted {
+  overflow: visible;
+}
+
+:root:not([data-terminal-mode]) .phys-sheet-detail.is-menu-parted .phys-card-stage {
+  transform: translate3d(-16px, 0, 0) scale(0.96);
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-sheet-detail.is-menu-parted .phys-dossier-col {
+  transform: translate3d(16px, 0, 0) scale(0.96);
+  opacity: 0.14;
+  pointer-events: none;
 }
 
 :root:not([data-terminal-mode]) .phys-card-float-wrap {
@@ -565,22 +599,26 @@
   gap: 8px;
 }
 
-:root:not([data-terminal-mode]) .phys-card-preview-note {
+:root:not([data-terminal-mode]) .phys-card-preview-note,
+:root:not([data-terminal-mode]) .phys-cain-trigger-hint {
   margin: 0;
   padding: 0 2px;
   font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--tray-ink-strong);
+  letter-spacing: 0.06em;
+  color: var(--tray-ink-muted);
   text-shadow: var(--tray-halo);
-  opacity: 0.9;
+  mix-blend-mode: var(--tray-blend);
+  opacity: var(--tray-ui-opacity);
 }
 
 :root:not([data-terminal-mode]) .phys-desk-controls {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 2px 0;
+  gap: 12px;
+  padding: 12px 2px 0;
   border-top: 1px solid var(--tray-line);
+  mix-blend-mode: var(--tray-blend);
+  opacity: var(--tray-ui-opacity);
 }
 
 :root:not([data-terminal-mode])
@@ -597,7 +635,7 @@
   .phys-gm-desk-controls {
   border-top: 0;
   padding-top: 0;
-  gap: 9px;
+  gap: 10px;
 }
 
 :root:not([data-terminal-mode])
@@ -607,64 +645,64 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 8px;
+  gap: 14px;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-desk-btn {
-  border-radius: 2px;
-  border: 1px solid var(--tray-line-strong);
-  background: color-mix(in srgb, var(--tray-select-bg, #ece6da) 58%, transparent);
-  backdrop-filter: blur(4px);
-  color: var(--tray-ink-strong);
-  text-shadow: none;
-  padding: 5px 11px;
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tray-line);
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  color: var(--tray-ink);
+  text-shadow: var(--tray-halo);
+  padding: 5px 2px 4px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
   transition:
-    background 0.14s ease,
-    transform 0.09s ease,
-    border-color 0.14s ease;
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-desk-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--tray-select-bg, #ece6da) 82%, transparent);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  border-bottom-color: var(--tray-line-strong);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-desk-btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: none;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-desk-btn--danger {
-  border-color: color-mix(in srgb, var(--phys-stamp-red) 78%, var(--tray-line-strong));
-  color: color-mix(in srgb, var(--tray-ink-strong) 45%, #d95248);
-  background: color-mix(
-    in srgb,
-    var(--tray-select-bg, #152b1f) 68%,
-    var(--phys-stamp-red) 14%
-  );
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--tray-danger) 55%, transparent);
+  color: var(--tray-danger);
+  background: transparent;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-desk-btn--danger:hover:not(:disabled) {
-  background: color-mix(
-    in srgb,
-    var(--tray-select-bg, #152b1f) 56%,
-    var(--phys-stamp-red) 28%
-  );
+  background: transparent;
+  border-bottom-color: var(--tray-danger);
+  color: var(--tray-danger);
 }
 
 :root:not([data-terminal-mode])
@@ -680,8 +718,9 @@
   .phys-desk-select
   > span {
   font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--tray-ink);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--tray-ink-muted);
   text-shadow: var(--tray-halo);
 }
 
@@ -690,12 +729,25 @@
   .phys-sheet-detail
   .phys-desk-select
   select {
-  border-radius: 2px;
+  border-radius: 0;
   border: 0;
-  border-bottom: 1.5px solid var(--tray-line-strong);
-  background: color-mix(in srgb, var(--tray-select-bg, #ece6da) 66%, transparent);
+  border-bottom: 1px solid var(--tray-line);
+  background: transparent;
   color: var(--tray-ink-strong);
-  padding: 5px 8px;
+  text-shadow: var(--tray-halo);
+  padding: 5px 2px 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-select
+  select:focus {
+  outline: none;
+  border-bottom-color: var(--tray-line-strong);
+  background: transparent;
 }
 
 /* Right Column: Clipped Off-White Cotton Paper Registration Form */
@@ -704,6 +756,9 @@
   flex-direction: column;
   gap: 18px;
   min-width: 0;
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease;
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-paper {

@@ -33,6 +33,7 @@ import { PhysicalPvcIdCard } from "../features/sheets/ui/PhysicalPvcIdCard";
 import { PhysicalSheetDetailPanel } from "../features/sheets/ui/PhysicalSheetDetailPanel";
 import { PhysicalSheetProvider } from "../features/sheets/ui/physicalSheetContext";
 import type { IndentRect } from "./PaperDialog";
+import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import type { Note } from "../domain/types";
 import { errorText, type BoardStore } from "../domain/boardStore";
 import { canReadNote, capabilityRegistry } from "../domain/capabilityRegistry";
@@ -97,6 +98,81 @@ interface ArchiveWellMetrics {
   y: number;
   previewWidth: number | null;
   previewHeight: number | null;
+}
+
+interface PileScreenOrigin {
+  x: number;
+  y: number;
+  cardWidth: number | null;
+  cardHeight: number | null;
+}
+
+function measurePileScreenOrigin(
+  stackElement: Element | null | undefined,
+  kind: "notes" | "ids",
+  indentRect: IndentRect | null,
+): PileScreenOrigin {
+  if (stackElement instanceof HTMLElement) {
+    const rect = stackElement.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const cards = stackElement.querySelectorAll<HTMLElement>(".archive-pile-card");
+      const topCard = cards.length ? cards[cards.length - 1] : null;
+      const cardRect = topCard?.getBoundingClientRect();
+      return {
+        x: rect.left + rect.width * 0.5,
+        y: rect.top + rect.height * 0.5,
+        cardWidth:
+          topCard && topCard.offsetWidth > 0
+            ? topCard.offsetWidth
+            : cardRect && cardRect.width > 0
+              ? cardRect.width
+              : null,
+        cardHeight:
+          topCard && topCard.offsetHeight > 0
+            ? topCard.offsetHeight
+            : cardRect && cardRect.height > 0
+              ? cardRect.height
+              : null,
+      };
+    }
+  }
+  const baseLeft = indentRect?.left ?? 0;
+  const baseTop = indentRect?.top ?? 0;
+  const baseWidth = indentRect?.width ?? window.innerWidth;
+  const baseHeight = indentRect?.height ?? window.innerHeight;
+  return {
+    x: baseLeft + baseWidth * (kind === "notes" ? 0.27 : 0.73),
+    y: baseTop + baseHeight * 0.48,
+    cardWidth: null,
+    cardHeight: null,
+  };
+}
+
+function measureCardPileFlight(
+  card: HTMLElement,
+  origin: PileScreenOrigin,
+  fallbackScale: number,
+) {
+  const rect = card.getBoundingClientRect();
+  const current = readCurrentTranslation(card);
+  const pose = readElementRestingPose(card);
+  const deltaX = origin.x - (rect.left + rect.width * 0.5);
+  const deltaY = origin.y - (rect.top + rect.height * 0.5);
+  const originX = current.x + deltaX;
+  const originY = current.y + deltaY;
+  const baseWidth = card.offsetWidth || rect.width || 180;
+  const scaleFromOrigin =
+    origin.cardWidth && baseWidth > 0
+      ? Math.max(0.62, Math.min(1.06, origin.cardWidth / baseWidth))
+      : fallbackScale;
+  return {
+    card,
+    pose,
+    originX,
+    originY,
+    scaleFromOrigin,
+    distance: Math.hypot(deltaX, deltaY),
+  };
 }
 
 function getArchiveWellScreenMetrics(
@@ -300,8 +376,50 @@ export function ArchiveDrawer({
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const pilesStageRef = useRef<HTMLDivElement | null>(null);
   const idPanelRef = useRef<HTMLDivElement | null>(null);
+  const notesGrid2dRef = useRef<HTMLDivElement | null>(null);
   const wellOriginRef = useRef<ArchiveWellMetrics | null>(null);
+  const notePileOriginRef = useRef<PileScreenOrigin | null>(null);
+  const idPileOriginRef = useRef<PileScreenOrigin | null>(null);
   const shouldFlyIdsRef = useRef(false);
+  const shouldFlyNotesRef = useRef(false);
+  const hasOpenedPilesRef = useRef(false);
+  const returningFromRef = useRef<"notes" | "ids" | null>(null);
+
+  const openNotesFromPile = () => {
+    const stackEl = pilesStageRef.current?.querySelector(
+      ".archive-pile-stack--notes",
+    );
+    notePileOriginRef.current = measurePileScreenOrigin(
+      stackEl,
+      "notes",
+      indentRect,
+    );
+    shouldFlyNotesRef.current = true;
+    returningFromRef.current = null;
+    setView("notes");
+  };
+
+  const openIdsFromPile = () => {
+    const stackEl = pilesStageRef.current?.querySelector(
+      ".archive-pile-stack--ids",
+    );
+    idPileOriginRef.current = measurePileScreenOrigin(
+      stackEl,
+      "ids",
+      indentRect,
+    );
+    shouldFlyIdsRef.current = true;
+    returningFromRef.current = null;
+    setView("ids");
+  };
+
+  const returnToPiles = (from: "notes" | "ids") => {
+    returningFromRef.current = from;
+    setSettingsOpen(false);
+    setCreateOpen(false);
+    setSelectedSheetId(null);
+    setView("piles");
+  };
 
   const activeSheet = useMemo(
     () =>
@@ -380,9 +498,30 @@ export function ArchiveDrawer({
       });
       return;
     }
+    if (view === "notes") {
+      const origin = notePileOriginRef.current;
+      scene.setArchiveView(
+        true,
+        pageItems.map((note) => note.id),
+        {
+          origin: origin
+            ? { clientX: origin.x, clientY: origin.y, fromPile: true }
+            : { fromPile: true },
+        },
+      );
+      return;
+    }
+    const target = notePileOriginRef.current;
     scene.setArchiveView(
       true,
-      view === "notes" ? pageItems.map((note) => note.id) : [],
+      [],
+      returningFromRef.current === "notes"
+        ? {
+            target: target
+              ? { clientX: target.x, clientY: target.y, fromPile: true }
+              : { fromPile: true },
+          }
+        : undefined,
     );
   }, [scene, visibleIdsKey, exiting, view, isTerminalShell, activeSheet]);
 
@@ -418,6 +557,53 @@ export function ArchiveDrawer({
     wellOriginRef.current = well;
     tweenEngine.killTweensOf(cards);
     tweenEngine.killTweensOf(labels);
+
+    const returningFrom = returningFromRef.current;
+    if (hasOpenedPilesRef.current && returningFrom) {
+      returningFromRef.current = null;
+      const returningCards = returningFrom === "notes" ? noteCards : idCardEls;
+      if (returningCards.length) {
+        container.classList.add("is-flying");
+        let remaining = returningCards.length;
+        returningCards.forEach((card, idx) => {
+          const pose = readElementRestingPose(card);
+          tweenEngine.fromTo(
+            card,
+            {
+              x: pose.x * 1.18,
+              y: pose.y * 1.18,
+              scale: 1.05,
+              rotation: pose.rot * 0.7,
+              opacity: 0.72,
+            },
+            {
+              x: pose.x,
+              y: pose.y,
+              scale: 1,
+              rotation: pose.rot,
+              opacity: 1,
+              duration: 0.28,
+              delay: idx * 0.02,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+              onComplete: () => {
+                remaining -= 1;
+                if (remaining <= 0) {
+                  container.classList.remove("is-flying");
+                }
+              },
+            },
+          );
+        });
+      }
+      return () => {
+        tweenEngine.killTweensOf(cards);
+        container.classList.remove("is-flying");
+      };
+    }
+
+    hasOpenedPilesRef.current = true;
+    returningFromRef.current = null;
     if (cards.length) {
       const noteMetrics = noteCards.map((card, idx) => ({
         ...measureCardWellFlight(card, well, 0.44),
@@ -496,25 +682,28 @@ export function ArchiveDrawer({
       container.querySelectorAll<HTMLElement>(".archive-id-card-button"),
     );
     if (!cards.length) return;
-    const well =
-      wellOriginRef.current ?? getArchiveWellScreenMetrics(scene, indentRect);
+    const origin =
+      idPileOriginRef.current ??
+      measurePileScreenOrigin(null, "ids", indentRect);
     tweenEngine.killTweensOf(cards);
     const metrics = cards.map((card) =>
-      measureCardWellFlight(card, well, 0.4),
+      measureCardPileFlight(card, origin, 0.86),
     );
     container.classList.add("is-flying");
-    playSound("polaroid.shuffle", { pan: 0.25 });
+    playSound("polaroid.shuffle", { pan: 0.2 });
     let remaining = metrics.length;
     metrics.forEach(
-      ({ card, pose, wellX, wellY, scaleFromWell }, index) => {
+      ({ card, pose, originX, originY, scaleFromOrigin }, index) => {
+        const pilePose =
+          ID_PILE_POSES[ID_PILE_POSES.length - 1 - (index % ID_PILE_POSES.length)];
         tweenEngine.fromTo(
           card,
           {
-            x: wellX,
-            y: wellY,
-            scale: scaleFromWell,
-            rotation: 0,
-            opacity: 0.88,
+            x: originX + (pilePose?.x ?? 0) * 0.28,
+            y: originY + (pilePose?.y ?? 0) * 0.28,
+            scale: scaleFromOrigin,
+            rotation: pilePose?.rot ?? 0,
+            opacity: 0.92,
           },
           {
             x: pose.x,
@@ -522,8 +711,8 @@ export function ArchiveDrawer({
             scale: 1,
             rotation: pose.rot,
             opacity: 1,
-            duration: 0.5,
-            delay: Math.min(index, 7) * 0.04,
+            duration: 0.46,
+            delay: Math.min(index, 7) * 0.034,
             ease: "power3.out",
             clearProps: "transform,opacity",
             onComplete: () => {
@@ -542,6 +731,68 @@ export function ArchiveDrawer({
       container.classList.remove("is-flying");
     };
   }, [view, activeSheet, exiting, isTerminalShell, scene]);
+
+  useLayoutEffect(() => {
+    if (isTerminalShell || scene || prefersReducedMotion()) return;
+    if (view !== "notes" || exiting) return;
+    if (!shouldFlyNotesRef.current) return;
+    const container = notesGrid2dRef.current;
+    if (!container) return;
+    const cards = Array.from(
+      container.querySelectorAll<HTMLElement>(".archive-physical-card"),
+    );
+    if (!cards.length) return;
+    const origin =
+      notePileOriginRef.current ??
+      measurePileScreenOrigin(null, "notes", indentRect);
+    tweenEngine.killTweensOf(cards);
+    const metrics = cards.map((card) =>
+      measureCardPileFlight(card, origin, 0.86),
+    );
+    container.classList.add("is-flying");
+    playSound("polaroid.shuffle", { pan: -0.2 });
+    let remaining = metrics.length;
+    metrics.forEach(
+      ({ card, pose, originX, originY, scaleFromOrigin }, index) => {
+        const pilePose =
+          NOTE_PILE_POSES[
+            NOTE_PILE_POSES.length - 1 - (index % NOTE_PILE_POSES.length)
+          ];
+        tweenEngine.fromTo(
+          card,
+          {
+            x: originX + (pilePose?.x ?? 0) * 0.28,
+            y: originY + (pilePose?.y ?? 0) * 0.28,
+            scale: scaleFromOrigin,
+            rotation: pilePose?.rot ?? 0,
+            opacity: 0.92,
+          },
+          {
+            x: pose.x,
+            y: pose.y,
+            scale: 1,
+            rotation: pose.rot,
+            opacity: 1,
+            duration: 0.46,
+            delay: Math.min(index, 7) * 0.034,
+            ease: "power3.out",
+            clearProps: "transform,opacity",
+            onComplete: () => {
+              remaining -= 1;
+              if (remaining <= 0) {
+                container.classList.remove("is-flying");
+                shouldFlyNotesRef.current = false;
+              }
+            },
+          },
+        );
+      },
+    );
+    return () => {
+      tweenEngine.killTweensOf(cards);
+      container.classList.remove("is-flying");
+    };
+  }, [view, exiting, isTerminalShell, scene, visibleIdsKey]);
 
   useLayoutEffect(() => {
     if (!exiting || isTerminalShell || prefersReducedMotion()) return;
@@ -640,10 +891,7 @@ export function ArchiveDrawer({
     750,
     hasDismissStack && !exiting && view !== "piles",
     () => {
-      setSettingsOpen(false);
-      setCreateOpen(false);
-      setSelectedSheetId(null);
-      setView("piles");
+      returnToPiles(view === "notes" ? "notes" : "ids");
     },
   );
 
@@ -671,7 +919,7 @@ export function ArchiveDrawer({
         return;
       }
       if (view !== "piles") {
-        setView("piles");
+        returnToPiles(view === "notes" ? "notes" : "ids");
         return;
       }
       onClose();
@@ -737,12 +985,12 @@ export function ArchiveDrawer({
     scene && indentRect
       ? projectedArchiveWell && Number.isFinite(projectedArchiveWell.y)
         ? Math.max(
-            168,
+            118,
             Math.round(
-              indentRect.top + indentRect.height - projectedArchiveWell.y + 98,
+              indentRect.top + indentRect.height - projectedArchiveWell.y + 52,
             ),
           )
-        : 186
+        : 132
       : 32;
 
   const tabletopIdsStyle: CSSProperties | undefined = indentRect
@@ -781,7 +1029,7 @@ export function ArchiveDrawer({
         type="button"
         className="archive-pile-zone archive-pile-zone--notes"
         aria-label={`查看归档便签（${totalArchived} 枚）`}
-        onClick={() => setView("notes")}
+        onClick={openNotesFromPile}
       >
         <div className="archive-pile-stack archive-pile-stack--notes" aria-hidden="true">
           {notePileItems.length > 0 ? (
@@ -832,10 +1080,7 @@ export function ArchiveDrawer({
         type="button"
         className="archive-pile-zone archive-pile-zone--ids"
         aria-label={`查看角色证件（${idCards.length} 张）`}
-        onClick={() => {
-          shouldFlyIdsRef.current = true;
-          setView("ids");
-        }}
+        onClick={openIdsFromPile}
       >
         <div className="archive-pile-stack archive-pile-stack--ids" aria-hidden="true">
           {idPileItems.length > 0 ? (
@@ -1488,11 +1733,7 @@ export function ArchiveDrawer({
             <button
               type="button"
               className="archive-back-btn"
-              onClick={() => {
-                setSettingsOpen(false);
-                setCreateOpen(false);
-                setView("piles");
-              }}
+              onClick={() => returnToPiles("ids")}
             >
               ← 返回归档盒
             </button>
@@ -1514,61 +1755,97 @@ export function ArchiveDrawer({
           <div className="archive-bar-right">{renderIdsActions()}</div>
         </header>
 
-        <div
-          ref={idPanelRef}
-          id="archive-ids-panel"
-          className="archive-id-panel archive-tabletop-ids"
-          style={tabletopIdsStyle}
-          onPointerDown={(event) => event.stopPropagation()}
-          onWheel={(event) => event.stopPropagation()}
-        >
-          <PhysicalSheetProvider value={true}>
-            {settingsOpen && (
-              <SheetSettingsPopover
-                store={sheetStore}
-                effectiveRole={effectiveSheetRole}
-                demo={demo}
-                readOnly={readOnly}
-              />
-            )}
+        {(() => {
+          const activeIdMenuZone =
+            createOpen && !activeSheet && effectiveSheetRole === "gm" && !readOnly
+              ? TRAY_MENU_ZONES.sheetCreate
+              : settingsOpen && (effectiveSheetRole === "gm" || demo)
+                ? TRAY_MENU_ZONES.sheetSettings
+                : null;
+          return (
+            <>
+              <div
+                ref={idPanelRef}
+                id="archive-ids-panel"
+                className="archive-id-panel archive-tabletop-ids"
+                style={tabletopIdsStyle}
+                onPointerDown={(event) => event.stopPropagation()}
+                onWheel={(event) => event.stopPropagation()}
+              >
+                <PhysicalSheetProvider value={true}>
+                  {activeSheet ? (
+                    <PhysicalSheetDetailPanel
+                      store={sheetStore}
+                      sheet={activeSheet}
+                      effectiveRole={effectiveSheetRole}
+                      userId={userId}
+                      members={members}
+                      demo={demo}
+                      readOnly={readOnly}
+                      onRoll={onRoll}
+                      onDeleted={() => setSelectedSheetId(null)}
+                      menuParted={Boolean(activeIdMenuZone)}
+                    />
+                  ) : (
+                    <PhysicalArchiveIdCards
+                      sheets={idCards}
+                      loading={sheetSnapshot.loading}
+                      error={sheetSnapshot.error}
+                      avoidanceZone={activeIdMenuZone}
+                      avoidanceStageRect={indentRect}
+                      onOpen={(sheetId) => {
+                        setSettingsOpen(false);
+                        setCreateOpen(false);
+                        sheetStore.selectSheet(sheetId);
+                        setSelectedSheetId(sheetId);
+                      }}
+                    />
+                  )}
+                </PhysicalSheetProvider>
+              </div>
 
-            {createOpen && effectiveSheetRole === "gm" && !readOnly && (
-              <SheetCreatePopover
-                store={sheetStore}
-                onCreated={(createdId) => {
-                  setCreateOpen(false);
-                  setSelectedSheetId(createdId);
-                }}
-              />
-            )}
+              {createOpen &&
+                !activeSheet &&
+                effectiveSheetRole === "gm" &&
+                !readOnly && (
+                  <TrayOverlay
+                    menu="sheetCreate"
+                    title="新建证件"
+                    indentRect={indentRect}
+                    dismissPriority={860}
+                    onClose={() => setCreateOpen(false)}
+                  >
+                    <SheetCreatePopover
+                      store={sheetStore}
+                      surface="tabletop"
+                      onCreated={(createdId) => {
+                        setCreateOpen(false);
+                        setSelectedSheetId(createdId);
+                      }}
+                    />
+                  </TrayOverlay>
+                )}
 
-            {activeSheet ? (
-              <PhysicalSheetDetailPanel
-                store={sheetStore}
-                sheet={activeSheet}
-                effectiveRole={effectiveSheetRole}
-                userId={userId}
-                members={members}
-                demo={demo}
-                readOnly={readOnly}
-                onRoll={onRoll}
-                onDeleted={() => setSelectedSheetId(null)}
-              />
-            ) : (
-              <PhysicalArchiveIdCards
-                sheets={idCards}
-                loading={sheetSnapshot.loading}
-                error={sheetSnapshot.error}
-                onOpen={(sheetId) => {
-                  setSettingsOpen(false);
-                  setCreateOpen(false);
-                  sheetStore.selectSheet(sheetId);
-                  setSelectedSheetId(sheetId);
-                }}
-              />
-            )}
-          </PhysicalSheetProvider>
-        </div>
+              {settingsOpen && (effectiveSheetRole === "gm" || demo) && (
+                <TrayOverlay
+                  menu="sheetSettings"
+                  title="证件设置"
+                  indentRect={indentRect}
+                  dismissPriority={860}
+                  onClose={() => setSettingsOpen(false)}
+                >
+                  <SheetSettingsPopover
+                    store={sheetStore}
+                    effectiveRole={effectiveSheetRole}
+                    demo={demo}
+                    readOnly={readOnly}
+                    surface="tabletop"
+                  />
+                </TrayOverlay>
+              )}
+            </>
+          );
+        })()}
       </div>
     );
   }
@@ -1869,7 +2146,7 @@ export function ArchiveDrawer({
         <button
           type="button"
           className="archive-back-btn"
-          onClick={() => setView("piles")}
+          onClick={() => returnToPiles("notes")}
         >
           ← 返回归档盒
         </button>
@@ -1972,7 +2249,7 @@ export function ArchiveDrawer({
 
       {/* 2D fallback: render real physical note cards neatly arranged on the tray */}
       {!scene && pageItems.length > 0 && (
-        <div className="archive-table-grid-2d">
+        <div ref={notesGrid2dRef} className="archive-table-grid-2d">
           {pageItems.map((note, idx) => {
             const canRestore =
               role !== "observer" && (note.authorId === userId || role === "gm");
@@ -1986,6 +2263,7 @@ export function ArchiveDrawer({
                 key={note.id}
                 role="button"
                 tabIndex={0}
+                data-card-rot={String(rot)}
                 className={`fallback-card archive-physical-card ${displayNote.cardStyle}${isBurned ? " is-burned" : ""}`}
                 style={{
                   transform: `rotate(${rot}deg)`,

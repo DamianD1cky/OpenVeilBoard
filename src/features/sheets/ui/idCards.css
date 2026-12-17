@@ -402,11 +402,27 @@
   pointer-events: auto;
 }
 .archive-tabletop-ids .archive-id-toolbar {
-  padding: 10px 0 14px;
+  padding: 10px 0 12px;
   color: var(--tray-ink);
+  border-bottom: 1px solid var(--tray-line);
+  margin-bottom: 10px;
+  transition: opacity 0.24s ease;
+}
+:root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-toolbar,
+:root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-bottom,
+:root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-empty {
+  mix-blend-mode: var(--tray-blend);
+  opacity: var(--tray-ui-opacity);
+}
+:root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-toolbar.is-receded,
+:root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-bottom.is-receded,
+:root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-empty.is-receded {
+  opacity: 0.22;
+  pointer-events: none;
 }
 .archive-tabletop-ids .archive-id-toolbar label {
   color: var(--tray-ink);
+  letter-spacing: 0.08em;
 }
 .archive-tabletop-ids .archive-id-toolbar input,
 .archive-tabletop-ids .archive-id-toolbar select {
@@ -416,6 +432,7 @@
   border-bottom: 1px solid var(--tray-line);
   border-radius: 0;
   padding: 5px 4px;
+  text-shadow: var(--tray-halo);
 }
 .archive-tabletop-ids .archive-id-toolbar input::placeholder {
   color: var(--tray-ink-subtle);
@@ -433,28 +450,36 @@
 .archive-tabletop-ids .archive-id-count {
   color: var(--tray-ink-muted);
   opacity: 0.9;
+  letter-spacing: 0.06em;
 }
 .archive-tabletop-ids .archive-id-bottom {
+  justify-content: flex-end;
   border-top-color: var(--tray-line);
   color: var(--tray-ink-muted);
+  transition: opacity 0.24s ease;
 }
 .archive-tabletop-ids .archive-id-pager button {
-  border-color: var(--tray-line);
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tray-line);
+  background: transparent;
   color: var(--tray-ink);
+  padding: 2px 8px;
 }
 .archive-tabletop-ids .archive-id-pager button:hover:not(:disabled) {
   color: var(--tray-ink-strong);
   border-color: var(--tray-line-strong);
-  background: var(--tray-wash);
+  background: transparent;
 }
 .archive-tabletop-ids .sheet-popover {
   margin-bottom: 10px;
-  border: 1px solid var(--tray-line);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--tray-select-bg) 88%, transparent);
-  backdrop-filter: blur(10px);
+  border: 0;
+  border-bottom: 1px solid var(--tray-line);
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
   color: var(--tray-ink-strong);
-  text-shadow: none;
+  text-shadow: var(--tray-halo);
 }
 .archive-tabletop-ids .archive-sheet-detail {
   color: var(--tray-ink);

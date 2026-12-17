@@ -599,21 +599,33 @@ export class NoteCard {
       },
     });
   }
-  enterFromWell(wellX, wellZ, delaySec = 0) {
+  enterFromWell(wellX, wellZ, delaySec = 0, options = {}) {
+    const startScale =
+      Number.isFinite(options?.startScale) && options.startScale > 0
+        ? options.startScale
+        : 0.32;
+    const startYOffset = Number.isFinite(options?.startYOffset)
+      ? options.startYOffset
+      : 0.04;
+    const startYaw = Number.isFinite(options?.startYaw) ? options.startYaw : 0;
+    const duration =
+      Number.isFinite(options?.duration) && options.duration > 0
+        ? options.duration
+        : 0.56;
     this.printing = true;
     this.swept = false;
     gsap.killTweensOf(this.object.position);
     gsap.killTweensOf(this.object.scale);
     gsap.killTweensOf(this.object.rotation);
-    this.object.position.set(wellX, this.floor + 0.04, wellZ);
-    this.object.scale.setScalar(0.32);
-    this.object.rotation.set(0, 0, 0);
+    this.object.position.set(wellX, this.floor + startYOffset, wellZ);
+    this.object.scale.setScalar(startScale);
+    this.object.rotation.set(0, startYaw, 0);
     this.resetWiggle();
     gsap.to(this.object.position, {
       x: this.aim.x,
       z: this.aim.z,
       y: this.floor,
-      duration: whenMotion(0.56),
+      duration: whenMotion(duration),
       delay: whenMotion(delaySec),
       ease: "power3.out",
       onComplete: () => {
@@ -625,18 +637,30 @@ export class NoteCard {
       x: 1,
       y: 1,
       z: 1,
-      duration: whenMotion(0.52),
+      duration: whenMotion(Math.max(0.32, duration - 0.04)),
       delay: whenMotion(delaySec),
       ease: "power3.out",
     });
     gsap.to(this.object.rotation, {
       y: this.aim.yaw,
-      duration: whenMotion(0.52),
+      duration: whenMotion(Math.max(0.32, duration - 0.04)),
       delay: whenMotion(delaySec),
       ease: "power3.out",
     });
   }
-  exitToWell(wellX, wellZ, delaySec = 0, done) {
+  exitToWell(wellX, wellZ, delaySec = 0, done, options = {}) {
+    const endScale =
+      Number.isFinite(options?.endScale) && options.endScale > 0
+        ? options.endScale
+        : 0.28;
+    const endYaw = Number.isFinite(options?.endYaw) ? options.endYaw : 0;
+    const duration =
+      Number.isFinite(options?.duration) && options.duration > 0
+        ? options.duration
+        : 0.36;
+    const arcHeight = Number.isFinite(options?.arcHeight)
+      ? options.arcHeight
+      : 0.055;
     this.printing = true;
     this.archiving = true;
     gsap.killTweensOf(this.object.position);
@@ -652,12 +676,12 @@ export class NoteCard {
     this.exitWellAnim = travel;
     gsap.to(travel, {
       t: 1,
-      duration: whenMotion(0.36),
+      duration: whenMotion(duration),
       delay: whenMotion(delaySec),
       ease: "power3.in",
       onUpdate: () => {
         const t = travel.t;
-        const arc = Math.sin(t * Math.PI) * 0.055;
+        const arc = Math.sin(t * Math.PI) * arcHeight;
         this.object.position.set(
           startX + (wellX - startX) * t,
           startY + (targetY - startY) * t + arc,
@@ -670,17 +694,17 @@ export class NoteCard {
       },
     });
     gsap.to(this.object.scale, {
-      x: 0.28,
-      y: 0.28,
-      z: 0.28,
-      duration: whenMotion(0.34),
+      x: endScale,
+      y: endScale,
+      z: endScale,
+      duration: whenMotion(Math.max(0.2, duration - 0.02)),
       delay: whenMotion(delaySec),
       ease: "power3.in",
     });
     gsap.to(this.object.rotation, {
       x: 0,
-      y: 0,
-      duration: whenMotion(0.3),
+      y: endYaw,
+      duration: whenMotion(Math.max(0.2, duration - 0.06)),
       delay: whenMotion(delaySec),
       ease: "power2.in",
     });
