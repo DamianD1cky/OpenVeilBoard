@@ -177,6 +177,46 @@ export const CAIN_CLASSIC_SPECIMEN_SPECS: Readonly<
     offsetY: 0.01,
     depthScale: 1.05,
   },
+  tongue: {
+    id: "tongue",
+    accent: "#ef1f28",
+    secondary: "#ff7266",
+    glow: "rgba(239, 31, 40, 0.28)",
+    scale: 1.05,
+    offsetX: -0.01,
+    offsetY: 0.015,
+    depthScale: 1.12,
+  },
+  track: {
+    id: "track",
+    accent: "#f59b14",
+    secondary: "#ffd87a",
+    glow: "rgba(245, 155, 20, 0.26)",
+    scale: 1.04,
+    offsetX: 0,
+    offsetY: 0.015,
+    depthScale: 1.08,
+  },
+  wire: {
+    id: "wire",
+    accent: "#2780ff",
+    secondary: "#8ad0ff",
+    glow: "rgba(39, 128, 255, 0.26)",
+    scale: 1.04,
+    offsetX: 0,
+    offsetY: 0.01,
+    depthScale: 1.1,
+  },
+  mother: {
+    id: "mother",
+    accent: "#a642f5",
+    secondary: "#e0b0ff",
+    glow: "rgba(166, 66, 245, 0.28)",
+    scale: 1.06,
+    offsetX: 0.01,
+    offsetY: 0.015,
+    depthScale: 1.14,
+  },
 } as const;
 
 export function getCainClassicSpecimenSpec(
@@ -1731,6 +1771,281 @@ function drawSympathy(d: SpecimenDrawContext): void {
   }
 }
 
+function drawTongue(d: SpecimenDrawContext): void {
+  const { ctx, time, act, unit } = d;
+  const far = parallax(d, -0.82);
+  const mid = parallax(d, 0.16);
+  const near = parallax(d, 0.94);
+
+  const originX = artX(d, 0.72) + far.dx;
+  const originY = artY(d, 0.52) + far.dy;
+
+  ctx.save();
+  for (let ring = 0; ring < 5; ring++) {
+    const phase = (time * (0.48 + act * 0.42) + ring / 5) % 1;
+    const radius = unit * (0.12 + phase * 0.68);
+    ctx.globalAlpha = Math.sin(phase * Math.PI) * (0.18 + act * 0.36);
+    ctx.strokeStyle = ring % 2 === 0 ? d.accent : d.spec.secondary;
+    ctx.lineWidth = Math.max(0.9, unit * (0.011 - phase * 0.006));
+    ctx.beginPath();
+    ctx.arc(originX, originY, radius, Math.PI * 0.78, Math.PI * 1.48);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const jawVibX = Math.sin(time * 26) * unit * 0.006 * act;
+  const jawVibY = Math.cos(time * 21) * unit * 0.005 * act;
+  drawArtRectSlice(d, 0.44, 0, 0.56, 1, mid.dx + jawVibX, mid.dy + jawVibY, {
+    scale: 1 + act * 0.025,
+    pivotNormX: 0.74,
+    pivotNormY: 0.52,
+  });
+
+  const jetSurge = Math.sin(time * 7.2) * unit * 0.014 * act;
+  drawArtRectSlice(
+    d,
+    0,
+    0,
+    0.47,
+    0.78,
+    near.dx - unit * 0.018 * act - jetSurge,
+    near.dy - unit * 0.012 * act - jetSurge * 0.5,
+    {
+      scale: 1 + act * 0.045,
+      rotate: Math.sin(time * 5.2) * 0.024 * act,
+      pivotNormX: 0.47,
+      pivotNormY: 0.52,
+    },
+  );
+
+  if (act > 0.02) {
+    ctx.save();
+    for (let index = 0; index < 7; index++) {
+      const progress = (time * (0.7 + index * 0.08) + index * 0.17) % 1;
+      const angle = Math.PI * (0.92 + (index / 6) * 0.48);
+      const dist = unit * (0.18 + progress * 0.62);
+      const px = artX(d, 0.64) + near.dx + Math.cos(angle) * dist;
+      const py = artY(d, 0.54) + near.dy + Math.sin(angle) * dist;
+      ctx.globalAlpha = Math.sin(progress * Math.PI) * 0.8 * act;
+      ctx.fillStyle = index % 3 === 0 ? INK_WHITE : d.accent;
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1.2, unit * (0.016 - progress * 0.008)), 0, FULL_TURN);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawTrack(d: SpecimenDrawContext): void {
+  const { ctx, time, act, unit, w, h } = d;
+  const far = parallax(d, -0.78);
+  const mid = parallax(d, 0.14);
+  const near = parallax(d, 0.88);
+
+  const targetX = artX(d, 0.47) + far.dx;
+  const targetY = artY(d, 0.18) + far.dy;
+  const beat = 0.5 + 0.5 * Math.sin(time * 6.8);
+
+  ctx.save();
+  ctx.translate(far.dx, far.dy);
+  for (let bar = 0; bar < 9; bar++) {
+    const barX = w * (0.08 + bar * 0.105);
+    const barHeight =
+      h * (0.06 + (0.08 + act * 0.16) * (0.35 + 0.65 * Math.abs(Math.sin(time * 4.4 + bar * 0.85))));
+    ctx.globalAlpha = 0.12 + act * 0.2;
+    ctx.fillStyle = bar % 2 === 0 ? d.accent : d.spec.secondary;
+    ctx.fillRect(barX, h - barHeight - unit * 0.04, w * 0.045, barHeight);
+  }
+  ctx.restore();
+
+  ctx.save();
+  for (let ring = 0; ring < 4; ring++) {
+    const phase = (time * 0.55 * (0.35 + act) + ring / 4) % 1;
+    const rad = unit * (0.14 + phase * 0.52);
+    ctx.globalAlpha = Math.sin(phase * Math.PI) * (0.18 + act * 0.34);
+    ctx.strokeStyle = ring % 2 === 0 ? d.accent : d.spec.secondary;
+    ctx.lineWidth = Math.max(0.9, unit * 0.008);
+    ctx.beginPath();
+    ctx.arc(targetX, targetY, rad, 0, FULL_TURN);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const bounceY = Math.sin(time * 6.8) * unit * 0.012 * act;
+  drawArtFull(d, mid.dx, mid.dy + bounceY, {
+    scale: 1 + beat * 0.018 * act,
+    pivotNormX: 0.48,
+    pivotNormY: 0.56,
+  });
+
+  const spinAngle = time * (1.2 + act * 2.2);
+  drawArtRectSlice(d, 0.31, 0.05, 0.33, 0.26, near.dx * 0.6, near.dy * 0.6 + bounceY, {
+    rotate: spinAngle * act * 0.35,
+    scale: 1 + beat * 0.04 * act,
+    pivotNormX: 0.47,
+    pivotNormY: 0.18,
+  });
+
+  drawArtRectSlice(d, 0.58, 0.18, 0.34, 0.38, near.dx, near.dy + bounceY * 0.6, {
+    rotate: Math.sin(time * 6.8) * 0.035 * act,
+    pivotNormX: 0.66,
+    pivotNormY: 0.36,
+  });
+
+  if (act > 0.02) {
+    const cupX = artX(d, 0.72) + near.dx;
+    const cupY = artY(d, 0.34) + near.dy;
+    ctx.save();
+    ctx.globalAlpha = (0.28 + beat * 0.48) * act;
+    ctx.strokeStyle = d.spec.secondary;
+    ctx.lineWidth = Math.max(1.0, unit * 0.009);
+    ctx.beginPath();
+    ctx.arc(cupX, cupY, unit * (0.09 + beat * 0.06), -Math.PI * 0.35, Math.PI * 0.35);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawWire(d: SpecimenDrawContext): void {
+  const { ctx, time, act, unit, w, h } = d;
+  const far = parallax(d, -0.78);
+  const mid = parallax(d, 0.14);
+  const near = parallax(d, 0.92);
+
+  ctx.save();
+  ctx.translate(far.dx, far.dy);
+  ctx.strokeStyle = d.accent;
+  ctx.lineWidth = Math.max(0.8, unit * 0.006);
+  for (let row = 0; row < 4; row++) {
+    const baseY = h * (0.22 + row * 0.2);
+    ctx.globalAlpha = 0.12 + act * 0.22;
+    ctx.beginPath();
+    for (let step = 0; step <= 14; step++) {
+      const px = (w * step) / 14;
+      const wave =
+        Math.sin(step * 0.95 + time * (4.5 + row) + row) *
+        unit *
+        (0.014 + act * 0.024);
+      if (step === 0) ctx.moveTo(px, baseY + wave);
+      else ctx.lineTo(px, baseY + wave);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const jitterX = Math.sin(time * 19) * unit * 0.007 * act;
+  drawArtRectSlice(d, 0, 0.22, 1, 0.78, mid.dx + jitterX, mid.dy, {
+    scale: 1 + act * 0.02,
+    pivotNormX: 0.5,
+    pivotNormY: 0.58,
+  });
+
+  const haloBobY = Math.sin(time * 3.8) * unit * (0.01 + act * 0.022);
+  drawArtRectSlice(d, 0.16, 0, 0.76, 0.25, near.dx, near.dy + haloBobY, {
+    rotate: Math.sin(time * 2.6) * 0.045 * (0.25 + act),
+    pivotNormX: 0.52,
+    pivotNormY: 0.12,
+  });
+
+  if (act > 0.02) {
+    const prongX = artX(d, 0.27) + near.dx;
+    const prongY = artY(d, 0.21) + near.dy + haloBobY;
+    const crownX = artX(d, 0.39) + mid.dx;
+    const crownY = artY(d, 0.27) + mid.dy;
+
+    ctx.save();
+    ctx.globalAlpha = (0.45 + 0.55 * Math.abs(Math.sin(time * 15))) * act;
+    ctx.strokeStyle = INK_WHITE;
+    ctx.lineWidth = Math.max(1.1, unit * 0.01);
+    ctx.beginPath();
+    ctx.moveTo(prongX, prongY);
+    ctx.lineTo(
+      (prongX + crownX) * 0.5 + Math.sin(time * 27) * unit * 0.03,
+      (prongY + crownY) * 0.5 - unit * 0.015,
+    );
+    ctx.lineTo(crownX, crownY);
+    ctx.stroke();
+
+    ctx.strokeStyle = d.spec.secondary;
+    ctx.lineWidth = Math.max(0.8, unit * 0.006);
+    ctx.beginPath();
+    ctx.arc(prongX, prongY, unit * (0.028 + 0.02 * Math.sin(time * 12)), 0, FULL_TURN);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawMother(d: SpecimenDrawContext): void {
+  const { ctx, time, act, unit } = d;
+  const far = parallax(d, -0.84);
+  const mid = parallax(d, 0.12);
+  const near = parallax(d, 0.9);
+
+  const brainX = artX(d, 0.44) + far.dx;
+  const brainY = artY(d, 0.51) + far.dy;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 3.4);
+
+  ctx.save();
+  const aura = ctx.createRadialGradient(
+    brainX,
+    brainY,
+    unit * 0.04,
+    brainX,
+    brainY,
+    unit * (0.42 + act * 0.2),
+  );
+  aura.addColorStop(0, "rgba(218, 152, 255, 0.36)");
+  aura.addColorStop(0.5, d.spec.glow);
+  aura.addColorStop(1, "rgba(166, 66, 245, 0)");
+  ctx.globalAlpha = 0.35 + pulse * 0.35 + act * 0.25;
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(brainX, brainY, unit * (0.44 + act * 0.22), 0, FULL_TURN);
+  ctx.fill();
+  ctx.restore();
+
+  const breathe = 1 + Math.sin(time * 2.4) * 0.014 * (0.3 + act);
+  drawArtRectSlice(d, 0.28, 0.47, 0.52, 0.53, mid.dx, mid.dy, {
+    scale: breathe,
+    pivotNormX: 0.5,
+    pivotNormY: 0.72,
+  });
+
+  drawArtRectSlice(d, 0, 0, 0.39, 0.66, near.dx, near.dy, {
+    rotate: Math.sin(time * 2.6 + 0.4) * (0.04 + act * 0.065),
+    pivotNormX: 0.36,
+    pivotNormY: 0.5,
+  });
+
+  drawArtRectSlice(d, 0.28, 0, 0.36, 0.52, mid.dx * 0.4 + near.dx * 0.6, mid.dy * 0.4 + near.dy * 0.6, {
+    rotate: Math.sin(time * 3.1 + 1.8) * (0.03 + act * 0.055),
+    scale: 1 + pulse * 0.025 * act,
+    pivotNormX: 0.44,
+    pivotNormY: 0.49,
+  });
+
+  drawArtRectSlice(d, 0.52, 0.06, 0.48, 0.44, near.dx, near.dy, {
+    rotate: Math.sin(time * 2.3 + 3.2) * (0.045 + act * 0.07),
+    pivotNormX: 0.54,
+    pivotNormY: 0.43,
+  });
+
+  if (act > 0.02) {
+    ctx.save();
+    for (let spore = 0; spore < 8; spore++) {
+      const progress = (time * (0.28 + spore * 0.04) + spore * 0.14) % 1;
+      const sx = artX(d, 0.12 + ((spore * 0.19) % 0.78)) + near.dx * 0.8 + Math.sin(time * 2 + spore) * unit * 0.03;
+      const sy = artY(d, 0.64 - progress * 0.58) + near.dy * 0.8;
+      ctx.globalAlpha = Math.sin(progress * Math.PI) * 0.75 * act;
+      ctx.fillStyle = spore % 2 === 0 ? d.spec.secondary : d.accent;
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.1, unit * (0.011 + (spore % 3) * 0.004)), 0, FULL_TURN);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 const SPECIMEN_DRAWERS: Readonly<
   Record<CainBlasphemyId, (d: SpecimenDrawContext) => void>
 > = {
@@ -1746,6 +2061,10 @@ const SPECIMEN_DRAWERS: Readonly<
   palace: drawPalace,
   jaunt: drawJaunt,
   sympathy: drawSympathy,
+  tongue: drawTongue,
+  track: drawTrack,
+  wire: drawWire,
+  mother: drawMother,
 };
 
 export function drawCainClassicSpecimenFrame(

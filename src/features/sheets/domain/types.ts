@@ -15,6 +15,8 @@ export interface SheetCoreData {
   subtitle?: string;
   threatTag?: string;
   cainIdCard?: Record<string, unknown>;
+  cocIdCard?: Record<string, unknown>;
+  dndIdCard?: Record<string, unknown>;
   [key: string]: unknown;
 }
 

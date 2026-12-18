@@ -11,6 +11,10 @@ import art09 from "../assets/cain-obsidian/art/09-bind.webp";
 import art10 from "../assets/cain-obsidian/art/10-palace.webp";
 import art11 from "../assets/cain-obsidian/art/11-jaunt.webp";
 import art12 from "../assets/cain-obsidian/art/12-sympathy.webp";
+import art13 from "../assets/cain-obsidian/art/13-tongue.webp";
+import art14 from "../assets/cain-obsidian/art/14-track.webp";
+import art15 from "../assets/cain-obsidian/art/15-wire.webp";
+import art16 from "../assets/cain-obsidian/art/16-mother.webp";
 import uv01 from "../assets/cain-obsidian/uv/01-tension.webp";
 import uv02 from "../assets/cain-obsidian/uv/02-ardence.webp";
 import uv03 from "../assets/cain-obsidian/uv/03-flux.webp";
@@ -23,6 +27,10 @@ import uv09 from "../assets/cain-obsidian/uv/09-bind.webp";
 import uv10 from "../assets/cain-obsidian/uv/10-palace.webp";
 import uv11 from "../assets/cain-obsidian/uv/11-jaunt.webp";
 import uv12 from "../assets/cain-obsidian/uv/12-sympathy.webp";
+import uv13 from "../assets/cain-obsidian/uv/13-tongue.webp";
+import uv14 from "../assets/cain-obsidian/uv/14-track.webp";
+import uv15 from "../assets/cain-obsidian/uv/15-wire.webp";
+import uv16 from "../assets/cain-obsidian/uv/16-mother.webp";
 
 export interface CainObsidianAssetPair {
   art: string;
@@ -44,4 +52,8 @@ export const CAIN_OBSIDIAN_ASSETS: Readonly<
   palace: { art: art10, uvMask: uv10 },
   jaunt: { art: art11, uvMask: uv11 },
   sympathy: { art: art12, uvMask: uv12 },
+  tongue: { art: art13, uvMask: uv13 },
+  track: { art: art14, uvMask: uv14 },
+  wire: { art: art15, uvMask: uv15 },
+  mother: { art: art16, uvMask: uv16 },
 } as const;

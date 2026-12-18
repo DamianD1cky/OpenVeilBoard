@@ -195,7 +195,7 @@ function makeRecordingCanvas(width = 1680, height = 1200) {
   };
 }
 
-test("十二亵渎目录顺序、编号、译名、说明与原印鉴 sprite 坐标精确一致", () => {
+test("十六亵渎目录顺序、编号、译名、出处、说明与原印鉴 sprite 坐标精确一致", () => {
   const expected = [
     {
       index: 0,
@@ -341,9 +341,61 @@ test("十二亵渎目录顺序、编号、译名、说明与原印鉴 sprite 坐
       spriteY: 854,
       ability: "利用人类工具或物品的内在维系。",
     },
+    {
+      index: 12,
+      code: "13",
+      roman: "XIII",
+      id: "tongue",
+      zh: "言灵",
+      en: "TONGUE",
+      page: 32,
+      spriteX: 118,
+      spriteY: 148,
+      ability:
+        "以声音敕令现实。同场狩猎中反复施放强制升阶过载；第四次达到 CAT 7 必成但使用者即死。",
+    },
+    {
+      index: 13,
+      code: "14",
+      roman: "XIV",
+      id: "track",
+      zh: "音轨",
+      en: "TRACK",
+      page: 34,
+      spriteX: 269,
+      spriteY: 379,
+      ability:
+        "随身听与磁带机诅咒物。每次狩猎前编排 6 首真实曲目作为磁带轨，切歌驱动异能。",
+    },
+    {
+      index: 14,
+      code: "15",
+      roman: "XV",
+      id: "wire",
+      zh: "脉络",
+      en: "WIRE",
+      page: 36,
+      spriteX: 431,
+      spriteY: 613,
+      ability:
+        "灵能手机与电信号感知。将指尖或终端翻出接入线缆与电器，窃听并劫持电子脉络。",
+    },
+    {
+      index: 15,
+      code: "16",
+      roman: "XVI",
+      id: "mother",
+      zh: "母体",
+      en: "MOTHER",
+      page: 38,
+      spriteX: 274,
+      spriteY: 854,
+      ability:
+        "罪孽溢出时可改获不降低上限的母体印记代替变异；一旦失控则被母体彻底吞噬。",
+    },
   ];
 
-  assert.equal(CAIN_BLASPHEMIES.length, 12);
+  assert.equal(CAIN_BLASPHEMIES.length, 16);
   assert.deepEqual(
     CAIN_BLASPHEMIES.map((item) => ({
       index: item.index,
@@ -392,6 +444,25 @@ test("十二亵渎目录顺序、编号、译名、说明与原印鉴 sprite 坐
     sympathyPos,
     `${((434 - 68) / 383) * 100}% ${((854 - 106) / 812) * 100}%`,
   );
+
+  const gff3Specs = CAIN_BLASPHEMIES.slice(12);
+  assert.deepEqual(
+    gff3Specs.map((item) => [
+      item.id,
+      item.source,
+      item.tier,
+      item.obsidian.accent,
+    ]),
+    [
+      ["tongue", "GFF3", 0, "#ef1f28"],
+      ["track", "GFF3", 1, "#f59b14"],
+      ["wire", "GFF3", 2, "#2780ff"],
+      ["mother", "GFF3", 3, "#a642f5"],
+    ],
+  );
+  assert.equal(CAIN_OBSIDIAN_PLATES.wire.darkRelief, true);
+  assert.equal(CAIN_OBSIDIAN_PLATES.tongue.mirrorX, false);
+  assert.equal(CAIN_OBSIDIAN_PLATES.mother.h, "82.5%");
 
   assert.equal(getCainBlasphemy("unknown-id").id, DEFAULT_CAIN_ID_CARD.blasphemy);
 });
@@ -808,9 +879,9 @@ test("cainIdCard.css 严格限定非终端模式，避免影响终端模式样�
   }
 });
 
-test("CAIN 白卡右侧 2.5D 标本视窗覆盖全部 12 种亵渎并在不同时间与倾斜角产出差异化绘制", () => {
+test("CAIN 白卡右侧 2.5D 标本视窗覆盖全部 16 种亵渎并在不同时间与倾斜角产出差异化绘制", () => {
   assert.equal(CAIN_SPECIMEN_MANUAL_DURATION_MS, 1800);
-  assert.equal(Object.keys(CAIN_CLASSIC_SPECIMEN_SPECS).length, 12);
+  assert.equal(Object.keys(CAIN_CLASSIC_SPECIMEN_SPECS).length, 16);
 
   const fakeImage = { width: 900, height: 1400 };
 
