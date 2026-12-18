@@ -421,7 +421,7 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
   );
   assert.equal(classicVh.name, "范海辛");
   assert.equal(classicVh.coreData.xid, "X-6767");
-  assert.equal(classicVh.coreData.builtinPortraitUrl, "/portraits/van-helsing.jpg");
+  assert.equal(classicVh.coreData.builtinPortraitUrl, "/portraits/van-helsing.webp");
   assert.equal(classicVh.coreData.cainIdCard.variant, "classic");
   assert.equal(obsidianVh.coreData.cainIdCard.variant, "obsidian");
   assert.equal(classicVh.modules.generic_attributes.items.stress.max, 6);

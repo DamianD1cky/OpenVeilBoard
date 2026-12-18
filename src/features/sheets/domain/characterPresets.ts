@@ -10,7 +10,7 @@ import type {
 } from "./types.ts";
 
 export const VAN_HELSING_PRESET_KEY = "van-helsing-cain-v1";
-export const VAN_HELSING_PORTRAIT_URL = "/portraits/van-helsing.jpg";
+export const VAN_HELSING_PORTRAIT_URL = "/portraits/van-helsing.webp";
 
 export interface CharacterCardPresetOption {
   id: string;

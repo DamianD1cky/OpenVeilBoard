@@ -1242,3 +1242,23 @@ test("白卡右上角改用正三角 CAT 能级徽章，且黑白卡立绘槽位
     /\.cain-obs-photo-fallback\s*\{[\s\S]*background:\s*transparent;/,
   );
 });
+
+test("黑白卡均含波浪扭索底纹并叠置于背景大字之上，且范海辛内置立绘已切换透明 WebP 切片", () => {
+  const cardTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/CainExorcistIdCard.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const obsZhIdx = cardTsx.indexOf('data-obs-substrate-zh="true"');
+  const obsGuillocheIdx = cardTsx.indexOf('data-obs-guilloche="true"');
+  assert.ok(obsZhIdx > 0 && obsGuillocheIdx > obsZhIdx);
+
+  const classicZhIdx = cardTsx.indexOf('data-classic-substrate-zh="true"');
+  const classicGuillocheIdx = cardTsx.indexOf('data-classic-guilloche="true"');
+  assert.ok(classicZhIdx > 0 && classicGuillocheIdx > classicZhIdx);
+
+  const webpPath = new URL("../public/portraits/van-helsing.webp", import.meta.url);
+  assert.ok(existsSync(webpPath));
+});
