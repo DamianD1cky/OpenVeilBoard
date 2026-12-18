@@ -56,9 +56,15 @@ export function PhysicalArchiveIdCards({
         if (kind && sheet.kind !== kind) return false;
         const card = getIdCardIdentity(sheet);
         const cainSearch = card.cainCard
-          ? `${card.cainCard.variant === "obsidian" ? "CAIN 黑卡 obsidian" : "CAIN 白卡 classic"} ${card.cainCard.latinName} ${card.cainCard.agenda} CAT ${card.cainCard.category} ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} ${card.cainCard.blasphemy.en}`
+          ? `${card.cainCard.variant === "obsidian" ? "CAIN 黑卡 obsidian" : "CAIN 白卡 classic"} ${card.cainCard.latinName} ${card.cainCard.agenda} CAT ${card.cainCard.category} ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} ${card.cainCard.blasphemy.en} ${card.cainCard.blasphemy.source}`
           : "";
-        return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${cainSearch}`
+        const cocSearch = card.cocCard
+          ? `${card.cocCard.era === "modern" ? "CoC 7e 现代 modern" : "CoC 7e 1920s 复古"} ${card.cocCard.occupation} ${card.cocCard.latinName} ${card.cocCard.residence}`
+          : "";
+        const dndSearch = card.dndCard
+          ? `${card.dndCard.variant === "obsidian" ? "D&D 2024 黑金 obsidian" : "D&D 2024 经典 parchment"} ${card.dndCard.derived.cls.zh} ${card.dndCard.derived.cls.en} ${card.dndCard.derived.species.zh} ${card.dndCard.derived.species.en} ${card.dndCard.derived.background.zh} ${card.dndCard.derived.background.en} ${card.dndCard.latinName}`
+          : "";
+        return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${cainSearch} ${cocSearch} ${dndSearch}`
           .toLowerCase()
           .includes(query.trim().toLowerCase());
       }),

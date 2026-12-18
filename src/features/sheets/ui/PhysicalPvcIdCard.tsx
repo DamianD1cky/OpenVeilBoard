@@ -11,6 +11,8 @@ import {
   CainExorcistIdCard,
   type CainBurstHandle,
 } from "./CainExorcistIdCard";
+import { CocInvestigatorIdCard } from "./CocInvestigatorIdCard";
+import { DndGuildIdCard, type DndCardTiltHandle } from "./DndGuildIdCard";
 import "./idCards.css";
 import "./physicalSheets.css";
 
@@ -69,6 +71,7 @@ export function PhysicalPvcIdCard({
   const hitboxRef = useRef<HTMLDivElement>(null);
   const tiltBodyRef = useRef<HTMLDivElement>(null);
   const cainBurstRef = useRef<CainBurstHandle>(null);
+  const dndTiltRef = useRef<DndCardTiltHandle>(null);
   const rafRef = useRef<number | null>(null);
   const pendingCoordsRef = useRef<{ nx: number; ny: number } | null>(null);
   const pointerInsideRef = useRef(false);
@@ -100,6 +103,7 @@ export function PhysicalPvcIdCard({
     body.style.setProperty("--phys-shadow-x", "3px");
     body.style.setProperty("--phys-shadow-y", "11px");
     cainBurstRef.current?.setTilt?.(-0.18, 0);
+    dndTiltRef.current?.setTilt(-0.18, 0);
   };
 
   useEffect(() => {
@@ -144,6 +148,7 @@ export function PhysicalPvcIdCard({
     body.style.setProperty("--phys-shadow-x", `${shadowX}px`);
     body.style.setProperty("--phys-shadow-y", `${shadowY}px`);
     cainBurstRef.current?.setTilt?.(nx, ny);
+    dndTiltRef.current?.setTilt(nx, ny);
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -230,6 +235,28 @@ export function PhysicalPvcIdCard({
       privateCard={card.privateCard}
       previewDraft={previewDraft}
       cain={card.cainCard}
+    />
+  ) : card.cocCard ? (
+    <CocInvestigatorIdCard
+      sheetId={sheet.id}
+      name={card.name}
+      subtitle={card.subtitle}
+      serial={card.serial}
+      portraitUrl={card.portraitUrl}
+      privateCard={card.privateCard}
+      previewDraft={previewDraft}
+      coc={card.cocCard}
+    />
+  ) : card.dndCard ? (
+    <DndGuildIdCard
+      ref={dndTiltRef}
+      sheetId={sheet.id}
+      name={card.name}
+      serial={card.serial}
+      portraitUrl={card.portraitUrl}
+      privateCard={card.privateCard}
+      previewDraft={previewDraft}
+      dnd={card.dndCard}
     />
   ) : (
     <article

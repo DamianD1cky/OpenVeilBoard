@@ -6,6 +6,20 @@ import {
   mergeCainIdCardIntoCoreRecord,
   type CainIdCardDraft,
 } from "./cainIdCard.ts";
+import {
+  areCocIdCardDraftsEqual,
+  extractSavedCocIdCard,
+  mergeCocIdCardIntoCoreData,
+  mergeCocIdCardIntoCoreRecord,
+  type CocIdCardDraft,
+} from "./cocIdCard.ts";
+import {
+  areDndIdCardDraftsEqual,
+  extractSavedDndIdCard,
+  mergeDndIdCardIntoCoreData,
+  mergeDndIdCardIntoCoreRecord,
+  type DndIdCardDraft,
+} from "./dndIdCard.ts";
 
 export interface CoreDraftFields {
   name: string;
@@ -13,6 +27,8 @@ export interface CoreDraftFields {
   threatTag: string;
   intro: string;
   cainIdCard?: CainIdCardDraft;
+  cocIdCard?: CocIdCardDraft;
+  dndIdCard?: DndIdCardDraft;
 }
 
 function readString(value: unknown): string {
@@ -22,6 +38,10 @@ function readString(value: unknown): string {
 export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
   const cainIdCard =
     sheet.kind === "pc" ? extractSavedCainIdCard(sheet) : undefined;
+  const cocIdCard =
+    sheet.kind === "pc" ? extractSavedCocIdCard(sheet) : undefined;
+  const dndIdCard =
+    sheet.kind === "pc" ? extractSavedDndIdCard(sheet) : undefined;
   if (sheet.visibility === "gm_only") {
     const secretCore = sheet.secretOverlay?.secretCore ?? {};
     return {
@@ -30,6 +50,8 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
       threatTag: readString(secretCore.threatTag),
       intro: readString(secretCore.intro),
       ...(cainIdCard ? { cainIdCard } : {}),
+      ...(cocIdCard ? { cocIdCard } : {}),
+      ...(dndIdCard ? { dndIdCard } : {}),
     };
   }
   return {
@@ -38,6 +60,8 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
     threatTag: readString(sheet.coreData.threatTag),
     intro: readString(sheet.coreData.intro),
     ...(cainIdCard ? { cainIdCard } : {}),
+    ...(cocIdCard ? { cocIdCard } : {}),
+    ...(dndIdCard ? { dndIdCard } : {}),
   };
 }
 
@@ -63,6 +87,18 @@ export function hasCoreDraftChanges(
       return true;
     }
   }
+  if (sheet.kind === "pc" && draft.cocIdCard) {
+    const savedCoc = saved.cocIdCard ?? extractSavedCocIdCard(sheet);
+    if (!areCocIdCardDraftsEqual(draft.cocIdCard, savedCoc)) {
+      return true;
+    }
+  }
+  if (sheet.kind === "pc" && draft.dndIdCard) {
+    const savedDnd = saved.dndIdCard ?? extractSavedDndIdCard(sheet);
+    if (!areDndIdCardDraftsEqual(draft.dndIdCard, savedDnd)) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -77,7 +113,7 @@ export function buildPhysicalPreviewSheet(
   if (sheet.visibility === "gm_only") {
     const prevSecretCore = sheet.secretOverlay?.secretCore ?? {};
     const fallbackName = readString(prevSecretCore.name).trim() || sheet.name;
-    const nextSecretCore = mergeCainIdCardIntoCoreRecord(
+    const withCain = mergeCainIdCardIntoCoreRecord(
       {
         ...prevSecretCore,
         name: trimmedName || fallbackName,
@@ -86,6 +122,16 @@ export function buildPhysicalPreviewSheet(
       },
       sheet.kind,
       draft.cainIdCard,
+    );
+    const withCoc = mergeCocIdCardIntoCoreRecord(
+      withCain,
+      sheet.kind,
+      draft.cocIdCard,
+    );
+    const nextSecretCore = mergeDndIdCardIntoCoreRecord(
+      withCoc,
+      sheet.kind,
+      draft.dndIdCard,
     );
     if (
       sheet.kind === "danger" ||
@@ -106,7 +152,7 @@ export function buildPhysicalPreviewSheet(
     };
   }
 
-  const nextCoreData: SheetCoreData = mergeCainIdCardIntoCoreData(
+  const coreWithCain: SheetCoreData = mergeCainIdCardIntoCoreData(
     {
       ...sheet.coreData,
       subtitle: trimmedSubtitle,
@@ -114,6 +160,16 @@ export function buildPhysicalPreviewSheet(
     },
     sheet.kind,
     draft.cainIdCard,
+  );
+  const coreWithCoc: SheetCoreData = mergeCocIdCardIntoCoreData(
+    coreWithCain,
+    sheet.kind,
+    draft.cocIdCard,
+  );
+  const nextCoreData: SheetCoreData = mergeDndIdCardIntoCoreData(
+    coreWithCoc,
+    sheet.kind,
+    draft.dndIdCard,
   );
   if (
     sheet.kind === "danger" ||
