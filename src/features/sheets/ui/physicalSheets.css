@@ -85,6 +85,7 @@
   display: block;
   width: 100%;
   perspective: 920px;
+  text-shadow: none;
 }
 
 :root:not([data-terminal-mode]) .phys-id-tilt-body {
