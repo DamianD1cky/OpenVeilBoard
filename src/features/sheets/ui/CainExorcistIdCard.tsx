@@ -11,6 +11,8 @@ import {
 } from "react";
 import {
   CAIN_OBSIDIAN_SUBSTRATE_LAYOUT,
+  CAIN_CATEGORIES,
+  getCainCategoryLevel,
   type ResolvedCainIdCard,
 } from "../domain/cainIdCard";
 import {
@@ -41,21 +43,12 @@ interface CainVerticalBarcodeRect {
   height: number;
 }
 
-const OBSIDIAN_ROMAN_PROPS = {
-  x: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanX,
-  y: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanY,
-  textAnchor: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanAnchor,
-  fontFamily: "'CAIN Display','Noto Serif Display','Times New Roman',serif",
-  fontSize: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanFontSize,
-  fontWeight: 400,
-  letterSpacing: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanLetterSpacing,
-};
 const OBSIDIAN_WORD_SPACING: Record<number, number> = {
-  4: 84,
-  5: 66,
-  6: 45,
-  7: 28,
-  8: 15,
+  4: 74,
+  5: 58,
+  6: 44,
+  7: 34,
+  8: 26,
 };
 
 function buildCainBarcode(serial: string): CainBarcodeRect[] {
@@ -339,18 +332,22 @@ export const CainExorcistIdCard = forwardRef<
   );
 
   const obsidianWord = blasphemy.en;
-  const obsidianZhFirst = blasphemy.zh[0] ?? "";
-  const obsidianZhSecond = blasphemy.zh[1] ?? "";
+  const categoryLevel = getCainCategoryLevel(cain.category);
 
   if (isObsidian) {
     const {
       frameLeft,
       frameRight,
+      frameTop,
+      frameBottom,
       dividerX,
+      zhCenterX,
+      zhY,
       zhFontSize,
-      zhX,
-      zhFirstY,
-      zhSecondY,
+      zhLetterSpacing,
+      wordCenterX,
+      wordY,
+      wordFontSize,
     } = CAIN_OBSIDIAN_SUBSTRATE_LAYOUT;
     return (
       <div
@@ -398,10 +395,10 @@ export const CainExorcistIdCard = forwardRef<
             aria-hidden="true"
           >
             <g fill="none" stroke="#a6aebc" strokeWidth="0.6" opacity="0.065">
-              <line x1={frameLeft} y1="36" x2={frameRight} y2="36" />
-              <line x1={frameLeft} y1="595" x2={frameRight} y2="595" />
-              <line x1={frameLeft} y1="36" x2={frameLeft} y2="595" />
-              <line x1={frameRight} y1="36" x2={frameRight} y2="595" />
+              <line x1={frameLeft} y1={frameTop} x2={frameRight} y2={frameTop} />
+              <line x1={frameLeft} y1={frameBottom} x2={frameRight} y2={frameBottom} />
+              <line x1={frameLeft} y1={frameTop} x2={frameLeft} y2={frameBottom} />
+              <line x1={frameRight} y1={frameTop} x2={frameRight} y2={frameBottom} />
             </g>
           </svg>
 
@@ -419,9 +416,9 @@ export const CainExorcistIdCard = forwardRef<
                 x2="100%"
                 y2="100%"
               >
-                <stop offset="0%" stopColor="#1a1d24" stopOpacity="0.9" />
-                <stop offset="50%" stopColor="#0f1116" stopOpacity="0.84" />
-                <stop offset="100%" stopColor="#181b21" stopOpacity="0.9" />
+                <stop offset="0%" stopColor="#2b313e" stopOpacity="0.92" />
+                <stop offset="50%" stopColor="#1b1f29" stopOpacity="0.88" />
+                <stop offset="100%" stopColor="#262c38" stopOpacity="0.92" />
               </linearGradient>
               <linearGradient
                 ref={subShineRef}
@@ -432,13 +429,13 @@ export const CainExorcistIdCard = forwardRef<
                 y2="100%"
                 gradientUnits="userSpaceOnUse"
               >
-                <stop offset="0%" stopColor="#b8c0cd" stopOpacity="0.05" />
-                <stop offset="38%" stopColor="#b8c0cd" stopOpacity="0.09" />
-                <stop offset="48%" stopColor="#d2d8e2" stopOpacity="0.17" />
-                <stop offset="50%" stopColor="#e4e8ef" stopOpacity="0.22" />
-                <stop offset="54%" stopColor="#b8c0cd" stopOpacity="0.11" />
-                <stop offset="64%" stopColor="#b8c0cd" stopOpacity="0.06" />
-                <stop offset="100%" stopColor="#b8c0cd" stopOpacity="0.05" />
+                <stop offset="0%" stopColor="#c4cddc" stopOpacity="0.22" />
+                <stop offset="38%" stopColor="#cbd4e2" stopOpacity="0.3" />
+                <stop offset="48%" stopColor="#e3e8f2" stopOpacity="0.48" />
+                <stop offset="50%" stopColor="#f5f8fc" stopOpacity="0.6" />
+                <stop offset="54%" stopColor="#cdd6e4" stopOpacity="0.34" />
+                <stop offset="64%" stopColor="#c4cddc" stopOpacity="0.24" />
+                <stop offset="100%" stopColor="#c4cddc" stopOpacity="0.22" />
               </linearGradient>
               <linearGradient
                 ref={subVarnishRef}
@@ -451,9 +448,9 @@ export const CainExorcistIdCard = forwardRef<
               >
                 <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
                 <stop offset="42%" stopColor="#ffffff" stopOpacity="0" />
-                <stop offset="48%" stopColor="#dfe5ef" stopOpacity="0.055" />
-                <stop offset="50.5%" stopColor="#ffffff" stopOpacity="0.095" />
-                <stop offset="54%" stopColor="#dfe5ef" stopOpacity="0.04" />
+                <stop offset="48%" stopColor="#dfe5ef" stopOpacity="0.095" />
+                <stop offset="50.5%" stopColor="#ffffff" stopOpacity="0.165" />
+                <stop offset="54%" stopColor="#dfe5ef" stopOpacity="0.075" />
                 <stop offset="60%" stopColor="#ffffff" stopOpacity="0" />
                 <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
               </linearGradient>
@@ -464,8 +461,8 @@ export const CainExorcistIdCard = forwardRef<
                 x2="100%"
                 y2="0%"
               >
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.26" />
-                <stop offset="32%" stopColor="#ffffff" stopOpacity="0.32" />
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.52" />
+                <stop offset="34%" stopColor="#ffffff" stopOpacity="0.58" />
                 <stop offset="46%" stopColor="#ffffff" stopOpacity="1" />
                 <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
               </linearGradient>
@@ -497,135 +494,66 @@ export const CainExorcistIdCard = forwardRef<
                 opacity="0.76"
               />
             </g>
-            <g>
-              <text
-                {...OBSIDIAN_ROMAN_PROPS}
-                fill={`url(#${subFillId})`}
-                stroke={`url(#${subShineId})`}
-                strokeWidth="1.15"
-              >
-                {blasphemy.roman}
-              </text>
-              <text {...OBSIDIAN_ROMAN_PROPS} fill={`url(#${subVarnishId})`}>
-                {blasphemy.roman}
-              </text>
+            <g mask={`url(#${wordMaskId})`}>
               <g
-                mask={`url(#${wordMaskId})`}
-                textAnchor="middle"
-                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
-                fontSize="104"
-                fontWeight="700"
-                letterSpacing={OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 16}
-              >
-                <text
-                  x="500"
-                  y="560"
-                  fill={`url(#${subFillId})`}
-                  stroke={`url(#${subShineId})`}
-                  strokeWidth="1.0"
-                >
-                  {obsidianWord}
-                </text>
-                <text x="500" y="560" fill={`url(#${subVarnishId})`}>
-                  {obsidianWord}
-                </text>
-              </g>
-              <g
+                data-obs-substrate-zh="true"
                 fontFamily="'Noto Serif CJK SC','Songti SC','SimSun',serif"
                 fontWeight="700"
                 fontSize={zhFontSize}
                 textAnchor="middle"
+                letterSpacing={zhLetterSpacing}
               >
                 <text
-                  x={zhX}
-                  y={zhFirstY}
+                  x={zhCenterX + zhLetterSpacing * 0.5}
+                  y={zhY}
                   fill={`url(#${subFillId})`}
                   stroke={`url(#${subShineId})`}
-                  strokeWidth="0.95"
+                  strokeWidth="1.65"
                 >
-                  {obsidianZhFirst}
+                  {blasphemy.zh}
                 </text>
                 <text
-                  x={zhX}
-                  y={zhSecondY}
-                  fill={`url(#${subFillId})`}
-                  stroke={`url(#${subShineId})`}
-                  strokeWidth="0.95"
+                  x={zhCenterX + zhLetterSpacing * 0.5}
+                  y={zhY}
+                  fill={`url(#${subVarnishId})`}
                 >
-                  {obsidianZhSecond}
-                </text>
-                <text x={zhX} y={zhFirstY} fill={`url(#${subVarnishId})`}>
-                  {obsidianZhFirst}
-                </text>
-                <text x={zhX} y={zhSecondY} fill={`url(#${subVarnishId})`}>
-                  {obsidianZhSecond}
+                  {blasphemy.zh}
                 </text>
               </g>
-            </g>
-            <g>
-              <rect
-                x="484"
-                y="48.5"
-                width="5"
-                height="5"
-                transform="rotate(45 486.5 51)"
-                fill={obsidianPlate.accent}
-                opacity="0.74"
+              <line
+                x1={frameLeft + 18}
+                y1={wordY - wordFontSize - 10}
+                x2={frameRight - 18}
+                y2={wordY - wordFontSize - 10}
+                stroke="#cbd4e2"
+                strokeWidth="0.7"
+                opacity="0.16"
               />
-              <text
-                x="499"
-                y="55"
-                fontFamily="'CAIN Serif','Noto Serif','Times New Roman',serif"
-                fontSize="11.5"
+              <g
+                data-obs-substrate-en="true"
+                textAnchor="middle"
+                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
+                fontSize={wordFontSize}
                 fontWeight="700"
-                letterSpacing="3.2"
-                fill="#d9dfe8"
-                opacity="0.72"
+                letterSpacing={OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 16}
               >
-                {`NO.${blasphemy.code} · ${blasphemy.roman}`}
-              </text>
-              <line
-                x1="484"
-                y1="64"
-                x2="590"
-                y2="64"
-                stroke="#c8d0dc"
-                strokeWidth="0.75"
-                opacity="0.2"
-              />
-              <line
-                x1="484"
-                y1="64"
-                x2="512"
-                y2="64"
-                stroke={obsidianPlate.accent}
-                strokeWidth="1.2"
-                opacity="0.55"
-              />
-              <text
-                x="484"
-                y="81"
-                fontFamily="'Noto Serif CJK SC','Songti SC','SimSun',serif"
-                fontSize="13.5"
-                fontWeight="600"
-                letterSpacing="1.5"
-                fill="#d6dce6"
-                opacity="0.58"
-              >
-                {blasphemy.zh}
-              </text>
-              <text
-                x="520"
-                y="80.5"
-                fontFamily="'CAIN Serif','Noto Serif','Times New Roman',serif"
-                fontSize="10"
-                fontWeight="400"
-                letterSpacing="1.5"
-                fill="#9aa3b4"
-                opacity="0.58"
-              >
-                {obsidianWord}
-              </text>
+                <text
+                  x={wordCenterX + (OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 16) * 0.5}
+                  y={wordY}
+                  fill={`url(#${subFillId})`}
+                  stroke={`url(#${subShineId})`}
+                  strokeWidth="0.95"
+                >
+                  {obsidianWord}
+                </text>
+                <text
+                  x={wordCenterX + (OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 16) * 0.5}
+                  y={wordY}
+                  fill={`url(#${subVarnishId})`}
+                >
+                  {obsidianWord}
+                </text>
+              </g>
             </g>
           </svg>
 
@@ -659,6 +587,29 @@ export const CainExorcistIdCard = forwardRef<
               <small>EXORCIST REGISTRY</small>
             </div>
           </header>
+
+          <div className="cain-obs-top-right">
+            <div
+              className="cain-obs-cat"
+              aria-label={`能级 CAT ${cain.category}（${categoryLevel}/7）`}
+            >
+              <div className="cain-obs-cat-head">
+                <span>CAT</span>
+                <b>{cain.category}</b>
+              </div>
+              <div className="cain-obs-cat-meter" aria-hidden="true">
+                {CAIN_CATEGORIES.map((tier, index) => (
+                  <span
+                    key={tier}
+                    className={index < categoryLevel ? "is-active" : undefined}
+                  />
+                ))}
+              </div>
+            </div>
+            <b className="cain-obs-castle">
+              <i>c</i> CASTLE
+            </b>
+          </div>
 
           <div className="cain-obs-accent-bar" aria-hidden="true" />
 
@@ -728,10 +679,6 @@ export const CainExorcistIdCard = forwardRef<
               <span>XID</span>
               <strong title={sheetId}>{serial}</strong>
             </div>
-          </div>
-
-          <div className="cain-obs-micro-footer" aria-hidden="true">
-            {`CASTLE · BLSPH-${blasphemy.code}`}
           </div>
 
           <div className="cain-obs-grain" aria-hidden="true" />
@@ -808,6 +755,15 @@ export const CainExorcistIdCard = forwardRef<
             width="380"
             height="390"
           />
+          <text
+            className="cain-spiro-zh"
+            x={500 + 110 * 0.5}
+            y="430"
+            textAnchor="middle"
+            letterSpacing="110"
+          >
+            {blasphemy.zh}
+          </text>
         </svg>
 
         <header className="cain-cap">
@@ -865,12 +821,6 @@ export const CainExorcistIdCard = forwardRef<
             <span>XID</span>
             <b className="cain-serial" title={sheetId}>
               {serial}
-            </b>
-          </div>
-          <div className="cain-row">
-            <span>AGND</span>
-            <b className="cain-agenda" title={cain.agenda || undefined}>
-              {cain.agenda || "—"}
             </b>
           </div>
           <div className="cain-blasphemy">
