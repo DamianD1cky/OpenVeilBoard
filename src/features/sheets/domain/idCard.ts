@@ -1,5 +1,7 @@
 import type { SheetEnvelope, SheetKind, SheetRole } from "./types.ts";
 import { resolveCainIdCard } from "./cainIdCard.ts";
+import { resolveCocIdCard } from "./cocIdCard.ts";
+import { resolveDndIdCard } from "./dndIdCard.ts";
 
 export const ID_CARD_KINDS: Record<
   SheetKind,
@@ -68,6 +70,9 @@ export function getIdCardIdentity(sheet: SheetEnvelope) {
               left.id.localeCompare(right.id),
           )
       : [];
+  const cainCard = resolveCainIdCard(sheet);
+  const cocCard = cainCard ? null : resolveCocIdCard(sheet);
+  const dndCard = cainCard || cocCard ? null : resolveDndIdCard(sheet);
   return {
     name: privateCard ? text(core.name).trim() || sheet.name : sheet.name,
     portraitUrl: privateCard
@@ -79,7 +84,9 @@ export function getIdCardIdentity(sheet: SheetEnvelope) {
     serial: registrationNumber(sheet.id),
     attributes,
     privateCard,
-    cainCard: resolveCainIdCard(sheet),
+    cainCard,
+    cocCard,
+    dndCard,
     ...ID_CARD_KINDS[sheet.kind],
   };
 }

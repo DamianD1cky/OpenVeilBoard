@@ -1,0 +1,1935 @@
+/* ==========================================================================
+   CoC 7e & D&D 2024 PVC ID Cards & Paper Form Controls (Physical Tabletop ONLY)
+   Strictly scoped to :root:not([data-terminal-mode]) — ZERO terminal leakage.
+   ========================================================================== */
+
+:root:not([data-terminal-mode]) .trpg-id-shell {
+  --trpg-mono: "SFMono-Regular", Consolas, "Liberation Mono", "Noto Sans Mono",
+    monospace;
+  --trpg-serif: "CAIN Serif", "Times New Roman", "Noto Serif CJK SC",
+    "Songti SC", Georgia, serif;
+  --trpg-display: "CAIN Display", "Noto Serif Display", "Times New Roman",
+    Georgia, serif;
+  --trpg-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 85.6 / 54;
+  container-type: inline-size;
+  user-select: none;
+  text-align: left;
+}
+
+:root:not([data-terminal-mode]) .trpg-card-scuff {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background:
+    repeating-linear-gradient(
+      -28deg,
+      rgba(255, 255, 255, 0.08) 0 1px,
+      transparent 1px 17px
+    ),
+    radial-gradient(
+      circle at 18% 14%,
+      rgba(255, 255, 255, 0.16),
+      transparent 44%
+    );
+  opacity: 0.28;
+  mix-blend-mode: soft-light;
+}
+
+:root:not([data-terminal-mode]) .trpg-card-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  background: linear-gradient(
+      116deg,
+      transparent 30%,
+      rgba(255, 255, 255, 0.24) 46%,
+      rgba(255, 255, 255, 0.44) 50%,
+      rgba(255, 255, 255, 0.14) 54%,
+      transparent 68%
+    )
+    var(--phys-glare-pos, 24%) var(--phys-glare-y, 50%) / 240% 180%;
+  opacity: 0.18;
+  mix-blend-mode: screen;
+  transition: opacity 0.24s ease;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .trpg-card-glare {
+  opacity: 0.56;
+}
+
+/* ==========================================================================
+   CARD 1: CoC 7th Edition Investigator PVC Card (1920s Archive & Modern)
+   ========================================================================== */
+
+:root:not([data-terminal-mode]) .coc-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 2.96cqw;
+  overflow: hidden;
+  font-family: var(--trpg-sans);
+  transition: box-shadow 0.28s ease;
+}
+
+:root:not([data-terminal-mode]) .coc-card--1920s {
+  background: linear-gradient(
+    120deg,
+    #efe6cf 0%,
+    #f6efe0 26%,
+    #e4d7ba 62%,
+    #d9c9a6 100%
+  );
+  color: #241c13;
+  box-shadow:
+    inset 1px 1px 1px #fffdf6,
+    inset 0 -1px 2px rgba(58, 42, 22, 0.34),
+    0 1px 0.4px #948263,
+    0 2px 0 #cfc09f,
+    0 3px 0 #7b694c,
+    0 6px 10px rgba(0, 0, 0, 0.44),
+    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 22px rgba(0, 0, 0, 0.38);
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern {
+  background: linear-gradient(
+    120deg,
+    #e7edf2 0%,
+    #f5f8fb 24%,
+    #d4dfe8 62%,
+    #c4d1dc 100%
+  );
+  color: #14202b;
+  box-shadow:
+    inset 1px 1px 1px #ffffff,
+    inset 0 -1px 2px rgba(18, 35, 52, 0.28),
+    0 1px 0.4px #8594a3,
+    0 2px 0 #cbd5de,
+    0 3px 0 #6e7d8c,
+    0 6px 10px rgba(0, 0, 0, 0.42),
+    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 22px rgba(0, 0, 0, 0.36);
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .coc-card--1920s {
+  box-shadow:
+    inset 1px 1px 1px #fffdf6,
+    inset 0 -1px 2px rgba(58, 42, 22, 0.26),
+    0 1px 0 #948263,
+    0 2px 0 #cfc09f,
+    0 3px 0 #66573e,
+    0 12px 18px rgba(0, 0, 0, 0.46),
+    var(--phys-shadow-x, 3px) 24px 38px rgba(0, 0, 0, 0.34);
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .coc-card--modern {
+  box-shadow:
+    inset 1px 1px 1px #ffffff,
+    inset 0 -1px 2px rgba(18, 35, 52, 0.22),
+    0 1px 0 #8594a3,
+    0 2px 0 #cbd5de,
+    0 3px 0 #5b6a78,
+    0 12px 18px rgba(0, 0, 0, 0.44),
+    var(--phys-shadow-x, 3px) 24px 38px rgba(0, 0, 0, 0.32);
+}
+
+:root:not([data-terminal-mode]) .coc-card--draft::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px rgba(140, 32, 26, 0.65);
+  pointer-events: none;
+  z-index: 8;
+}
+
+:root:not([data-terminal-mode]) .coc-guilloche {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root:not([data-terminal-mode]) .coc-modern-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    linear-gradient(rgba(30, 80, 115, 0.055) 1px, transparent 1px) 0 0 / 2.8cqw
+      2.8cqw,
+    linear-gradient(90deg, rgba(30, 80, 115, 0.055) 1px, transparent 1px) 0 0 /
+      2.8cqw 2.8cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-modern-holo {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 2.1%;
+  background: linear-gradient(
+    180deg,
+    #77c5de 0%,
+    #eef6fa 22%,
+    #a4b7d6 45%,
+    #d9f0e8 68%,
+    #79a7c7 100%
+  );
+  opacity: 0.72;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .coc-head {
+  position: absolute;
+  top: 5%;
+  left: 4.3%;
+  right: 4.3%;
+  height: 15.2%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5cqw;
+  border-bottom: 0.34cqw solid currentColor;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .coc-card--1920s .coc-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.82cqw;
+  height: 0.14cqw;
+  background: #4e3b24;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-head {
+  border-bottom-color: #1c4e6b;
+}
+
+:root:not([data-terminal-mode]) .coc-brand {
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .coc-elder-img {
+  width: 5.8cqw;
+  height: 5.8cqw;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1.5px rgba(56, 36, 12, 0.45));
+}
+
+:root:not([data-terminal-mode]) .coc-elder-img--modern {
+  filter: grayscale(1) brightness(0.46) sepia(1) hue-rotate(166deg)
+    saturate(3.2);
+}
+
+:root:not([data-terminal-mode]) .coc-official-logo {
+  height: 6.4cqw;
+  width: auto;
+  object-fit: contain;
+  margin-left: auto;
+  margin-right: 0.6cqw;
+  opacity: 0.88;
+  filter: drop-shadow(0 1px 1px rgba(42, 28, 10, 0.42));
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .coc-archival-etching {
+  position: absolute;
+  right: 2%;
+  bottom: 10%;
+  width: 54%;
+  height: auto;
+  opacity: 0.068;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: 0;
+  filter: sepia(0.75) contrast(1.1);
+}
+
+:root:not([data-terminal-mode]) .coc-brand-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .coc-brand-titles b {
+  font: 900 3.25cqw/1.05 var(--trpg-serif);
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-brand-titles b {
+  font-family: var(--trpg-sans);
+  letter-spacing: 0.12em;
+}
+
+:root:not([data-terminal-mode]) .coc-brand-titles small {
+  font: 700 1.28cqw/1.2 var(--trpg-mono);
+  letter-spacing: 0.14em;
+  opacity: 0.72;
+  margin-top: 0.25cqw;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-era-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0.65cqw 1.4cqw;
+  background: #2c2116;
+  color: #f4ebd8;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-era-pill {
+  background: #143f59;
+  color: #eef5fa;
+  border-radius: 0.5cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-era-pill strong {
+  font: 700 2.05cqw/1 var(--trpg-mono);
+  letter-spacing: 0.1em;
+}
+
+:root:not([data-terminal-mode]) .coc-era-pill span {
+  font: 600 1.2cqw/1.15 var(--trpg-mono);
+  letter-spacing: 0.08em;
+  opacity: 0.82;
+  margin-top: 0.25cqw;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-photo {
+  position: absolute;
+  left: 4.3%;
+  top: 24%;
+  width: 24.8%;
+  height: 55.6%;
+  padding: 0.6cqw;
+  border: 0.22cqw solid #3d2e1e;
+  background: #f5edd9;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  box-sizing: border-box;
+  overflow: hidden;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-photo {
+  border-color: #1e4d69;
+  background: #edf3f7;
+}
+
+:root:not([data-terminal-mode]) .coc-photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  filter: sepia(0.32) contrast(1.06) brightness(0.96);
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-photo-img {
+  filter: saturate(0.84) contrast(1.05);
+}
+
+:root:not([data-terminal-mode]) .coc-photo-fallback {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #dfd2b6 0%, #bfae8a 100%);
+  color: #5b482e;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-photo-fallback {
+  background: linear-gradient(180deg, #cdd9e3 0%, #98aab9 100%);
+  color: #264860;
+}
+
+:root:not([data-terminal-mode]) .coc-photo-fallback svg {
+  width: 78%;
+  height: 82%;
+  opacity: 0.65;
+}
+
+:root:not([data-terminal-mode]) .coc-photo-fallback span {
+  position: absolute;
+  top: 7%;
+  font: 700 1.45cqw var(--trpg-mono);
+  letter-spacing: 0.16em;
+  opacity: 0.72;
+}
+
+:root:not([data-terminal-mode]) .coc-photo-corner {
+  position: absolute;
+  width: 2.2cqw;
+  height: 2.2cqw;
+  pointer-events: none;
+  z-index: 3;
+}
+
+:root:not([data-terminal-mode]) .coc-card--1920s .coc-photo-corner--tl {
+  top: 0.35cqw;
+  left: 0.35cqw;
+  background: linear-gradient(135deg, #4b3924 50%, transparent 51%);
+}
+
+:root:not([data-terminal-mode]) .coc-card--1920s .coc-photo-corner--br {
+  bottom: 0.35cqw;
+  right: 0.35cqw;
+  background: linear-gradient(-45deg, #4b3924 50%, transparent 51%);
+}
+
+:root:not([data-terminal-mode]) .coc-seal {
+  position: absolute;
+  top: 65%;
+  left: 17.6%;
+  width: 12.6%;
+  transform: rotate(-16deg);
+  color: #6b241d;
+  mix-blend-mode: multiply;
+  opacity: 0.88;
+  z-index: 3;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .coc-seal svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-seal {
+  color: #19587a;
+  opacity: 0.68;
+}
+
+:root:not([data-terminal-mode]) .coc-body {
+  position: absolute;
+  left: 31.8%;
+  right: 4.3%;
+  top: 23.4%;
+  bottom: 13.5%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.05cqw;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .coc-id-block {
+  border-bottom: 0.14cqw solid rgba(45, 34, 21, 0.38);
+  padding-bottom: 0.65cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-id-block {
+  border-bottom-color: rgba(25, 76, 108, 0.32);
+}
+
+:root:not([data-terminal-mode]) .coc-name-row {
+  display: flex;
+  align-items: baseline;
+  gap: 1.3cqw;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .coc-name-zh {
+  font: 900 4.65cqw/1.08 var(--trpg-serif);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-name-zh {
+  font-family: var(--trpg-sans);
+}
+
+:root:not([data-terminal-mode]) .coc-name-en {
+  font: 700 1.8cqw/1 var(--trpg-mono);
+  letter-spacing: 0.05em;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .coc-sub-row {
+  margin-top: 0.45cqw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+  font: 600 1.55cqw/1.15 var(--trpg-mono);
+  opacity: 0.86;
+}
+
+:root:not([data-terminal-mode]) .coc-sub-row span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .coc-pools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-pool-box {
+  background: rgba(45, 34, 21, 0.065);
+  border: 0.14cqw solid rgba(45, 34, 21, 0.34);
+  padding: 0.55cqw 0.75cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-pool-box {
+  background: rgba(20, 66, 94, 0.07);
+  border-color: rgba(20, 66, 94, 0.28);
+  border-radius: 0.4cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-pool-box--san {
+  border-color: rgba(140, 32, 26, 0.52);
+  background: rgba(140, 32, 26, 0.075);
+}
+
+:root:not([data-terminal-mode]) .coc-pool-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 1.25cqw/1 var(--trpg-mono);
+  letter-spacing: 0.05em;
+  opacity: 0.76;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-pool-val {
+  font: 800 2.55cqw/1.05 var(--trpg-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root:not([data-terminal-mode]) .coc-pool-val small {
+  font-size: 1.45cqw;
+  font-weight: 600;
+  opacity: 0.65;
+}
+
+:root:not([data-terminal-mode]) .coc-stats-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65cqw 1cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-stat-cell {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 0.1cqw solid rgba(45, 34, 21, 0.24);
+  padding: 0.2cqw 0.15cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-stat-cell {
+  border-bottom-color: rgba(20, 66, 94, 0.22);
+}
+
+:root:not([data-terminal-mode]) .coc-stat-cell span {
+  font: 700 1.32cqw/1 var(--trpg-mono);
+  opacity: 0.68;
+}
+
+:root:not([data-terminal-mode]) .coc-stat-cell strong {
+  font: 800 2.08cqw/1 var(--trpg-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root:not([data-terminal-mode]) .coc-stat-cell em {
+  font-style: normal;
+  font: 600 1.15cqw/1 var(--trpg-mono);
+  opacity: 0.58;
+}
+
+:root:not([data-terminal-mode]) .coc-combat-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+  padding: 0.5cqw 1cqw;
+  background: rgba(36, 28, 19, 0.88);
+  color: #f4ebd8;
+  font: 700 1.48cqw/1 var(--trpg-mono);
+  letter-spacing: 0.06em;
+}
+
+:root:not([data-terminal-mode]) .coc-card--modern .coc-combat-bar {
+  background: #143347;
+  color: #e6f2fa;
+  border-radius: 0.35cqw;
+}
+
+:root:not([data-terminal-mode]) .coc-footer {
+  position: absolute;
+  left: 4.3%;
+  right: 4.3%;
+  bottom: 4.2%;
+  height: 7.4%;
+  border-top: 0.18cqw solid currentColor;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.4cqw;
+  padding-top: 0.6cqw;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .coc-barcode {
+  width: 26%;
+  height: 2.9cqw;
+  opacity: 0.85;
+}
+
+:root:not([data-terminal-mode]) .coc-foot-note {
+  font: 700 1.32cqw/1 var(--trpg-mono);
+  letter-spacing: 0.1em;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-foot-serial {
+  font: 700 1.65cqw/1 var(--trpg-mono);
+  letter-spacing: 0.11em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-stamp-overlay {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  padding: 0.55cqw 1.35cqw;
+  border: 0.36cqw solid currentColor;
+  border-radius: 0.5cqw;
+  text-align: center;
+  mix-blend-mode: multiply;
+  opacity: 0.8;
+  mask: repeating-linear-gradient(
+    152deg,
+    #000 0 3px,
+    rgba(0, 0, 0, 0.56) 3.4px,
+    rgba(0, 0, 0, 0.92) 4.2px
+  );
+  -webkit-mask: repeating-linear-gradient(
+    152deg,
+    #000 0 3px,
+    rgba(0, 0, 0, 0.56) 3.4px,
+    rgba(0, 0, 0, 0.92) 4.2px
+  );
+  box-shadow: inset 0 0 0 0.16cqw currentColor;
+}
+
+:root:not([data-terminal-mode]) .coc-stamp-overlay b {
+  display: block;
+  font: 900 2.35cqw/1.05 var(--trpg-serif);
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-stamp-overlay small {
+  display: block;
+  font: 800 1.15cqw/1.15 var(--trpg-mono);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-stamp--crimson {
+  color: #b6231e;
+}
+
+:root:not([data-terminal-mode]) .coc-stamp--blood {
+  color: #8c1414;
+}
+
+:root:not([data-terminal-mode]) .coc-stamp--ink {
+  color: #1f2226;
+}
+
+:root:not([data-terminal-mode]) .coc-stamp--hazard {
+  color: #9c1528;
+  background: rgba(182, 35, 30, 0.08);
+}
+
+/* ==========================================================================
+   CARD 2: D&D 2024 Adventurers' Guild PVC Card (Parchment & Obsidian Gold)
+   ========================================================================== */
+
+:root:not([data-terminal-mode]) .dnd-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 2.96cqw;
+  overflow: hidden;
+  font-family: var(--trpg-sans);
+  transition: box-shadow 0.28s ease;
+}
+
+:root:not([data-terminal-mode]) .dnd-card--parchment {
+  background: linear-gradient(
+    120deg,
+    #f3ecdc 0%,
+    #faf6ea 26%,
+    #e7dec8 62%,
+    #ddd1b5 100%
+  );
+  color: #1f1b15;
+  box-shadow:
+    inset 1px 1px 1px #fffef9,
+    inset 0 -1px 2px rgba(64, 48, 22, 0.3),
+    0 1px 0.4px #9b8862,
+    0 2px 0 #d9ccb0,
+    0 3px 0 #7f6d4a,
+    0 6px 10px rgba(0, 0, 0, 0.44),
+    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 22px rgba(0, 0, 0, 0.38);
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .dnd-card--parchment {
+  box-shadow:
+    inset 1px 1px 1px #fffef9,
+    inset 0 -1px 2px rgba(64, 48, 22, 0.22),
+    0 1px 0 #9b8862,
+    0 2px 0 #d9ccb0,
+    0 3px 0 #6b5b3c,
+    0 12px 18px rgba(0, 0, 0, 0.46),
+    var(--phys-shadow-x, 3px) 24px 38px rgba(0, 0, 0, 0.34);
+}
+
+:root:not([data-terminal-mode]) .dnd-card--parchment::after {
+  content: "";
+  position: absolute;
+  inset: 1.2cqw;
+  border: 0.14cqw solid rgba(112, 86, 42, 0.36);
+  border-radius: 2cqw;
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root:not([data-terminal-mode]) .dnd-card--draft::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px rgba(215, 180, 106, 0.72);
+  pointer-events: none;
+  z-index: 8;
+}
+
+:root:not([data-terminal-mode]) .dnd-guilloche {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-head {
+  position: absolute;
+  top: 4.8%;
+  left: 3.85%;
+  right: 3.85%;
+  height: 15.2%;
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  border-bottom: 0.36cqw solid #231e17;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .dnd-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -0.36cqw;
+  width: 24%;
+  height: 0.36cqw;
+  background: var(--dnd-print, #1a4a99);
+}
+
+:root:not([data-terminal-mode]) .dnd-guild-brand {
+  display: flex;
+  align-items: center;
+  gap: 1.3cqw;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-guild-brand svg {
+  width: 5.4cqw;
+  height: 5.4cqw;
+  color: var(--dnd-print, #1a4a99);
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-guild-title b {
+  display: block;
+  font: 900 3.2cqw/1.05 var(--trpg-serif);
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-guild-title small {
+  display: block;
+  font: 700 1.24cqw/1.2 var(--trpg-mono);
+  letter-spacing: 0.13em;
+  color: #5c4e36;
+  margin-top: 0.2cqw;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-head-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 1.1cqw;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-insp-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.55cqw;
+  padding: 0.65cqw 1.1cqw;
+  border: 0.16cqw solid rgba(112, 86, 42, 0.44);
+  border-radius: 0.5cqw;
+  font: 700 1.35cqw/1 var(--trpg-mono);
+  letter-spacing: 0.08em;
+  color: #6b5a3c;
+  background: rgba(255, 255, 255, 0.35);
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-insp-badge.is-lit {
+  background: linear-gradient(135deg, #f0c965, #c88d21);
+  color: #1f1606;
+  border-color: #9e6b12;
+  box-shadow: 0 0 10px rgba(232, 180, 56, 0.55);
+}
+
+:root:not([data-terminal-mode]) .dnd-lv-plate {
+  display: flex;
+  align-items: center;
+  gap: 0.85cqw;
+  background: #1d1a16;
+  color: #f6efe0;
+  padding: 0.65cqw 1.45cqw;
+  font: 700 1.7cqw/1 var(--trpg-mono);
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-lv-plate b {
+  font: 700 2.95cqw/1 var(--trpg-display);
+  color: #f1cb6e;
+}
+
+:root:not([data-terminal-mode]) .dnd-photo {
+  position: absolute;
+  left: 3.85%;
+  top: 24.4%;
+  width: 24.8%;
+  height: 55.2%;
+  padding: 0.55cqw;
+  border: 0.22cqw solid #3a2f1e;
+  background: #f8f2e2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  box-sizing: border-box;
+  overflow: hidden;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .dnd-photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+:root:not([data-terminal-mode]) .dnd-photo-fallback {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #e9dfc8 0%, #c4b18b 100%);
+  color: #5b492c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .dnd-photo-fallback svg {
+  width: 78%;
+  height: 82%;
+  opacity: 0.65;
+}
+
+:root:not([data-terminal-mode]) .dnd-photo-fallback span {
+  position: absolute;
+  top: 7%;
+  font: 700 1.45cqw var(--trpg-mono);
+  letter-spacing: 0.16em;
+  opacity: 0.72;
+}
+
+:root:not([data-terminal-mode]) .dnd-wax-seal {
+  position: absolute;
+  top: 64.5%;
+  left: 20.6%;
+  width: 11.4%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    var(--dnd-accent, #4e8be6),
+    var(--dnd-print, #1a4a99)
+  );
+  border: 0.24cqw solid rgba(255, 245, 224, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
+  display: grid;
+  place-items: center;
+  color: #fff8e8;
+  z-index: 3;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .dnd-icon-mask {
+  display: block;
+  width: 66%;
+  height: 66%;
+  background: currentColor;
+  mask-image: var(--icon-mask);
+  -webkit-mask-image: var(--icon-mask);
+  mask-size: contain;
+  -webkit-mask-size: contain;
+  mask-position: center;
+  -webkit-mask-position: center;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+}
+
+:root:not([data-terminal-mode]) .dnd-center {
+  position: absolute;
+  left: 31.4%;
+  width: 44.4%;
+  top: 24%;
+  bottom: 15.2%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.9cqw;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .dnd-name-block {
+  border-bottom: 0.14cqw solid rgba(40, 32, 20, 0.32);
+  padding-bottom: 0.55cqw;
+}
+
+:root:not([data-terminal-mode]) .dnd-name-top {
+  display: flex;
+  align-items: baseline;
+  gap: 1.1cqw;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-name-zh {
+  font: 900 4.35cqw/1.08 var(--trpg-serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .dnd-name-en {
+  font: 700 1.65cqw/1 var(--trpg-mono);
+  opacity: 0.74;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .dnd-align-tag {
+  margin-left: auto;
+  font: 700 1.35cqw/1 var(--trpg-mono);
+  padding: 0.28cqw 0.65cqw;
+  border: 0.12cqw solid rgba(40, 32, 20, 0.38);
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-meta-line {
+  margin-top: 0.4cqw;
+  font: 600 1.48cqw/1.2 var(--trpg-sans);
+  color: #4b402d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .dnd-class-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+  padding: 0.75cqw 1.15cqw;
+  background: var(--dnd-print, #1a4a99);
+  color: #fbf8ef;
+}
+
+:root:not([data-terminal-mode]) .dnd-class-band strong {
+  font: 900 2.22cqw/1 var(--trpg-display);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-class-band span {
+  font: 600 1.48cqw/1.1 var(--trpg-sans);
+  opacity: 0.92;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .dnd-class-band b {
+  font: 700 1.6cqw/1 var(--trpg-mono);
+  padding: 0.25cqw 0.65cqw;
+  background: rgba(0, 0, 0, 0.26);
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85cqw;
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell {
+  background: rgba(40, 32, 20, 0.065);
+  border: 0.14cqw solid rgba(40, 32, 20, 0.28);
+  padding: 0.5cqw 0.6cqw;
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell span {
+  display: block;
+  font: 700 1.18cqw/1 var(--trpg-mono);
+  opacity: 0.7;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell strong {
+  display: block;
+  margin-top: 0.28cqw;
+  font: 800 2.35cqw/1 var(--trpg-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root:not([data-terminal-mode]) .dnd-special-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+  font: 700 1.42cqw/1.1 var(--trpg-mono);
+  padding: 0.45cqw 0.8cqw;
+  background: rgba(255, 255, 255, 0.48);
+  border-left: 0.35cqw solid var(--dnd-print, #1a4a99);
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-emblem-plaque {
+  position: absolute;
+  right: 3.55%;
+  top: 23.6%;
+  width: 19.2%;
+  height: 56.4%;
+  background: radial-gradient(
+    ellipse 75% 75% at 50% 44%,
+    #25221d 0%,
+    #11100e 88%
+  );
+  box-shadow:
+    inset 0 0 0 0.16cqw rgba(216, 178, 104, 0.5),
+    0 2px 8px rgba(24, 18, 10, 0.28);
+  display: flex;
+  flex-direction: column;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .dnd-emblem-stage {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 0.45cqw 0.35cqw;
+  color: var(--dnd-accent, #4e8be6);
+  overflow: hidden;
+  min-height: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-class-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.62));
+}
+
+:root:not([data-terminal-mode]) .dnd-emblem-foot {
+  height: 14%;
+  background: var(--dnd-print, #1a4a99);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font: 700 1.32cqw/1 var(--trpg-mono);
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  padding: 0 0.3cqw;
+}
+
+:root:not([data-terminal-mode]) .dnd-footer {
+  position: absolute;
+  left: 3.85%;
+  right: 3.85%;
+  bottom: 4%;
+  height: 8.4%;
+  border-top: 0.2cqw solid #241f18;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+  padding-top: 0.5cqw;
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .dnd-ab-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.85cqw;
+}
+
+:root:not([data-terminal-mode]) .dnd-ab-pill {
+  display: flex;
+  align-items: baseline;
+  gap: 0.38cqw;
+  padding: 0.3cqw 0.65cqw;
+  background: rgba(35, 30, 22, 0.08);
+  border: 0.1cqw solid rgba(35, 30, 22, 0.24);
+  font: 700 1.35cqw/1 var(--trpg-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root:not([data-terminal-mode]) .dnd-ab-pill span {
+  opacity: 0.65;
+  font-size: 1.12cqw;
+}
+
+:root:not([data-terminal-mode]) .dnd-death-pips {
+  display: flex;
+  align-items: center;
+  gap: 0.6cqw;
+  font: 700 1.25cqw/1 var(--trpg-mono);
+  color: #544732;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-pip-dot {
+  display: inline-block;
+  width: 1.1cqw;
+  height: 1.1cqw;
+  border-radius: 50%;
+  border: 0.16cqw solid currentColor;
+  box-sizing: border-box;
+}
+
+:root:not([data-terminal-mode]) .dnd-pip-dot.is-pass {
+  background: #2c7a48;
+  border-color: #2c7a48;
+}
+
+:root:not([data-terminal-mode]) .dnd-pip-dot.is-fail {
+  background: #a8241d;
+  border-color: #a8241d;
+}
+
+/* ---------- D&D 2024 Obsidian Spot-UV & Gilded Relief ---------- */
+
+:root:not([data-terminal-mode]) .dnd-card--obsidian {
+  border-radius: 3.1cqw;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      ellipse 68% 84% at 24% 30%,
+      #1a1c24 0%,
+      #0e1015 52%,
+      #07080b 88%
+    ),
+    linear-gradient(132deg, #161820 0%, #0b0d11 44%, #07080b 100%);
+  color: #f3eee2;
+  box-shadow:
+    inset 1px 1px 1px rgba(236, 204, 132, 0.18),
+    inset -1px -1px 1.4px rgba(0, 0, 0, 0.94),
+    0 1px 0.3px #3d3627,
+    0 2px 0.25px #181611,
+    0 3px 0.3px #07080a,
+    0 8px 16px rgba(0, 0, 0, 0.86),
+    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 24px rgba(0, 0, 0, 0.64);
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .dnd-card--obsidian {
+  box-shadow:
+    inset 1px 1px 1px rgba(236, 204, 132, 0.24),
+    inset -1px -1px 1.4px rgba(0, 0, 0, 0.94),
+    0 1px 0.3px #4b412e,
+    0 2px 0.25px #181611,
+    0 3px 0.3px #07080a,
+    0 14px 22px rgba(0, 0, 0, 0.82),
+    var(--phys-shadow-x, 3px) 24px 40px rgba(0, 0, 0, 0.56);
+}
+
+:root:not([data-terminal-mode]) .dnd-card--obsidian::after {
+  content: "";
+  position: absolute;
+  inset: 1.35cqw;
+  border: 0.1cqw solid rgba(215, 180, 106, 0.22);
+  border-radius: 2cqw;
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-substrate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  transition: filter 0.3s ease;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .dnd-obs-substrate {
+  filter: brightness(1.09);
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-art-clip {
+  position: absolute;
+  inset: 0 0 0 46%;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-art-stage {
+  position: absolute;
+  right: 3.4%;
+  top: 6%;
+  height: 76.5%;
+  aspect-ratio: 0.685;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: contrast(1.04) saturate(1.06)
+    drop-shadow(0 10px 22px rgba(0, 0, 0, 0.85));
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-uv-spot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask-image: var(--dnd-uv-mask);
+  -webkit-mask-image: var(--dnd-uv-mask);
+  mask-size: contain;
+  -webkit-mask-size: contain;
+  mask-position: center;
+  -webkit-mask-position: center;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+  background: linear-gradient(
+      114deg,
+      transparent 33%,
+      rgba(248, 224, 152, 0.14) 41%,
+      rgba(255, 241, 198, 0.42) 44.8%,
+      rgba(255, 255, 255, 0.6) 46.2%,
+      rgba(235, 200, 118, 0.2) 49%,
+      transparent 55%
+    )
+    var(--dnd-uv-shine-active, 34%) var(--phys-glare-y, 50%) / 245% 180%;
+  mix-blend-mode: screen;
+  opacity: 0.14;
+  transition: opacity 0.26s ease;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .dnd-obs-uv-spot {
+  opacity: 0.48;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-class-crest {
+  position: absolute;
+  top: 40.5%;
+  left: 35.8%;
+  width: 9.2%;
+  aspect-ratio: 1;
+  border: 0.12cqw solid rgba(215, 180, 106, 0.36);
+  background: radial-gradient(
+    circle at 50% 40%,
+    rgba(215, 180, 106, 0.16),
+    rgba(14, 16, 22, 0.88)
+  );
+  display: grid;
+  place-items: center;
+  color: var(--dnd-gold-tint, #e8c77b);
+  z-index: 4;
+  pointer-events: none;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-head {
+  position: absolute;
+  left: 5%;
+  top: 4.8%;
+  width: 40%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding-bottom: 0.85cqw;
+  border-bottom: 0.12cqw solid rgba(215, 180, 106, 0.34);
+  z-index: 4;
+  box-sizing: border-box;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75cqw;
+  color: #e9c97f;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-brand svg {
+  width: 3cqw;
+  height: 3cqw;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-brand span {
+  font: 700 2.7cqw/0.9 var(--trpg-display);
+  letter-spacing: 0.08em;
+  background: linear-gradient(180deg, #fbf0cf 0%, #d8b262 60%, #9b772e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-head-sub {
+  text-align: right;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-head-sub b {
+  display: block;
+  font: 600 1.85cqw/1.05 var(--trpg-serif);
+  color: #f2ece0;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-head-sub small {
+  display: block;
+  font: 600 0.92cqw/1.1 var(--trpg-mono);
+  color: #a6997f;
+  letter-spacing: 0.16em;
+  margin-top: 0.2cqw;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-photo {
+  position: absolute;
+  left: 5%;
+  top: 15.8%;
+  width: 28.5%;
+  height: 54.5%;
+  padding: 0.5cqw;
+  background: linear-gradient(155deg, #232229, #0c0d12);
+  border: 0.14cqw solid rgba(215, 180, 106, 0.55);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.65);
+  box-sizing: border-box;
+  z-index: 3;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  filter: contrast(1.08) saturate(0.88);
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-photo-fallback {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #23201b 0%, #101116 100%);
+  color: #8f7e58;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-photo-fallback svg {
+  width: 78%;
+  height: 82%;
+  opacity: 0.72;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-photo-fallback span {
+  position: absolute;
+  top: 7%;
+  font: 700 1.45cqw var(--trpg-mono);
+  letter-spacing: 0.16em;
+  color: #c9b584;
+  opacity: 0.72;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-photo-ticks {
+  position: absolute;
+  inset: -0.48cqw;
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(235, 206, 134, 0.74), rgba(235, 206, 134, 0.74)) 0 0 /
+      1.15cqw 0.12cqw no-repeat,
+    linear-gradient(rgba(235, 206, 134, 0.74), rgba(235, 206, 134, 0.74)) 0 0 /
+      0.12cqw 1.15cqw no-repeat,
+    linear-gradient(rgba(235, 206, 134, 0.74), rgba(235, 206, 134, 0.74)) 100%
+      0 / 1.15cqw 0.12cqw no-repeat,
+    linear-gradient(rgba(235, 206, 134, 0.74), rgba(235, 206, 134, 0.74)) 100%
+      0 / 0.12cqw 1.15cqw no-repeat,
+    linear-gradient(rgba(235, 206, 134, 0.74), rgba(235, 206, 134, 0.74)) 0
+      100% / 1.15cqw 0.12cqw no-repeat,
+    linear-gradient(rgba(235, 206, 134, 0.74), rgba(235, 206, 134, 0.74)) 0
+      100% / 0.12cqw 1.15cqw no-repeat,
+    linear-gradient(rgba(235, 206, 134, 0.74), rgba(235, 206, 134, 0.74)) 100%
+      100% / 1.15cqw 0.12cqw no-repeat,
+    linear-gradient(rgba(235, 206, 134, 0.74), rgba(235, 206, 134, 0.74)) 100%
+      100% / 0.12cqw 1.15cqw no-repeat;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-insp {
+  position: absolute;
+  top: 15.8%;
+  left: 35.8%;
+  width: 9.2%;
+  padding: 0.9cqw 0.4cqw;
+  border: 0.12cqw solid rgba(215, 180, 106, 0.34);
+  background: rgba(18, 20, 26, 0.82);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45cqw;
+  color: #8c826f;
+  box-sizing: border-box;
+  z-index: 4;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-insp.is-lit {
+  border-color: #f1cb6e;
+  color: #f8d882;
+  background: rgba(216, 165, 52, 0.16);
+  box-shadow: 0 0 14px rgba(241, 203, 110, 0.35);
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-insp b {
+  font-size: 2.8cqw;
+  line-height: 1;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-insp small {
+  font: 700 1.05cqw/1.1 var(--trpg-mono);
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-identity {
+  position: absolute;
+  left: 5%;
+  bottom: 5%;
+  width: 40%;
+  z-index: 4;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-name {
+  display: block;
+  font: 700 4.55cqw/1.1 var(--trpg-serif);
+  letter-spacing: 0.1em;
+  color: #f7f2e7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-meta {
+  margin-top: 0.45cqw;
+  font: 600 1.48cqw/1.2 var(--trpg-sans);
+  color: #c9bfa9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-lv-bar {
+  margin-top: 0.85cqw;
+  padding-top: 0.7cqw;
+  border-top: 0.12cqw solid rgba(215, 180, 106, 0.36);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-lv-bar span {
+  padding: 0.28cqw 0.75cqw;
+  background: linear-gradient(180deg, #f0cf80, #b88c36);
+  color: #13110c;
+  font: 800 1.55cqw/1.1 var(--trpg-mono);
+  letter-spacing: 0.1em;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-lv-bar strong {
+  font: 700 2cqw/1 var(--trpg-mono);
+  color: #ece5d5;
+  letter-spacing: 0.08em;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-telemetry {
+  position: absolute;
+  left: 49.5%;
+  right: 4.5%;
+  bottom: 5.4%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9cqw;
+  z-index: 4;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-stat {
+  background: rgba(10, 12, 16, 0.86);
+  backdrop-filter: blur(4px);
+  border: 0.12cqw solid rgba(215, 180, 106, 0.34);
+  padding: 0.55cqw 0.5cqw;
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-stat span {
+  display: block;
+  font: 700 1.1cqw/1 var(--trpg-mono);
+  color: #bfa97a;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-stat strong {
+  display: block;
+  margin-top: 0.3cqw;
+  font: 700 2.15cqw/1 var(--trpg-mono);
+  color: #f8f4ea;
+  font-variant-numeric: tabular-nums;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  opacity: 0.09;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+  background: url("../assets/cain-obsidian/graphite.webp") center / 84%;
+}
+
+:root:not([data-terminal-mode]) .dnd-obs-film {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(
+      118deg,
+      transparent 30%,
+      rgba(255, 240, 200, 0.03) 42%,
+      rgba(255, 244, 214, 0.12) 46.5%,
+      rgba(255, 240, 200, 0.03) 50%,
+      transparent 58%
+    )
+    var(--dnd-uv-shine-active, 34%) 0 / 235% 100%;
+  opacity: 0.05;
+  mix-blend-mode: screen;
+  transition: opacity 0.25s ease;
+}
+
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  .dnd-obs-film {
+  opacity: 0.14;
+}
+
+/* Archive pile preview shadows */
+:root:not([data-terminal-mode])
+  .archive-tabletop-piles
+  .archive-pile-id
+  .coc-card,
+:root:not([data-terminal-mode])
+  .archive-tabletop-piles
+  .archive-pile-id
+  .dnd-card--parchment {
+  box-shadow:
+    inset 1px 1px 1px #fffdf6,
+    inset 0 -1px 2px rgba(48, 36, 18, 0.24),
+    0 1px 0.3px #8e846e,
+    0 2px 0 #d5cbb4,
+    0 3px 0 #7b705b,
+    3px 13px 26px rgba(10, 14, 13, 0.32);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-piles
+  .archive-pile-id
+  .dnd-card--obsidian {
+  box-shadow:
+    inset 1px 1px 1px rgba(236, 204, 132, 0.16),
+    inset -1px -1px 1.4px rgba(0, 0, 0, 0.92),
+    0 1px 0.3px #3d3627,
+    0 2px 0.25px #181611,
+    0 3px 0.3px #07080a,
+    3px 13px 26px rgba(4, 5, 7, 0.62);
+}
+
+/* ==========================================================================
+   Paper Registration Form — Multi-System Selector, CoC & D&D Controls
+   ========================================================================== */
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-style-seg--multi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-style-seg--multi
+  .phys-style-seg-btn {
+  border: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.26));
+  border-radius: 2px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.34);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-style-seg--multi
+  .phys-style-seg-btn
+  + .phys-style-seg-btn {
+  border-left: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.26));
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-style-seg--multi
+  .phys-style-seg-btn[aria-pressed="true"] {
+  background: #1b1d1b;
+  border-color: #1b1d1b;
+  color: #f4f2ea;
+}
+
+:root:not([data-terminal-mode]) .phys-cain-mark-gff3 {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font: 700 7.5px/1 "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.04em;
+  padding: 1px 3px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--cain-item-accent, #ff5945);
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  background: rgba(27, 29, 27, 0.035);
+  border: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.2));
+  border-left: 3px solid var(--trpg-form-accent, #5b482e);
+  border-radius: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-head-bar span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--phys-paper-ink-muted, #5c5b53);
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-trpg-chip-btn {
+  border: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.26));
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--phys-paper-ink, #2d2c27);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  cursor: pointer;
+  box-shadow: none;
+  text-shadow: none;
+  transition: background-color 0.15s ease, color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-trpg-chip-btn:hover {
+  background: rgba(27, 29, 27, 0.08);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-trpg-chip-btn[aria-pressed="true"] {
+  background: var(--trpg-form-accent, #5b482e);
+  border-color: var(--trpg-form-accent, #5b482e);
+  color: #f8f5ec;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-stats-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-stats-6 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-num-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--phys-paper-ink-muted, #5c5b53);
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-num-field span {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-trpg-fields
+  input[type="number"],
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-trpg-fields
+  select {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.3));
+  border-radius: 0;
+  color: var(--phys-paper-ink-strong, #1b1d1b);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 4px 2px 5px;
+  box-sizing: border-box;
+  text-shadow: none;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-trpg-fields
+  select
+  option {
+  background: #f5f1e6;
+  color: #1b1d1b;
+}
+
+:root:not([data-terminal-mode]) .phys-dnd-class-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-dnd-class-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 4px;
+  border: 1px solid rgba(35, 36, 33, 0.24);
+  border-radius: 2px;
+  background: #171614;
+  color: #f3eee2;
+  cursor: pointer;
+  box-shadow: none;
+  text-shadow: none;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-dnd-class-btn[aria-pressed="true"] {
+  border-color: var(--dnd-item-accent, #4e8be6);
+  box-shadow: inset 0 0 0 1px var(--dnd-item-accent, #4e8be6);
+  background: #23201b;
+}
+
+:root:not([data-terminal-mode]) .phys-dnd-class-thumb {
+  display: block;
+  width: 28px;
+  height: 34px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dnd-class-zh {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+:root:not([data-terminal-mode]) .phys-dnd-class-en {
+  font: 600 8px "SFMono-Regular", Consolas, monospace;
+  opacity: 0.72;
+  letter-spacing: 0.04em;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-derived-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--phys-paper-ink-muted, #55544d);
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-readonly-band {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--phys-paper-rule, rgba(35, 36, 33, 0.22));
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .phys-trpg-grid-2,
+  :root:not([data-terminal-mode]) .phys-trpg-grid-3,
+  :root:not([data-terminal-mode]) .phys-trpg-readonly-band {
+    grid-template-columns: 1fr;
+  }
+  :root:not([data-terminal-mode]) .phys-trpg-stats-4,
+  :root:not([data-terminal-mode]) .phys-trpg-stats-6 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  :root:not([data-terminal-mode]) .phys-dnd-class-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-terminal-mode]) .coc-card,
+  :root:not([data-terminal-mode]) .dnd-card,
+  :root:not([data-terminal-mode]) .dnd-obs-substrate,
+  :root:not([data-terminal-mode]) .dnd-obs-uv-spot,
+  :root:not([data-terminal-mode]) .dnd-obs-film,
+  :root:not([data-terminal-mode]) .trpg-card-glare {
+    transition: none;
+  }
+}
