@@ -1197,6 +1197,12 @@
   overflow-y: visible;
 }
 
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-id-grid.is-avoiding {
+  overflow: visible;
+}
+
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
   overflow-x: hidden;
   padding: 24px 16px 28px;

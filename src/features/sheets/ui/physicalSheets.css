@@ -132,6 +132,8 @@
   .archive-tabletop-ids
   .archive-id-card-button.phys-id-card-btn {
   position: relative;
+  max-width: 256px;
+  justify-self: center;
   transform-origin: center center;
   transform: translate3d(var(--avoid-x, 0px), var(--avoid-y, 0px), 0)
     rotate(calc(var(--card-base-rot, 0deg) + var(--avoid-rot, 0deg)))
@@ -486,8 +488,8 @@
 }
 
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-id-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
-  gap: 22px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 212px), 1fr));
+  gap: 18px 18px;
 }
 
 /* ==========================================================================
