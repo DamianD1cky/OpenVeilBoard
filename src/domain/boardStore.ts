@@ -284,6 +284,13 @@ export function createBoardStore(
           emit({ surfaceMode });
         }
       },
+      onNoteUpsert(note) {
+        const exists = state.notes.some((entry) => entry.id === note.id);
+        const nextNotes = exists
+          ? state.notes.map((entry) => (entry.id === note.id ? note : entry))
+          : [...state.notes, note].sort((a, b) => a.layer - b.layer);
+        emit({ notes: nextNotes });
+      },
     },
   );
   return {

@@ -1,6 +1,7 @@
 import { requireSupabase, rpc } from "../../../lib/supabase/client";
 import {
   clearSupabaseAppSession,
+  getSupabaseAppSession,
   prepareSupabaseSession,
   requireSupabaseSession,
 } from "./supabaseSession";
@@ -350,8 +351,14 @@ export async function deleteVisitorMessage(
   });
 }
 export async function signOut() {
+  const previousUserId = getSupabaseAppSession()?.user.authUserId ?? null;
   clearSupabaseAppSession();
+  if (previousUserId) {
+    void getSharedMediaCache().clearUserPartition(previousUserId);
+  }
   const { error } = await requireSupabase().auth.signOut({ scope: "local" });
   // The SDK clears the local session even when remote revocation fails.
   if (error) throw error;
 }
+import { getSharedMediaCache } from "../../../data/clientMediaCache";
+

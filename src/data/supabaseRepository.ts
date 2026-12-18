@@ -9,6 +9,13 @@ import type {
 } from "../domain/types";
 import type { DiceRoll } from "../features/dice/types";
 import { createSignedUrlCache } from "./signedUrlCache";
+import { getSharedMediaCache, makeMediaCacheKey } from "./clientMediaCache";
+import {
+  compressImageFile,
+  NOTE_IMAGE_COMPRESS_OPTIONS,
+} from "./imageCompress";
+import { getSupabaseAppSession } from "../features/access/data/supabaseSession";
+import { registerBoardSyncDiagnostics } from "../lib/diagnosticsRegistry";
 import {
   normalizeCampaignClock,
   materializeCampaignClock,
@@ -23,18 +30,102 @@ import { validateDiceNotation } from "../features/dice/engine";
 import { legacyToNormalized } from "../domain/geometry.js";
 export function createSupabaseRepository(campaignId: string): BoardRepository {
   const client = requireSupabase();
+  const sharedMediaCache = getSharedMediaCache();
+  const secretMediaPaths = new Set<string>();
+  const getCurrentUserId = () => getSupabaseAppSession()?.user.authUserId ?? null;
   const mediaUrlCache = createSignedUrlCache(
     client.storage.from("campaign-media"),
-    { ttlSeconds: 1800, chunkSize: 50 },
+    {
+      ttlSeconds: 1800,
+      chunkSize: 50,
+      mediaCache: {
+        cache: sharedMediaCache,
+        bucketId: "campaign-media",
+        campaignId,
+        getUserId: getCurrentUserId,
+        isSecretPath: (path) => secretMediaPaths.has(path),
+      },
+    },
   );
   const noteMediaPaths = new Map<string, string[]>();
-  const audioUrlCache = new Map<string, { url: string; until: number }>();
+  const audioUrlCache = createSignedUrlCache(
+    client.storage.from("campaign-audio"),
+    {
+      ttlSeconds: 3600,
+      chunkSize: 20,
+      mediaCache: {
+        cache: sharedMediaCache,
+        bucketId: "campaign-audio",
+        campaignId,
+        getUserId: getCurrentUserId,
+      },
+    },
+  );
   const extKey = `veilboard:note-ext:${campaignId}`;
   const musicFallbackKey = `veilboard:music-local:${campaignId}`;
   let supportsExtendedFields = true;
   let supportsIdCardStyle = true;
   let supportsRoomMusicRpc = true;
+  let supportsMoveNoteRpc = true;
+  let supportsSingleNoteRpc = true;
+  let fullReloadCount = 0;
+  let singleNoteUpsertCount = 0;
+  let moveRpcCount = 0;
+  let lastNotesDelRev = -1;
+  let lastLinksDelRev = -1;
   let musicBroadcastChannel: ReturnType<typeof client.channel> | null = null;
+
+  function noteHasSecretSeal(capabilities: unknown): boolean {
+    if (!Array.isArray(capabilities)) return false;
+    return capabilities.some(
+      (cap: any) =>
+        cap?.type === "secret" &&
+        Boolean(cap?.enabled) &&
+        String(cap?.data?.scope ?? "all") !== "all",
+    );
+  }
+
+  function trackSecretPathsForRawNote(raw: any): boolean {
+    const isSecret = noteHasSecretSeal(raw?.capabilities);
+    const paths: string[] = [];
+    if (typeof raw?.image_path === "string" && raw.image_path) {
+      paths.push(raw.image_path);
+    }
+    if (Array.isArray(raw?.media)) {
+      for (const item of raw.media) {
+        if (typeof item?.path === "string" && item.path) {
+          paths.push(item.path);
+        }
+      }
+    }
+    if (isSecret) {
+      for (const path of paths) {
+        secretMediaPaths.add(path);
+        mediaUrlCache.evict(path);
+      }
+    } else {
+      for (const path of paths) {
+        secretMediaPaths.delete(path);
+      }
+    }
+    return isSecret;
+  }
+
+  function isPureMovePatch(patch: Record<string, any>): boolean {
+    const keys = Object.keys(patch);
+    if (!keys.length) return false;
+    if (!("x" in patch) || !("y" in patch)) return false;
+    return keys.every((key) => key === "x" || key === "y" || key === "rotation");
+  }
+
+  function isMissingRpcError(cause: any, rpcName: string): boolean {
+    const msg = String(cause?.message ?? cause ?? "");
+    return (
+      cause?.code === "PGRST202" ||
+      msg.includes("PGRST202") ||
+      (msg.includes(rpcName) && /does not exist|not found|could not find/i.test(msg))
+    );
+  }
 
   function readLocalMusicFallback(): RoomMusicConfig | null {
     try {
@@ -182,37 +273,43 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
   }
   async function audioUrl(path: string): Promise<string | null> {
     if (!path) return null;
-    const cached = audioUrlCache.get(path);
-    if (cached && cached.until > Date.now()) return cached.url;
-    const { data, error } = await client.storage
-      .from("campaign-audio")
-      .createSignedUrl(path, 3600);
-    if (error || !data?.signedUrl) return null;
-    audioUrlCache.set(path, {
-      url: data.signedUrl,
-      until: Date.now() + 50 * 60_000,
-    });
-    return data.signedUrl;
+    try {
+      return await audioUrlCache.get(path);
+    } catch {
+      return null;
+    }
   }
   async function hydrateMusic(raw: any): Promise<RoomMusicConfig> {
     const normalized = normalizeRoomMusic(raw);
     if (!normalized.tracks.length) return normalized;
     const tracks = await Promise.all(
-      normalized.tracks.map(async (track) => ({
-        ...track,
-        url: track.url || (await audioUrl(track.path)),
-      })),
+      normalized.tracks.map(async (track) => {
+        if (track.sourceKind === "external_url") {
+          return { ...track, url: track.externalUrl ?? track.url ?? null };
+        }
+        if (track.sourceKind === "builtin") {
+          return { ...track, url: track.url ?? null };
+        }
+        return {
+          ...track,
+          url: track.url || (await audioUrl(track.path)),
+        };
+      }),
     );
     return { ...normalized, tracks };
   }
-  async function mapNote(r: any): Promise<Note> {
+  async function mapNote(
+    r: any,
+    localExtMap?: Record<string, { burn?: any; media?: any[]; cardStyle?: string }>,
+  ): Promise<Note> {
+    trackSecretPathsForRawNote(r);
     const point =
       r.surface_x == null || r.surface_y == null
         ? legacyToNormalized(r.x, r.y)
         : { x: r.surface_x, y: r.surface_y };
     const hasServerExt = "media" in r || "burn_config" in r;
     if (!hasServerExt) supportsExtendedFields = false;
-    const storedExt = readLocalExt()[r.id] ?? null;
+    const storedExt = (localExtMap ?? readLocalExt())[r.id] ?? null;
     const localExt = hasServerExt ? null : storedExt;
     const serverMedia = Array.isArray(r.media) && r.media.length > 0 ? r.media : null;
     const localMedia =
@@ -279,6 +376,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
   }
   return {
     async load() {
+      fullReloadCount += 1;
       const data = await rpc<any>("get_veilboard", {
         p_campaign_id: campaignId,
       });
@@ -286,12 +384,30 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         data && typeof data === "object" && "music" in data,
       );
       const rawNotes = Array.isArray(data.notes) ? data.notes : [];
+      secretMediaPaths.clear();
       const prefetchPaths: string[] = [];
+      const allowedNonSecretKeys = new Set<string>();
+      const userId = getCurrentUserId();
       for (const item of rawNotes) {
-        if (item?.image_path) prefetchPaths.push(item.image_path);
+        const isSecret = trackSecretPathsForRawNote(item);
+        if (item?.image_path) {
+          prefetchPaths.push(item.image_path);
+          if (!isSecret && userId) {
+            allowedNonSecretKeys.add(
+              makeMediaCacheKey(userId, "campaign-media", item.image_path),
+            );
+          }
+        }
         if (Array.isArray(item?.media)) {
           for (const mediaItem of item.media) {
-            if (mediaItem?.path) prefetchPaths.push(mediaItem.path);
+            if (mediaItem?.path) {
+              prefetchPaths.push(mediaItem.path);
+              if (!isSecret && userId) {
+                allowedNonSecretKeys.add(
+                  makeMediaCacheKey(userId, "campaign-media", mediaItem.path),
+                );
+              }
+            }
           }
         }
       }
@@ -299,8 +415,28 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         await mediaUrlCache.getMany(prefetchPaths).catch(() => {});
       }
       noteMediaPaths.clear();
+      const localExtSnapshot = readLocalExt();
+      const hydratedMusic = await hydrateMusic(
+        supportsRoomMusicRpc ? data.music : readLocalMusicFallback(),
+      );
+      if (userId) {
+        for (const track of hydratedMusic.tracks) {
+          if ((!track.sourceKind || track.sourceKind === "uploaded") && track.path) {
+            allowedNonSecretKeys.add(
+              makeMediaCacheKey(userId, "campaign-audio", track.path),
+            );
+          }
+        }
+        void sharedMediaCache.reconcileCampaignWhitelist(
+          userId,
+          campaignId,
+          allowedNonSecretKeys,
+        );
+      }
       return {
-        notes: await Promise.all(rawNotes.map(mapNote)),
+        notes: await Promise.all(
+          rawNotes.map((raw: any) => mapNote(raw, localExtSnapshot)),
+        ),
         edges: (data.edges ?? []).map((e: any) => ({
           id: e.id,
           fromNoteId: e.from_note_id,
@@ -310,9 +446,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
           style: e.style,
         })),
         clock: normalizeCampaignClock(data.clock),
-        music: await hydrateMusic(
-          supportsRoomMusicRpc ? data.music : readLocalMusicFallback(),
-        ),
+        music: hydratedMusic,
         surfaceMode:
           data.surfaceMode === "terminal" ? "terminal" : "physical",
         members: (data.members ?? []).map((m: any) => ({
@@ -347,6 +481,29 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       }
       if (!supportsIdCardStyle && "cardStyle" in patch) {
         writeLocalExt(note.id, { cardStyle: patch.cardStyle });
+      }
+      if (supportsMoveNoteRpc && isPureMovePatch(patch)) {
+        try {
+          moveRpcCount += 1;
+          const moved = await rpc<any>("move_veilboard_note", {
+            p_campaign_id: campaignId,
+            p_id: note.id,
+            p_surface_x: patch.x,
+            p_surface_y: patch.y,
+            p_rotation: "rotation" in patch ? patch.rotation : null,
+            p_expected_x: typeof expected.x === "number" ? expected.x : null,
+            p_expected_y: typeof expected.y === "number" ? expected.y : null,
+            p_expected_rotation:
+              typeof expected.rotation === "number" ? expected.rotation : null,
+          });
+          return mapNote(moved);
+        } catch (cause: any) {
+          if (isMissingRpcError(cause, "move_veilboard_note")) {
+            supportsMoveNoteRpc = false;
+          } else {
+            throw cause;
+          }
+        }
       }
       return mapNote(await saveNoteRpc(note.id, patch, expected));
     },
@@ -439,7 +596,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     },
     async removeAudio(path) {
       if (!path) return;
-      audioUrlCache.delete(path);
+      audioUrlCache.evict(path);
       const { error } = await client.storage
         .from("campaign-audio")
         .remove([path]);
@@ -486,22 +643,72 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       const channel = client.channel(
         `veilboard:${campaignId}:${crypto.randomUUID()}`,
       );
-      for (const table of ["notes", "note_links"]) {
-        for (const event of ["INSERT", "UPDATE"] as const)
-          channel.on(
-            "postgres_changes",
-            {
-              event,
-              schema: "public",
-              table,
-              filter: `campaign_id=eq.${campaignId}`,
-            },
-            onChange,
-          );
+      const handleDeleteSignal = (payload: any) => {
+        const row = (payload?.new ?? null) as Record<string, unknown> | null;
+        const notesRev = Number(row?.notes_del_rev ?? 0);
+        const linksRev = Number(row?.links_del_rev ?? 0);
+        const notesChanged = notesRev > lastNotesDelRev && notesRev > 0;
+        const linksChanged = linksRev > lastLinksDelRev && linksRev > 0;
+        if (notesRev > lastNotesDelRev) lastNotesDelRev = notesRev;
+        if (linksRev > lastLinksDelRev) lastLinksDelRev = linksRev;
+        if (notesChanged || linksChanged) {
+          onChange();
+        }
+      };
+      for (const event of ["INSERT", "UPDATE"] as const) {
         channel.on(
           "postgres_changes",
-          { event: "DELETE", schema: "public", table },
+          {
+            event,
+            schema: "public",
+            table: "notes",
+            filter: `campaign_id=eq.${campaignId}`,
+          },
+          (payload) => {
+            const noteId = String((payload.new as any)?.id ?? "");
+            if (!noteId || !hooks?.onNoteUpsert || !supportsSingleNoteRpc) {
+              onChange();
+              return;
+            }
+            void rpc<any>("get_veilboard_note", {
+              p_campaign_id: campaignId,
+              p_note_id: noteId,
+            })
+              .then(async (raw) => {
+                if (!raw) {
+                  onChange();
+                  return;
+                }
+                singleNoteUpsertCount += 1;
+                hooks.onNoteUpsert?.(await mapNote(raw));
+              })
+              .catch((cause) => {
+                if (isMissingRpcError(cause, "get_veilboard_note")) {
+                  supportsSingleNoteRpc = false;
+                }
+                onChange();
+              });
+          },
+        );
+        channel.on(
+          "postgres_changes",
+          {
+            event,
+            schema: "public",
+            table: "note_links",
+            filter: `campaign_id=eq.${campaignId}`,
+          },
           onChange,
+        );
+        channel.on(
+          "postgres_changes",
+          {
+            event,
+            schema: "public",
+            table: "room_delete_signals",
+            filter: `campaign_id=eq.${campaignId}`,
+          },
+          handleDeleteSignal,
         );
       }
       channel.on(
@@ -548,7 +755,12 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       );
       channel.on(
         "postgres_changes",
-        { event: "DELETE", schema: "public", table: "campaign_settings" },
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "campaign_settings",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
         onChange,
       );
       channel.on(
@@ -594,7 +806,12 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       );
       channel.on(
         "postgres_changes",
-        { event: "DELETE", schema: "public", table: "campaign_members" },
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "campaign_members",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
         onChange,
       );
       channel.on(
@@ -638,7 +855,21 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
       if (typeof window !== "undefined") {
         window.addEventListener("storage", onStorage);
       }
+      const unregisterDiagnostics = registerBoardSyncDiagnostics(() => ({
+        campaignId,
+        fullReloadCount,
+        singleNoteUpsertCount,
+        deleteSignalRev: {
+          notes: Math.max(0, lastNotesDelRev),
+          links: Math.max(0, lastLinksDelRev),
+        },
+        moveRpcCount,
+        moveRpcFallbackActive: !supportsMoveNoteRpc,
+        signedUrlCache: mediaUrlCache.getStats() as unknown as Record<string, unknown>,
+        mediaCache: sharedMediaCache.getStats() as unknown as Record<string, unknown>,
+      }));
       return () => {
+        unregisterDiagnostics();
         if (musicBroadcastChannel === musicChannel) {
           musicBroadcastChannel = null;
         }
@@ -650,6 +881,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         mediaUrlCache.clear();
         noteMediaPaths.clear();
         audioUrlCache.clear();
+        secretMediaPaths.clear();
       };
     },
     imageUrl,
@@ -667,18 +899,31 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
     async upload(file) {
       if (
         !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-        file.size > 4 * 1024 * 1024
+        file.size > 10 * 1024 * 1024
       )
-        throw new Error("请选择 4 MB 以内的 JPG、PNG 或 WebP 图片。");
-      const extension = {
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp",
-      }[file.type];
+        throw new Error("请选择 10 MB 以内的 JPG、PNG 或 WebP 图片。");
+      let uploadBlob: Blob = file;
+      let contentType = file.type;
+      let extension =
+        {
+          "image/jpeg": "jpg",
+          "image/png": "png",
+          "image/webp": "webp",
+        }[file.type] ?? "webp";
+      try {
+        const compressed = await compressImageFile(file, NOTE_IMAGE_COMPRESS_OPTIONS);
+        uploadBlob = compressed.blob;
+        contentType = compressed.mimeType;
+        extension = compressed.extension;
+      } catch (cause) {
+        if (file.size > 4 * 1024 * 1024) {
+          throw cause;
+        }
+      }
       const path = `${campaignId}/note-${crypto.randomUUID()}.${extension}`;
       const { error } = await client.storage
         .from("campaign-media")
-        .upload(path, file, { upsert: false, contentType: file.type });
+        .upload(path, uploadBlob, { upsert: false, contentType });
       if (error) throw error;
       return path;
     },

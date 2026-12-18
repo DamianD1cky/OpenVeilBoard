@@ -209,3 +209,17 @@ Auth 云配置需要逐项与生产核对，不能把本地 `site_url` 覆盖到
 GM 账号预占已由 `scripts/migration/reserve-gm.mjs` 完成。随后运行 `npm run migration:gm-passwords`，通过 Supabase Admin API 的 `password_hash` 创建能力迁移了 24 个 bcrypt 密码哈希，并逐账号核对目标哈希；Auth UUID、业务身份和审批状态不变。迁移初始密码已从本地交接文件中清除。1 个来源账号原本没有密码，仍保留迁移初始密码供站长单独交接。此文件不进入前端构建、报告或部署资源。
 
 匿名身份恢复窗口至 2026-11-10，期满后关闭 Edge Function 的迁移窗口并撤销迁移专用 Secret。
+
+## 上线前存储效率挖潜与数据库降载（2026-12-18）
+
+对应迁移 `20261218010000_storage_rls_and_query_indexes.sql` 至 `20261218040000_storage_gc_queue_and_realtime_trim.sql` 与 Edge Function `supabase/functions/storage-gc/index.ts`。按 Expand-Contract 三阶段发布：
+
+1. **阶段 1（后端向后兼容迁移）**：先执行 `npm run supabase:push:staging:dry` / `npm run supabase:push:staging`，在 staging 跑通后推生产（`npm run supabase:push:prod:dry` -> `npm run supabase:push:prod`）。旧前端 100% 兼容。
+2. **阶段 2（部署 `storage-gc` 与前端发版）**：
+   - 部署回收函数：`npx supabase functions deploy storage-gc --no-verify-jwt`（函数入口强制校验 `service_role` Bearer 或 `STORAGE_GC_ADMIN_TOKEN`，不向普通用户开放）。
+   - 前端具备 `move_veilboard_note` `PGRST202` 自动回退保护与 `?msaa=4` 渲染排障开关。
+3. **阶段 3（存量清理与水位巡检）**：
+   - 先运行 `npm run supabase:audit` 输出 DB/Storage/孤立文件与 75% 免费档水位报表；
+   - 先用 `{"dryRun": true, "graceHours": 24, "batchSize": 100}` 调用 `storage-gc` 核对无误报后，再以 `{"dryRun": false}` 执行物理回收；
+   - 定期在低峰调用 `select private.archive_old_dice_rolls(30, 5000);` 将 30 天前冷掷骰按月无损折叠进 `public.dice_roll_archives`，并对历史高频 `event_log` 死行执行清理与 `VACUUM (ANALYZE)`。
+   - 升级触发线：当 `npm run supabase:audit` 报出 DB `>= 375 MB`、Storage `>= 750 MB` 或月出站 `>= 3.75 GB`（75%）时，优先评估将 4 桶大文件外置至 R2 零出站存储或升级 Supabase Pro 档。

@@ -7,6 +7,7 @@ import {
   getSupabaseAppSession,
   prepareSupabaseSession,
 } from "../data/supabaseSession";
+import { getSharedMediaCache } from "../../../data/clientMediaCache";
 export function useAuthSession() {
   const refreshRef = useRef<() => Promise<void>>(async () => {});
   const [state, setState] = useState<{
@@ -51,6 +52,9 @@ export function useAuthSession() {
     } = client.auth.onAuthStateChange((_event, next) => {
       const previous = getSupabaseAppSession();
       if (!next || (previous && previous.user.authUserId !== next.user.id)) {
+        if (previous?.user.authUserId) {
+          void getSharedMediaCache().clearUserPartition(previous.user.authUserId);
+        }
         clearSupabaseAppSession();
         if (!disposed) setState({ session: null, loading: true, error: "" });
       }

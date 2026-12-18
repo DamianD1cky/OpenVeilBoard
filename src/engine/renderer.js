@@ -164,6 +164,29 @@ function materialBlend(material) {
   }
   return material.premultipliedAlpha ? BLEND.normalPremultiplied : BLEND.normal;
 }
+function blendCacheKey(blend) {
+  if (!blend) return `none`;
+  if (blend === BLEND.normal) return `n`;
+  if (blend === BLEND.normalPremultiplied) return `np`;
+  if (blend === BLEND.additive) return `a`;
+  if (blend === BLEND.additivePremultiplied) return `ap`;
+  const color = blend.color;
+  const alpha = blend.alpha;
+  return `${color?.operation ?? ``}:${color?.srcFactor ?? ``}:${color?.dstFactor ?? ``}/${alpha?.operation ?? ``}:${alpha?.srcFactor ?? ``}:${alpha?.dstFactor ?? ``}`;
+}
+function estimateTextureBytes(width, height, format, mips) {
+  const base = width * height * bytesPerTexel(format);
+  if (mips <= 1) return base;
+  let total = base;
+  let w = width;
+  let h = height;
+  for (let level = 1; level < mips; level += 1) {
+    w = Math.max(1, w >> 1);
+    h = Math.max(1, h >> 1);
+    total += w * h * bytesPerTexel(format);
+  }
+  return total;
+}
 const MATERIAL_TEXTURE_SLOTS = [
   [`map`, `map`],
   [`alphaMap`, `alphaMap`],
@@ -233,6 +256,7 @@ export class RenderTarget {
     if (!this.gpu) {
       return;
     }
+    this.gpu.onDispose?.();
     for (const t of this.gpu.colors) {
       t.destroy();
     }
@@ -288,7 +312,13 @@ export class Renderer {
       triangles: 0,
       frame: 0,
       pipelines: 0,
+      activeTextureBytes: 0,
+      peakTextureBytes: 0,
+      bufferCount: 0,
+      bindGroupCount: 0,
+      lastSubmitPasses: 0,
     };
+    this._frameRenderPasses = 0;
     this.objectData = null;
     this.lost = false;
     this.geometries = new WeakMap();
@@ -614,6 +644,9 @@ export class Renderer {
       entry.mips !== mipLevelCount
     ) {
       const registered = Boolean(entry);
+      if (entry?.bytes) {
+        this.info.activeTextureBytes = Math.max(0, this.info.activeTextureBytes - entry.bytes);
+      }
       entry?.gpu.destroy();
       const gpu = this.device.createTexture({
         label: texture.name || `texture`,
@@ -625,6 +658,11 @@ export class Renderer {
           GPUTextureUsage.COPY_DST |
           GPUTextureUsage.RENDER_ATTACHMENT,
       });
+      const bytes = estimateTextureBytes(width, height, format, mipLevelCount);
+      this.info.activeTextureBytes += bytes;
+      if (this.info.activeTextureBytes > this.info.peakTextureBytes) {
+        this.info.peakTextureBytes = this.info.activeTextureBytes;
+      }
       entry = {
         gpu,
         view: gpu.createView(),
@@ -632,12 +670,17 @@ export class Renderer {
         height,
         format,
         mips: mipLevelCount,
+        bytes,
         version: -1,
       };
       this.textures.set(texture, entry);
       if (!registered) {
         const release = () => {
-          this.textures.get(texture)?.gpu.destroy();
+          const current = this.textures.get(texture);
+          if (current?.bytes) {
+            this.info.activeTextureBytes = Math.max(0, this.info.activeTextureBytes - current.bytes);
+          }
+          current?.gpu.destroy();
           this.textures.delete(texture);
           texture.removeEventListener?.(`dispose`, release);
         };
@@ -816,11 +859,31 @@ export class Renderer {
             (target.samples > 1 ? 0 : GPUTextureUsage.TEXTURE_BINDING),
         })
       : null;
+    let targetBytes = 0;
+    for (const c of target.colors) {
+      const colorBytes = estimateTextureBytes(target.width, target.height, c.format, 1);
+      targetBytes += colorBytes;
+      if (target.samples > 1) {
+        targetBytes += colorBytes * target.samples;
+      }
+    }
+    if (target.depthFormat) {
+      targetBytes += estimateTextureBytes(target.width, target.height, target.depthFormat, 1) * target.samples;
+    }
+    this.info.activeTextureBytes += targetBytes;
+    if (this.info.activeTextureBytes > this.info.peakTextureBytes) {
+      this.info.peakTextureBytes = this.info.activeTextureBytes;
+    }
+    const onDispose = () => {
+      this.info.activeTextureBytes = Math.max(0, this.info.activeTextureBytes - targetBytes);
+    };
     gpu = {
       version: target.version,
       colors,
       msaa,
       depth,
+      bytes: targetBytes,
+      onDispose,
       colorViews: colors.map((t) => t.createView()),
       msaaViews: msaa.map((t) => t?.createView() ?? null),
       depthView: depth?.createView() ?? null,
@@ -1527,7 +1590,7 @@ export class Renderer {
       samples,
       depthFormat,
       cull,
-      JSON.stringify(blend ?? null),
+      blendCacheKey(blend),
       material.depthTest,
       material.depthWrite,
       pass.depthReadOnly ?? false,
@@ -1682,6 +1745,7 @@ export class Renderer {
     this.info.frame++;
     this.info.drawCalls = 0;
     this.info.triangles = 0;
+    this._frameRenderPasses = 0;
     this.frameBlockIndex = 0;
     this.encoder = this.device.createCommandEncoder({
       label: `frame`,
@@ -1695,6 +1759,9 @@ export class Renderer {
     const mipmaps = this.mipmapEncoder?.finish();
     this.mipmapEncoder = null;
     this.device.queue.submit(mipmaps ? [mipmaps, frame] : [frame]);
+    this.info.lastSubmitPasses = this._frameRenderPasses;
+    this.info.bufferCount = this.frameBlocks.length;
+    this.info.bindGroupCount = this.frameBindGroupCache.size;
     this.encoder = null;
   }
   prepare(scene, camera, options = {}) {
@@ -1788,6 +1855,7 @@ ${REGION_CLEAR_LAYOUT.wgsl()}
         clearValue: clear === undefined ? (i === 0 ? background : [0, 0, 0, 0]) : clearValue,
       };
     });
+    this._frameRenderPasses++;
     const renderPass = this.encoder.beginRenderPass({
       label: regions ? `${label}:scissor` : label,
       colorAttachments,
@@ -1895,6 +1963,9 @@ ${REGION_CLEAR_LAYOUT.wgsl()}
     let shadowMap = this.shadowMaps.get(light);
     const size = light.shadow.mapSize;
     if (!shadowMap || shadowMap.width !== size.x || shadowMap.height !== size.y) {
+      if (shadowMap?.bytes) {
+        this.info.activeTextureBytes = Math.max(0, this.info.activeTextureBytes - shadowMap.bytes);
+      }
       shadowMap?.texture.destroy();
       const texture = this.device.createTexture({
         label: `shadow map`,
@@ -1902,9 +1973,15 @@ ${REGION_CLEAR_LAYOUT.wgsl()}
         format: `depth24plus`,
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
       });
+      const bytes = estimateTextureBytes(size.x, size.y, `depth24plus`, 1);
+      this.info.activeTextureBytes += bytes;
+      if (this.info.activeTextureBytes > this.info.peakTextureBytes) {
+        this.info.peakTextureBytes = this.info.activeTextureBytes;
+      }
       shadowMap = {
         texture,
         view: texture.createView(),
+        bytes,
         width: size.x,
         height: size.y,
         inputs: new RenderInputs(),
@@ -2172,6 +2249,20 @@ function bytesPerTexel(format) {
   }
   if (format === `rgba32uint`) {
     return 16;
+  }
+  if (format === `depth16unorm`) {
+    return 2;
+  }
+  if (
+    format === `depth24plus` ||
+    format === `depth24plus-stencil8` ||
+    format === `depth32float` ||
+    format === `rg11b10ufloat`
+  ) {
+    return 4;
+  }
+  if (format === `depth32float-stencil8`) {
+    return 8;
   }
   throw new Error(`bytesPerTexel: ${format}`);
 }

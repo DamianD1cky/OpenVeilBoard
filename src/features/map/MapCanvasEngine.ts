@@ -114,9 +114,11 @@ export class MapCanvasEngine {
 
   private hoveredPinId: string | null = null;
   private rafId = 0;
-  private dirty = true;
+  private _dirty = true;
   private paused = false;
   private disposed = false;
+  private renderCount = 0;
+  private shadowSprites = new Map<string, HTMLCanvasElement>();
   private externalInput = false;
   private projectedScreenPt: Point2D | null = null;
   private calibration: GridCalibrationState | null = null;
@@ -134,7 +136,23 @@ export class MapCanvasEngine {
     this.resizeObserver.observe(canvas);
     this.handleResize();
     this.bindEvents();
-    this.loop();
+    this.requestRender();
+  }
+
+  private get dirty(): boolean {
+    return this._dirty;
+  }
+
+  private set dirty(value: boolean) {
+    this._dirty = value;
+    if (value) {
+      this.requestRender();
+    }
+  }
+
+  private requestRender() {
+    if (this.disposed || this.paused || this.rafId) return;
+    this.rafId = requestAnimationFrame(this.loop);
   }
 
   private bindEvents() {
@@ -188,11 +206,11 @@ export class MapCanvasEngine {
       return;
     }
     this.handleResize();
-    this.dirty = true;
+    this._dirty = true;
     this.render();
-    this.dirty = false;
-    if (!this.rafId) {
-      this.rafId = requestAnimationFrame(this.loop);
+    this._dirty = false;
+    if (this.pings.length > 0) {
+      this.requestRender();
     }
   }
 
@@ -257,10 +275,10 @@ export class MapCanvasEngine {
       this.drag = null;
       this.clearCalibration();
       this.callbacks.onRulerReadout(null);
-      this.dirty = true;
+      this._dirty = true;
       if (!this.paused) {
         this.render();
-        this.dirty = false;
+        this._dirty = false;
       }
       return;
     }
@@ -1046,18 +1064,30 @@ export class MapCanvasEngine {
   };
 
   private loop = () => {
+    this.rafId = 0;
     if (this.disposed || this.paused) {
-      this.rafId = 0;
       return;
     }
-    if (this.dirty || this.pings.length > 0) {
+    if (this._dirty || this.pings.length > 0) {
+      this._dirty = false;
       this.render();
-      this.dirty = false;
     }
-    this.rafId = requestAnimationFrame(this.loop);
+    if (this._dirty || this.pings.length > 0) {
+      this.requestRender();
+    }
   };
 
+  public getRenderStats() {
+    return {
+      renderCount: this.renderCount,
+      rafScheduled: this.rafId !== 0,
+      dirty: this._dirty,
+      pingCount: this.pings.length,
+    };
+  }
+
   private render() {
+    this.renderCount += 1;
     const { ctx, cssW, cssH, dpr } = this;
     const scene = this.scene && this.calibration?.grid
       ? { ...this.scene, grid: this.calibration.grid }
@@ -1616,6 +1646,29 @@ export class MapCanvasEngine {
     ctx.restore();
   }
 
+  private getShadowSprite(tierKey: string, blurRatio: number): HTMLCanvasElement {
+    const cached = this.shadowSprites.get(tierKey);
+    if (cached) return cached;
+    const size = 128;
+    const sprite = document.createElement("canvas");
+    sprite.width = size;
+    sprite.height = size;
+    const sctx = sprite.getContext("2d");
+    if (sctx) {
+      const half = size * 0.5;
+      const core = half / (1 + Math.max(0.15, blurRatio));
+      const grad = sctx.createRadialGradient(half, half, core * 0.7, half, half, half);
+      grad.addColorStop(0, "rgba(0,0,0,0.45)");
+      grad.addColorStop(0.55, "rgba(0,0,0,0.26)");
+      grad.addColorStop(0.82, "rgba(0,0,0,0.08)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      sctx.fillStyle = grad;
+      sctx.fillRect(0, 0, size, size);
+    }
+    this.shadowSprites.set(tierKey, sprite);
+    return sprite;
+  }
+
   private drawToken(
     ctx: CanvasRenderingContext2D,
     token: TokenItem,
@@ -1638,18 +1691,18 @@ export class MapCanvasEngine {
       ctx.globalAlpha = token.hidden ? 0.52 : 1;
     }
 
-    // Soft drop shadow
-    ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.45)";
-    ctx.shadowBlur = Math.max(6, r * 0.28);
-    ctx.shadowOffsetY = Math.max(2, r * 0.08);
+    const blur = Math.max(6, r * 0.28);
+    const offsetY = Math.max(2, r * 0.08);
+    const blurRatio = Math.min(1, Math.max(0.2, Math.round((blur / Math.max(1, r)) * 10) / 10));
+    const shadowSprite = this.getShadowSprite(`token:${blurRatio}`, blurRatio);
+    const outerR = r * (1 + blurRatio);
+    ctx.drawImage(shadowSprite, x - outerR, y + offsetY - outerR, outerR * 2, outerR * 2);
 
     // Outer faction ring
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = token.color;
     ctx.fill();
-    ctx.restore();
 
     // Inner medallion face
     ctx.beginPath();
@@ -1748,8 +1801,10 @@ export class MapCanvasEngine {
   ) {
     const r = Math.max(13 / this.scale, 13);
     ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.45)";
-    ctx.shadowBlur = 8 / this.scale;
+    const pinShadow = this.getShadowSprite("pin:0.6", 0.6);
+    const shadowW = r * 1.75;
+    const shadowH = r * 2.05;
+    ctx.drawImage(pinShadow, x - shadowW * 0.5, y - r * 0.9, shadowW, shadowH);
 
     // Map teardrop pin
     ctx.beginPath();
@@ -1899,6 +1954,7 @@ export class MapCanvasEngine {
   public dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    this.rafId = 0;
     this.resizeObserver.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
@@ -1911,5 +1967,6 @@ export class MapCanvasEngine {
     window.removeEventListener("keyup", this.onKeyUp);
     this.imageCache.clear();
     this.tileCache.clear();
+    this.shadowSprites.clear();
   }
 }

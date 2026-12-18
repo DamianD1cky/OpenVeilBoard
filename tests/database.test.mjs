@@ -1634,3 +1634,343 @@ test("CAD-MAP 蓝图迁移：双层隔离、暗区裁切 JS/SQL 逐字节一致�
     await db.close();
   }
 });
+
+test("上线前存储与性能迁移：索引 RLS、单次 INSERT、窄列拖拽、无损掷骰归档与四桶 GC 队列", async () => {
+  const { db, uuid, user, anon, first } = await createMigratedDb();
+  try {
+    await db.exec("update private.runtime set business_writes=true");
+    for (const n of [1, 2, 3]) {
+      await db.query("insert into auth.users(id,email) values($1,$2)", [
+        uuid(n),
+        `${n}@perf.local`,
+      ]);
+      await user(n, () => db.query("select public.ensure_actor()"));
+    }
+    const gm = (
+      await first("select id from public.profiles where auth_user_id=$1", [uuid(1)])
+    ).id;
+    const player = (
+      await first("select id from public.profiles where auth_user_id=$1", [uuid(2)])
+    ).id;
+
+    // 1. Low-frequency create_campaign still writes event_log
+    await user(1, () => db.query("select public.request_gm_access()"));
+    await db.query("update public.gm_access set status='approved' where user_id=$1", [gm]);
+    const roomId = (
+      await user(1, () =>
+        first("select (public.create_campaign('性能测试房','GM','主持人')).id id"),
+      )
+    ).id;
+    await db.query(
+      "insert into public.campaign_members(campaign_id,user_id,role,character_name,job_title) values($1,$2,'player','玩家','调查员')",
+      [roomId, player],
+    );
+    const eventCountAfterCreate = Number(
+      (await first("select count(*)::int c from public.event_log where campaign_id=$1", [roomId])).c,
+    );
+    assert.ok(eventCountAfterCreate >= 1, "低频建房仍应记录 event_log");
+
+    // 2. save_veilboard_note single INSERT (surface_version = 1) & zero high-freq event_log writes
+    const publicImgPath = `${roomId}/note-public.webp`;
+    const secretImgPath = `${roomId}/note-secret.webp`;
+    const publicNoteId = uuid(401);
+    const secretNoteId = uuid(402);
+    const savedPublic = (
+      await user(1, () =>
+        first(
+          "select public.save_veilboard_note($1,$2,$3,$4) data",
+          [
+            roomId,
+            publicNoteId,
+            {
+              title: "公开图片便签",
+              body: "公开线索正文",
+              card_style: "polaroid",
+              image_path: publicImgPath,
+              surface_x: 0.125,
+              surface_y: -0.25,
+              rotation: 3.5,
+              capabilities: [],
+            },
+            null,
+          ],
+        ),
+      )
+    ).data;
+    const savedSecret = (
+      await user(1, () =>
+        first(
+          "select public.save_veilboard_note($1,$2,$3,$4) data",
+          [
+            roomId,
+            secretNoteId,
+            {
+              title: "GM 机密便签",
+              body: "仅 GM 可见的真相",
+              card_style: "dossier",
+              image_path: secretImgPath,
+              surface_x: 0.4,
+              surface_y: 0.1,
+              rotation: 0,
+              capabilities: [
+                {
+                  id: "seal",
+                  type: "secret",
+                  enabled: true,
+                  data: { scope: "gm", users: [] },
+                },
+              ],
+            },
+            null,
+          ],
+        ),
+      )
+    ).data;
+
+    const pubRow = await first(
+      "select surface_version, surface_x, surface_y from public.notes where id=$1",
+      [savedPublic.id],
+    );
+    assert.equal(pubRow.surface_version, 1, "新建便签应单次 INSERT 使 surface_version=1");
+    const eventCountAfterNotes = Number(
+      (await first("select count(*)::int c from public.event_log where campaign_id=$1", [roomId])).c,
+    );
+    assert.equal(
+      eventCountAfterNotes,
+      eventCountAfterCreate,
+      "高频便签写入不应再追加 event_log 死日志",
+    );
+
+    // 3. Indexed private.veilboard_image_allowed enforces secret isolation & anon public room access
+    await db.query(
+      "insert into storage.objects(bucket_id, name, owner_id) values('campaign-media', $1, $3), ('campaign-media', $2, $3)",
+      [publicImgPath, secretImgPath, uuid(1)],
+    );
+    assert.equal(
+      Number((await user(2, () => first("select count(*)::int c from storage.objects where bucket_id='campaign-media' and name=$1", [publicImgPath]))).c),
+      1,
+    );
+    assert.equal(
+      Number((await user(2, () => first("select count(*)::int c from storage.objects where bucket_id='campaign-media' and name=$1", [secretImgPath]))).c),
+      0,
+      "玩家不可访问未揭露机密图片",
+    );
+    assert.equal(
+      Number((await user(1, () => first("select count(*)::int c from storage.objects where bucket_id='campaign-media' and name=$1", [secretImgPath]))).c),
+      1,
+      "GM 可访问机密图片",
+    );
+    assert.equal(
+      Number((await anon(() => first("select count(*)::int c from storage.objects where bucket_id='campaign-media' and name=$1", [publicImgPath]))).c),
+      0,
+      "未公开房间 anon 不可读图",
+    );
+    await user(1, () => db.query("select public.set_campaign_public($1, true)", [roomId]));
+    assert.equal(
+      Number((await anon(() => first("select count(*)::int c from storage.objects where bucket_id='campaign-media' and name=$1", [publicImgPath]))).c),
+      1,
+      "公开房间 anon 应保留只读公开图片权限",
+    );
+    assert.equal(
+      Number((await anon(() => first("select count(*)::int c from storage.objects where bucket_id='campaign-media' and name=$1", [secretImgPath]))).c),
+      0,
+      "公开房间 anon 仍不可读机密图片",
+    );
+
+    // 4. Set-based get_veilboard & single-row get_veilboard_note preserve contract and secret redaction
+    const boardAsPlayer = (
+      await user(2, () => first("select public.get_veilboard($1) data", [roomId]))
+    ).data;
+    const secretAsPlayer = boardAsPlayer.notes.find((n) => n.id === savedSecret.id);
+    assert.equal(secretAsPlayer.body, "");
+    assert.equal(secretAsPlayer.image_path, null);
+
+    const singleAsGm = (
+      await user(1, () =>
+        first("select public.get_veilboard_note($1,$2) data", [roomId, savedSecret.id]),
+      )
+    ).data;
+    assert.equal(singleAsGm.body, "仅 GM 可见的真相");
+    assert.equal(singleAsGm.image_path, secretImgPath);
+
+    // 5. Narrow-column move_veilboard_note with 1e-9 float tolerance & conflict detection
+    await assert.rejects(
+      user(2, () =>
+        first(
+          "select public.move_veilboard_note($1,$2,$3,$4,$5,$6,$7,$8) data",
+          [roomId, savedPublic.id, 0.35, -0.1, 4.0, 0.125, -0.25, 3.5],
+        ),
+      ),
+      /NOTE_NOT_EDITABLE/,
+    );
+    const moved = (
+      await user(1, () =>
+        first(
+          "select public.move_veilboard_note($1,$2,$3,$4,$5,$6,$7,$8) data",
+          [roomId, savedPublic.id, 0.35, -0.1, 4.0, 0.125 + 1e-10, -0.25 - 1e-10, 3.5],
+        ),
+      )
+    ).data;
+    assert.equal(moved.surface_x, 0.35);
+    assert.equal(moved.surface_y, -0.1);
+    await assert.rejects(
+      user(1, () =>
+        first(
+          "select public.move_veilboard_note($1,$2,$3,$4,$5,$6,$7,$8) data",
+          [roomId, savedPublic.id, 0.5, 0.5, 0, 0.125, -0.25, 3.5],
+        ),
+      ),
+      /CONFLICT|POSITION_CHANGED|冲突|已被修改/i,
+    );
+
+    // 6. Dice roll cold archiving (zero deleted records, ON DELETE SET NULL parent_id, dice_visible enforced)
+    const oldDate = new Date(Date.now() - 45 * 24 * 3600 * 1000).toISOString();
+    const parentRollId = uuid(501);
+    const hotChildRollId = uuid(502);
+    const secretOldRollId = uuid(503);
+    await db.query(
+      `insert into public.dice_rolls
+         (id, campaign_id, actor_id, actor_name, notation, visibility, status, result, created_at)
+       values
+         ($1, $4, $5, 'Player', '1d20', 'public', 'complete', '{"total":18}'::jsonb, $6),
+         ($2, $4, $5, 'Player', '1d20', 'public', 'complete', '{"total":12}'::jsonb, now()),
+         ($3, $4, $7, 'GM', '1d100', 'gm', 'complete', '{"total":99}'::jsonb, $6)`,
+      [parentRollId, hotChildRollId, secretOldRollId, roomId, player, oldDate, gm],
+    );
+    await db.query("update public.dice_rolls set parent_id=$1 where id=$2", [
+      parentRollId,
+      hotChildRollId,
+    ]);
+    const archiveSummary = (
+      await first("select private.archive_old_dice_rolls(30, 100) data")
+    ).data;
+    assert.equal(archiveSummary.archivedRows, 2);
+    const childAfterArchive = await first(
+      "select parent_id from public.dice_rolls where id=$1",
+      [hotChildRollId],
+    );
+    assert.equal(childAfterArchive.parent_id, null, "归档父掷骰时子行 parent_id 应安全置空");
+
+    const diceStatePlayer = (
+      await user(2, () => first("select public.get_dice_state($1) data", [roomId]))
+    ).data;
+    const playerIds = diceStatePlayer.rolls.map((r) => r.id);
+    assert.ok(playerIds.includes(hotChildRollId), "热表掷骰应可见");
+    assert.ok(playerIds.includes(parentRollId), "冷归档公开掷骰应对玩家透明可见");
+    assert.ok(!playerIds.includes(secretOldRollId), "冷归档 GM 暗骰仍须严格隔离");
+
+    const diceStateGm = (
+      await user(1, () => first("select public.get_dice_state($1) data", [roomId]))
+    ).data;
+    assert.ok(
+      diceStateGm.rolls.some((r) => r.id === secretOldRollId),
+      "GM 可完整翻阅冷归档暗骰",
+    );
+
+    // 7. Music external_url & builtin validation
+    const audioPath = `${roomId}/audio-theme.mp3`;
+    const updatedMusic = (
+      await user(1, () =>
+        first("select public.update_campaign_music($1,$2) data", [
+          roomId,
+          JSON.stringify({
+            activeTrackId: "ext-1",
+            playing: false,
+            loop: true,
+            tracks: [
+              { id: "up-1", name: "上传曲", sourceKind: "uploaded", path: audioPath },
+              { id: "bi-1", name: "雨夜壁炉", sourceKind: "builtin", path: "builtin://rain-hearth" },
+              {
+                id: "ext-1",
+                name: "外链氛围",
+                sourceKind: "external_url",
+                externalUrl: "https://cdn.example.com/ambient.mp3",
+              },
+            ],
+          }),
+        ]),
+      )
+    ).data;
+    assert.equal(updatedMusic.tracks.length, 3);
+    await assert.rejects(
+      user(1, () =>
+        first("select public.update_campaign_music($1,$2) data", [
+          roomId,
+          JSON.stringify({
+            activeTrackId: "",
+            playing: false,
+            loop: true,
+            tracks: [
+              {
+                id: "bad-1",
+                name: "非法协议",
+                sourceKind: "external_url",
+                externalUrl: "javascript:alert(1)",
+              },
+            ],
+          }),
+        ]),
+      ),
+      /INVALID_CAMPAIGN_MUSIC|https|外链|音频/i,
+    );
+
+    // 8. Storage GC queue on note delete & campaign BEFORE DELETE cascade across 4 buckets
+    await user(1, () =>
+      db.query("select public.delete_veilboard_note($1,$2)", [roomId, savedPublic.id]),
+    );
+    const queuedAfterNoteDel = await db.query(
+      "select bucket_id, object_path from private.storage_gc_queue where object_path=$1",
+      [publicImgPath],
+    );
+    assert.equal(queuedAfterNoteDel.rows.length, 1);
+    assert.equal(queuedAfterNoteDel.rows[0].bucket_id, "campaign-media");
+    assert.equal(
+      (await first("select private.is_storage_object_referenced('campaign-media',$1) ref", [publicImgPath])).ref,
+      false,
+    );
+    assert.equal(
+      (await first("select private.is_storage_object_referenced('campaign-media',$1) ref", [secretImgPath])).ref,
+      true,
+    );
+
+    // Seed portrait & tactical map paths to verify 4-bucket BEFORE DELETE campaign cascade
+    const portraitPath = `${roomId}/portrait-1.webp`;
+    const mapPath = `${roomId}/map-1.webp`;
+    await db.query(
+      "insert into public.campaign_sheets(id, campaign_id, kind, owner_user_id, visibility, name, portrait_path) values($1,$2,'npc',null,'revealed','港口证人',$3)",
+      [uuid(601), roomId, portraitPath],
+    );
+    await db.query(
+      "insert into public.tactical_map_scenes(id, campaign_id, title, width, height, player_image_path, grid) values($1,$2,'港口战图',1024,1024,$3,'{}'::jsonb)",
+      [uuid(602), roomId, mapPath],
+    );
+    await db.query("delete from public.campaigns where id=$1", [roomId]);
+
+    const gcBuckets = new Set(
+      (
+        await db.query(
+          "select bucket_id, object_path from private.storage_gc_queue where campaign_id=$1",
+          [roomId],
+        )
+      ).rows.map((r) => `${r.bucket_id}:${r.object_path}`),
+    );
+    assert.ok(gcBuckets.has(`campaign-media:${secretImgPath}`));
+    assert.ok(gcBuckets.has(`campaign-audio:${audioPath}`));
+    assert.ok(gcBuckets.has(`campaign-portraits:${portraitPath}`));
+    assert.ok(gcBuckets.has(`campaign-maps:${mapPath}`));
+
+    // Grace period check & complete_storage_gc
+    const dueTooEarly = (await first("select public.list_due_storage_gc(24, 50) data")).data;
+    assert.equal(dueTooEarly.length, 0, "未满 24 小时宽限期不应被回收");
+    await db.query("update private.storage_gc_queue set enqueued_at = now() - interval '25 hours'");
+    const dueNow = (await first("select public.list_due_storage_gc(24, 50) data")).data;
+    assert.ok(dueNow.length >= 4);
+    const doneIds = dueNow.map((row) => row.id);
+    const completed = (
+      await first("select public.complete_storage_gc($1::bigint[], '[]'::jsonb) data", [doneIds])
+    ).data;
+    assert.equal(completed.removedFromQueue, doneIds.length);
+  } finally {
+    await db.close();
+  }
+});

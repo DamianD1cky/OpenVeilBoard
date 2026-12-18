@@ -314,6 +314,11 @@ export class ClockAtmosphere3D {
     if (!scene) return;
 
     if (nextState.active) {
+      if (!this.wasActive) {
+        for (const card of this.ctx.field?.cards?.values?.() ?? []) {
+          card?.wakeWiggle?.();
+        }
+      }
       this.wasActive = true;
       if (scene.baseLightingRig) {
         this.applyRigWithModifier(scene, scene.baseLightingRig, nextState.lighting);

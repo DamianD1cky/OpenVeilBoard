@@ -21,7 +21,7 @@ import {
 } from "./lightingPresets.js";
 import { resolveSurfaceTheme } from "./surfacePresets.js";
 import { Gobo } from "./gobo.js";
-import { ScenePost, objectData } from "./post.js";
+import { ScenePost, objectData, resolveDefaultSamples } from "./post.js";
 import { loadBakedPMREM } from "../engine/bakedPMREM.js";
 import { ENVIRONMENT_GAINMAP, ENVIRONMENT_PMREM } from "../shared/sceneAssets.js";
 import {
@@ -181,7 +181,7 @@ export class CounterScene {
         threshold: 0.95,
         smoothWidth: 0.01,
       },
-      samples: 4,
+      samples: resolveDefaultSamples(),
     });
     this.counter = ctx.counterObject = new Counter(ctx);
     app.scene.add(this.counter.object);
@@ -1386,13 +1386,24 @@ export class CounterScene {
     const previewBottom = project(
       new Vector3(zone.x, floorY - 0.084, wellSeatZ + previewHalfH),
     );
+    let activeNoteLoopCount = 0;
+    for (const card of this.field?.cards?.values?.() ?? []) {
+      if (card?.off) activeNoteLoopCount += 1;
+    }
+    for (const card of this.field?.archiveCards?.values?.() ?? []) {
+      if (card?.off) activeNoteLoopCount += 1;
+    }
     return {
       frame: this.app.frame,
       frameloop: this.app.frameloop,
       render: { ...this.app.renderer.info, samples: this.ctx.post.beauty.samples, blur: this.ctx.post.viewerProgress,
         ambient: this.ctx.post.ambientReady, ambientStatus: this.ctx.post.ambientStatus,
         interactionCoverage: this.ctx.post.interactionCoverage,
-        interactionRegionCount: this.ctx.post.interactionRegionCount },
+        interactionRegionCount: this.ctx.post.interactionRegionCount,
+        localHitCount: this.ctx.post.localHitCount,
+        localFallbackCount: this.ctx.post.localFallbackCount,
+        lastLocalFallbackReason: this.ctx.post.lastLocalFallbackReason,
+        activeNoteLoopCount },
       dpr: this.app.viewport.dpr,
       camera: {
         zoom: this.viewCam.zoom,

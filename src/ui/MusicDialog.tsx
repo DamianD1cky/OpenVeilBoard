@@ -6,6 +6,7 @@ import {
   cleanTrackTitle,
   formatAudioSize,
   resolveActiveTrackLabel,
+  validateExternalAudioUrl,
   type CustomMusicTrack,
   type RoomMusicConfig,
 } from "../features/audio/roomMusic";
@@ -51,6 +52,9 @@ export function MusicDialog({
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [statusError, setStatusError] = useState("");
+  const [externalUrlInput, setExternalUrlInput] = useState("");
+  const [externalTitleInput, setExternalTitleInput] = useState("");
+  const [showExternalForm, setShowExternalForm] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeTitle = resolveActiveTrackLabel(music);
@@ -165,6 +169,48 @@ export function MusicDialog({
     }
   };
 
+  const handleAddExternalTrack = async () => {
+    if (!isGm || busy || uploading) return;
+    if (music.tracks.length >= MAX_CUSTOM_MUSIC_TRACKS) {
+      setStatusError(`每个房间最多保存 ${MAX_CUSTOM_MUSIC_TRACKS} 首自定义曲目，请先删除旧曲目。`);
+      return;
+    }
+    setBusy(true);
+    setStatusError("");
+    try {
+      const validatedUrl = validateExternalAudioUrl(externalUrlInput);
+      const fallbackName =
+        externalTitleInput.trim() ||
+        cleanTrackTitle(new URL(validatedUrl).pathname.split("/").pop() || "外链音轨");
+      const newTrack: CustomMusicTrack = {
+        id: `ext-${crypto.randomUUID()}`,
+        name: fallbackName.slice(0, 64),
+        path: validatedUrl,
+        sourceKind: "external_url",
+        externalUrl: validatedUrl,
+        url: validatedUrl,
+        uploadedBy: actorName || "GM",
+        uploadedAt: new Date().toISOString(),
+      };
+      unlockAudio();
+      const latest = store.getSnapshot().music;
+      await store.music({
+        ...latest,
+        activeTrackId: newTrack.id,
+        playing: true,
+        tracks: [...latest.tracks, newTrack].slice(0, MAX_CUSTOM_MUSIC_TRACKS),
+      });
+      setExternalUrlInput("");
+      setExternalTitleInput("");
+      setShowExternalForm(false);
+      playSound("ui.select", { volume: 0.5 });
+    } catch (cause) {
+      setStatusError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRemoveTrack = async (track: CustomMusicTrack) => {
     if (!isGm || busy || uploading) return;
     setBusy(true);
@@ -178,7 +224,10 @@ export function MusicDialog({
         playing: removingActive ? false : music.playing,
         tracks: nextTracks,
       });
-      if (store.repository.removeAudio) {
+      if (
+        store.repository.removeAudio &&
+        (!track.sourceKind || track.sourceKind === "uploaded")
+      ) {
         void store.repository.removeAudio(track.path);
       }
       playSound("ui.close", { volume: 0.4 });
@@ -300,6 +349,18 @@ export function MusicDialog({
                     busy ||
                     music.tracks.length >= MAX_CUSTOM_MUSIC_TRACKS
                   }
+                  onClick={() => setShowExternalForm((prev) => !prev)}
+                >
+                  {showExternalForm ? "收起外链" : "＋ HTTPS 外链"}
+                </button>
+                <button
+                  type="button"
+                  className="music-upload-trigger"
+                  disabled={
+                    uploading ||
+                    busy ||
+                    music.tracks.length >= MAX_CUSTOM_MUSIC_TRACKS
+                  }
                   onClick={() => fileInputRef.current?.click()}
                 >
                   {uploading ? "上传中…" : "＋ 上传音频"}
@@ -307,6 +368,47 @@ export function MusicDialog({
               </div>
             )}
           </div>
+
+          {isGm && showExternalForm && (
+            <div
+              className="music-external-form"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+                marginBottom: 8,
+                padding: "8px 10px",
+                borderRadius: 6,
+                background: "rgba(255,255,255,0.04)",
+              }}
+            >
+              <input
+                type="url"
+                placeholder="https:// 音频直链（不消耗云端空间与出站流量）"
+                value={externalUrlInput}
+                onChange={(e) => setExternalUrlInput(e.target.value)}
+                disabled={busy}
+              />
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  type="text"
+                  placeholder="曲目名称（可选）"
+                  value={externalTitleInput}
+                  onChange={(e) => setExternalTitleInput(e.target.value)}
+                  disabled={busy}
+                  style={{ flex: 1 }}
+                />
+                <button
+                  type="button"
+                  className="tray-chip"
+                  disabled={busy || !externalUrlInput.trim()}
+                  onClick={() => void handleAddExternalTrack()}
+                >
+                  添加
+                </button>
+              </div>
+            </div>
+          )}
 
           {music.tracks.length > 0 ? (
             <div className="music-track-list">
