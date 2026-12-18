@@ -1,4 +1,5 @@
 import type { CainBlasphemyId } from "../domain/cainIdCard";
+import graphiteTexture from "../assets/cain-obsidian/graphite.webp";
 import art01 from "../assets/cain-obsidian/art/01-tension.webp";
 import art02 from "../assets/cain-obsidian/art/02-ardence.webp";
 import art03 from "../assets/cain-obsidian/art/03-flux.webp";
@@ -31,29 +32,48 @@ import uv13 from "../assets/cain-obsidian/uv/13-tongue.webp";
 import uv14 from "../assets/cain-obsidian/uv/14-track.webp";
 import uv15 from "../assets/cain-obsidian/uv/15-wire.webp";
 import uv16 from "../assets/cain-obsidian/uv/16-mother.webp";
+import thumb01 from "../assets/cain-obsidian/thumb/01-tension.webp";
+import thumb02 from "../assets/cain-obsidian/thumb/02-ardence.webp";
+import thumb03 from "../assets/cain-obsidian/thumb/03-flux.webp";
+import thumb04 from "../assets/cain-obsidian/thumb/04-vector.webp";
+import thumb05 from "../assets/cain-obsidian/thumb/05-gate.webp";
+import thumb06 from "../assets/cain-obsidian/thumb/06-smother.webp";
+import thumb07 from "../assets/cain-obsidian/thumb/07-whisper.webp";
+import thumb08 from "../assets/cain-obsidian/thumb/08-edit.webp";
+import thumb09 from "../assets/cain-obsidian/thumb/09-bind.webp";
+import thumb10 from "../assets/cain-obsidian/thumb/10-palace.webp";
+import thumb11 from "../assets/cain-obsidian/thumb/11-jaunt.webp";
+import thumb12 from "../assets/cain-obsidian/thumb/12-sympathy.webp";
+import thumb13 from "../assets/cain-obsidian/thumb/13-tongue.webp";
+import thumb14 from "../assets/cain-obsidian/thumb/14-track.webp";
+import thumb15 from "../assets/cain-obsidian/thumb/15-wire.webp";
+import thumb16 from "../assets/cain-obsidian/thumb/16-mother.webp";
+
+export const CAIN_GRAPHITE_URL = graphiteTexture;
 
 export interface CainObsidianAssetPair {
   art: string;
   uvMask: string;
+  thumb: string;
 }
 
 export const CAIN_OBSIDIAN_ASSETS: Readonly<
   Record<CainBlasphemyId, CainObsidianAssetPair>
 > = {
-  tension: { art: art01, uvMask: uv01 },
-  ardence: { art: art02, uvMask: uv02 },
-  flux: { art: art03, uvMask: uv03 },
-  vector: { art: art04, uvMask: uv04 },
-  gate: { art: art05, uvMask: uv05 },
-  smother: { art: art06, uvMask: uv06 },
-  whisper: { art: art07, uvMask: uv07 },
-  edit: { art: art08, uvMask: uv08 },
-  bind: { art: art09, uvMask: uv09 },
-  palace: { art: art10, uvMask: uv10 },
-  jaunt: { art: art11, uvMask: uv11 },
-  sympathy: { art: art12, uvMask: uv12 },
-  tongue: { art: art13, uvMask: uv13 },
-  track: { art: art14, uvMask: uv14 },
-  wire: { art: art15, uvMask: uv15 },
-  mother: { art: art16, uvMask: uv16 },
+  tension: { art: art01, uvMask: uv01, thumb: thumb01 },
+  ardence: { art: art02, uvMask: uv02, thumb: thumb02 },
+  flux: { art: art03, uvMask: uv03, thumb: thumb03 },
+  vector: { art: art04, uvMask: uv04, thumb: thumb04 },
+  gate: { art: art05, uvMask: uv05, thumb: thumb05 },
+  smother: { art: art06, uvMask: uv06, thumb: thumb06 },
+  whisper: { art: art07, uvMask: uv07, thumb: thumb07 },
+  edit: { art: art08, uvMask: uv08, thumb: thumb08 },
+  bind: { art: art09, uvMask: uv09, thumb: thumb09 },
+  palace: { art: art10, uvMask: uv10, thumb: thumb10 },
+  jaunt: { art: art11, uvMask: uv11, thumb: thumb11 },
+  sympathy: { art: art12, uvMask: uv12, thumb: thumb12 },
+  tongue: { art: art13, uvMask: uv13, thumb: thumb13 },
+  track: { art: art14, uvMask: uv14, thumb: thumb14 },
+  wire: { art: art15, uvMask: uv15, thumb: thumb15 },
+  mother: { art: art16, uvMask: uv16, thumb: thumb16 },
 } as const;

@@ -638,6 +638,8 @@ export const CainExorcistIdCard = forwardRef<
                 className="cain-obs-art-img"
                 src={obsidianAssets.art}
                 alt=""
+                decoding="async"
+                fetchPriority="high"
                 draggable={false}
               />
               <div className="cain-obs-uv-ink" />
@@ -666,6 +668,8 @@ export const CainExorcistIdCard = forwardRef<
                 className="cain-obs-photo-img"
                 src={portraitUrl}
                 alt={`${name}的立绘`}
+                decoding="async"
+                fetchPriority="high"
                 draggable={false}
                 onError={() => setPortraitBroken(true)}
               />
@@ -829,6 +833,8 @@ export const CainExorcistIdCard = forwardRef<
               className="cain-photo-img"
               src={portraitUrl}
               alt={`${name}的立绘`}
+              decoding="async"
+              fetchPriority="high"
               draggable={false}
               onError={() => setPortraitBroken(true)}
             />

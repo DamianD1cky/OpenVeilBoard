@@ -11,6 +11,11 @@ import {
   CAIN_SPECIMEN_MANUAL_DURATION_MS,
   drawCainClassicSpecimenFrame,
 } from "./cainClassicSpecimenEffects";
+import {
+  getDecodedSheetImage,
+  preloadSheetImage,
+  registerDecodedSheetImage,
+} from "./cainAssetPreload";
 
 export interface CainSpecimenViewportHandle {
   startHover: () => void;
@@ -54,7 +59,9 @@ export const CainClassicSpecimenViewport = forwardRef<
   const targetTiltRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
   const currentTiltRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
 
-  const [canvasReady, setCanvasReady] = useState(false);
+  const [canvasReady, setCanvasReady] = useState(() =>
+    Boolean(getDecodedSheetImage(artUrl)),
+  );
 
   const applyViewportVars = useCallback(
     (nx: number, ny: number, activity: number) => {
@@ -104,9 +111,18 @@ export const CainClassicSpecimenViewport = forwardRef<
     (timeSec: number, activity: number, nx: number, ny: number) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
+      const domImg = imgRef.current;
+      const cachedImg = getDecodedSheetImage(artUrl);
+      const sourceImg =
+        domImg && domImg.complete && domImg.naturalWidth > 0
+          ? domImg
+          : cachedImg;
+      const loaded = Boolean(
+        sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0,
+      );
+      if (!loaded) return;
+      registerDecodedSheetImage(artUrl, sourceImg);
       syncCanvasResolution();
-      const img = imgRef.current;
-      const loaded = Boolean(img && img.complete && img.naturalWidth > 0);
       drawCainClassicSpecimenFrame(canvas, {
         blasphemyId: blasphemy.id,
         timeSec,
@@ -114,15 +130,13 @@ export const CainClassicSpecimenViewport = forwardRef<
         tiltX: nx,
         tiltY: ny,
         accent: blasphemy.accent,
-        image: loaded ? img : null,
-        imageWidth: loaded && img ? img.naturalWidth : 900,
-        imageHeight: loaded && img ? img.naturalHeight : 1400,
+        image: sourceImg,
+        imageWidth: sourceImg!.naturalWidth,
+        imageHeight: sourceImg!.naturalHeight,
       });
-      if (loaded) {
-        setCanvasReady((prev) => (prev ? prev : true));
-      }
+      setCanvasReady((prev) => (prev ? prev : true));
     },
-    [blasphemy.id, blasphemy.accent, syncCanvasResolution],
+    [artUrl, blasphemy.id, blasphemy.accent, syncCanvasResolution],
   );
 
   const cancelLoop = useCallback(() => {
@@ -285,9 +299,26 @@ export const CainClassicSpecimenViewport = forwardRef<
   );
 
   useEffect(() => {
-    setCanvasReady(false);
+    const cached = getDecodedSheetImage(artUrl);
+    setCanvasReady(Boolean(cached));
     stopAll();
-  }, [blasphemy.id, artUrl, stopAll]);
+    if (cached) return;
+    let cancelled = false;
+    void preloadSheetImage(artUrl).then((decoded) => {
+      if (cancelled || !decoded) return;
+      if (rafRef.current === null) {
+        renderCurrentFrame(
+          0,
+          activityRef.current,
+          currentTiltRef.current.nx,
+          currentTiltRef.current.ny,
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [blasphemy.id, artUrl, stopAll, renderCurrentFrame]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -322,8 +353,11 @@ export const CainClassicSpecimenViewport = forwardRef<
           className="cain-specimen-fallback"
           src={artUrl}
           alt=""
+          decoding="async"
+          fetchPriority="high"
           draggable={false}
           onLoad={() => {
+            registerDecodedSheetImage(artUrl, imgRef.current);
             if (rafRef.current === null) {
               renderCurrentFrame(
                 0,

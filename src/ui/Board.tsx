@@ -22,6 +22,11 @@ import {
 import { createSheetStore } from "../features/sheets/domain/sheetStore";
 import { createSupabaseSheetRepository } from "../features/sheets/data/supabaseSheetRepository";
 import { createLocalSheetRepository } from "../features/sheets/data/localSheetRepository";
+import {
+  preloadCainBlasphemyThumbs,
+  preloadSheetCardAssets,
+} from "../features/sheets/ui/cainAssetPreload";
+import { resolveCainIdCard } from "../features/sheets/domain/cainIdCard";
 import { DismissStackProvider, useDismissStackEntry } from "./dismissStack";
 import { FallbackBoard2D, type BoardCallbacks } from "./FallbackBoard2D";
 import { Inspector } from "./Inspector";
@@ -359,6 +364,44 @@ function BoardInner({
     void sheetStore.refresh();
     return () => {
       sheetStore.dispose();
+    };
+  }, [sheetStore]);
+  useEffect(() => {
+    let timerId: number | null = null;
+    let idleId: number | null = null;
+    const cancelScheduled = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+        idleId = null;
+      }
+    };
+    const scheduleWarmup = () => {
+      const { sheets, loading } = sheetStore.getSnapshot();
+      if (loading || !sheets.length) return;
+      cancelScheduled();
+      const run = () => {
+        timerId = null;
+        idleId = null;
+        preloadSheetCardAssets(sheets);
+        if (sheets.some((sheet) => resolveCainIdCard(sheet))) {
+          preloadCainBlasphemyThumbs();
+        }
+      };
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(run, { timeout: 1200 });
+      } else {
+        timerId = window.setTimeout(run, 250);
+      }
+    };
+    scheduleWarmup();
+    const unsub = sheetStore.subscribe(scheduleWarmup);
+    return () => {
+      unsub();
+      cancelScheduled();
     };
   }, [sheetStore]);
   useEffect(() => {

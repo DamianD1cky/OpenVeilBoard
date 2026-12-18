@@ -1052,3 +1052,65 @@ test("已彻底移除冲出卡面的立绘爆发特效与旧提示文案，且�
   assert.equal(physicalCss.includes("phys-cain-trigger-hint"), false);
   assert.match(wrapperTsx, /card\.cainCard\?\.variant\s*===\s*"classic"/);
 });
+
+test("CAIN 16 亵渎缩略图独立轻量化、白卡未就绪不遮挡底图，且 vercel.json 放行 portraits 静态目录", () => {
+  const thumbDir = new URL(
+    "../src/features/sheets/assets/cain-obsidian/thumb/",
+    import.meta.url,
+  );
+  const artDir = new URL(
+    "../src/features/sheets/assets/cain-obsidian/art/",
+    import.meta.url,
+  );
+  let thumbTotal = 0;
+  for (const spec of CAIN_BLASPHEMIES) {
+    const fileName = `${spec.code}-${spec.id}.webp`;
+    const thumbPath = new URL(fileName, thumbDir);
+    const artPath = new URL(fileName, artDir);
+    assert.equal(existsSync(thumbPath), true, `缺少缩略图：${fileName}`);
+    const thumbBytes = readFileSync(thumbPath).length;
+    const artBytes = readFileSync(artPath).length;
+    thumbTotal += thumbBytes;
+    assert.ok(
+      thumbBytes <= 10 * 1024,
+      `${fileName} 缩略图应 <= 10KB，当前 ${thumbBytes}B`,
+    );
+    assert.ok(
+      artBytes <= 160 * 1024,
+      `${fileName} 卡片原画应 <= 160KB，当前 ${artBytes}B`,
+    );
+  }
+  assert.ok(
+    thumbTotal <= 100 * 1024,
+    `16 张缩略图总计应 <= 100KB，当前 ${thumbTotal}B`,
+  );
+
+  const detailTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/PhysicalSheetDetailPanel.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(detailTsx, /CAIN_OBSIDIAN_ASSETS\[item\.id\]\.thumb/);
+  assert.equal(
+    detailTsx.includes("CAIN_OBSIDIAN_ASSETS[item.id].art"),
+    false,
+    "16 宫格选择器不应再加载全尺寸原图",
+  );
+
+  const cardCss = readFileSync(
+    new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    cardCss,
+    /\.cain-specimen-viewport\[data-canvas-ready="true"\]\s+\.cain-specimen-canvas\s*\{\s*opacity:\s*1;/,
+  );
+
+  const vercel = JSON.parse(
+    readFileSync(new URL("../vercel.json", import.meta.url), "utf8"),
+  );
+  const rewriteSource = vercel.rewrites?.[0]?.source ?? "";
+  assert.match(rewriteSource, /portraits\//);
+});
