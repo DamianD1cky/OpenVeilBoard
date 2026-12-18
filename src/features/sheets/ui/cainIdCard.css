@@ -466,36 +466,96 @@
   top: 26.2%;
   width: 18.55%;
   height: 56.8%;
-  background: #111211;
+  background: #040507;
   color: #e8e4db;
   text-align: center;
-  box-shadow: inset 0 0 0 0.12cqw #000000;
+  box-shadow:
+    inset 0 0 0 0.15cqw #08090c,
+    0 0 0 0.12cqw rgba(22, 24, 21, 0.34);
 }
 
 :root:not([data-terminal-mode]) .cain-mark-box {
+  position: relative;
   width: 100%;
   height: 88%;
   margin: auto;
-  display: grid;
-  place-content: center;
-  background: #030404;
+  display: block;
+  background: #040507;
   overflow: hidden;
+  box-shadow:
+    inset 0 0.35cqw 0.9cqw rgba(0, 0, 0, 0.92),
+    inset 0 -0.25cqw 0.55cqw rgba(0, 0, 0, 0.8);
 }
 
-:root:not([data-terminal-mode]) .cain-mark-sprite {
+:root:not([data-terminal-mode]) .cain-specimen-viewport {
+  --cain-spec-rx: 0deg;
+  --cain-spec-ry: 0deg;
+  --cain-spec-scale: 1;
+  --cain-spec-gx: 50%;
+  --cain-spec-gy: 48%;
+  --cain-spec-active: 0;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 460px;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse 82% 76% at 50% 48%,
+    #0b0d12 0%,
+    #040507 76%,
+    #020304 100%
+  );
+}
+
+:root:not([data-terminal-mode]) .cain-specimen-stage {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--cain-spec-rx)) rotateY(var(--cain-spec-ry))
+    scale(var(--cain-spec-scale));
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+:root:not([data-terminal-mode]) .cain-specimen-fallback {
+  position: absolute;
+  inset: 3% 4%;
+  width: 92%;
+  height: 94%;
+  object-fit: contain;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+:root:not([data-terminal-mode])
+  .cain-specimen-viewport[data-canvas-ready="true"]
+  .cain-specimen-fallback {
+  opacity: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-specimen-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
   pointer-events: none;
-  background-image: url("../assets/cain-blasphemy-marks.png");
-  background-repeat: no-repeat;
-  background-color: #030303;
-  aspect-ratio: 136 / 212;
-  background-size: 381.62% 483.02%;
 }
 
-:root:not([data-terminal-mode]) .cain-mark-box .cain-mark-sprite {
-  width: 18.4cqw;
-  max-width: 100%;
-  mix-blend-mode: screen;
+:root:not([data-terminal-mode]) .cain-specimen-glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 72% at var(--cain-spec-gx) var(--cain-spec-gy),
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(255, 255, 255, 0.025) 36%,
+    rgba(0, 0, 0, 0) 70%
+  );
+  box-shadow:
+    inset 0 0 0 0.14cqw rgba(255, 255, 255, 0.08),
+    inset 0 0.45cqw 1.1cqw rgba(0, 0, 0, 0.72);
+  opacity: calc(0.45 + var(--cain-spec-active) * 0.55);
 }
 
 :root:not([data-terminal-mode]) .cain-register {
@@ -1404,10 +1464,16 @@
   color: var(--cain-item-accent, #ff5945);
 }
 
-:root:not([data-terminal-mode]) .phys-cain-mark-btn .cain-mark-sprite {
-  width: 24px;
-  mix-blend-mode: screen;
-  filter: saturate(0.86) brightness(1.18);
+:root:not([data-terminal-mode]) .phys-cain-classic-thumb {
+  display: block;
+  width: 34px;
+  height: 38px;
+  object-fit: contain;
+  background: #040507;
+  border-radius: 1px;
+  padding: 2px;
+  box-sizing: border-box;
+  pointer-events: none;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-mark-zh {
@@ -1500,6 +1566,9 @@
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-terminal-mode]) .cain-pvc-card,
   :root:not([data-terminal-mode]) .cain-glare,
+  :root:not([data-terminal-mode]) .cain-specimen-stage,
+  :root:not([data-terminal-mode]) .cain-specimen-fallback,
+  :root:not([data-terminal-mode]) .cain-specimen-glass,
   :root:not([data-terminal-mode]) .cain-obs-card,
   :root:not([data-terminal-mode]) .cain-obs-card::before,
   :root:not([data-terminal-mode]) .cain-obs-substrate,

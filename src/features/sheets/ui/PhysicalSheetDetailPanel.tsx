@@ -18,7 +18,6 @@ import {
   CAIN_LATIN_NAME_MAX_LENGTH,
   extractSavedCainIdCard,
   getCainBlasphemy,
-  getCainMarkBackgroundPosition,
   mergeCainIdCardIntoCoreData,
   type CainCategory,
   type CainIdCardDraft,
@@ -838,23 +837,16 @@ export function PhysicalSheetDetailPanel({
                                     <span className="phys-cain-mark-roman">
                                       {item.roman}
                                     </span>
-                                    {obsidianMode ? (
-                                      <img
-                                        className="phys-cain-obs-thumb"
-                                        src={CAIN_OBSIDIAN_ASSETS[item.id].art}
-                                        alt=""
-                                        draggable={false}
-                                      />
-                                    ) : (
-                                      <span
-                                        className="cain-mark-sprite"
-                                        aria-hidden="true"
-                                        style={{
-                                          backgroundPosition:
-                                            getCainMarkBackgroundPosition(item),
-                                        }}
-                                      />
-                                    )}
+                                    <img
+                                      className={
+                                        obsidianMode
+                                          ? "phys-cain-obs-thumb"
+                                          : "phys-cain-classic-thumb"
+                                      }
+                                      src={CAIN_OBSIDIAN_ASSETS[item.id].art}
+                                      alt=""
+                                      draggable={false}
+                                    />
                                     <span className="phys-cain-mark-zh">
                                       {item.zh}
                                     </span>

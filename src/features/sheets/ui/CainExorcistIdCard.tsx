@@ -9,10 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import {
-  getCainMarkBackgroundPosition,
-  type ResolvedCainIdCard,
-} from "../domain/cainIdCard";
+import type { ResolvedCainIdCard } from "../domain/cainIdCard";
 import {
   CAIN_BURST_DURATION_MS,
   CAIN_BURST_HEIGHT,
@@ -21,6 +18,10 @@ import {
   CAIN_OBSIDIAN_BURST_HEIGHT,
   drawCainBurstFrame,
 } from "./cainBurstEffects";
+import {
+  CainClassicSpecimenViewport,
+  type CainSpecimenViewportHandle,
+} from "./CainClassicSpecimenViewport";
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import "./cainIdCard.css";
 
@@ -168,6 +169,8 @@ export const CainExorcistIdCard = forwardRef<
   const subVarnishRef = useRef<SVGLinearGradientElement>(null);
   const portraitImgRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const specimenRef = useRef<CainSpecimenViewportHandle>(null);
+  const specimenHoverRef = useRef(false);
   const burstRafRef = useRef<number | null>(null);
   const burstTimerRef = useRef<number | null>(null);
   const burstSourceRef = useRef<"hover" | "manual" | null>(null);
@@ -196,10 +199,6 @@ export const CainExorcistIdCard = forwardRef<
     () => buildObsidianBarcode(serial),
     [serial],
   );
-  const markPosition = useMemo(
-    () => getCainMarkBackgroundPosition(blasphemy),
-    [blasphemy],
-  );
 
   const stopBurst = useCallback(() => {
     if (burstRafRef.current !== null) {
@@ -218,6 +217,12 @@ export const CainExorcistIdCard = forwardRef<
     }
     setBurstRun(null);
   }, []);
+
+  const stopAllEffects = useCallback(() => {
+    stopBurst();
+    specimenHoverRef.current = false;
+    specimenRef.current?.stopAll();
+  }, [stopBurst]);
 
   const startBurst = useCallback(
     (source: "hover" | "manual") => {
@@ -246,49 +251,70 @@ export const CainExorcistIdCard = forwardRef<
     [],
   );
 
-  const setTilt = useCallback((nx: number, ny: number) => {
-    const shift = nx * 360 + ny * 90;
-    if (subShineRef.current) {
-      subShineRef.current.setAttribute("x1", String(-150 - shift));
-      subShineRef.current.setAttribute("x2", String(1150 - shift));
-    }
-    if (subVarnishRef.current) {
-      subVarnishRef.current.setAttribute("x1", String(-120 - shift));
-      subVarnishRef.current.setAttribute("x2", String(1120 - shift));
-    }
-    if (shellRef.current) {
-      shellRef.current.style.setProperty(
-        "--cain-uv-shine-active",
-        `${(50 - nx * 42 - ny * 10).toFixed(1)}%`,
-      );
-    }
-  }, []);
+  const setTilt = useCallback(
+    (nx: number, ny: number) => {
+      const shift = nx * 360 + ny * 90;
+      if (subShineRef.current) {
+        subShineRef.current.setAttribute("x1", String(-150 - shift));
+        subShineRef.current.setAttribute("x2", String(1150 - shift));
+      }
+      if (subVarnishRef.current) {
+        subVarnishRef.current.setAttribute("x1", String(-120 - shift));
+        subVarnishRef.current.setAttribute("x2", String(1120 - shift));
+      }
+      if (shellRef.current) {
+        shellRef.current.style.setProperty(
+          "--cain-uv-shine-active",
+          `${(50 - nx * 42 - ny * 10).toFixed(1)}%`,
+        );
+      }
+      if (!isObsidian && specimenHoverRef.current) {
+        specimenRef.current?.setTilt(nx, ny);
+      }
+    },
+    [isObsidian],
+  );
 
   useImperativeHandle(
     ref,
     () => ({
-      triggerHover: () => startBurst("hover"),
+      triggerHover: () => {
+        startBurst("hover");
+        if (!isObsidian) {
+          specimenHoverRef.current = true;
+          specimenRef.current?.startHover();
+        }
+      },
       stopHover: () => {
         if (burstSourceRef.current === "hover") {
           stopBurst();
         }
+        if (!isObsidian) {
+          specimenHoverRef.current = false;
+          specimenRef.current?.stopHover();
+        }
       },
-      triggerManual: () => startBurst("manual"),
-      stopAll: stopBurst,
+      triggerManual: () => {
+        startBurst("manual");
+        if (!isObsidian) {
+          specimenRef.current?.triggerManual();
+        }
+      },
+      stopAll: stopAllEffects,
       setTilt,
     }),
-    [startBurst, stopBurst, setTilt],
+    [isObsidian, startBurst, stopBurst, stopAllEffects, setTilt],
   );
 
   useEffect(() => {
-    stopBurst();
-  }, [sheetId, blasphemy.id, variant, stopBurst]);
+    stopAllEffects();
+  }, [sheetId, blasphemy.id, variant, stopAllEffects]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        stopBurst();
+        stopAllEffects();
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -298,7 +324,7 @@ export const CainExorcistIdCard = forwardRef<
         ? window.matchMedia("(prefers-reduced-motion: reduce)")
         : null;
     const handleMotionChange = () => {
-      stopBurst();
+      stopAllEffects();
     };
     motionQuery?.addEventListener?.("change", handleMotionChange);
 
@@ -306,7 +332,7 @@ export const CainExorcistIdCard = forwardRef<
       typeof MutationObserver !== "undefined"
         ? new MutationObserver(() => {
             if (isTerminalModeActive()) {
-              stopBurst();
+              stopAllEffects();
             }
           })
         : null;
@@ -319,9 +345,9 @@ export const CainExorcistIdCard = forwardRef<
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       motionQuery?.removeEventListener?.("change", handleMotionChange);
       terminalObserver?.disconnect();
-      stopBurst();
+      stopAllEffects();
     };
-  }, [stopBurst]);
+  }, [stopAllEffects]);
 
   useEffect(() => {
     if (!burstRun) return;
@@ -1026,10 +1052,10 @@ export const CainExorcistIdCard = forwardRef<
 
         <div className="cain-imprint">
           <div className="cain-mark-box">
-            <span
-              className="cain-mark-sprite"
-              aria-hidden="true"
-              style={{ backgroundPosition: markPosition }}
+            <CainClassicSpecimenViewport
+              ref={specimenRef}
+              blasphemy={blasphemy}
+              artUrl={obsidianAssets.art}
             />
           </div>
           <span className="cain-register">
