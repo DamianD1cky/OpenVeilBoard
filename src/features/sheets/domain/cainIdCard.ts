@@ -83,6 +83,16 @@ export const CAIN_CATEGORIES: readonly CainCategory[] = [
   "VII",
 ] as const;
 
+export const CAIN_CATEGORY_TITLES: Readonly<Record<CainCategory, string>> = {
+  I: "IMP",
+  II: "GEIST",
+  III: "REVENANT",
+  IV: "WRAITH",
+  V: "DEMON",
+  VI: "GOD",
+  VII: "DEMON GOD",
+};
+
 export const CAIN_AGENDA_SUGGESTIONS: readonly string[] = [
   "野兽 BEAST",
   "宿命 DOOMED",
@@ -123,9 +133,9 @@ export const CAIN_OBSIDIAN_SUBSTRATE_LAYOUT = {
   zhFontSize: 540,
   zhLetterSpacing: -20,
   zhScaleY: 1.16,
-  wordCenterX: 500,
-  wordY: 590,
-  wordFontSize: 34,
+  wordX: -24,
+  wordY: 634,
+  wordFontSize: 224,
 } as const;
 
 export const CAIN_OBSIDIAN_PLATES: Readonly<
@@ -585,6 +595,10 @@ export function normalizeCainCategory(value: unknown): CainCategory {
 export function getCainCategoryLevel(category: CainCategory): number {
   const index = CAIN_CATEGORIES.indexOf(category);
   return index >= 0 ? index + 1 : 1;
+}
+
+export function getCainCategoryTitle(category: CainCategory): string {
+  return CAIN_CATEGORY_TITLES[category] ?? CAIN_CATEGORY_TITLES.I;
 }
 
 export function normalizeCainBlasphemyId(value: unknown): CainBlasphemyId {

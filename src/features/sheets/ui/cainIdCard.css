@@ -987,74 +987,48 @@
   position: absolute;
   left: 48.8%;
   right: 5.4%;
-  top: 4.5%;
-  min-height: 4.35cqw;
+  top: 4.1%;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 1.2cqw;
-  padding-bottom: 0.95cqw;
-  border-bottom: 0.11cqw solid rgba(223, 228, 236, 0.24);
   z-index: 4;
   box-sizing: border-box;
 }
 
-:root:not([data-terminal-mode]) .cain-obs-cat {
+:root:not([data-terminal-mode]) .cain-obs-cat-badge {
   display: flex;
   flex-direction: column;
-  gap: 0.42cqw;
+  align-items: center;
+  gap: 0.4cqw;
   min-width: 0;
 }
 
-:root:not([data-terminal-mode]) .cain-obs-cat-head {
-  display: flex;
-  align-items: baseline;
-  gap: 0.65cqw;
-  line-height: 1;
+:root:not([data-terminal-mode]) .cain-obs-cat-tri {
+  display: block;
+  width: 6.4cqw;
+  height: 5.6cqw;
+  filter: drop-shadow(0 1px 2.5px rgba(0, 0, 0, 0.85));
 }
 
-:root:not([data-terminal-mode]) .cain-obs-cat-head span {
-  font: 700 1.28cqw/1 var(--cain-obs-engraved);
-  letter-spacing: 0.16em;
-  color: #a6afbf;
-  text-shadow: 0 1px 0 #000000;
-}
-
-:root:not([data-terminal-mode]) .cain-obs-cat-head b {
-  font: 700 2.35cqw/0.92 var(--cain-obs-display);
-  letter-spacing: 0.04em;
+:root:not([data-terminal-mode]) .cain-obs-cat-rank {
+  display: block;
+  font: 700 1.32cqw/1 "Arial Narrow", "Bahnschrift", "DIN Condensed", var(--cain-mono);
+  letter-spacing: 0.09em;
   color: #f4f6fa;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-}
-
-:root:not([data-terminal-mode]) .cain-obs-cat-meter {
-  display: flex;
-  align-items: center;
-  gap: 0.34cqw;
-}
-
-:root:not([data-terminal-mode]) .cain-obs-cat-meter span {
-  width: 1.55cqw;
-  height: 0.44cqw;
-  background: rgba(214, 222, 236, 0.17);
-  border: 0.06cqw solid rgba(226, 232, 244, 0.22);
-  box-sizing: border-box;
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-:root:not([data-terminal-mode]) .cain-obs-cat-meter span.is-active {
-  background: var(--cain-accent);
-  border-color: color-mix(in srgb, var(--cain-accent) 70%, #ffffff);
-  box-shadow: 0 0 0.55cqw color-mix(in srgb, var(--cain-accent) 65%, transparent);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.92),
+    0 0 4px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  transform: scaleX(0.86);
+  transform-origin: center top;
 }
 
 :root:not([data-terminal-mode]) .cain-obs-castle {
   display: flex;
   align-items: center;
   gap: 0.65cqw;
+  margin-top: 0.45cqw;
   font: 900 1.98cqw/1 "Arial Black", "DejaVu Sans", sans-serif;
   letter-spacing: 0.05em;
   color: #ffffff;
