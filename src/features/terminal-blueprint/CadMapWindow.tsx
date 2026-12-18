@@ -307,10 +307,10 @@ export function CadMapWindow({
             className={`cad-map-btn ${viewMode === "3d" ? "active" : ""}`}
             aria-pressed={viewMode === "3d"}
             disabled={!state.floor}
-            title="切换 2D CAD 平面编辑与 3D 全息视图 (快捷键 3)"
+            title="切换 2D CAD 平面编辑与 3D 实体模型视图 (快捷键 3)"
             onClick={() => setViewMode((m) => (m === "2d" ? "3d" : "2d"))}
           >
-            {viewMode === "3d" ? "3D 全息 · 开" : "3D 全息"}
+            {viewMode === "3d" ? "3D 实体 · 开" : "3D 实体"}
           </button>
           {isGmEditor && (
             <button
@@ -515,7 +515,7 @@ export function CadMapWindow({
                     );
                     setMultiFloorXray(true);
                     showToast(
-                      `已生成 ${results.length} 层联动设施（电梯/楼梯已垂直对齐），切至 3D 全息可查看多层透视`,
+                      `已生成 ${results.length} 层联动设施（电梯/楼梯已垂直对齐），切至 3D 实体可查看多层透视`,
                     );
                   } finally {
                     setGenerating(false);
