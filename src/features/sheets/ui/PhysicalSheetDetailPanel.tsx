@@ -916,8 +916,9 @@ export function PhysicalSheetDetailPanel({
                                           ? "phys-cain-obs-thumb"
                                           : "phys-cain-classic-thumb"
                                       }
-                                      src={CAIN_OBSIDIAN_ASSETS[item.id].art}
+                                      src={CAIN_OBSIDIAN_ASSETS[item.id].thumb}
                                       alt=""
+                                      decoding="async"
                                       draggable={false}
                                     />
                                     <span className="phys-cain-mark-zh">

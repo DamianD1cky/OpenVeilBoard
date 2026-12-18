@@ -4,7 +4,7 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!assets/|textures/|audio/|robots\\.txt).*)",
+      "source": "/((?!assets/|textures/|audio/|portraits/|fonts/|maps/|robots\\.txt).*)",
       "destination": "/index.html"
     }
   ]

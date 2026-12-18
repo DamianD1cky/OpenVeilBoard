@@ -562,6 +562,13 @@
   height: 100%;
   display: block;
   pointer-events: none;
+  opacity: 0;
+}
+
+:root:not([data-terminal-mode])
+  .cain-specimen-viewport[data-canvas-ready="true"]
+  .cain-specimen-canvas {
+  opacity: 1;
 }
 
 :root:not([data-terminal-mode]) .cain-specimen-glass {

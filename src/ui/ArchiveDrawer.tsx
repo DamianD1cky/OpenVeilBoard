@@ -29,6 +29,11 @@ import {
   useHasDismissStackProvider,
 } from "./dismissStack";
 import { PhysicalArchiveIdCards } from "../features/sheets/ui/PhysicalArchiveIdCards";
+import {
+  preloadCainBlasphemyThumbs,
+  preloadSheetCardAssets,
+} from "../features/sheets/ui/cainAssetPreload";
+import { resolveCainIdCard } from "../features/sheets/domain/cainIdCard";
 import { PhysicalPvcIdCard } from "../features/sheets/ui/PhysicalPvcIdCard";
 import { PhysicalSheetDetailPanel } from "../features/sheets/ui/PhysicalSheetDetailPanel";
 import { PhysicalSheetProvider } from "../features/sheets/ui/physicalSheetContext";
@@ -586,6 +591,14 @@ export function ArchiveDrawer({
       sheetStore.setDrawerOpen(false);
     };
   }, [sheetStore, exiting, view]);
+
+  useEffect(() => {
+    if (!idCards.length) return;
+    preloadSheetCardAssets(idCards);
+    if (idCards.some((sheet) => resolveCainIdCard(sheet))) {
+      preloadCainBlasphemyThumbs();
+    }
+  }, [idCards]);
 
   const realtimeDegraded =
     !demo &&
