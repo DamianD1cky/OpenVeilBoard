@@ -17,6 +17,8 @@ export function computeIdCardPartingOffsets(
   cards: readonly AvoidCardInput[],
   zone: NormalizedRect | null,
   options?: {
+    safeLeft?: number;
+    safeRight?: number;
     safeTop?: number;
     safeBottom?: number;
     partedScale?: number;
@@ -27,11 +29,13 @@ export function computeIdCardPartingOffsets(
   const result = new Map<string, IdCardPartingOffset>();
   if (!zone || !cards.length) return result;
 
+  const safeLeft = options?.safeLeft ?? -0.472;
+  const safeRight = options?.safeRight ?? 0.472;
   const safeTop = options?.safeTop ?? -0.34;
-  const safeBottom = options?.safeBottom ?? 0.44;
+  const safeBottom = options?.safeBottom ?? 0.42;
   const partedScale = options?.partedScale ?? 0.9;
-  const padX = options?.padX ?? 0.036;
-  const padY = options?.padY ?? 0.032;
+  const padX = options?.padX ?? 0.028;
+  const padY = options?.padY ?? 0.028;
 
   const exLeft = zone.left - padX;
   const exRight = zone.right + padX;
@@ -72,34 +76,77 @@ export function computeIdCardPartingOffsets(
     });
 
     const count = bucket.length;
-    bucket.forEach((card, index) => {
-      const effHalfW = card.halfW * partedScale;
-      const effHalfH = card.halfH * partedScale;
+    const sideBand =
+      side === "left"
+        ? Math.max(0.08, exLeft - safeLeft)
+        : Math.max(0.08, safeRight - exRight);
 
-      // Guarantee the inner edge of the card clears the centered menu completely.
-      const clearX =
-        side === "left" ? exLeft - effHalfW : exRight + effHalfW;
-      // Keep outer-side cards at their current X if they already clear the menu;
-      // otherwise push them strictly outside exLeft/exRight with a subtle fan stagger.
-      const fanStagger = count > 2 ? (index % 2) * 0.022 : 0;
-      const targetX =
+    bucket.forEach((card, index) => {
+      const rotPadX = card.halfH * 0.08;
+      const rotPadY = card.halfW * 0.08;
+      const maxFitScale =
+        sideBand / Math.max(0.001, 2 * (card.halfW + rotPadX));
+      const effScale =
+        Math.round(
+          Math.min(partedScale, Math.max(0.55, maxFitScale)) * 1000,
+        ) / 1000;
+      const effHalfW = card.halfW * effScale;
+      const effHalfH = card.halfH * effScale;
+      const effRotPadX = rotPadX * effScale;
+      const effRotPadY = rotPadY * effScale;
+
+      // Keep cards simultaneously clear of the centered menu AND strictly inside
+      // the tabletop inner frame ([safeLeft, safeRight]) so corners never embed into the bezel.
+      const minX =
         side === "left"
-          ? Math.min(card.x, clearX) - fanStagger
-          : Math.max(card.x, clearX) + fanStagger;
+          ? safeLeft + effHalfW + effRotPadX
+          : exRight + effHalfW + effRotPadX;
+      const maxX =
+        side === "left"
+          ? exLeft - effHalfW - effRotPadX
+          : safeRight - effHalfW - effRotPadX;
+
+      let targetX: number;
+      if (minX <= maxX) {
+        const corridorSlack = maxX - minX;
+        const fanStagger =
+          count > 2 ? Math.min(corridorSlack * 0.45, (index % 2) * 0.016) : 0;
+        const preferredX =
+          side === "left"
+            ? Math.min(card.x, maxX) - fanStagger
+            : Math.max(card.x, minX) + fanStagger;
+        targetX = Math.max(minX, Math.min(maxX, preferredX));
+      } else {
+        targetX =
+          side === "left"
+            ? (safeLeft + exLeft) * 0.5
+            : (exRight + safeRight) * 0.5;
+      }
 
       // Distribute vertically below the top bar so same-side cards never stack
-      const minY = Math.max(safeTop + effHalfH, exTop - effHalfH * 0.35);
-      const maxY = Math.max(minY, safeBottom - effHalfH);
+      const minY = Math.max(
+        safeTop + effHalfH + effRotPadY,
+        exTop - effHalfH * 0.35,
+      );
+      const maxY = Math.max(minY, safeBottom - effHalfH - effRotPadY);
       let targetY: number;
       if (count === 1) {
         targetY = Math.max(minY, Math.min(maxY, card.y));
       } else {
+        const availSpan = Math.max(0, maxY - minY);
+        const idealStep = 2 * (effHalfH + effRotPadY) + 0.036;
+        const usedSpan = Math.min(availSpan, idealStep * (count - 1));
+        const zoneCenterY = (zone.top + zone.bottom) * 0.5;
+        const startY = Math.max(
+          minY,
+          Math.min(maxY - usedSpan, zoneCenterY - usedSpan * 0.5),
+        );
         const t = index / (count - 1);
-        targetY = minY + (maxY - minY) * t;
+        targetY = startY + usedSpan * t;
       }
 
       // If there's room below exBottom for a single low card, keep it tidy inside vertical bounds
-      if (card.y > exBottom + effHalfH && targetY < card.y) {
+      if (card.y > exBottom + effHalfH + effRotPadY && targetY < card.y) {
         targetY = Math.min(maxY, card.y);
       }
 
@@ -113,7 +160,7 @@ export function computeIdCardPartingOffsets(
         dx,
         dy,
         yawDeg: Math.round(yawDeg * 10) / 10,
-        scale: partedScale,
+        scale: effScale,
       });
     });
   };

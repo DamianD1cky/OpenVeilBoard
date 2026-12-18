@@ -198,6 +198,74 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     assert.match(createHtml, /tray-chip/);
     assert.match(createHtml, /tray-primary-btn/);
     assert.match(createHtml, /aria-label="新建角色卡或档案"/);
+    assert.match(createHtml, /aria-label="卡片类型"/);
+    for (const label of [
+      "通用",
+      "CAIN 白卡",
+      "CAIN 黑卡",
+      "CoC 1920s",
+      "CoC 现代",
+      "D&amp;D 经典",
+      "D&amp;D 黑金",
+    ]) {
+      assert.equal(createHtml.includes(label), true, `新建面板应包含卡片类型：${label}`);
+    }
+
+    const { PhysicalSheetDetailPanel } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/PhysicalSheetDetailPanel.tsx",
+    );
+    const detailHtml = renderToStaticMarkup(
+      createElement(PhysicalSheetDetailPanel, {
+        store: {
+          ...storeStub,
+          getSnapshot: () => ({
+            ruleSystem: "generic",
+            previewRole: null,
+            conflictsBySheetId: {},
+            coercionWarningsBySheetId: {},
+          }),
+        },
+        sheet: makeSheet(),
+        effectiveRole: "gm",
+        userId: "u1",
+        members: [],
+        demo: true,
+        readOnly: false,
+        onRoll() {},
+        onDeleted() {},
+      }),
+    );
+    assert.equal(
+      detailHtml.includes('aria-label="选择角色证件卡样"'),
+      false,
+      "详情编辑区不应再保留卡片类型切换器",
+    );
+
+    const { buildCoreDataForCardStyle, PC_CARD_STYLE_OPTIONS } =
+      await server.ssrLoadModule("/src/features/sheets/domain/cardStyle.ts");
+    assert.equal(PC_CARD_STYLE_OPTIONS.length, 7);
+    assert.deepEqual(buildCoreDataForCardStyle("pc", "generic"), { intro: "" });
+    assert.deepEqual(buildCoreDataForCardStyle("npc", "cain-obsidian"), {
+      intro: "",
+    });
+    assert.equal(
+      getIdCardIdentity(
+        makeSheet({ coreData: buildCoreDataForCardStyle("pc", "cain-obsidian") }),
+      ).cainCard?.variant,
+      "obsidian",
+    );
+    assert.equal(
+      getIdCardIdentity(
+        makeSheet({ coreData: buildCoreDataForCardStyle("pc", "coc-modern") }),
+      ).cocCard?.era,
+      "modern",
+    );
+    assert.equal(
+      getIdCardIdentity(
+        makeSheet({ coreData: buildCoreDataForCardStyle("pc", "dnd-obsidian") }),
+      ).dndCard?.variant,
+      "obsidian",
+    );
 
     const settingsHtml = renderToStaticMarkup(
       createElement(SheetSettingsPopover, {
@@ -218,14 +286,16 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     assert.equal(TRAY_MENU_ZONES.sheetSettings.left, -TRAY_MENU_ZONES.sheetSettings.right);
 
     const demoGrid = [
-      { id: "c1", x: -0.32, y: -0.14, halfW: 0.15, halfH: 0.138 },
-      { id: "c2", x: 0.0, y: -0.14, halfW: 0.15, halfH: 0.138 },
-      { id: "c3", x: 0.32, y: -0.14, halfW: 0.15, halfH: 0.138 },
-      { id: "c4", x: -0.32, y: 0.18, halfW: 0.15, halfH: 0.138 },
+      { id: "c1", x: -0.34, y: -0.16, halfW: 0.115, halfH: 0.115 },
+      { id: "c2", x: -0.11, y: -0.16, halfW: 0.115, halfH: 0.115 },
+      { id: "c3", x: 0.11, y: -0.16, halfW: 0.115, halfH: 0.115 },
+      { id: "c4", x: 0.34, y: -0.16, halfW: 0.115, halfH: 0.115 },
+      { id: "c5", x: -0.34, y: 0.16, halfW: 0.115, halfH: 0.115 },
+      { id: "c6", x: 0.34, y: 0.16, halfW: 0.115, halfH: 0.115 },
     ];
     const zone = TRAY_MENU_ZONES.sheetCreate;
     const offsets = computeIdCardPartingOffsets(demoGrid, zone);
-    assert.equal(offsets.size, 4);
+    assert.equal(offsets.size, 6);
     for (const card of demoGrid) {
       const off = offsets.get(card.id);
       assert.ok(off, `卡片 ${card.id} 应计算避让偏移`);
@@ -240,6 +310,24 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
         ny - hh < zone.bottom;
       assert.equal(overlapsMenu, false, `卡片 ${card.id} 不得遮挡居中丝印菜单`);
       assert.ok(ny - hh >= -0.35, `卡片 ${card.id} 不得上移遮挡顶部工具栏`);
+      assert.ok(nx - hw >= -0.475, `卡片 ${card.id} 左缘不得嵌入台面外框 (left=${(nx - hw).toFixed(3)})`);
+      assert.ok(nx + hw <= 0.475, `卡片 ${card.id} 右缘不得嵌入台面外框 (right=${(nx + hw).toFixed(3)})`);
+      assert.ok(ny + hh <= 0.43, `卡片 ${card.id} 下缘不得嵌入台面外框 (bottom=${(ny + hh).toFixed(3)})`);
+    }
+
+    // Even wide cards on narrower viewports must scale down instead of embedding into the outer frame
+    const wideGrid = [
+      { id: "w1", x: -0.25, y: 0.0, halfW: 0.16, halfH: 0.15 },
+      { id: "w2", x: 0.25, y: 0.0, halfW: 0.16, halfH: 0.15 },
+    ];
+    const wideOffsets = computeIdCardPartingOffsets(wideGrid, zone);
+    for (const card of wideGrid) {
+      const off = wideOffsets.get(card.id);
+      assert.ok(off);
+      const nx = card.x + off.dx;
+      const hw = card.halfW * off.scale;
+      assert.ok(nx - hw >= -0.475, `宽卡 ${card.id} 左缘不得嵌入台面外框`);
+      assert.ok(nx + hw <= 0.475, `宽卡 ${card.id} 右缘不得嵌入台面外框`);
     }
   } finally {
     await server.close();

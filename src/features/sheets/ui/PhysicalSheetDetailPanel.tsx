@@ -51,6 +51,10 @@ import {
 } from "../domain/dndIdCard";
 import { getIdCardIdentity } from "../domain/idCard";
 import {
+  getPcCardStyleLabel,
+  type PcCardStyleKey,
+} from "../domain/cardStyle";
+import {
   buildPhysicalPreviewSheet,
   extractSavedCoreFields,
   hasCoreDraftChanges,
@@ -117,15 +121,6 @@ function readGmNotes(sheet: SheetEnvelope): string {
   return typeof secretCore.gmNotes === "string" ? secretCore.gmNotes : "";
 }
 
-type ActiveCardStyleKey =
-  | "generic"
-  | "cain-classic"
-  | "cain-obsidian"
-  | "coc-1920s"
-  | "coc-modern"
-  | "dnd-parchment"
-  | "dnd-obsidian";
-
 function parseIntOrFallback(raw: string, fallback: number): number {
   if (raw.trim() === "") return fallback;
   const parsed = Number.parseInt(raw, 10);
@@ -155,7 +150,11 @@ export function PhysicalSheetDetailPanel({
   onDeleted: () => void;
   menuParted?: boolean;
 }) {
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const agendaListId = useId();
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
@@ -271,7 +270,7 @@ export function PhysicalSheetDetailPanel({
   const cocDerived = useMemo(() => computeCocDerived(draftCoc), [draftCoc]);
   const dndDerived = useMemo(() => computeDndDerived(draftDnd), [draftDnd]);
 
-  const activeCardStyle: ActiveCardStyleKey = draftCain.enabled
+  const activeCardStyle: PcCardStyleKey = draftCain.enabled
     ? draftCain.variant === "obsidian"
       ? "cain-obsidian"
       : "cain-classic"
@@ -284,37 +283,6 @@ export function PhysicalSheetDetailPanel({
           ? "dnd-obsidian"
           : "dnd-parchment"
         : "generic";
-
-  function selectCardStyle(nextStyle: ActiveCardStyleKey) {
-    setDraftCain((prev) => {
-      if (nextStyle === "cain-classic") {
-        return { ...prev, enabled: true, variant: "classic" };
-      }
-      if (nextStyle === "cain-obsidian") {
-        return { ...prev, enabled: true, variant: "obsidian" };
-      }
-      return prev.enabled ? { ...prev, enabled: false } : prev;
-    });
-    setDraftCoc((prev) => {
-      if (nextStyle === "coc-1920s") {
-        return { ...prev, enabled: true, era: "1920s" };
-      }
-      if (nextStyle === "coc-modern") {
-        return { ...prev, enabled: true, era: "modern" };
-      }
-      return prev.enabled ? { ...prev, enabled: false } : prev;
-    });
-    setDraftDnd((prev) => {
-      if (nextStyle === "dnd-parchment") {
-        return { ...prev, enabled: true, variant: "parchment" };
-      }
-      if (nextStyle === "dnd-obsidian") {
-        return { ...prev, enabled: true, variant: "obsidian" };
-      }
-      return prev.enabled ? { ...prev, enabled: false } : prev;
-    });
-    setJustSavedCore(false);
-  }
 
   async function handleSaveCore() {
     if (!canEditActive || savingCore) return;
@@ -766,40 +734,16 @@ export function PhysicalSheetDetailPanel({
                       }}
                     />
                   </label>
-                  {sheet.kind === "pc" && (
+                  {sheet.kind === "pc" && activeCardStyle !== "generic" && (
                     <div
                       className="phys-card-style-block"
                       data-cain-style-section="true"
                     >
                       <div className="phys-card-style-head">
                         <span>证件卡样</span>
-                        <div
-                          className="phys-style-seg phys-style-seg--multi"
-                          role="group"
-                          aria-label="选择角色证件卡样"
-                        >
-                          {(
-                            [
-                              ["generic", "通用"],
-                              ["cain-classic", "CAIN 白卡"],
-                              ["cain-obsidian", "CAIN 黑卡"],
-                              ["coc-1920s", "CoC 1920s"],
-                              ["coc-modern", "CoC 现代"],
-                              ["dnd-parchment", "D&D 经典"],
-                              ["dnd-obsidian", "D&D 黑金"],
-                            ] as const
-                          ).map(([styleKey, label]) => (
-                            <button
-                              key={styleKey}
-                              type="button"
-                              className={`phys-style-seg-btn ${activeCardStyle === styleKey ? "is-active" : ""}`}
-                              aria-pressed={activeCardStyle === styleKey}
-                              onClick={() => selectCardStyle(styleKey)}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
+                        <span className="phys-card-style-label">
+                          {getPcCardStyleLabel(activeCardStyle)}
+                        </span>
                       </div>
 
                       {(activeCardStyle === "cain-classic" ||
@@ -817,7 +761,7 @@ export function PhysicalSheetDetailPanel({
                         >
                           {draftCain.variant === "obsidian" ? (
                             <p className="phys-cain-obsidian-hint">
-                              黑卡卡面仅印制姓名、XID 编号与亵渎原画（局部 UV）；原有英文名、CAT 与议程仍会保留，切回白卡即可继续显示。
+                              黑卡卡面仅印制姓名、XID 编号与亵渎原画（局部 UV），可于下方更换主显亵渎原画。
                             </p>
                           ) : (
                             <div className="phys-cain-meta-row">
@@ -996,12 +940,13 @@ export function PhysicalSheetDetailPanel({
                                   type="button"
                                   className="phys-trpg-chip-btn"
                                   onClick={() => {
-                                    setDraftCoc({
+                                    setDraftCoc((prev) => ({
                                       enabled: true,
                                       ...preset.draft,
+                                      era: prev.era,
                                       stats: { ...preset.draft.stats },
                                       stamps: { ...preset.draft.stamps },
-                                    });
+                                    }));
                                     setJustSavedCore(false);
                                   }}
                                 >

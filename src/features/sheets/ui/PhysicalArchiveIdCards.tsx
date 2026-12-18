@@ -96,15 +96,30 @@ export function PhysicalArchiveIdCards({
         return;
       }
       const gridRect = grid.getBoundingClientRect();
-      const stageLeft = avoidanceStageRect?.left ?? 0;
-      const stageTop = avoidanceStageRect?.top ?? 0;
+      const fallbackInset = Math.min(
+        52,
+        Math.max(28, window.innerWidth * 0.044),
+      );
+      const measuredStage = !avoidanceStageRect
+        ? (document
+            .querySelector<HTMLElement>(".tray-overlay-stage")
+            ?.getBoundingClientRect() ?? null)
+        : null;
+      const stageLeft =
+        avoidanceStageRect?.left ?? measuredStage?.left ?? fallbackInset;
+      const stageTop =
+        avoidanceStageRect?.top ?? measuredStage?.top ?? fallbackInset;
       const stageWidth = Math.max(
         1,
-        avoidanceStageRect?.width ?? window.innerWidth,
+        avoidanceStageRect?.width ??
+          measuredStage?.width ??
+          window.innerWidth - fallbackInset * 2,
       );
       const stageHeight = Math.max(
         1,
-        avoidanceStageRect?.height ?? window.innerHeight,
+        avoidanceStageRect?.height ??
+          measuredStage?.height ??
+          window.innerHeight - fallbackInset * 2,
       );
 
       const inputs: AvoidCardInput[] = [];
@@ -125,7 +140,16 @@ export function PhysicalArchiveIdCards({
         });
       }
 
-      const solved = computeIdCardPartingOffsets(inputs, avoidanceZone);
+      const wellTopNorm = avoidanceStageRect?.well
+        ? (avoidanceStageRect.well.top - stageTop) / stageHeight - 0.5
+        : null;
+      const safeBottom =
+        wellTopNorm !== null
+          ? Math.max(-0.05, Math.min(0.42, wellTopNorm - 0.03))
+          : 0.42;
+      const solved = computeIdCardPartingOffsets(inputs, avoidanceZone, {
+        safeBottom,
+      });
       const next: Record<string, CardAvoidanceOffset> = {};
       let anyMoved = false;
       for (const [id, off] of solved) {
@@ -155,6 +179,7 @@ export function PhysicalArchiveIdCards({
     avoidanceStageRect?.top,
     avoidanceStageRect?.width,
     avoidanceStageRect?.height,
+    avoidanceStageRect?.well?.top,
     pageIdsKey,
   ]);
 

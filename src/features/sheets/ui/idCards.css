@@ -675,7 +675,7 @@
   border: 0;
 }
 .archive-pile-id {
-  width: min(82%, 284px);
+  width: min(82%, 248px);
 }
 .archive-pile-id .pvc-id-card {
   box-shadow:
@@ -831,12 +831,13 @@
 }
 .archive-id-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
-  gap: 22px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 18px;
   align-items: start;
 }
 .archive-id-card-button {
-  max-width: 430px;
+  max-width: 264px;
+  justify-self: center;
   padding: 0;
   margin: 0;
   border: 0;

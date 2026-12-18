@@ -14,6 +14,11 @@ import {
   type SheetPluginViewProps,
   type SheetRollPayload,
 } from "../domain/pluginRegistry";
+import {
+  PC_CARD_STYLE_OPTIONS,
+  buildCoreDataForCardStyle,
+  type PcCardStyleKey,
+} from "../domain/cardStyle";
 import type { SheetStore } from "../domain/sheetStore";
 import type {
   ModulePatchOp,
@@ -220,7 +225,8 @@ export function SheetCreatePopover({
     store.getSnapshot,
   );
   const pluginCore = getSheetPluginCore(snapshot.ruleSystem);
-  const [newKind, setNewKind] = useState<"pc" | "npc" | "danger">("npc");
+  const [newKind, setNewKind] = useState<"pc" | "npc" | "danger">("pc");
+  const [newCardStyle, setNewCardStyle] = useState<PcCardStyleKey>("generic");
   const [newName, setNewName] = useState("");
   const [newVisibility, setNewVisibility] =
     useState<SheetVisibility>("gm_only");
@@ -241,6 +247,7 @@ export function SheetCreatePopover({
         kind: newKind,
         name: trimmed,
         visibility: newKind === "pc" ? "revealed" : newVisibility,
+        coreData: buildCoreDataForCardStyle(newKind, newCardStyle),
         modules: pluginCore.createDefaultModules(newKind),
       });
       setNewName("");
@@ -258,9 +265,9 @@ export function SheetCreatePopover({
       value: "npc" | "danger" | "pc";
       label: string;
     }> = [
+      { value: "pc", label: "玩家角色（PC）" },
       { value: "npc", label: "NPC 档案" },
       { value: "danger", label: "危险因素" },
-      { value: "pc", label: "玩家角色（PC）" },
     ];
     const visibilityOptions: ReadonlyArray<{
       value: SheetVisibility;
@@ -299,6 +306,24 @@ export function SheetCreatePopover({
             ))}
           </div>
         </div>
+        {newKind === "pc" && (
+          <div className="tray-form-field">
+            <span>卡片类型</span>
+            <div className="tray-pill-row" role="group" aria-label="卡片类型">
+              {PC_CARD_STYLE_OPTIONS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  className="tray-chip"
+                  aria-pressed={newCardStyle === item.value}
+                  onClick={() => setNewCardStyle(item.value)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {newKind !== "pc" && (
           <div className="tray-form-field">
             <span>初始可见性</span>
@@ -366,10 +391,25 @@ export function SheetCreatePopover({
             if (nextKind === "pc") setNewVisibility("revealed");
           }}
         >
+          <option value="pc">玩家角色（PC）</option>
           <option value="npc">NPC 档案</option>
           <option value="danger">危险因素</option>
-          <option value="pc">玩家角色（PC）</option>
         </select>
+        {newKind === "pc" && (
+          <select
+            aria-label="卡片类型"
+            value={newCardStyle}
+            onChange={(event) =>
+              setNewCardStyle(event.target.value as PcCardStyleKey)
+            }
+          >
+            {PC_CARD_STYLE_OPTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        )}
         {newKind !== "pc" && (
           <select
             aria-label="初始可见性"
