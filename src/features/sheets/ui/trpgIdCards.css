@@ -1746,11 +1746,10 @@
 :root:not([data-terminal-mode]) .phys-trpg-fields {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 3px 0 1px 10px;
+  gap: 6px;
+  padding: 0;
   background: transparent;
   border: 0;
-  border-left: 2px solid var(--tray-line-strong);
   border-radius: 0;
 }
 

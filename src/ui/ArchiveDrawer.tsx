@@ -2051,20 +2051,6 @@ export function ArchiveDrawer({
             + 新建
           </button>
         )}
-        {(effectiveSheetRole === "gm" || demo) && (
-          <button
-            type="button"
-            className="sheet-head-btn"
-            aria-label="角色卡设置"
-            aria-expanded={settingsOpen}
-            onClick={() => {
-              setCreateOpen(false);
-              setSettingsOpen((prev) => !prev);
-            }}
-          >
-            设置
-          </button>
-        )}
         <button
           type="button"
           className={isTerminalShell ? "archive-catalog-close" : "archive-close-btn"}
@@ -2150,20 +2136,6 @@ export function ArchiveDrawer({
                     }}
                   >
                     [ + NEW ]
-                  </button>
-                )}
-                {(effectiveSheetRole === "gm" || demo) && (
-                  <button
-                    type="button"
-                    className="term-archive-close-btn"
-                    aria-label="角色卡设置"
-                    aria-expanded={settingsOpen}
-                    onClick={() => {
-                      setCreateOpen(false);
-                      setSettingsOpen((prev) => !prev);
-                    }}
-                  >
-                    [ CFG ]
                   </button>
                 )}
                 <button

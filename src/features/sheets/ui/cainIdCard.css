@@ -1307,9 +1307,10 @@
 :root:not([data-terminal-mode]) .phys-card-style-block {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-top: 5px;
-  border-top: 1px dashed var(--tray-line);
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tray-line);
 }
 
 :root:not([data-terminal-mode]) .phys-card-style-head {
@@ -1370,18 +1371,17 @@
 :root:not([data-terminal-mode]) .phys-cain-fields {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 3px 0 1px 10px;
+  gap: 6px;
+  padding: 0;
   background: transparent;
   border: 0;
-  border-left: 2px solid var(--cain-form-print, var(--tray-line-strong));
   border-radius: 0;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-meta-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(112px, 0.65fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-meta-row--obsidian {

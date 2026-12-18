@@ -68,7 +68,6 @@ import type {
   ModulePatchOp,
   SheetCoreData,
   SheetEnvelope,
-  SheetKind,
   SheetRole,
 } from "../domain/types";
 import "../plugins/genericPlugin";
@@ -81,13 +80,6 @@ import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import { DND_2024_ASSETS } from "./trpgCardAssets";
 import "./physicalSheets.css";
-
-const DOSSIER_FORM_TITLES: Record<SheetKind, { title: string; subtitle: string }> = {
-  pc: { title: "角色登记单", subtitle: "INVESTIGATOR PERSONNEL FORM" },
-  crew: { title: "团队登记单", subtitle: "SHARED UNIT DOSSIER" },
-  npc: { title: "人物登记单", subtitle: "SUBJECT RECORD SHEET" },
-  danger: { title: "风险登记单", subtitle: "HAZARD CLASSIFICATION FORM" },
-};
 
 function isOwnPc(sheet: SheetEnvelope, userId: string, demo: boolean): boolean {
   if (sheet.kind !== "pc") return false;
@@ -262,7 +254,14 @@ export function PhysicalSheetDetailPanel({
   );
 
   const identity = getIdCardIdentity(previewSheet);
-  const formHeading = DOSSIER_FORM_TITLES[sheet.kind];
+  const primaryNameLabel =
+    sheet.kind === "pc" || sheet.kind === "npc" ? "姓名" : "名称";
+  const subtitlePlaceholder =
+    sheet.kind === "crew"
+      ? "例如：调查小队"
+      : sheet.kind === "danger"
+        ? "例如：异常实体"
+        : "例如：私家侦探 / 驱魔人";
   const savedCore = extractSavedCoreFields(sheet);
   const selectedDraftBlasphemy = useMemo(
     () => getCainBlasphemy(draftCain.blasphemy),
@@ -443,22 +442,6 @@ export function PhysicalSheetDetailPanel({
     onDeleted();
   }
 
-  const coreStatusText = !canEditActive
-    ? "只读档案"
-    : savingCore
-      ? "正在归档…"
-      : coreDirty
-        ? "草稿 · 仅本机预览"
-        : justSavedCore
-          ? "已盖章保存"
-          : "已归档同步";
-
-  const coreStatusTone = !canEditActive
-    ? "readonly"
-    : coreDirty
-      ? "draft"
-      : "saved";
-
   return (
     <div
       className={`archive-sheet-detail phys-sheet-detail${menuParted ? " is-menu-parted" : ""}`}
@@ -536,7 +519,7 @@ export function PhysicalSheetDetailPanel({
             />
             {coreDirty && (
               <p className="phys-card-preview-note" role="status">
-                实时草稿预览 · 保存前仅本机可见
+                未保存预览
               </p>
             )}
           </div>
@@ -637,9 +620,11 @@ export function PhysicalSheetDetailPanel({
               <div className="sheet-section-head phys-sealed-head">
                 <span className="phys-sealed-title">
                   GM 机密备注
-                  <span className="sheet-secret-pill phys-sealed-pill">
-                    {gmNotesDirty ? "未保存 · 仅 GM" : "仅 GM"}
-                  </span>
+                  {gmNotesDirty && (
+                    <span className="sheet-secret-pill phys-sealed-pill">
+                      未保存
+                    </span>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -647,7 +632,7 @@ export function PhysicalSheetDetailPanel({
                   disabled={savingGmNotes}
                   onClick={() => void handleSaveGmNotes()}
                 >
-                  {savingGmNotes ? "保存中…" : "保存机密备注"}
+                  {savingGmNotes ? "保存中…" : "保存"}
                 </button>
               </div>
               <textarea
@@ -666,33 +651,9 @@ export function PhysicalSheetDetailPanel({
           <article className="phys-dossier-paper">
             <header className="phys-dossier-head">
               <div className="phys-dossier-title-group">
-                <h2>{formHeading.title}</h2>
-                <span className="phys-dossier-sub">{formHeading.subtitle}</span>
+                <h2>证件编辑</h2>
               </div>
               <div className="phys-dossier-meta">
-                <span className="phys-dossier-badges">
-                  <span className="phys-dossier-serial">
-                    {/^(?:X-|XID-)/i.test(identity.serial) ? (
-                      <b>{identity.serial}</b>
-                    ) : (
-                      <>
-                        XID-<b>{identity.serial}</b>
-                      </>
-                    )}
-                  </span>
-                  <span className="phys-dossier-code">{identity.code}</span>
-                  <span
-                    className={`phys-dossier-vis ${activeIsSecretMode ? "is-secret" : ""}`}
-                  >
-                    {activeIsSecretMode ? "仅 GM" : "公开"}
-                  </span>
-                  <span
-                    className={`phys-draft-status phys-draft-status--${coreStatusTone}`}
-                    data-draft-state={coreStatusTone}
-                  >
-                    {coreStatusText}
-                  </span>
-                </span>
                 {canEditActive && (
                   <button
                     type="button"
@@ -700,7 +661,11 @@ export function PhysicalSheetDetailPanel({
                     disabled={savingCore}
                     onClick={() => void handleSaveCore()}
                   >
-                    {savingCore ? "保存中…" : "保存基础档案"}
+                    {savingCore
+                      ? "保存中…"
+                      : justSavedCore && !coreDirty
+                        ? "已保存"
+                        : "保存"}
                   </button>
                 )}
               </div>
@@ -713,7 +678,7 @@ export function PhysicalSheetDetailPanel({
                     className={`sheet-core-row phys-ruled-row${sheet.kind === "danger" ? " phys-ruled-row--3" : ""}`}
                   >
                     <label className="sheet-field phys-ruled-field">
-                      <span>名称</span>
+                      <span>{primaryNameLabel}</span>
                       <input
                         type="text"
                         value={draftName}
@@ -725,12 +690,12 @@ export function PhysicalSheetDetailPanel({
                       />
                     </label>
                     <label className="sheet-field phys-ruled-field">
-                      <span>头衔 / 定位</span>
+                      <span>身份</span>
                       <input
                         type="text"
                         value={draftSubtitle}
                         maxLength={40}
-                        placeholder="例如：私家侦探"
+                        placeholder={subtitlePlaceholder}
                         onChange={(event) => {
                           setDraftSubtitle(event.target.value);
                           setJustSavedCore(false);
@@ -739,7 +704,7 @@ export function PhysicalSheetDetailPanel({
                     </label>
                     {sheet.kind === "danger" && (
                       <label className="sheet-field phys-ruled-field phys-ruled-field--danger">
-                        <span>威胁标签</span>
+                        <span>标记</span>
                         <input
                           type="text"
                           value={draftThreatTag}
@@ -754,13 +719,13 @@ export function PhysicalSheetDetailPanel({
                     )}
                   </div>
                   <label className="sheet-field phys-ruled-field phys-ruled-field--memo">
-                    <span>档案介绍</span>
+                    <span>简介</span>
                     <textarea
-                      aria-label="档案介绍"
+                      aria-label="简介"
                       rows={2}
                       value={draftIntro}
                       maxLength={800}
-                      placeholder="角色背景、外貌特征或团队共用记录…"
+                      placeholder="背景、外貌特征或备注…"
                       onChange={(event) => {
                         setDraftIntro(event.target.value);
                         setJustSavedCore(false);
@@ -772,14 +737,8 @@ export function PhysicalSheetDetailPanel({
                       className="phys-card-style-block"
                       data-cain-style-section="true"
                     >
-                      <div className="phys-card-style-head">
-                        <span>证件卡样</span>
-                        <span className="phys-card-style-label">
-                          {getPcCardStyleLabel(activeCardStyle)}
-                          {activeCardStyle === "cain-obsidian"
-                            ? " · 印制姓名、XID、CAT 能级与主显亵渎局部 UV 原画"
-                            : ""}
-                        </span>
+                      <div className="sheet-section-head phys-section-head phys-template-head">
+                        <span>{getPcCardStyleLabel(activeCardStyle)}</span>
                       </div>
 
                       {(activeCardStyle === "cain-classic" ||
@@ -804,7 +763,7 @@ export function PhysicalSheetDetailPanel({
                           >
                             {draftCain.variant !== "obsidian" && (
                               <label className="sheet-field phys-ruled-field">
-                                <span>英文名（可选）</span>
+                                <span>外文名</span>
                                 <input
                                   type="text"
                                   value={draftCain.latinName}
@@ -822,7 +781,7 @@ export function PhysicalSheetDetailPanel({
                               </label>
                             )}
                             <label className="sheet-field phys-ruled-field">
-                              <span>CAT 能级</span>
+                              <span>能级</span>
                               <select
                                 aria-label="CAT 能级"
                                 value={draftCain.category}
@@ -847,7 +806,7 @@ export function PhysicalSheetDetailPanel({
 
                           <div className="phys-cain-blsph-picker">
                             <div className="phys-cain-blsph-head">
-                              <span>主显亵渎 BLSPH（用于证件展示）</span>
+                              <span>主显亵渎</span>
                               <em>
                                 {selectedDraftBlasphemy.roman}{" "}
                                 {selectedDraftBlasphemy.zh} ·{" "}
@@ -878,7 +837,7 @@ export function PhysicalSheetDetailPanel({
                                       .filter(Boolean)
                                       .join(" ")}
                                     aria-pressed={active}
-                                    title={`${item.roman} ${item.zh} ${item.en} (${item.page})`}
+                                    title={`${item.roman} ${item.zh} ${item.en}：${item.ability}（${item.source} p.${item.page}）`}
                                     style={
                                       {
                                         "--cain-item-accent": obsidianMode
@@ -935,12 +894,6 @@ export function PhysicalSheetDetailPanel({
                                 );
                               })}
                             </div>
-                            <p className="phys-cain-blsph-note">
-                              {selectedDraftBlasphemy.ability}（
-                              {selectedDraftBlasphemy.source} p.
-                              {selectedDraftBlasphemy.page}
-                              ）· 多系成长角色仅挑选一枚主显于证件，不影响实际规则。
-                            </p>
                           </div>
                         </div>
                       )}
@@ -960,7 +913,7 @@ export function PhysicalSheetDetailPanel({
                           }
                         >
                           <div className="phys-trpg-head-bar">
-                            <span>调查员预设 · CoC 7e</span>
+                            <span>调查员预设</span>
                             <div className="phys-trpg-presets">
                               {COC_PRESETS.map((preset) => (
                                 <button
@@ -986,7 +939,7 @@ export function PhysicalSheetDetailPanel({
 
                           <div className="phys-trpg-grid-4">
                             <label className="sheet-field phys-ruled-field">
-                              <span>职业 OCCUPATION</span>
+                              <span>职业</span>
                               <input
                                 type="text"
                                 value={draftCoc.occupation}
@@ -1003,7 +956,7 @@ export function PhysicalSheetDetailPanel({
                               />
                             </label>
                             <label className="sheet-field phys-ruled-field">
-                              <span>英文名 LATIN NAME</span>
+                              <span>外文名</span>
                               <input
                                 type="text"
                                 value={draftCoc.latinName}
@@ -1020,7 +973,7 @@ export function PhysicalSheetDetailPanel({
                               />
                             </label>
                             <label className="sheet-field phys-ruled-field">
-                              <span>性别 / 代词</span>
+                              <span>性别</span>
                               <input
                                 type="text"
                                 value={draftCoc.genderOrPronoun}
@@ -1037,7 +990,7 @@ export function PhysicalSheetDetailPanel({
                               />
                             </label>
                             <label className="sheet-field phys-ruled-field">
-                              <span>居住地 RESIDENCE</span>
+                              <span>居住地</span>
                               <input
                                 type="text"
                                 value={draftCoc.residence}
@@ -1057,7 +1010,7 @@ export function PhysicalSheetDetailPanel({
 
                           <div className="phys-trpg-stats-6">
                             <label className="phys-trpg-num-field">
-                              <span>年龄 AGE</span>
+                              <span>年龄</span>
                               <input
                                 type="number"
                                 min={15}
@@ -1137,7 +1090,7 @@ export function PhysicalSheetDetailPanel({
                               />
                             </label>
                             <label className="phys-trpg-num-field">
-                              <span>幸运 LUCK</span>
+                              <span>幸运</span>
                               <input
                                 type="number"
                                 min={0}
@@ -1157,7 +1110,7 @@ export function PhysicalSheetDetailPanel({
                               />
                             </label>
                             <label className="phys-trpg-num-field">
-                              <span>神话 CM</span>
+                              <span>神话</span>
                               <input
                                 type="number"
                                 min={0}
@@ -1212,7 +1165,7 @@ export function PhysicalSheetDetailPanel({
                           </div>
 
                           <div className="phys-trpg-head-bar">
-                            <span>状态印章 STAMPS</span>
+                            <span>状态印章</span>
                             <div
                               className="phys-trpg-presets"
                               role="group"
@@ -1268,7 +1221,7 @@ export function PhysicalSheetDetailPanel({
                           }
                         >
                           <div className="phys-trpg-head-bar">
-                            <span>职业 CLASS · D&amp;D 2024</span>
+                            <span>职业</span>
                             <span>
                               {dndDerived.cls.zh} · {dndDerived.cls.en}（
                               {dndDerived.cls.subclassZh} · d
@@ -1338,7 +1291,7 @@ export function PhysicalSheetDetailPanel({
 
                           <div className="phys-trpg-grid-3">
                             <label className="sheet-field phys-ruled-field">
-                              <span>英文名 LATIN NAME</span>
+                              <span>外文名</span>
                               <input
                                 type="text"
                                 value={draftDnd.latinName}
@@ -1355,7 +1308,7 @@ export function PhysicalSheetDetailPanel({
                               />
                             </label>
                             <label className="phys-trpg-num-field">
-                              <span>种族 SPECIES</span>
+                              <span>种族</span>
                               <select
                                 aria-label="D&D 种族"
                                 value={draftDnd.speciesId}
@@ -1377,7 +1330,7 @@ export function PhysicalSheetDetailPanel({
                               </select>
                             </label>
                             <label className="phys-trpg-num-field">
-                              <span>背景 BACKGROUND</span>
+                              <span>背景</span>
                               <select
                                 aria-label="D&D 背景"
                                 value={draftDnd.backgroundId}
@@ -1402,7 +1355,7 @@ export function PhysicalSheetDetailPanel({
 
                           <div className="phys-trpg-stats-6">
                             <label className="phys-trpg-num-field">
-                              <span>等级 LV</span>
+                              <span>等级</span>
                               <input
                                 type="number"
                                 min={1}
@@ -1422,7 +1375,7 @@ export function PhysicalSheetDetailPanel({
                               />
                             </label>
                             <label className="phys-trpg-num-field">
-                              <span>阵营 ALIGN</span>
+                              <span>阵营</span>
                               <select
                                 aria-label="D&D 阵营"
                                 value={draftDnd.alignment}
@@ -1577,7 +1530,7 @@ export function PhysicalSheetDetailPanel({
                                   setJustSavedCore(false);
                                 }}
                               >
-                                持盾 SHIELD (+2 AC)
+                                持盾 (+2 AC)
                               </button>
                               <button
                                 type="button"
@@ -1591,13 +1544,13 @@ export function PhysicalSheetDetailPanel({
                                   setJustSavedCore(false);
                                 }}
                               >
-                                英勇激励 INSPIRATION
+                                英勇激励
                               </button>
                             </div>
                           </div>
 
                           <div className="phys-trpg-head-bar">
-                            <span>武器精通 MASTERIES（≤4）</span>
+                            <span>武器精通（≤4）</span>
                             <div
                               className="phys-trpg-presets"
                               role="group"
@@ -1667,18 +1620,20 @@ export function PhysicalSheetDetailPanel({
                 <div className="sheet-core-readonly phys-core-readonly">
                   <div className="phys-readonly-grid">
                     <div className="phys-readonly-item">
-                      <span className="phys-readonly-label">名称</span>
+                      <span className="phys-readonly-label">
+                        {primaryNameLabel}
+                      </span>
                       <strong className="phys-readonly-val">{savedCore.name}</strong>
                     </div>
                     <div className="phys-readonly-item">
-                      <span className="phys-readonly-label">头衔 / 定位</span>
+                      <span className="phys-readonly-label">身份</span>
                       <span className="phys-readonly-val">
                         {savedCore.subtitle || "待填写"}
                       </span>
                     </div>
                     {sheet.kind === "danger" && savedCore.threatTag && (
                       <div className="phys-readonly-item phys-readonly-item--full">
-                        <span className="phys-readonly-label">威胁标签</span>
+                        <span className="phys-readonly-label">标记</span>
                         <span className="phys-readonly-val phys-readonly-val--threat">
                           {savedCore.threatTag}
                         </span>
@@ -1686,8 +1641,8 @@ export function PhysicalSheetDetailPanel({
                     )}
                   </div>
                   <div className="phys-readonly-memo">
-                    <span className="phys-readonly-label">档案介绍</span>
-                    <p>{savedCore.intro || "暂无角色介绍。"}</p>
+                    <span className="phys-readonly-label">简介</span>
+                    <p>{savedCore.intro || "暂无简介。"}</p>
                   </div>
                   {identity.cainCard && (
                     <div
@@ -1698,7 +1653,7 @@ export function PhysicalSheetDetailPanel({
                       }`}
                     >
                       <div className="phys-readonly-item">
-                        <span className="phys-readonly-label">证件卡样</span>
+                        <span className="phys-readonly-label">模板</span>
                         <strong className="phys-readonly-val">
                           {identity.cainCard.variant === "obsidian"
                             ? `CAIN 黑卡 · CAT ${identity.cainCard.category} ${getCainCategoryTitle(identity.cainCard.category)}`
@@ -1707,7 +1662,7 @@ export function PhysicalSheetDetailPanel({
                       </div>
                       <div className="phys-readonly-item">
                         <span className="phys-readonly-label">
-                          主显亵渎 BLSPH
+                          主显亵渎
                         </span>
                         <span className="phys-readonly-val">
                           {identity.cainCard.blasphemy.roman}{" "}
@@ -1720,7 +1675,7 @@ export function PhysicalSheetDetailPanel({
                   {identity.cocCard && (
                     <div className="phys-trpg-readonly-band">
                       <div className="phys-readonly-item">
-                        <span className="phys-readonly-label">证件卡样</span>
+                        <span className="phys-readonly-label">模板</span>
                         <strong className="phys-readonly-val">
                           {identity.cocCard.era === "modern"
                             ? "CoC 7e · 现代局证"
@@ -1748,7 +1703,7 @@ export function PhysicalSheetDetailPanel({
                   {identity.dndCard && (
                     <div className="phys-trpg-readonly-band">
                       <div className="phys-readonly-item">
-                        <span className="phys-readonly-label">证件卡样</span>
+                        <span className="phys-readonly-label">模板</span>
                         <strong className="phys-readonly-val">
                           {identity.dndCard.variant === "obsidian"
                             ? "D&D 2024 · 黑金烫印"
@@ -1781,9 +1736,6 @@ export function PhysicalSheetDetailPanel({
             <section className="sheet-module-section phys-module-section">
               <div className="sheet-section-head phys-section-head">
                 <span>属性与掷骰</span>
-                <span className="sheet-rule-badge phys-rule-badge">
-                  {pluginCore.label}
-                </span>
               </div>
               {plugin &&
                 (() => {
