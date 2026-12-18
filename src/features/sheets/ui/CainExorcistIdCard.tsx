@@ -808,9 +808,35 @@ export const CainExorcistIdCard = forwardRef<
             驱魔人登记证
             <small>REGISTERED EXORCIST</small>
           </div>
-          <div className="cain-cat" aria-label={`类别 CAT ${cain.category}`}>
-            <span>CAT</span>
-            <b>{cain.category}</b>
+          <div
+            className="cain-cat-badge"
+            aria-label={`能级 CAT ${cain.category} ${categoryTitle}`}
+          >
+            <svg
+              className="cain-cat-tri"
+              viewBox="0 0 64 56"
+              aria-hidden="true"
+            >
+              <polygon
+                points="32,4 60,52 4,52"
+                fill="rgba(244, 243, 236, 0.72)"
+                stroke="#191a19"
+                strokeWidth="3.8"
+                strokeLinejoin="miter"
+              />
+              <text
+                x="32"
+                y="43"
+                textAnchor="middle"
+                fill="#191a19"
+                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
+                fontWeight="700"
+                fontSize={OBSIDIAN_CAT_ROMAN_FONT_SIZE[cain.category] ?? 16}
+              >
+                {cain.category}
+              </text>
+            </svg>
+            <span className="cain-cat-rank">{categoryTitle}</span>
           </div>
         </header>
 

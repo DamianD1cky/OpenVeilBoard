@@ -1203,3 +1203,42 @@ test("切换主显亵渎时不污染解码缓存、不沿用旧图并预加载�
   assert.match(cardCss, /\.cain-photo\s*\{[\s\S]*border:\s*0;[\s\S]*padding:\s*0;/);
   assert.match(cardCss, /\.cain-obs-photo\s*\{[\s\S]*padding:\s*0;[\s\S]*border:\s*0;/);
 });
+
+test("白卡右上角改用正三角 CAT 能级徽章，且黑白卡立绘槽位与占位均透明无底框以适配人物切片", () => {
+  const cardTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/CainExorcistIdCard.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(cardTsx, /className="cain-cat-badge"/);
+  assert.match(cardTsx, /className="cain-cat-tri"/);
+  assert.match(cardTsx, /className="cain-cat-rank"/);
+  assert.doesNotMatch(cardTsx, /className="cain-cat"/);
+
+  const cardCss = readFileSync(
+    new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(cardCss, /\.cain-cat-badge\s*\{/);
+  assert.match(cardCss, /\.cain-cat-tri\s*\{/);
+  assert.match(cardCss, /\.cain-cat-rank\s*\{/);
+  assert.doesNotMatch(cardCss, /\.cain-cat\s*\{/);
+  assert.match(
+    cardCss,
+    /\.cain-photo-img\s*\{[\s\S]*object-fit:\s*contain;[\s\S]*object-position:\s*center bottom;/,
+  );
+  assert.match(
+    cardCss,
+    /\.cain-obs-photo-img\s*\{[\s\S]*object-fit:\s*contain;[\s\S]*object-position:\s*center bottom;/,
+  );
+  assert.match(
+    cardCss,
+    /\.cain-photo-fallback\s*\{[\s\S]*background:\s*transparent;/,
+  );
+  assert.match(
+    cardCss,
+    /\.cain-obs-photo-fallback\s*\{[\s\S]*background:\s*transparent;/,
+  );
+});
