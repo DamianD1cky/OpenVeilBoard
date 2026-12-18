@@ -18,6 +18,7 @@ export function registerDecodedSheetImage(
   image: HTMLImageElement | null,
 ): void {
   if (!url || !image || !image.complete || image.naturalWidth <= 0) return;
+  if (image.isConnected) return;
   decodedImageCache.set(url, image);
 }
 
@@ -102,5 +103,28 @@ export function preloadCainBlasphemyThumbs(): void {
   if (typeof Image === "undefined") return;
   for (const pair of Object.values(CAIN_OBSIDIAN_ASSETS)) {
     void preloadSheetImage(pair.thumb);
+  }
+}
+
+export function preloadCainBlasphemyArt(
+  blasphemyId: keyof typeof CAIN_OBSIDIAN_ASSETS,
+  includeUvMask = false,
+): void {
+  if (typeof Image === "undefined") return;
+  const pair = CAIN_OBSIDIAN_ASSETS[blasphemyId];
+  if (!pair) return;
+  void preloadSheetImage(pair.art);
+  if (includeUvMask) {
+    void preloadSheetImage(pair.uvMask);
+  }
+}
+
+export function preloadAllCainBlasphemyArt(includeUvMask = false): void {
+  if (typeof Image === "undefined") return;
+  for (const pair of Object.values(CAIN_OBSIDIAN_ASSETS)) {
+    void preloadSheetImage(pair.art);
+    if (includeUvMask) {
+      void preloadSheetImage(pair.uvMask);
+    }
   }
 }

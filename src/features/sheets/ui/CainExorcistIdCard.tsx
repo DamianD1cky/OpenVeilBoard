@@ -543,9 +543,21 @@ export const CainExorcistIdCard = forwardRef<
                 <text
                   x={zhCenterX + zhLetterSpacing * 0.5}
                   y={zhY}
+                  fill="none"
+                  stroke="#dde6f5"
+                  strokeOpacity="0.54"
+                  strokeWidth="5.2"
+                  strokeLinejoin="round"
+                >
+                  {blasphemy.zh}
+                </text>
+                <text
+                  x={zhCenterX + zhLetterSpacing * 0.5}
+                  y={zhY}
                   fill={`url(#${subFillId})`}
                   stroke={`url(#${subShineId})`}
-                  strokeWidth="2.1"
+                  strokeWidth="2.4"
+                  strokeLinejoin="round"
                 >
                   {blasphemy.zh}
                 </text>
@@ -562,14 +574,16 @@ export const CainExorcistIdCard = forwardRef<
 
           <div className="cain-obs-art-clip" aria-hidden="true">
             <div
+              key={blasphemy.id}
               className={`cain-obs-art-stage${obsidianPlate.mirrorX ? " is-mirror-x" : ""}`}
               style={obsidianArtStageStyle}
             >
               <img
+                key={obsidianAssets.art}
                 className="cain-obs-art-img"
                 src={obsidianAssets.art}
                 alt=""
-                decoding="async"
+                decoding="sync"
                 fetchPriority="high"
                 draggable={false}
               />

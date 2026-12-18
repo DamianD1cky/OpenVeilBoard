@@ -1151,3 +1151,49 @@ test("CAIN 16 亵渎缩略图独立轻量化、白卡未就绪不遮挡底图，
   const rewriteSource = vercel.rewrites?.[0]?.source ?? "";
   assert.match(rewriteSource, /portraits\//);
 });
+
+test("切换主显亵渎时不污染解码缓存、不沿用旧图并预加载全套原画，且黑白卡中文具备边框轮廓", () => {
+  const viewportTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/CainClassicSpecimenViewport.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(viewportTsx, /key=\{artUrl\}/);
+  assert.match(viewportTsx, /clearRect\(0,\s*0,\s*canvas\.width,\s*canvas\.height\)/);
+  assert.doesNotMatch(viewportTsx, /registerDecodedSheetImage/);
+
+  const preloadTs = readFileSync(
+    new URL("../src/features/sheets/ui/cainAssetPreload.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(preloadTs, /if \(image\.isConnected\) return;/);
+  assert.match(preloadTs, /export function preloadAllCainBlasphemyArt/);
+
+  const detailTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/PhysicalSheetDetailPanel.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(detailTsx, /preloadAllCainBlasphemyArt/);
+  assert.match(detailTsx, /preloadCainBlasphemyArt/);
+
+  const cardTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/CainExorcistIdCard.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(cardTsx, /key=\{obsidianAssets\.art\}/);
+  assert.match(cardTsx, /stroke="#dde6f5"[\s\S]*strokeWidth="5\.2"/);
+
+  const cardCss = readFileSync(
+    new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(cardCss, /\.cain-spiro-zh[\s\S]*stroke-width:\s*5\.5px/);
+});

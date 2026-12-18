@@ -14,7 +14,6 @@ import {
 import {
   getDecodedSheetImage,
   preloadSheetImage,
-  registerDecodedSheetImage,
 } from "./cainAssetPreload";
 
 export interface CainSpecimenViewportHandle {
@@ -113,15 +112,16 @@ export const CainClassicSpecimenViewport = forwardRef<
       if (!canvas) return;
       const domImg = imgRef.current;
       const cachedImg = getDecodedSheetImage(artUrl);
-      const sourceImg =
-        domImg && domImg.complete && domImg.naturalWidth > 0
-          ? domImg
-          : cachedImg;
+      const domMatchesArt =
+        Boolean(domImg) &&
+        domImg!.getAttribute("src") === artUrl &&
+        domImg!.complete &&
+        domImg!.naturalWidth > 0;
+      const sourceImg = cachedImg ?? (domMatchesArt ? domImg : null);
       const loaded = Boolean(
         sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0,
       );
       if (!loaded) return;
-      registerDecodedSheetImage(artUrl, sourceImg);
       syncCanvasResolution();
       drawCainClassicSpecimenFrame(canvas, {
         blasphemyId: blasphemy.id,
@@ -300,9 +300,19 @@ export const CainClassicSpecimenViewport = forwardRef<
 
   useEffect(() => {
     const cached = getDecodedSheetImage(artUrl);
-    setCanvasReady(Boolean(cached));
+    if (!cached) {
+      setCanvasReady(false);
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext("2d");
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
     stopAll();
-    if (cached) return;
+    if (cached) {
+      setCanvasReady(true);
+      return;
+    }
     let cancelled = false;
     void preloadSheetImage(artUrl).then((decoded) => {
       if (cancelled || !decoded) return;
@@ -349,15 +359,16 @@ export const CainClassicSpecimenViewport = forwardRef<
     >
       <div className="cain-specimen-stage">
         <img
+          key={artUrl}
           ref={imgRef}
           className="cain-specimen-fallback"
           src={artUrl}
           alt=""
-          decoding="async"
+          decoding="sync"
           fetchPriority="high"
           draggable={false}
           onLoad={() => {
-            registerDecodedSheetImage(artUrl, imgRef.current);
+            void preloadSheetImage(artUrl);
             if (rafRef.current === null) {
               renderCurrentFrame(
                 0,

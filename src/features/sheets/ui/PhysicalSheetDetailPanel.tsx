@@ -73,6 +73,10 @@ import type {
 } from "../domain/types";
 import "../plugins/genericPlugin";
 import type { SheetMemberOption } from "./SheetDetailPanel";
+import {
+  preloadAllCainBlasphemyArt,
+  preloadCainBlasphemyArt,
+} from "./cainAssetPreload";
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import { DND_2024_ASSETS } from "./trpgCardAssets";
@@ -280,6 +284,14 @@ export function PhysicalSheetDetailPanel({
           ? "dnd-obsidian"
           : "dnd-parchment"
         : "generic";
+
+  useEffect(() => {
+    if (activeCardStyle === "cain-classic") {
+      preloadAllCainBlasphemyArt(false);
+    } else if (activeCardStyle === "cain-obsidian") {
+      preloadAllCainBlasphemyArt(true);
+    }
+  }, [activeCardStyle]);
 
   async function handleSaveCore() {
     if (!canEditActive || savingCore) return;
@@ -880,6 +892,18 @@ export function PhysicalSheetDetailPanel({
                                         blasphemy: item.id,
                                       }));
                                       setJustSavedCore(false);
+                                    }}
+                                    onMouseEnter={() => {
+                                      preloadCainBlasphemyArt(
+                                        item.id,
+                                        obsidianMode,
+                                      );
+                                    }}
+                                    onFocus={() => {
+                                      preloadCainBlasphemyArt(
+                                        item.id,
+                                        obsidianMode,
+                                      );
                                     }}
                                   >
                                     <span className="phys-cain-mark-roman">
