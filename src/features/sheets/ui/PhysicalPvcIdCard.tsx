@@ -71,6 +71,7 @@ export function PhysicalPvcIdCard({
   const cainBurstRef = useRef<CainBurstHandle>(null);
   const rafRef = useRef<number | null>(null);
   const pendingCoordsRef = useRef<{ nx: number; ny: number } | null>(null);
+  const pointerInsideRef = useRef(false);
 
   const barcodeBars = useMemo(
     () => buildSerialBarcode(card.serial),
@@ -83,6 +84,7 @@ export function PhysicalPvcIdCard({
       rafRef.current = null;
     }
     pendingCoordsRef.current = null;
+    pointerInsideRef.current = false;
     const body = tiltBodyRef.current;
     if (!body) return;
     body.removeAttribute("data-tilting");
@@ -160,6 +162,10 @@ export function PhysicalPvcIdCard({
       -1,
       Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1),
     );
+    if (card.cainCard && !pointerInsideRef.current) {
+      pointerInsideRef.current = true;
+      cainBurstRef.current?.triggerHover();
+    }
     pendingCoordsRef.current = { nx, ny };
     if (rafRef.current === null) {
       rafRef.current = window.requestAnimationFrame(flushTilt);
@@ -172,7 +178,20 @@ export function PhysicalPvcIdCard({
     if (!canUseFinePointerTilt()) return;
     const hitbox = hitboxRef.current;
     if (!hitbox || hitbox.closest(".is-flying")) return;
+    pointerInsideRef.current = true;
     cainBurstRef.current?.triggerHover();
+    const rect = hitbox.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const nx = Math.max(
+        -1,
+        Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1),
+      );
+      const ny = Math.max(
+        -1,
+        Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1),
+      );
+      cainBurstRef.current?.setTilt?.(nx, ny);
+    }
   };
 
   const handlePointerLeave = () => {
