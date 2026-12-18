@@ -18,6 +18,7 @@ import {
   type CainSpecimenViewportHandle,
 } from "./CainClassicSpecimenViewport";
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
+import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
 import "./cainIdCard.css";
 
 export interface CainBurstHandle {
@@ -734,6 +735,7 @@ export const CainExorcistIdCard = forwardRef<
           {previewDraft && (
             <span className="cain-obs-draft-ring" aria-hidden="true" />
           )}
+          <TabletopCardLightLayer surface="obsidian" />
         </article>
       </div>
     );
@@ -951,6 +953,7 @@ export const CainExorcistIdCard = forwardRef<
 
         <span className="cain-scuff" aria-hidden="true" />
         <span className="cain-glare" aria-hidden="true" />
+        <TabletopCardLightLayer />
       </article>
     </div>
   );

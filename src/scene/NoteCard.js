@@ -55,6 +55,8 @@ export class NoteCard {
     this.object.add(this.pin);
     this.pinHovered = false;
     this.pinSelected = false;
+    this.pinSuppressed = false;
+    this.glideAnim = null;
     this.activeClockCapId = null;
     this._pinWorld = new Vector3();
     this.aim = { x: 0, z: 0, lift: 0, tilt: 0, scale: 1, yaw: 0 };
@@ -114,7 +116,7 @@ export class NoteCard {
     const terminalMode = this.ctx.surfaceInk?.terminalMode ?? null;
     const terminalPalette = this.ctx.surfaceInk?.terminalPalette ?? null;
     const coverImageUrl = resolveNoteCoverImageUrl(note);
-    this.pin.visible = !isIdCard && !terminalMode;
+    this.pin.visible = !isIdCard && !terminalMode && !this.pinSuppressed;
     const key = JSON.stringify([
       note.title,
       note.body,
@@ -228,9 +230,15 @@ export class NoteCard {
     const baseYaw = this.overridePose
       ? this.overridePose.yaw
       : (-this.note.rotation * Math.PI) / 180;
+    const baseScale =
+      Number.isFinite(this.overridePose?.scale) && this.overridePose.scale > 0
+        ? this.overridePose.scale
+        : 1;
     this.aim.yaw = this.hovered ? baseYaw * 0.65 : baseYaw;
-    this.aim.scale = this.hovered ? 1.055 : 1;
-    this.floor = floorY + 0.012 + Math.min(this.note.layer, 100) * 0.0002;
+    this.aim.scale = this.hovered ? baseScale * 1.055 : baseScale;
+    this.floor = Number.isFinite(this.overridePose?.y)
+      ? this.overridePose.y
+      : floorY + 0.012 + Math.min(this.note.layer, 100) * 0.0002;
     if (
       this.aim.x !== previousX ||
       this.aim.z !== previousZ ||
@@ -241,7 +249,7 @@ export class NoteCard {
     if (!this.placed) {
       this.object.position.set(this.aim.x, this.floor, this.aim.z);
       this.object.rotation.y = this.aim.yaw;
-      this.object.scale.setScalar(1);
+      this.object.scale.setScalar(this.aim.scale);
       this.placed = true;
       this.resetWiggle();
     }
@@ -267,12 +275,25 @@ export class NoteCard {
     this.hovered = on;
     this.wakeLinks();
     this.aim.lift = on ? 0.014 : 0;
-    this.aim.scale = on ? 1.055 : 1;
+    const baseScale =
+      Number.isFinite(this.overridePose?.scale) && this.overridePose.scale > 0
+        ? this.overridePose.scale
+        : 1;
+    this.aim.scale = on ? baseScale * 1.055 : baseScale;
     const baseYaw = this.overridePose
       ? this.overridePose.yaw
       : (-this.note.rotation * Math.PI) / 180;
     this.aim.yaw = on ? baseYaw * 0.65 : baseYaw;
     this.wakeWiggle();
+  }
+  setPinSuppressed(suppressed) {
+    const next = Boolean(suppressed);
+    if (this.pinSuppressed === next) return;
+    this.pinSuppressed = next;
+    const isIdCard = this.note?.cardStyle === "id_card";
+    const terminalMode = this.ctx.surfaceInk?.terminalMode ?? null;
+    this.pin.visible = !isIdCard && !terminalMode && !next;
+    this.ctx?.app?.invalidate?.();
   }
   setPinState({ hovered = this.pinHovered, selected = this.pinSelected } = {}) {
     if (this.pinHovered === hovered && this.pinSelected === selected) return;
@@ -424,7 +445,11 @@ export class NoteCard {
     this.wakeLinks();
     this.aim.lift = 0;
     this.aim.tilt = 0;
-    this.aim.scale = 1;
+    const baseScale =
+      Number.isFinite(this.overridePose?.scale) && this.overridePose.scale > 0
+        ? this.overridePose.scale
+        : 1;
+    this.aim.scale = baseScale;
     this.aim.yaw = this.overridePose
       ? this.overridePose.yaw
       : (-this.note.rotation * Math.PI) / 180;
@@ -615,11 +640,14 @@ export class NoteCard {
       Number.isFinite(options?.duration) && options.duration > 0
         ? options.duration
         : 0.56;
+    const targetScale = this.aim.scale || 1;
     this.printing = true;
     this.swept = false;
     gsap.killTweensOf(this.object.position);
     gsap.killTweensOf(this.object.scale);
     gsap.killTweensOf(this.object.rotation);
+    if (this.glideAnim) gsap.killTweensOf(this.glideAnim);
+    if (this.exitWellAnim) gsap.killTweensOf(this.exitWellAnim);
     this.object.position.set(wellX, startY, wellZ);
     this.object.scale.setScalar(startScale);
     this.object.rotation.set(0, startYaw, 0);
@@ -637,9 +665,9 @@ export class NoteCard {
       },
     });
     gsap.to(this.object.scale, {
-      x: 1,
-      y: 1,
-      z: 1,
+      x: targetScale,
+      y: targetScale,
+      z: targetScale,
       duration: whenMotion(Math.max(0.32, duration - 0.04)),
       delay: whenMotion(delaySec),
       ease: "power3.out",
@@ -649,6 +677,77 @@ export class NoteCard {
       duration: whenMotion(Math.max(0.32, duration - 0.04)),
       delay: whenMotion(delaySec),
       ease: "power3.out",
+    });
+  }
+  glideToOverride({
+    delaySec = 0,
+    duration = 0.42,
+    arcHeight = 0.028,
+    ease = "power3.inOut",
+    onComplete,
+  } = {}) {
+    const dur = whenMotion(duration);
+    const delay = whenMotion(delaySec);
+    gsap.killTweensOf(this.object.position);
+    gsap.killTweensOf(this.object.scale);
+    gsap.killTweensOf(this.object.rotation);
+    if (this.glideAnim) gsap.killTweensOf(this.glideAnim);
+    if (this.exitWellAnim) gsap.killTweensOf(this.exitWellAnim);
+    this.swept = false;
+    this.archiving = false;
+    if (dur <= 0) {
+      this.printing = false;
+      this.object.position.set(this.aim.x, this.floor, this.aim.z);
+      this.object.rotation.set(0, this.aim.yaw, 0);
+      this.object.scale.setScalar(this.aim.scale);
+      this.wakeWiggle();
+      onComplete?.();
+      return;
+    }
+    this.printing = true;
+    this.wakeWiggle();
+    const startX = this.object.position.x;
+    const startY = this.object.position.y;
+    const startZ = this.object.position.z;
+    const startScale = this.object.scale.x || 1;
+    const startYaw = this.object.rotation.y;
+    const startRotX = this.object.rotation.x;
+    const startRotZ = this.object.rotation.z;
+    const travel = { t: 0 };
+    this.glideAnim = travel;
+    gsap.to(travel, {
+      t: 1,
+      duration: dur,
+      delay,
+      ease,
+      onUpdate: () => {
+        const t = travel.t;
+        const targetX = this.aim.x;
+        const targetY = this.floor;
+        const targetZ = this.aim.z;
+        const targetScale = this.aim.scale;
+        const targetYaw = this.aim.yaw;
+        const arc = Math.sin(t * Math.PI) * arcHeight;
+        this.object.position.set(
+          startX + (targetX - startX) * t,
+          startY + (targetY - startY) * t + arc,
+          startZ + (targetZ - startZ) * t,
+        );
+        this.object.scale.setScalar(
+          startScale + (targetScale - startScale) * t,
+        );
+        this.object.rotation.set(
+          startRotX * (1 - t),
+          startYaw + (targetYaw - startYaw) * t,
+          startRotZ * (1 - t),
+        );
+      },
+      onComplete: () => {
+        if (this.glideAnim === travel) this.glideAnim = null;
+        this.printing = false;
+        this.wakeWiggle();
+        onComplete?.();
+      },
     });
   }
   exitToWell(wellX, wellZ, delaySec = 0, done, options = {}) {
@@ -680,6 +779,7 @@ export class NoteCard {
     gsap.killTweensOf(this.object.scale);
     gsap.killTweensOf(this.object.rotation);
     if (this.exitWellAnim) gsap.killTweensOf(this.exitWellAnim);
+    if (this.glideAnim) gsap.killTweensOf(this.glideAnim);
     this.wakeWiggle();
     const startX = this.object.position.x;
     const startY = this.object.position.y;
@@ -871,6 +971,7 @@ export class NoteCard {
     this.off();
     if (this.burnAnim) gsap.killTweensOf(this.burnAnim);
     if (this.exitWellAnim) gsap.killTweensOf(this.exitWellAnim);
+    if (this.glideAnim) gsap.killTweensOf(this.glideAnim);
     gsap.killTweensOf(this.object.position);
     gsap.killTweensOf(this.object.scale);
     gsap.killTweensOf(this.object.rotation);

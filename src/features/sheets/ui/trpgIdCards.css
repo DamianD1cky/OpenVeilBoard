@@ -74,11 +74,27 @@
   inset: 0;
   border-radius: 2.96cqw;
   overflow: hidden;
+  isolation: isolate;
   font-family: var(--trpg-sans);
   transition: box-shadow 0.28s ease;
 }
 
 :root:not([data-terminal-mode]) .coc-card--1920s {
+  --coc1920-edge-hi: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 60%,
+    #3a2d18
+  );
+  --coc1920-edge-mid: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 44%,
+    #2c2212
+  );
+  --coc1920-edge-deep: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 32%,
+    #221a0e
+  );
   background: linear-gradient(
     120deg,
     #efe6cf 0%,
@@ -90,14 +106,32 @@
   box-shadow:
     inset 1px 1px 1px #fffdf6,
     inset 0 -1px 2px rgba(58, 42, 22, 0.34),
-    0 1px 0.4px #948263,
-    0 2px 0 #cfc09f,
-    0 3px 0 #7b694c,
+    0 1px 0.4px var(--coc1920-edge-mid),
+    0 2px 0 var(--coc1920-edge-hi),
+    0 3px 0 var(--coc1920-edge-deep),
     0 6px 10px rgba(0, 0, 0, 0.44),
-    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 22px rgba(0, 0, 0, 0.38);
+    calc(var(--tabletop-shadow-x, -5px) + var(--phys-tilt-shadow-dx, 0px))
+      calc(var(--tabletop-shadow-y, 9px) + var(--phys-tilt-shadow-dy, 0px))
+      var(--tabletop-shadow-blur, 22px)
+      rgba(0, 0, 0, var(--tabletop-shadow-opacity, 0.36));
 }
 
 :root:not([data-terminal-mode]) .coc-card--modern {
+  --cocmod-edge-hi: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 64%,
+    #1c2733
+  );
+  --cocmod-edge-mid: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 48%,
+    #161f29
+  );
+  --cocmod-edge-deep: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 36%,
+    #111820
+  );
   background: linear-gradient(
     120deg,
     #e7edf2 0%,
@@ -109,11 +143,14 @@
   box-shadow:
     inset 1px 1px 1px #ffffff,
     inset 0 -1px 2px rgba(18, 35, 52, 0.28),
-    0 1px 0.4px #8594a3,
-    0 2px 0 #cbd5de,
-    0 3px 0 #6e7d8c,
+    0 1px 0.4px var(--cocmod-edge-mid),
+    0 2px 0 var(--cocmod-edge-hi),
+    0 3px 0 var(--cocmod-edge-deep),
     0 6px 10px rgba(0, 0, 0, 0.42),
-    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 22px rgba(0, 0, 0, 0.36);
+    calc(var(--tabletop-shadow-x, -5px) + var(--phys-tilt-shadow-dx, 0px))
+      calc(var(--tabletop-shadow-y, 9px) + var(--phys-tilt-shadow-dy, 0px))
+      var(--tabletop-shadow-blur, 22px)
+      rgba(0, 0, 0, var(--tabletop-shadow-opacity, 0.36));
 }
 
 :root:not([data-terminal-mode])
@@ -122,11 +159,14 @@
   box-shadow:
     inset 1px 1px 1px #fffdf6,
     inset 0 -1px 2px rgba(58, 42, 22, 0.26),
-    0 1px 0 #948263,
-    0 2px 0 #cfc09f,
-    0 3px 0 #66573e,
+    0 1px 0 var(--coc1920-edge-mid),
+    0 2px 0 var(--coc1920-edge-hi),
+    0 3px 0 var(--coc1920-edge-deep),
     0 12px 18px rgba(0, 0, 0, 0.46),
-    var(--phys-shadow-x, 3px) 24px 38px rgba(0, 0, 0, 0.34);
+    calc(var(--tabletop-shadow-x, -5px) * 1.45 + var(--phys-tilt-shadow-dx, 0px))
+      calc(var(--tabletop-shadow-y, 9px) * 1.45 + 9px + var(--phys-tilt-shadow-dy, 0px))
+      calc(var(--tabletop-shadow-blur, 22px) + 14px)
+      rgba(0, 0, 0, var(--tabletop-shadow-opacity, 0.36));
 }
 
 :root:not([data-terminal-mode])
@@ -135,11 +175,14 @@
   box-shadow:
     inset 1px 1px 1px #ffffff,
     inset 0 -1px 2px rgba(18, 35, 52, 0.22),
-    0 1px 0 #8594a3,
-    0 2px 0 #cbd5de,
-    0 3px 0 #5b6a78,
+    0 1px 0 var(--cocmod-edge-mid),
+    0 2px 0 var(--cocmod-edge-hi),
+    0 3px 0 var(--cocmod-edge-deep),
     0 12px 18px rgba(0, 0, 0, 0.44),
-    var(--phys-shadow-x, 3px) 24px 38px rgba(0, 0, 0, 0.32);
+    calc(var(--tabletop-shadow-x, -5px) * 1.45 + var(--phys-tilt-shadow-dx, 0px))
+      calc(var(--tabletop-shadow-y, 9px) * 1.45 + 9px + var(--phys-tilt-shadow-dy, 0px))
+      calc(var(--tabletop-shadow-blur, 22px) + 14px)
+      rgba(0, 0, 0, var(--tabletop-shadow-opacity, 0.34));
 }
 
 :root:not([data-terminal-mode]) .coc-card--draft::before {
@@ -691,11 +734,27 @@
   inset: 0;
   border-radius: 2.96cqw;
   overflow: hidden;
+  isolation: isolate;
   font-family: var(--trpg-sans);
   transition: box-shadow 0.28s ease;
 }
 
 :root:not([data-terminal-mode]) .dnd-card--parchment {
+  --dndp-edge-hi: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 62%,
+    #3d2f18
+  );
+  --dndp-edge-mid: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 46%,
+    #2f2412
+  );
+  --dndp-edge-deep: color-mix(
+    in srgb,
+    rgb(var(--tabletop-light-lit-rgb, 255, 255, 255)) 34%,
+    #231a0d
+  );
   background: linear-gradient(
     120deg,
     #f3ecdc 0%,
@@ -707,11 +766,14 @@
   box-shadow:
     inset 1px 1px 1px #fffef9,
     inset 0 -1px 2px rgba(64, 48, 22, 0.3),
-    0 1px 0.4px #9b8862,
-    0 2px 0 #d9ccb0,
-    0 3px 0 #7f6d4a,
+    0 1px 0.4px var(--dndp-edge-mid),
+    0 2px 0 var(--dndp-edge-hi),
+    0 3px 0 var(--dndp-edge-deep),
     0 6px 10px rgba(0, 0, 0, 0.44),
-    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 22px rgba(0, 0, 0, 0.38);
+    calc(var(--tabletop-shadow-x, -5px) + var(--phys-tilt-shadow-dx, 0px))
+      calc(var(--tabletop-shadow-y, 9px) + var(--phys-tilt-shadow-dy, 0px))
+      var(--tabletop-shadow-blur, 22px)
+      rgba(0, 0, 0, var(--tabletop-shadow-opacity, 0.36));
 }
 
 :root:not([data-terminal-mode])
@@ -720,11 +782,14 @@
   box-shadow:
     inset 1px 1px 1px #fffef9,
     inset 0 -1px 2px rgba(64, 48, 22, 0.22),
-    0 1px 0 #9b8862,
-    0 2px 0 #d9ccb0,
-    0 3px 0 #6b5b3c,
+    0 1px 0 var(--dndp-edge-mid),
+    0 2px 0 var(--dndp-edge-hi),
+    0 3px 0 var(--dndp-edge-deep),
     0 12px 18px rgba(0, 0, 0, 0.46),
-    var(--phys-shadow-x, 3px) 24px 38px rgba(0, 0, 0, 0.34);
+    calc(var(--tabletop-shadow-x, -5px) * 1.45 + var(--phys-tilt-shadow-dx, 0px))
+      calc(var(--tabletop-shadow-y, 9px) * 1.45 + 9px + var(--phys-tilt-shadow-dy, 0px))
+      calc(var(--tabletop-shadow-blur, 22px) + 14px)
+      rgba(0, 0, 0, var(--tabletop-shadow-opacity, 0.36));
 }
 
 :root:not([data-terminal-mode]) .dnd-card--parchment::after {
@@ -1203,7 +1268,10 @@
     0 2px 0.25px #181611,
     0 3px 0.3px #07080a,
     0 8px 16px rgba(0, 0, 0, 0.86),
-    var(--phys-shadow-x, 3px) var(--phys-shadow-y, 11px) 24px rgba(0, 0, 0, 0.64);
+    calc(var(--tabletop-shadow-x, -5px) + var(--phys-tilt-shadow-dx, 0px))
+      calc(var(--tabletop-shadow-y, 9px) + var(--phys-tilt-shadow-dy, 0px))
+      calc(var(--tabletop-shadow-blur, 22px) + 2px)
+      rgba(0, 0, 0, calc(var(--tabletop-shadow-opacity, 0.36) + 0.24));
 }
 
 :root:not([data-terminal-mode])
@@ -1216,7 +1284,10 @@
     0 2px 0.25px #181611,
     0 3px 0.3px #07080a,
     0 14px 22px rgba(0, 0, 0, 0.82),
-    var(--phys-shadow-x, 3px) 24px 40px rgba(0, 0, 0, 0.56);
+    calc(var(--tabletop-shadow-x, -5px) * 1.45 + var(--phys-tilt-shadow-dx, 0px))
+      calc(var(--tabletop-shadow-y, 9px) * 1.45 + 10px + var(--phys-tilt-shadow-dy, 0px))
+      calc(var(--tabletop-shadow-blur, 22px) + 16px)
+      rgba(0, 0, 0, calc(var(--tabletop-shadow-opacity, 0.36) + 0.2));
 }
 
 :root:not([data-terminal-mode]) .dnd-card--obsidian::after {
@@ -1610,37 +1681,6 @@
   .phys-id-tilt-body[data-tilting="true"]
   .dnd-obs-film {
   opacity: 0.14;
-}
-
-/* Archive pile preview shadows */
-:root:not([data-terminal-mode])
-  .archive-tabletop-piles
-  .archive-pile-id
-  .coc-card,
-:root:not([data-terminal-mode])
-  .archive-tabletop-piles
-  .archive-pile-id
-  .dnd-card--parchment {
-  box-shadow:
-    inset 1px 1px 1px #fffdf6,
-    inset 0 -1px 2px rgba(48, 36, 18, 0.24),
-    0 1px 0.3px #8e846e,
-    0 2px 0 #d5cbb4,
-    0 3px 0 #7b705b,
-    3px 13px 26px rgba(10, 14, 13, 0.32);
-}
-
-:root:not([data-terminal-mode])
-  .archive-tabletop-piles
-  .archive-pile-id
-  .dnd-card--obsidian {
-  box-shadow:
-    inset 1px 1px 1px rgba(236, 204, 132, 0.16),
-    inset -1px -1px 1.4px rgba(0, 0, 0, 0.92),
-    0 1px 0.3px #3d3627,
-    0 2px 0.25px #181611,
-    0 3px 0.3px #07080a,
-    3px 13px 26px rgba(4, 5, 7, 0.62);
 }
 
 /* ==========================================================================

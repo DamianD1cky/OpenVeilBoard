@@ -26,6 +26,21 @@ export function archiveItemWidthFor(note, baseWidth, maxColW = Infinity) {
   return baseWidth;
 }
 
+function isPointInsideCardObb(px, pz, pose, width, height, margin = 0.032) {
+  const dx = px - pose.x;
+  const dz = pz - pose.z;
+  const yaw = pose.yaw || 0;
+  const scale = pose.scale || 1;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+  return (
+    Math.abs(lx) <= width * scale * 0.5 + margin &&
+    Math.abs(lz) <= height * scale * 0.5 + margin
+  );
+}
+
 export class NoteField {
   constructor(ctx, callbacks) {
     this.ctx = ctx;
@@ -43,6 +58,8 @@ export class NoteField {
     this.hoveredPinCard = null;
     this.lastPointerPoint = null;
     this.archiveMode = false;
+    this.archiveLayout = "grid";
+    this.archivePileCards = null;
     this.archiveCards = new Map();
     this.exitingArchiveCards = new Set();
     this.archiveVisibleIds = null;
@@ -84,7 +101,18 @@ export class NoteField {
           );
         }
       }
-    if (this.archiveMode) this.syncArchiveCards(false);
+      if (this.archiveMode) {
+        if (this.archiveLayout === "pile") {
+          this.syncArchivePileCards(
+            { enterFrom: "pile", animate: false },
+            "pile",
+            true,
+            this.archiveCards.size > 0,
+          );
+        } else {
+          this.syncArchiveCards(false);
+        }
+      }
     });
   }
   cardWidth() {
@@ -201,7 +229,18 @@ export class NoteField {
         );
       }
     }
-    if (this.archiveMode) this.syncArchiveCards(false);
+    if (this.archiveMode) {
+      if (this.archiveLayout === "pile") {
+        this.syncArchivePileCards(
+          { enterFrom: "pile", animate: false },
+          "pile",
+          true,
+          this.archiveCards.size > 0,
+        );
+      } else {
+        this.syncArchiveCards(false);
+      }
+    }
   }
   refreshFonts() {
     for (const card of this.cards.values()) {
@@ -344,6 +383,167 @@ export class NoteField {
     for (const card of this.exitingArchiveCards) card.dispose();
     this.exitingArchiveCards.clear();
     this.ctx?.app?.invalidate?.();
+  }
+  computeArchiveGridMetrics(list) {
+    const { layout, zone } = this.ctx.counter.get();
+    const compact = layout.indentWidth < 1.35;
+    const maxCols = compact ? 2 : 4;
+    const count = Math.max(1, list.length);
+    const cols = Math.min(maxCols, count);
+    const rows = Math.ceil(count / cols);
+    const availW = layout.indentWidth * 0.86;
+    const topBound =
+      -layout.indentHeight * 0.5 + Math.max(0.22, layout.indentHeight * 0.16);
+    const bottomBound = Math.min(
+      layout.indentHeight * 0.5 - 0.14,
+      zone
+        ? zone.z - zone.height * 0.5 - 0.045
+        : layout.indentHeight * 0.5 - 0.14,
+    );
+    const availH = Math.max(0.38, bottomBound - topBound);
+    const maxColW = (availW / cols) * 0.84;
+    const minAspect = list.reduce(
+      (acc, n) => Math.min(acc, cardAspect(n)),
+      1.2,
+    );
+    const maxRowW = (availH / rows) * 0.84 * minAspect;
+    const width = Math.max(
+      0.16,
+      Math.min(this.cardWidth() * 0.88, maxColW, maxRowW),
+    );
+    return {
+      layout,
+      zone,
+      cols,
+      rows,
+      availW,
+      topBound,
+      bottomBound,
+      availH,
+      maxColW,
+      width,
+    };
+  }
+  resolvePilePoseForCard(
+    card,
+    noteId,
+    depthIndex,
+    totalCount,
+    cardTargets,
+    baseFloorY,
+    fallbackAnchor,
+  ) {
+    const targetY = baseFloorY + 0.012 + depthIndex * 0.0045;
+    const explicit =
+      cardTargets && noteId && typeof cardTargets === "object"
+        ? cardTargets[noteId] ?? null
+        : null;
+    if (explicit) {
+      const projected = this.projectPileCardPose(card, explicit, targetY, 0.88);
+      if (projected) {
+        return projected;
+      }
+      const fallbackPose =
+        FALLBACK_NOTE_PILE_POSES[
+          Math.min(FALLBACK_NOTE_PILE_POSES.length - 1, depthIndex)
+        ];
+      return {
+        x: fallbackAnchor.x + fallbackPose.dx,
+        y: targetY,
+        z: fallbackAnchor.z + fallbackPose.dz,
+        scale: 0.88,
+        yaw: (-((explicit.rotDeg ?? fallbackPose.rotDeg) * Math.PI)) / 180,
+      };
+    }
+    const clampedCount = Math.min(totalCount, FALLBACK_NOTE_PILE_POSES.length);
+    const poseIndex =
+      FALLBACK_NOTE_PILE_POSES.length - clampedCount + depthIndex;
+    const fallbackPose =
+      FALLBACK_NOTE_PILE_POSES[
+        Math.max(0, Math.min(FALLBACK_NOTE_PILE_POSES.length - 1, poseIndex))
+      ] ?? FALLBACK_NOTE_PILE_POSES[0];
+    return {
+      x: fallbackAnchor.x + fallbackPose.dx,
+      y: targetY,
+      z: fallbackAnchor.z + fallbackPose.dz,
+      scale: 0.88,
+      yaw: (-fallbackPose.rotDeg * Math.PI) / 180,
+    };
+  }
+  updateArchivePilePins(entries) {
+    for (let i = 0; i < entries.length; i += 1) {
+      const { card, pose } = entries[i];
+      if (!card?.setPinSuppressed) continue;
+      const scale = pose.scale || 1;
+      const localPinZ = -card.height * 0.45 * scale;
+      const yaw = pose.yaw || 0;
+      const pinX = pose.x + localPinZ * Math.sin(yaw);
+      const pinZ = pose.z + localPinZ * Math.cos(yaw);
+      let buried = false;
+      for (let j = i + 1; j < entries.length; j += 1) {
+        const upper = entries[j];
+        if (
+          isPointInsideCardObb(
+            pinX,
+            pinZ,
+            upper.pose,
+            upper.card.width,
+            upper.card.height,
+          )
+        ) {
+          buried = true;
+          break;
+        }
+      }
+      card.setPinSuppressed(buried);
+    }
+  }
+  tuckArchiveCardsOffLeft(animate = true) {
+    if (this.hovered && this.archiveCards.has(this.hovered.note?.id)) {
+      this.hovered.setHover(false);
+      this.hovered = null;
+      this.callbacks.onHover?.(null);
+    }
+    this.callbacks.onArchivePull?.(null);
+    this.clearExitingArchiveCards();
+    const closing = [...this.archiveCards.values()];
+    this.archiveCards.clear();
+    if (!closing.length) return;
+    if (!animate) {
+      for (const card of closing) card.dispose();
+      this.ctx?.app?.invalidate?.();
+      return;
+    }
+    const { layout, floorY } = this.ctx.counter.get();
+    const exitX = layout
+      ? -layout.indentWidth * 0.5 - this.cardWidth() * 1.15
+      : -2.6;
+    const baseFloorY = floorY ?? 0;
+    closing.forEach((card, idx) => {
+      this.exitingArchiveCards.add(card);
+      const currentZ = card.object?.position?.z ?? 0;
+      const currentYaw = card.object?.rotation?.y ?? 0;
+      const currentScale = card.object?.scale?.x || 0.85;
+      card.exitToWell(
+        exitX,
+        currentZ + (idx - closing.length * 0.5) * 0.03,
+        idx * 0.015,
+        () => {
+          if (this.exitingArchiveCards.delete(card)) {
+            card.dispose();
+          }
+          this.ctx?.app?.invalidate?.();
+        },
+        {
+          endScale: currentScale * 0.86,
+          endYaw: currentYaw + 0.14,
+          duration: 0.24,
+          arcHeight: 0.02,
+          ease: "power2.in",
+          targetY: baseFloorY + 0.02 + idx * 0.002,
+        },
+      );
+    });
   }
   tuckArchiveCardsToWell(onAllLanded, targetAnchor = null) {
     if (this.hovered && this.archiveCards.has(this.hovered.note?.id)) {
@@ -529,11 +729,14 @@ export class NoteField {
     const next = Boolean(active);
     const wasActive = this.archiveMode;
     const hadVisibleCards = this.archiveCards.size > 0;
+    const prevLayout = this.archiveLayout;
     this.archiveMode = next;
     this.archiveVisibleIds = Array.isArray(visibleIds) ? visibleIds : null;
     const well = this.ctx.counterObject.well;
     if (!next) {
-      if (!wasActive && !hadVisibleCards && !this.exitingArchiveCards.size) return;
+      this.archiveLayout = "grid";
+      this.archivePileCards = null;
+      if (!wasActive && !hadVisibleCards) return;
       if (hadVisibleCards) {
         well?.setArchiveMode?.(false, { waitForLanding: true });
         this.tuckArchiveCardsToWell(() => {
@@ -551,15 +754,300 @@ export class NoteField {
     }
     well?.setArchiveMode?.(true);
     if (Array.isArray(visibleIds) && visibleIds.length === 0) {
-      this.tuckArchiveCardsToWell(options?.onLanded, options?.target ?? null);
+      this.archiveLayout = options?.layout === "pile" ? "pile" : "grid";
+      this.archivePileCards = null;
+      if (options?.exitTo === "left") {
+        this.tuckArchiveCardsOffLeft(options?.animate !== false);
+      } else if (options?.immediate) {
+        this.clearExitingArchiveCards();
+        for (const card of this.archiveCards.values()) card.dispose();
+        this.archiveCards.clear();
+        this.ctx?.app?.invalidate?.();
+      } else {
+        this.tuckArchiveCardsToWell(options?.onLanded, options?.target ?? null);
+      }
       return;
     }
-    this.clearExitingArchiveCards();
+    const nextLayout = options?.layout === "pile" ? "pile" : "grid";
+    this.archiveLayout = nextLayout;
     this.setHoveredPin(null);
     this.setLinkStart(null);
-    this.syncArchiveCards(!wasActive || !hadVisibleCards, options?.origin ?? null);
+    if (nextLayout === "pile") {
+      if (options?.cards && typeof options.cards === "object") {
+        this.archivePileCards = options.cards;
+      }
+      this.syncArchivePileCards(options, prevLayout, wasActive, hadVisibleCards);
+      return;
+    }
+    this.archivePileCards = null;
+    this.clearExitingArchiveCards();
+    this.syncArchiveCards(
+      !wasActive || !hadVisibleCards,
+      options?.origin ?? null,
+      prevLayout === "pile" && hadVisibleCards,
+    );
   }
-  syncArchiveCards(animateFromOrigin = false, originAnchor = null) {
+  setArchivePileTargets(cards) {
+    if (!this.archiveMode || this.archiveLayout !== "pile") return;
+    if (!cards || typeof cards !== "object") return;
+    this.archivePileCards = cards;
+    if (!this.archiveCards.size) return;
+    const { layout, floorY } = this.ctx.counter.get();
+    if (!layout) return;
+    const baseFloorY = floorY ?? 0;
+    const fallbackAnchor = this.resolveArchiveAnchor({ fromPile: true }, false);
+    const orderedIds = Array.isArray(this.archiveVisibleIds)
+      ? this.archiveVisibleIds
+      : [...this.archiveCards.keys()];
+    const entries = [];
+    orderedIds.forEach((id, depthIndex) => {
+      const card = this.archiveCards.get(id);
+      if (!card) return;
+      const pose = this.resolvePilePoseForCard(
+        card,
+        id,
+        depthIndex,
+        orderedIds.length,
+        this.archivePileCards,
+        baseFloorY,
+        fallbackAnchor,
+      );
+      card.setOverridePose(pose);
+      entries.push({ card, pose });
+    });
+    this.updateArchivePilePins(entries);
+    this.ctx?.app?.invalidate?.();
+  }
+  syncArchivePileCards(
+    options = {},
+    prevLayout = "grid",
+    wasActive = false,
+    hadVisibleCards = false,
+  ) {
+    const { layout, zone, floorY } = this.ctx.counter.get();
+    if (!layout) return;
+    const allArchived = (this.notes ?? []).filter((n) => n.archivedAt);
+    const byId = new Map(allArchived.map((n) => [n.id, n]));
+    let list;
+    if (this.archiveVisibleIds) {
+      list = this.archiveVisibleIds.map((id) => byId.get(id)).filter(Boolean);
+    } else {
+      list = [...allArchived]
+        .sort(
+          (a, b) =>
+            new Date(b.archivedAt || 0).getTime() -
+            new Date(a.archivedAt || 0).getTime(),
+        )
+        .slice(0, FALLBACK_NOTE_PILE_POSES.length)
+        .reverse();
+    }
+    if (this.hovered && this.archiveCards.has(this.hovered.note?.id)) {
+      this.hovered.setHover(false);
+      this.hovered = null;
+      this.callbacks.onHover?.(null);
+    }
+    this.callbacks.onArchivePull?.(null);
+    this.clearExitingArchiveCards();
+
+    const enterFrom =
+      options?.enterFrom ??
+      (prevLayout === "grid" && hadVisibleCards
+        ? "grid"
+        : !wasActive || !hadVisibleCards
+          ? "well"
+          : "pile");
+    const animate = options?.animate !== false;
+    const baseFloorY = floorY ?? 0;
+    const fallbackAnchor = this.resolveArchiveAnchor({ fromPile: true }, false);
+    const keepIds = new Set(list.map((n) => n.id));
+    const removed = [];
+    for (const [id, card] of this.archiveCards) {
+      if (!keepIds.has(id) && !card.archiving) {
+        removed.push(card);
+        this.archiveCards.delete(id);
+      }
+    }
+    if (!list.length) {
+      for (const card of removed) card.dispose();
+      this.ctx?.app?.invalidate?.();
+      return;
+    }
+
+    const gridSample = [...allArchived]
+      .sort(
+        (a, b) =>
+          new Date(b.archivedAt || 0).getTime() -
+          new Date(a.archivedAt || 0).getTime(),
+      )
+      .slice(0, 8);
+    const metrics = this.computeArchiveGridMetrics(
+      gridSample.length ? gridSample : list,
+    );
+    const entries = [];
+    const added = [];
+    const reused = [];
+
+    list.forEach((note, depthIndex) => {
+      const itemWidth = archiveItemWidthFor(
+        note,
+        metrics.width,
+        metrics.maxColW,
+      );
+      let card = this.archiveCards.get(note.id);
+      const isNew = !card;
+      if (!card) {
+        card = new NoteCard(this.ctx, note, itemWidth);
+        this.archiveCards.set(note.id, card);
+        this.object.add(card.object);
+      } else {
+        card.update(note, itemWidth);
+      }
+      const pose = this.resolvePilePoseForCard(
+        card,
+        note.id,
+        depthIndex,
+        list.length,
+        this.archivePileCards,
+        baseFloorY,
+        fallbackAnchor,
+      );
+      card.setOverridePose(pose);
+      const entry = { card, pose, depthIndex };
+      entries.push(entry);
+      if (isNew) added.push(entry);
+      else reused.push(entry);
+    });
+
+    this.updateArchivePilePins(entries);
+    const bottomEntry = entries[0] ?? null;
+
+    if (removed.length) {
+      if (animate && enterFrom === "grid" && bottomEntry) {
+        removed.forEach((card, overflowIdx) => {
+          this.exitingArchiveCards.add(card);
+          card.setPinSuppressed?.(true);
+          const underY =
+            baseFloorY + 0.004 + Math.min(overflowIdx, 10) * 0.0004;
+          card.exitToWell(
+            bottomEntry.pose.x,
+            bottomEntry.pose.z,
+            0,
+            () => {
+              if (this.exitingArchiveCards.delete(card)) {
+                card.dispose();
+              }
+              this.ctx?.app?.invalidate?.();
+            },
+            {
+              endScale: bottomEntry.pose.scale * 0.9,
+              endYaw: bottomEntry.pose.yaw,
+              duration: 0.3,
+              arcHeight: 0.018,
+              ease: "power3.inOut",
+              targetY: underY,
+            },
+          );
+        });
+      } else {
+        for (const card of removed) card.dispose();
+      }
+    }
+
+    if (!animate) {
+      for (const { card, pose } of entries) {
+        card.object.position.set(pose.x, pose.y, pose.z);
+        card.object.rotation.set(0, pose.yaw, 0);
+        card.object.scale.setScalar(pose.scale);
+        card.printing = false;
+        card.resetWiggle?.();
+      }
+      this.ctx?.app?.invalidate?.();
+      return;
+    }
+
+    if (enterFrom === "well" && added.length) {
+      const wellOrigin = this.resolveArchiveAnchor(null, true);
+      added.forEach(({ card, depthIndex }) => {
+        const startScale = zone
+          ? Math.max(
+              0.28,
+              Math.min(0.68, (zone.width * 0.72) / Math.max(card.width, 0.1)),
+            )
+          : 0.36;
+        const delaySec = (list.length - 1 - depthIndex) * 0.036;
+        card.enterFromWell(wellOrigin.x, wellOrigin.z, delaySec, {
+          startScale,
+          startY: baseFloorY - 0.04,
+          startYaw: 0,
+          duration: 0.5,
+        });
+      });
+    } else if (enterFrom === "grid") {
+      playSound("polaroid.shuffle", { volume: 0.22, pan: -0.25 });
+      reused.forEach(({ card, depthIndex }) => {
+        card.glideToOverride({
+          delaySec: depthIndex * 0.016,
+          duration: 0.34,
+          arcHeight: 0.024 + depthIndex * 0.006,
+          ease: "power3.inOut",
+        });
+      });
+      added.forEach(({ card, depthIndex }) => {
+        const anchorPose = bottomEntry?.pose ?? {
+          x: fallbackAnchor.x,
+          z: fallbackAnchor.z,
+          scale: 0.8,
+          yaw: 0,
+        };
+        card.enterFromWell(
+          anchorPose.x,
+          anchorPose.z,
+          depthIndex * 0.018,
+          {
+            startScale: anchorPose.scale * 0.9,
+            startY: baseFloorY + 0.005,
+            startYaw: anchorPose.yaw,
+            duration: 0.34,
+          },
+        );
+      });
+    } else if (enterFrom === "left" && added.length) {
+      const startX = -layout.indentWidth * 0.5 - this.cardWidth() * 0.95;
+      added.forEach(({ card, depthIndex, pose }) => {
+        card.enterFromWell(
+          startX,
+          pose.z,
+          (list.length - 1 - depthIndex) * 0.022,
+          {
+            startScale: pose.scale * 0.94,
+            startY: pose.y + 0.026,
+            startYaw: pose.yaw + 0.12,
+            duration: 0.32,
+          },
+        );
+      });
+    } else if (added.length && bottomEntry) {
+      added.forEach(({ card, depthIndex }) => {
+        card.enterFromWell(
+          bottomEntry.pose.x,
+          bottomEntry.pose.z,
+          depthIndex * 0.02,
+          {
+            startScale: bottomEntry.pose.scale * 0.92,
+            startY: baseFloorY + 0.005,
+            startYaw: bottomEntry.pose.yaw,
+            duration: 0.32,
+          },
+        );
+      });
+    }
+    this.ctx?.app?.invalidate?.();
+  }
+  syncArchiveCards(
+    animateFromOrigin = false,
+    originAnchor = null,
+    from3dPile = false,
+  ) {
     const { layout, zone } = this.ctx.counter.get();
     if (!layout) return;
     const allArchived = (this.notes ?? []).filter((n) => n.archivedAt);
@@ -589,29 +1077,19 @@ export class NoteField {
     }
     if (!list.length) return;
 
-    const compact = layout.indentWidth < 1.35;
-    const maxCols = compact ? 2 : 4;
-    const cols = Math.min(maxCols, Math.max(1, list.length));
-    const rows = Math.ceil(list.length / cols);
-    const availW = layout.indentWidth * 0.86;
-    const topBound = -layout.indentHeight * 0.5 + Math.max(0.22, layout.indentHeight * 0.16);
-    const bottomBound = Math.min(
-      layout.indentHeight * 0.5 - 0.14,
-      zone ? zone.z - zone.height * 0.5 - 0.045 : layout.indentHeight * 0.5 - 0.14,
-    );
-    const availH = Math.max(0.38, bottomBound - topBound);
-    const maxColW = (availW / cols) * 0.84;
-    const minAspect = list.reduce(
-      (acc, n) => Math.min(acc, cardAspect(n)),
-      1.2,
-    );
-    const maxRowW = ((availH / rows) * 0.84) * minAspect;
-    const width = Math.max(
-      0.16,
-      Math.min(this.cardWidth() * 0.88, maxColW, maxRowW),
-    );
+    const {
+      cols,
+      rows,
+      availW,
+      topBound,
+      bottomBound,
+      availH,
+      maxColW,
+      width,
+    } = this.computeArchiveGridMetrics(list);
 
     const added = [];
+    const reused = [];
     const colSpacing = Math.min(availW / cols, width * 1.24);
     const rowSpacing = rows > 1 ? availH / rows : 0;
     const centerZ = (topBound + bottomBound) * 0.5;
@@ -640,14 +1118,28 @@ export class NoteField {
         added.push(card);
       } else {
         card.update(note, itemWidth);
+        reused.push({ card, idx });
       }
+      card.setPinSuppressed?.(false);
       card.setOverridePose({ x, z, yaw });
     });
+
+    if (from3dPile && reused.length) {
+      playSound("polaroid.shuffle", { pan: -0.25 });
+      reused.forEach(({ card, idx }) => {
+        card.glideToOverride({
+          delaySec: Math.min(idx, 5) * 0.026,
+          duration: 0.46,
+          arcHeight: 0.032,
+          ease: "power3.out",
+        });
+      });
+    }
 
     if (added.length) {
       const origin = this.resolveArchiveAnchor(originAnchor, true);
       const fromPile = Boolean(origin.fromPile);
-      if (animateFromOrigin) {
+      if (animateFromOrigin && !(from3dPile && reused.length)) {
         playSound("polaroid.shuffle", { pan: fromPile ? -0.25 : 0.25 });
       }
       const baseFloorY = this.ctx?.counter?.get?.()?.floorY ?? 0;
@@ -899,6 +1391,7 @@ export class NoteField {
   }
   at(point) {
     if (!point) return null;
+    if (this.archiveMode && this.archiveLayout === "pile") return null;
     const pool = this.archiveMode ? this.archiveCards : this.cards;
     return (
       [...pool.values()]

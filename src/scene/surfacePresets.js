@@ -6,6 +6,7 @@ import {
 } from "../engine/index.js";
 import { loadTexture } from "../engine/texture.js";
 import { loadPlasterTextures } from "./plaster.js";
+import { applyTabletopLightingTokens } from "./tabletopLighting.js";
 
 /**
  * Individual slot material definitions.
@@ -1502,4 +1503,7 @@ export function applyTrayInkTokens(theme, lighting) {
   root.style.setProperty("--sheet-accent-logos", ink.sheetAccents.logos);
   root.style.setProperty("--sheet-accent-status", ink.sheetAccents.status);
   root.style.setProperty("--sheet-accent-danger", ink.sheetAccents.danger);
+  if (!ink.terminalMode) {
+    applyTabletopLightingTokens(lighting, root);
+  }
 }
