@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   CAIN_AGENDA_MAX_LENGTH,
   CAIN_BLASPHEMIES,
@@ -23,11 +23,6 @@ import {
   extractSavedCoreFields,
   hasCoreDraftChanges,
 } from "../src/features/sheets/domain/physicalPreview.ts";
-import {
-  CAIN_BURST_WIDTH,
-  CAIN_OBSIDIAN_BURST_HEIGHT,
-  drawCainBurstFrame,
-} from "../src/features/sheets/ui/cainBurstEffects.ts";
 import {
   CAIN_CLASSIC_SPECIMEN_SPECS,
   CAIN_SPECIMEN_MANUAL_DURATION_MS,
@@ -401,7 +396,7 @@ test("十二亵渎目录顺序、编号、译名、说明与原印鉴 sprite 坐
   assert.equal(getCainBlasphemy("unknown-id").id, DEFAULT_CAIN_ID_CARD.blasphemy);
 });
 
-test("旧档 palace/jaunt 英文 ID 保持原能力、原印鉴与原动效画法不互换", () => {
+test("旧档 palace/jaunt 英文 ID 保持原能力、原印鉴与原标本画法不互换", () => {
   const legacyPalaceSheet = makeSheet({
     coreData: {
       subtitle: "旧档驱魔人",
@@ -448,99 +443,33 @@ test("旧档 palace/jaunt 英文 ID 保持原能力、原印鉴与原动效画�
   assert.equal(jauntCard.blasphemy.zh, "远足");
   assert.equal(jauntCard.blasphemy.spriteX, 127);
 
-  const palaceDraw = makeRecordingCanvas();
-  drawCainBurstFrame(
-    palaceDraw.canvas,
-    palaceCard.blasphemy.id,
-    0.5,
-    palaceCard.blasphemy.accent,
-    null,
-  );
-  assert.equal(palaceDraw.fillStyles.has("#522072"), true);
-  assert.equal(palaceDraw.fillStyles.has("#b3aabc"), true);
-  assert.equal(palaceDraw.calls.includes("bezierCurveTo"), false);
-  assert.equal(palaceDraw.calls.includes("ellipse"), false);
-
-  const jauntDraw = makeRecordingCanvas();
-  drawCainBurstFrame(
-    jauntDraw.canvas,
-    jauntCard.blasphemy.id,
-    0.5,
-    jauntCard.blasphemy.accent,
-    null,
-  );
-  assert.equal(jauntDraw.calls.includes("ellipse"), true);
-  assert.equal(jauntDraw.calls.includes("bezierCurveTo"), true);
-  assert.equal(jauntDraw.fillStyles.has("#c98cfd60"), true);
-  assert.equal(jauntDraw.fillStyles.has("#b3aabc"), false);
-
-  for (const spec of CAIN_BLASPHEMIES) {
-    const probe = makeRecordingCanvas();
-    drawCainBurstFrame(probe.canvas, spec.id, 0.5, spec.accent, null);
-    assert.ok(
-      probe.calls.length > 0,
-      `Blasphemy ${spec.id} burst drawer must render frame`,
-    );
-
-    const obsProbe = makeRecordingCanvas(
-      CAIN_BURST_WIDTH,
-      CAIN_OBSIDIAN_BURST_HEIGHT,
-    );
-    drawCainBurstFrame(
-      obsProbe.canvas,
-      spec.id,
-      0.5,
-      spec.obsidian.accent,
-      null,
-      278,
-      "obsidian",
-    );
-    assert.ok(
-      obsProbe.calls.length > 0,
-      `Blasphemy ${spec.id} obsidian burst drawer must render frame`,
-    );
-    assert.equal(
-      obsProbe.transforms.some(
-        (args) => args[0] === 1.2 && args[4] === 240 && args[5] === 386,
-      ),
-      true,
-      `Blasphemy ${spec.id} obsidian burst must use obsidian transform`,
-    );
-  }
-
-  const obsPalace = makeRecordingCanvas(
-    CAIN_BURST_WIDTH,
-    CAIN_OBSIDIAN_BURST_HEIGHT,
-  );
-  drawCainBurstFrame(
-    obsPalace.canvas,
-    "palace",
-    0.5,
-    CAIN_OBSIDIAN_PLATES.palace.accent,
-    null,
-    278,
-    "obsidian",
-  );
-  assert.equal(obsPalace.fillStyles.has("#522072"), true);
-  assert.equal(obsPalace.fillStyles.has("#b3aabc"), true);
-  assert.equal(obsPalace.calls.includes("ellipse"), false);
-
-  const obsJaunt = makeRecordingCanvas(
-    CAIN_BURST_WIDTH,
-    CAIN_OBSIDIAN_BURST_HEIGHT,
-  );
-  drawCainBurstFrame(
-    obsJaunt.canvas,
-    "jaunt",
-    0.5,
-    CAIN_OBSIDIAN_PLATES.jaunt.accent,
-    null,
-    278,
-    "obsidian",
-  );
-  assert.equal(obsJaunt.calls.includes("ellipse"), true);
-  assert.equal(obsJaunt.calls.includes("bezierCurveTo"), true);
-  assert.equal(obsJaunt.fillStyles.has("#b3aabc"), false);
+  const fakeImage = { width: 900, height: 1400 };
+  const palaceSpecimen = makeRecordingCanvas(240, 412);
+  drawCainClassicSpecimenFrame(palaceSpecimen.canvas, {
+    blasphemyId: palaceCard.blasphemy.id,
+    timeSec: 0.5,
+    activity: 1,
+    tiltX: 0.4,
+    tiltY: -0.2,
+    accent: palaceCard.blasphemy.accent,
+    image: fakeImage,
+    imageWidth: fakeImage.width,
+    imageHeight: fakeImage.height,
+  });
+  const jauntSpecimen = makeRecordingCanvas(240, 412);
+  drawCainClassicSpecimenFrame(jauntSpecimen.canvas, {
+    blasphemyId: jauntCard.blasphemy.id,
+    timeSec: 0.5,
+    activity: 1,
+    tiltX: 0.4,
+    tiltY: -0.2,
+    accent: jauntCard.blasphemy.accent,
+    image: fakeImage,
+    imageWidth: fakeImage.width,
+    imageHeight: fakeImage.height,
+  });
+  assert.ok(palaceSpecimen.calls.length > 0 && jauntSpecimen.calls.length > 0);
+  assert.notDeepEqual(palaceSpecimen.calls, jauntSpecimen.calls);
 });
 
 test("CAIN 黑卡变体归一化、旧档回落 classic、三态切换保留字段且草稿脏检测生效", () => {
@@ -960,4 +889,53 @@ test("CAIN 白卡右侧 2.5D 标本视窗覆盖全部 12 种亵渎并在不同�
       `${spec.id} must safely draw fallback chamber even before image loads`,
     );
   }
+});
+
+test("已彻底移除冲出卡面的立绘爆发特效与旧提示文案，且仅白卡保留手动点击演示", () => {
+  assert.equal(
+    existsSync(
+      new URL("../src/features/sheets/ui/cainBurstEffects.ts", import.meta.url),
+    ),
+    false,
+  );
+
+  const cardTsx = readFileSync(
+    new URL("../src/features/sheets/ui/CainExorcistIdCard.tsx", import.meta.url),
+    "utf8",
+  );
+  const cardCss = readFileSync(
+    new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
+    "utf8",
+  );
+  const detailTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/PhysicalSheetDetailPanel.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const physicalCss = readFileSync(
+    new URL("../src/features/sheets/ui/physicalSheets.css", import.meta.url),
+    "utf8",
+  );
+  const wrapperTsx = readFileSync(
+    new URL("../src/features/sheets/ui/PhysicalPvcIdCard.tsx", import.meta.url),
+    "utf8",
+  );
+
+  assert.equal(cardTsx.includes("cainBurstEffects"), false);
+  assert.equal(cardTsx.includes("cain-burst-canvas"), false);
+  assert.equal(cardTsx.includes("data-cain-bursting"), false);
+
+  assert.equal(cardCss.includes("cain-burst-canvas"), false);
+  assert.equal(cardCss.includes("data-cain-bursting"), false);
+  assert.equal(cardCss.includes("phys-cain-trigger-hint"), false);
+  assert.equal(
+    cardCss.includes('.phys-card-stage:has([data-cain-variant="obsidian"])'),
+    false,
+  );
+
+  assert.equal(detailTsx.includes("phys-cain-trigger-hint"), false);
+  assert.equal(physicalCss.includes("phys-cain-trigger-hint"), false);
+  assert.match(wrapperTsx, /card\.cainCard\?\.variant\s*===\s*"classic"/);
 });

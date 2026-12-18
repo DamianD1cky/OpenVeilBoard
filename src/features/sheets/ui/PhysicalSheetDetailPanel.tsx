@@ -428,11 +428,6 @@ export function PhysicalSheetDetailPanel({
                 实时草稿预览 · 保存前仅本机可见
               </p>
             )}
-            {identity.cainCard && (
-              <p className="phys-cain-trigger-hint">
-                悬停或点按证件触发亵渎异象 · 装饰效果不消耗灵能
-              </p>
-            )}
           </div>
 
           {(canEditActive || (effectiveRole === "gm" && !readOnly)) && (

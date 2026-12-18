@@ -11,14 +11,6 @@ import {
 } from "react";
 import type { ResolvedCainIdCard } from "../domain/cainIdCard";
 import {
-  CAIN_BURST_DURATION_MS,
-  CAIN_BURST_HEIGHT,
-  CAIN_BURST_WIDTH,
-  CAIN_DEFAULT_EYE_Y,
-  CAIN_OBSIDIAN_BURST_HEIGHT,
-  drawCainBurstFrame,
-} from "./cainBurstEffects";
-import {
   CainClassicSpecimenViewport,
   type CainSpecimenViewportHandle,
 } from "./CainClassicSpecimenViewport";
@@ -124,13 +116,6 @@ function buildCainRosetteData(serial: string) {
   return { ellipses, curves };
 }
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return false;
-  }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function isTerminalModeActive(): boolean {
   if (typeof document === "undefined") return false;
   return document.documentElement.hasAttribute("data-terminal-mode");
@@ -167,27 +152,15 @@ export const CainExorcistIdCard = forwardRef<
   const obsNameRef = useRef<HTMLElement>(null);
   const subShineRef = useRef<SVGLinearGradientElement>(null);
   const subVarnishRef = useRef<SVGLinearGradientElement>(null);
-  const portraitImgRef = useRef<HTMLImageElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const specimenRef = useRef<CainSpecimenViewportHandle>(null);
   const specimenHoverRef = useRef(false);
-  const burstRafRef = useRef<number | null>(null);
-  const burstTimerRef = useRef<number | null>(null);
-  const burstSourceRef = useRef<"hover" | "manual" | null>(null);
-  const lastHoverAtRef = useRef<number>(-2000);
 
   const [portraitBroken, setPortraitBroken] = useState(false);
-  const [burstRun, setBurstRun] = useState<{
-    token: number;
-    mode: "animate" | "static";
-  } | null>(null);
 
   const { blasphemy, variant } = cain;
   const isObsidian = variant === "obsidian";
   const obsidianPlate = blasphemy.obsidian;
   const obsidianAssets = CAIN_OBSIDIAN_ASSETS[blasphemy.id];
-  const burstHeight = isObsidian ? CAIN_OBSIDIAN_BURST_HEIGHT : CAIN_BURST_HEIGHT;
-  const burstAccent = isObsidian ? obsidianPlate.accent : blasphemy.accent;
 
   useEffect(() => {
     setPortraitBroken(false);
@@ -200,56 +173,10 @@ export const CainExorcistIdCard = forwardRef<
     [serial],
   );
 
-  const stopBurst = useCallback(() => {
-    if (burstRafRef.current !== null) {
-      window.cancelAnimationFrame(burstRafRef.current);
-      burstRafRef.current = null;
-    }
-    if (burstTimerRef.current !== null) {
-      window.clearTimeout(burstTimerRef.current);
-      burstTimerRef.current = null;
-    }
-    burstSourceRef.current = null;
-    const canvas = canvasRef.current;
-    if (canvas) {
-      canvas.width = 0;
-      canvas.height = 0;
-    }
-    setBurstRun(null);
-  }, []);
-
   const stopAllEffects = useCallback(() => {
-    stopBurst();
     specimenHoverRef.current = false;
     specimenRef.current?.stopAll();
-  }, [stopBurst]);
-
-  const startBurst = useCallback(
-    (source: "hover" | "manual") => {
-      if (isTerminalModeActive()) return;
-      const reduced = prefersReducedMotion();
-      if (source === "hover") {
-        if (reduced) return;
-        const now = performance.now();
-        if (now - lastHoverAtRef.current < 500) return;
-        lastHoverAtRef.current = now;
-      }
-      if (burstRafRef.current !== null) {
-        window.cancelAnimationFrame(burstRafRef.current);
-        burstRafRef.current = null;
-      }
-      if (burstTimerRef.current !== null) {
-        window.clearTimeout(burstTimerRef.current);
-        burstTimerRef.current = null;
-      }
-      burstSourceRef.current = source;
-      setBurstRun((prev) => ({
-        token: (prev?.token ?? 0) + 1,
-        mode: reduced ? "static" : "animate",
-      }));
-    },
-    [],
-  );
+  }, []);
 
   const setTilt = useCallback(
     (nx: number, ny: number) => {
@@ -279,23 +206,18 @@ export const CainExorcistIdCard = forwardRef<
     ref,
     () => ({
       triggerHover: () => {
-        startBurst("hover");
         if (!isObsidian) {
           specimenHoverRef.current = true;
           specimenRef.current?.startHover();
         }
       },
       stopHover: () => {
-        if (burstSourceRef.current === "hover") {
-          stopBurst();
-        }
         if (!isObsidian) {
           specimenHoverRef.current = false;
           specimenRef.current?.stopHover();
         }
       },
       triggerManual: () => {
-        startBurst("manual");
         if (!isObsidian) {
           specimenRef.current?.triggerManual();
         }
@@ -303,7 +225,7 @@ export const CainExorcistIdCard = forwardRef<
       stopAll: stopAllEffects,
       setTilt,
     }),
-    [isObsidian, startBurst, stopBurst, stopAllEffects, setTilt],
+    [isObsidian, stopAllEffects, setTilt],
   );
 
   useEffect(() => {
@@ -348,78 +270,6 @@ export const CainExorcistIdCard = forwardRef<
       stopAllEffects();
     };
   }, [stopAllEffects]);
-
-  useEffect(() => {
-    if (!burstRun) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    canvas.width = CAIN_BURST_WIDTH;
-    canvas.height = burstHeight;
-
-    const portrait = portraitBroken ? null : portraitImgRef.current;
-    if (burstRun.mode === "static") {
-      drawCainBurstFrame(
-        canvas,
-        blasphemy.id,
-        0.45,
-        burstAccent,
-        portrait,
-        CAIN_DEFAULT_EYE_Y,
-        variant,
-      );
-      burstTimerRef.current = window.setTimeout(() => {
-        burstTimerRef.current = null;
-        stopBurst();
-      }, 1300);
-      return () => {
-        if (burstTimerRef.current !== null) {
-          window.clearTimeout(burstTimerRef.current);
-          burstTimerRef.current = null;
-        }
-      };
-    }
-
-    const startTime = performance.now();
-    const step = (now: number) => {
-      if (isTerminalModeActive()) {
-        stopBurst();
-        return;
-      }
-      const phase = Math.min(1, (now - startTime) / CAIN_BURST_DURATION_MS);
-      drawCainBurstFrame(
-        canvas,
-        blasphemy.id,
-        phase,
-        burstAccent,
-        portraitBroken ? null : portraitImgRef.current,
-        CAIN_DEFAULT_EYE_Y,
-        variant,
-      );
-      if (phase < 1) {
-        burstRafRef.current = window.requestAnimationFrame(step);
-      } else {
-        burstRafRef.current = null;
-        stopBurst();
-      }
-    };
-    burstRafRef.current = window.requestAnimationFrame(step);
-
-    return () => {
-      if (burstRafRef.current !== null) {
-        window.cancelAnimationFrame(burstRafRef.current);
-        burstRafRef.current = null;
-      }
-    };
-  }, [
-    burstRun,
-    blasphemy.id,
-    burstAccent,
-    burstHeight,
-    variant,
-    portraitBroken,
-    stopBurst,
-  ]);
 
   useEffect(() => {
     const fitLabels = () => {
@@ -496,7 +346,6 @@ export const CainExorcistIdCard = forwardRef<
         data-cain-card="true"
         data-cain-variant="obsidian"
         data-cain-blasphemy={blasphemy.id}
-        data-cain-bursting={burstRun ? "true" : undefined}
         style={cardStyle}
       >
         <article
@@ -822,7 +671,6 @@ export const CainExorcistIdCard = forwardRef<
           <div className="cain-obs-photo">
             {portraitUrl && !portraitBroken ? (
               <img
-                ref={portraitImgRef}
                 className="cain-obs-photo-img"
                 src={portraitUrl}
                 alt={`${name}的立绘`}
@@ -896,16 +744,6 @@ export const CainExorcistIdCard = forwardRef<
             <span className="cain-obs-draft-ring" aria-hidden="true" />
           )}
         </article>
-
-        {burstRun && (
-          <canvas
-            ref={canvasRef}
-            className="cain-burst-canvas cain-burst-canvas--obsidian"
-            width={CAIN_BURST_WIDTH}
-            height={CAIN_OBSIDIAN_BURST_HEIGHT}
-            aria-hidden="true"
-          />
-        )}
       </div>
     );
   }
@@ -917,7 +755,6 @@ export const CainExorcistIdCard = forwardRef<
       data-cain-card="true"
       data-cain-variant="classic"
       data-cain-blasphemy={blasphemy.id}
-      data-cain-bursting={burstRun ? "true" : undefined}
       style={cardStyle}
     >
       <article
@@ -996,7 +833,6 @@ export const CainExorcistIdCard = forwardRef<
         <div className="cain-photo">
           {portraitUrl && !portraitBroken ? (
             <img
-              ref={portraitImgRef}
               className="cain-photo-img"
               src={portraitUrl}
               alt={`${name}的立绘`}
@@ -1125,16 +961,6 @@ export const CainExorcistIdCard = forwardRef<
         <span className="cain-scuff" aria-hidden="true" />
         <span className="cain-glare" aria-hidden="true" />
       </article>
-
-      {burstRun && (
-        <canvas
-          ref={canvasRef}
-          className="cain-burst-canvas"
-          width={CAIN_BURST_WIDTH}
-          height={CAIN_BURST_HEIGHT}
-          aria-hidden="true"
-        />
-      )}
     </div>
   );
 });
