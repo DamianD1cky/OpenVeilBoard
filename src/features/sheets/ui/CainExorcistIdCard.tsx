@@ -570,6 +570,27 @@ export const CainExorcistIdCard = forwardRef<
                 </text>
               </g>
             </g>
+            <g
+              data-obs-guilloche="true"
+              fill="none"
+              stroke="#c7d3e6"
+              strokeWidth="0.92"
+              opacity="0.14"
+            >
+              {rosette.ellipses.map((item, index) => (
+                <ellipse
+                  key={`obs-e-${index}`}
+                  cx="736"
+                  cy="359"
+                  rx={item.rx}
+                  ry={item.ry}
+                  transform={`rotate(${item.angle} 736 359)`}
+                />
+              ))}
+              {rosette.curves.map((curve, index) => (
+                <path key={`obs-c-${index}`} opacity="0.62" d={curve} />
+              ))}
+            </g>
           </svg>
 
           <div className="cain-obs-art-clip" aria-hidden="true">
@@ -761,7 +782,35 @@ export const CainExorcistIdCard = forwardRef<
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          <g fill="none" stroke="#394a49" strokeWidth="0.94" opacity="0.195">
+          <g
+            data-classic-substrate-zh="true"
+            transform="translate(0 315.5) scale(1 1.16) translate(0 -315.5)"
+          >
+            <text
+              className="cain-spiro-zh"
+              x={500 - 20 * 0.5}
+              y="482"
+              textAnchor="middle"
+              letterSpacing="-20"
+            >
+              {blasphemy.zh}
+            </text>
+          </g>
+          <use
+            href={`#${crestId}`}
+            opacity="0.055"
+            x="529"
+            y="127"
+            width="380"
+            height="390"
+          />
+          <g
+            data-classic-guilloche="true"
+            fill="none"
+            stroke="#394a49"
+            strokeWidth="0.94"
+            opacity="0.22"
+          >
             {rosette.ellipses.map((item, index) => (
               <ellipse
                 key={`e-${index}`}
@@ -773,27 +822,8 @@ export const CainExorcistIdCard = forwardRef<
               />
             ))}
             {rosette.curves.map((curve, index) => (
-              <path key={`c-${index}`} opacity="0.58" d={curve} />
+              <path key={`c-${index}`} opacity="0.6" d={curve} />
             ))}
-          </g>
-          <use
-            href={`#${crestId}`}
-            opacity="0.055"
-            x="529"
-            y="127"
-            width="380"
-            height="390"
-          />
-          <g transform="translate(0 315.5) scale(1 1.16) translate(0 -315.5)">
-            <text
-              className="cain-spiro-zh"
-              x={500 - 20 * 0.5}
-              y="482"
-              textAnchor="middle"
-              letterSpacing="-20"
-            >
-              {blasphemy.zh}
-            </text>
           </g>
         </svg>
 

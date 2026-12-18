@@ -124,19 +124,30 @@ test("支持安全的内置立绘兜底与自定义 XID 编号，且不覆盖已
       coreData: {
         intro: "驱魔人档案",
         xid: "x-6767",
+        builtinPortraitUrl: "/portraits/van-helsing.webp",
+      },
+    }),
+  );
+  assert.equal(builtinCard.portraitUrl, "/portraits/van-helsing.webp");
+  assert.equal(builtinCard.serial, "X-6767");
+
+  const legacyBuiltinCard = getIdCardIdentity(
+    sheet({
+      portraitUrl: null,
+      coreData: {
+        intro: "旧版范海辛立绘自动迁移透明切片",
         builtinPortraitUrl: "/portraits/van-helsing.jpg",
       },
     }),
   );
-  assert.equal(builtinCard.portraitUrl, "/portraits/van-helsing.jpg");
-  assert.equal(builtinCard.serial, "X-6767");
+  assert.equal(legacyBuiltinCard.portraitUrl, "/portraits/van-helsing.webp");
 
   const uploadedCard = getIdCardIdentity(
     sheet({
       portraitUrl: "blob:uploaded-portrait",
       coreData: {
         intro: "已上传新立绘",
-        builtinPortraitUrl: "/portraits/van-helsing.jpg",
+        builtinPortraitUrl: "/portraits/van-helsing.webp",
       },
     }),
   );

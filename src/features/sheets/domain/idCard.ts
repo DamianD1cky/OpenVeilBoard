@@ -19,13 +19,17 @@ function text(value: unknown): string {
 
 const BUILTIN_PORTRAIT_PATTERN =
   /^\/portraits\/[a-z0-9][a-z0-9._-]*\.(?:jpg|jpeg|png|webp)$/i;
+const LEGACY_BUILTIN_PORTRAIT_ALIASES: Record<string, string> = {
+  "/portraits/van-helsing.jpg": "/portraits/van-helsing.webp",
+};
 const CUSTOM_SERIAL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/;
 
 function safeBuiltinPortraitUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed || trimmed.includes("..")) return null;
-  return BUILTIN_PORTRAIT_PATTERN.test(trimmed) ? trimmed : null;
+  const normalized = LEGACY_BUILTIN_PORTRAIT_ALIASES[trimmed] ?? trimmed;
+  return BUILTIN_PORTRAIT_PATTERN.test(normalized) ? normalized : null;
 }
 
 function customSerial(value: unknown): string | null {
