@@ -342,6 +342,7 @@ function GenericAttributesFullView({
             尚未登记属性项{effectiveEditable ? "，可在下方直接录入。" : "。"}
           </div>
         )}
+        <div className="phys-ledger-grid">
         {items.map((item) => {
           const isEditing = editingId === item.id;
           const formulaText =
@@ -482,6 +483,7 @@ function GenericAttributesFullView({
             </div>
           );
         })}
+        </div>
         {effectiveEditable && items.length < 24 && (
           <div className="phys-ledger-add-row">
             <input

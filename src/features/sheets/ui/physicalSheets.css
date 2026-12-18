@@ -493,37 +493,42 @@
 }
 
 /* ==========================================================================
-   2. Physical Sheet Detail View: Floating PVC Card + Clipped Paper Dossier
+   2. Physical Sheet Detail View: Floating PVC Card + Silkscreen Desk Ledger
    ========================================================================== */
 
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
   width: 100%;
-  max-width: 1060px;
+  max-width: 1220px;
   margin: 0 auto;
-  padding: 10px 12px 24px;
+  padding: 4px 4px 6px;
   box-sizing: border-box;
-  gap: 12px;
+  gap: 8px;
   background: transparent;
+  scrollbar-width: thin;
 }
 
 :root:not([data-terminal-mode]) .phys-detail-banners {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  mix-blend-mode: var(--tray-blend);
+  opacity: var(--tray-ui-opacity);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-notice-slip {
-  border-radius: 2px;
-  background: var(--phys-paper-bg);
-  color: var(--phys-paper-ink-strong);
-  border: 1px solid var(--phys-paper-edge);
-  border-left: 3px solid var(--phys-stamp-red);
-  box-shadow: 2px 6px 16px rgba(12, 16, 14, 0.18);
-  text-shadow: none;
-  padding: 9px 12px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tray-ink-strong);
+  border: 0;
+  border-left: 2px solid var(--tray-danger);
+  border-bottom: 1px solid var(--tray-line);
+  box-shadow: none;
+  text-shadow: var(--tray-halo);
+  padding: 5px 10px;
+  font-size: 12px;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -534,14 +539,14 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-notice-slip.sheet-banner--info {
-  border-left-color: var(--phys-roll-ink);
+  border-left-color: var(--tray-line-strong);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-notice-slip.sheet-banner--warn {
-  border-left-color: #9e641d;
+  border-left-color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode])
@@ -549,11 +554,13 @@
   .phys-sheet-detail
   .phys-notice-slip
   .sheet-banner-btn {
-  border-radius: 2px;
-  border: 1px solid var(--phys-paper-rule);
-  color: var(--phys-paper-ink-strong);
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tray-line);
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
   background: transparent;
-  padding: 3px 9px;
+  padding: 2px 6px;
 }
 
 :root:not([data-terminal-mode])
@@ -561,19 +568,19 @@
   .phys-sheet-detail
   .phys-detail-layout {
   display: grid;
-  grid-template-columns: minmax(290px, 372px) minmax(0, 1fr);
-  gap: clamp(22px, 3.2vw, 40px);
+  grid-template-columns: minmax(248px, 296px) minmax(0, 1fr);
+  gap: clamp(18px, 2.4vw, 32px);
   align-items: start;
 }
 
 /* Left Column: Floating PVC Card + Silkscreen Ink Desk Controls on Open Tabletop */
 :root:not([data-terminal-mode]) .phys-card-stage {
   position: sticky;
-  top: 6px;
+  top: 2px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-top: 8px;
+  gap: 10px;
+  padding-top: 2px;
   transition:
     transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.28s ease;
@@ -615,8 +622,8 @@
 :root:not([data-terminal-mode]) .phys-desk-controls {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px 2px 0;
+  gap: 8px;
+  padding: 8px 2px 0;
   border-top: 1px solid var(--tray-line);
   mix-blend-mode: var(--tray-blend);
   opacity: var(--tray-ui-opacity);
@@ -646,7 +653,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 14px;
+  gap: 12px;
 }
 
 :root:not([data-terminal-mode])
@@ -751,11 +758,11 @@
   background: transparent;
 }
 
-/* Right Column: Clipped Off-White Cotton Paper Registration Form */
+/* Right Column: Borderless Silkscreen Ink Registration Form Directly on Tabletop */
 :root:not([data-terminal-mode]) .phys-dossier-col {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 10px;
   min-width: 0;
   transition:
     transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
@@ -765,126 +772,76 @@
 :root:not([data-terminal-mode]) .phys-dossier-paper {
   position: relative;
   box-sizing: border-box;
-  padding: 20px clamp(18px, 2.6vw, 30px) 18px;
-  border-radius: 2px;
-  border: 1px solid var(--phys-paper-edge);
-  color: var(--phys-paper-ink);
-  text-shadow: none;
-  background-color: var(--phys-paper-bg);
-  background-image:
-    radial-gradient(
-      ellipse at 12% 8%,
-      rgba(255, 255, 255, 0.56) 0%,
-      transparent 48%
-    ),
-    repeating-linear-gradient(
-      0deg,
-      rgba(64, 58, 44, 0.018) 0 1px,
-      transparent 1px 6px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      rgba(64, 58, 44, 0.014) 0 1px,
-      transparent 1px 9px
-    ),
-    linear-gradient(
-      178deg,
-      var(--phys-paper-bg) 0%,
-      var(--phys-paper-bg-deep) 100%
-    );
-  /* Stacked paper cut-edge + tabletop contact shadow */
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    3px 3px 0 -1px var(--phys-paper-edge-2),
-    3px 3px 0 0 var(--phys-paper-edge),
-    6px 6px 0 -1px var(--phys-paper-bg-deep),
-    6px 6px 0 0 color-mix(in srgb, var(--phys-paper-edge) 86%, #666),
-    5px 16px 34px rgba(10, 14, 12, 0.28),
-    1px 4px 10px rgba(10, 14, 12, 0.14);
-}
-
-/* Metallic Paperclip pinned on upper-right edge */
-:root:not([data-terminal-mode]) .phys-paperclip {
-  position: absolute;
-  top: -15px;
-  right: 26px;
-  width: 24px;
-  height: 52px;
-  pointer-events: none;
-  z-index: 3;
-  transform: rotate(3.5deg);
-  filter: drop-shadow(1px 3px 2px rgba(12, 16, 14, 0.26));
-}
-
-:root:not([data-terminal-mode]) .phys-paperclip-shadow {
-  stroke: rgba(18, 22, 20, 0.28);
-}
-
-:root:not([data-terminal-mode]) .phys-paperclip-wire {
-  stroke: #7a8186;
-}
-
-:root:not([data-terminal-mode]) .phys-paperclip-highlight {
-  stroke: #d8dee2;
-  opacity: 0.78;
+  padding: 2px 2px 4px;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--tray-ink);
+  text-shadow: var(--tray-halo);
+  mix-blend-mode: var(--tray-blend);
+  opacity: var(--tray-ui-opacity);
 }
 
 /* Double Ink Header Rule */
 :root:not([data-terminal-mode]) .phys-dossier-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding-bottom: 9px;
-  margin-bottom: 12px;
-  border-bottom: 3px double var(--phys-paper-rule-strong);
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+  border-bottom: 3px double var(--tray-line-strong);
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-title-group {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-title-group h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.14em;
   line-height: 1.2;
-  color: var(--phys-paper-ink-strong);
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-sub {
-  font: 600 9.5px/1.2 var(--font-mono, monospace);
-  letter-spacing: 0.16em;
-  color: var(--phys-paper-ink-muted);
+  font: 600 9px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-meta {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-  padding-right: 26px;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-serial {
-  font: 600 11px/1 var(--font-mono, monospace);
+  font: 600 10.5px/1 var(--font-mono, monospace);
   letter-spacing: 0.08em;
-  color: var(--phys-paper-ink-muted);
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-serial b {
-  color: var(--phys-paper-ink-strong);
+  color: var(--tray-ink-strong);
   font-weight: 700;
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-badges {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -892,74 +849,77 @@
 :root:not([data-terminal-mode]) .phys-dossier-code,
 :root:not([data-terminal-mode]) .phys-dossier-vis,
 :root:not([data-terminal-mode]) .phys-draft-status {
-  font: 600 10px/1.2 var(--font-mono, monospace);
+  font: 600 9.5px/1.2 var(--font-mono, monospace);
   letter-spacing: 0.05em;
-  padding: 2px 6px;
-  border-radius: 1px;
+  padding: 1.5px 5px;
+  border-radius: 0;
+  background: transparent;
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-code {
-  background: var(--phys-paper-rule-strong);
-  color: var(--phys-paper-bg);
+  border: 1px solid var(--tray-line-strong);
+  color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-vis {
-  border: 1px solid var(--phys-paper-rule);
-  color: var(--phys-paper-ink-muted);
+  border: 1px solid var(--tray-line);
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-vis.is-secret {
-  border-color: var(--phys-stamp-red);
-  color: var(--phys-stamp-red);
-  background: var(--phys-stamp-ink-bg);
+  border-color: var(--tray-danger);
+  color: var(--tray-danger);
+  background: transparent;
 }
 
 :root:not([data-terminal-mode]) .phys-draft-status--saved {
-  border: 1px solid var(--phys-roll-border);
-  color: var(--phys-roll-ink);
-  background: var(--phys-roll-bg);
+  border: 1px solid var(--tray-line);
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-draft-status--draft {
-  border: 1px solid var(--phys-stamp-red);
-  color: var(--phys-stamp-red);
-  background: var(--phys-stamp-ink-bg);
+  border: 1px solid var(--tray-danger);
+  color: var(--tray-danger);
 }
 
 :root:not([data-terminal-mode]) .phys-draft-status--readonly {
-  border: 1px dashed var(--phys-paper-rule);
-  color: var(--phys-paper-ink-muted);
+  border: 1px dashed var(--tray-line);
+  color: var(--tray-ink-muted);
 }
 
-/* Core Registration Section & Ruled Writing Lines */
+/* Core Registration Section & Silkscreen Ruled Writing Lines */
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-core-section {
   border-top: 0;
   padding-top: 0;
-  gap: 12px;
+  gap: 5px;
 }
 
 :root:not([data-terminal-mode]) .phys-core-form {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 5px;
 }
 
 :root:not([data-terminal-mode]) .phys-ruled-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: 14px;
   align-items: start;
+}
+
+:root:not([data-terminal-mode]) .phys-ruled-row--3 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.85fr);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ruled-field {
-  gap: 3px;
-  color: var(--phys-paper-ink-muted);
+  gap: 2px;
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode])
@@ -967,10 +927,11 @@
   .phys-sheet-detail
   .phys-ruled-field
   > span {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.1em;
-  color: var(--phys-paper-ink-muted);
+  color: var(--tray-ink-muted);
+  text-shadow: var(--tray-halo);
 }
 
 :root:not([data-terminal-mode])
@@ -979,18 +940,18 @@
   .phys-ruled-field
   input[type="text"] {
   border: 0;
-  border-bottom: 1.5px solid var(--phys-paper-rule);
+  border-bottom: 1px solid var(--tray-line);
   border-radius: 0;
   background: transparent;
-  color: var(--phys-paper-ink-strong);
-  font-size: 14px;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  font-size: 13px;
   font-weight: 600;
-  padding: 5px 4px 4px;
+  padding: 3px 2px 3px;
   box-shadow: none;
   transition:
     border-color 0.15s ease,
-    background 0.15s ease,
-    box-shadow 0.15s ease;
+    background 0.15s ease;
 }
 
 :root:not([data-terminal-mode])
@@ -1003,7 +964,7 @@
   .phys-sheet-detail
   .phys-ruled-field
   textarea::placeholder {
-  color: color-mix(in srgb, var(--phys-paper-ink-muted) 78%, transparent);
+  color: var(--tray-ink-subtle);
   font-weight: 400;
 }
 
@@ -1013,9 +974,8 @@
   .phys-ruled-field
   input[type="text"]:focus {
   outline: none;
-  border-bottom-color: var(--phys-paper-rule-strong);
-  background: var(--phys-paper-indent);
-  box-shadow: inset 0 1px 2px rgba(18, 28, 22, 0.08);
+  border-bottom-color: var(--tray-line-strong);
+  background: var(--tray-field-bg);
 }
 
 :root:not([data-terminal-mode])
@@ -1023,37 +983,31 @@
   .phys-sheet-detail
   .phys-ruled-field--danger
   input[type="text"] {
-  color: var(--phys-stamp-red-dark);
-  border-bottom-color: color-mix(in srgb, var(--phys-stamp-red) 45%, transparent);
+  color: var(--tray-danger);
+  border-bottom-color: color-mix(in srgb, var(--tray-danger) 55%, transparent);
 }
 
-/* Lined-Paper Textarea */
+/* Silkscreen Ruled Textarea */
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ruled-field--memo
   textarea {
   border: 0;
-  border-top: 1px solid var(--phys-paper-rule);
-  border-bottom: 1.5px solid var(--phys-paper-rule);
+  border-bottom: 1px solid var(--tray-line);
   border-radius: 0;
   background-color: transparent;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0 24px,
-    var(--phys-paper-rule-line) 24px 25px
-  );
-  background-attachment: local;
-  color: var(--phys-paper-ink-strong);
-  font-size: 13px;
-  line-height: 25px;
-  padding: 2px 4px 0;
-  min-height: 76px;
-  resize: vertical;
+  background-image: none;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  font-size: 12.5px;
+  line-height: 1.4;
+  padding: 2px 2px 3px;
+  min-height: 34px;
+  resize: none;
   transition:
     background-color 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    border-color 0.15s ease;
 }
 
 :root:not([data-terminal-mode])
@@ -1062,96 +1016,86 @@
   .phys-ruled-field--memo
   textarea:focus {
   outline: none;
-  border-bottom-color: var(--phys-paper-rule-strong);
-  background-color: var(--phys-paper-indent);
-  box-shadow: inset 0 1px 3px rgba(18, 28, 22, 0.08);
+  border-bottom-color: var(--tray-line-strong);
+  background-color: var(--tray-field-bg);
 }
 
-:root:not([data-terminal-mode])
-  .archive-tabletop-ids
-  .phys-sheet-detail
-  .phys-core-actions {
-  margin-top: 2px;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-:root:not([data-terminal-mode]) .phys-save-hint {
-  font-size: 11px;
-  color: var(--phys-paper-ink-muted);
-}
-
-/* Vermilion Ink-Stamp Save Button with Tactile Press Feedback */
+/* Silkscreen Stamped Save Button */
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-stamp-save-btn {
   position: relative;
-  border-radius: 2px;
-  border: 2px solid var(--phys-stamp-red);
-  background: var(--phys-stamp-ink-bg);
-  color: var(--phys-stamp-red);
-  padding: 6px 15px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--phys-stamp-red) 28%, transparent),
-    0 2px 0 color-mix(in srgb, var(--phys-stamp-red-dark) 36%, transparent);
+  border-radius: 0;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  box-shadow: none;
   transition:
     background 0.14s ease,
+    border-color 0.14s ease,
     color 0.14s ease,
-    transform 0.08s ease,
-    box-shadow 0.08s ease;
+    transform 0.08s ease;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-stamp-save-btn.is-dirty {
-  background: var(--phys-stamp-red);
-  color: #fbf7f2;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 245, 238, 0.32),
-    0 2px 0 var(--phys-stamp-red-dark),
-    0 4px 10px color-mix(in srgb, var(--phys-stamp-red-dark) 26%, transparent);
+  border-color: var(--tray-danger);
+  color: var(--tray-danger);
+  background: color-mix(in srgb, var(--tray-danger) 12%, transparent);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-stamp-save-btn:hover:not(:disabled) {
-  background: var(--phys-stamp-red);
-  color: #fbf7f2;
+  background: var(--tray-wash-active);
+  border-color: var(--tray-ink-strong);
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-stamp-save-btn.is-dirty:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tray-danger) 22%, transparent);
+  border-color: var(--tray-danger);
+  color: var(--tray-danger);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-stamp-save-btn:active:not(:disabled) {
-  transform: translateY(1.5px) scale(0.985);
-  box-shadow: inset 0 1px 2px rgba(40, 8, 6, 0.35);
+  transform: translateY(1px);
 }
 
-/* Readonly Core View on Paper */
+/* Readonly Core View on Silkscreen Tabletop */
 :root:not([data-terminal-mode]) .phys-core-readonly {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 :root:not([data-terminal-mode]) .phys-readonly-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px 18px;
+  gap: 8px 14px;
 }
 
 :root:not([data-terminal-mode]) .phys-readonly-item {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--phys-paper-rule);
+  gap: 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--tray-line);
   min-width: 0;
 }
 
@@ -1160,38 +1104,37 @@
 }
 
 :root:not([data-terminal-mode]) .phys-readonly-label {
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.1em;
-  color: var(--phys-paper-ink-muted);
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-readonly-val {
-  font-size: 14px;
-  color: var(--phys-paper-ink-strong);
+  font-size: 13px;
+  color: var(--tray-ink-strong);
   word-break: break-word;
 }
 
 :root:not([data-terminal-mode]) .phys-readonly-val--threat {
-  color: var(--phys-stamp-red);
+  color: var(--tray-danger);
   font-weight: 700;
 }
 
 :root:not([data-terminal-mode]) .phys-readonly-memo {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 :root:not([data-terminal-mode]) .phys-readonly-memo p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.75;
-  color: var(--phys-paper-ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--tray-ink);
   white-space: pre-wrap;
-  padding: 6px 0 4px;
-  border-top: 1px solid var(--phys-paper-rule);
-  border-bottom: 1px solid var(--phys-paper-rule);
+  padding: 4px 0 5px;
+  border-bottom: 1px solid var(--tray-line);
 }
 
 /* ==========================================================================
@@ -1202,41 +1145,43 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-module-section {
-  margin-top: 14px;
-  padding-top: 11px;
-  border-top: 1.5px solid var(--phys-paper-rule-strong);
-  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--tray-line-strong);
+  gap: 4px;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-section-head {
-  color: var(--phys-paper-ink-strong);
-  font-size: 13px;
-  letter-spacing: 0.1em;
+  color: var(--tray-ink-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-shadow: var(--tray-halo);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-rule-badge {
-  color: var(--phys-paper-ink-muted);
-  font: 600 10.5px/1 var(--font-mono, monospace);
+  color: var(--tray-ink-muted);
+  font: 600 10px/1 var(--font-mono, monospace);
 }
 
 :root:not([data-terminal-mode]) .phys-ledger {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  border-top: 1px solid var(--phys-paper-rule-strong);
+  gap: 4px;
+  border-top: 1px solid var(--tray-line);
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-banners {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 4px;
+  margin-bottom: 4px;
 }
 
 :root:not([data-terminal-mode])
@@ -1244,27 +1189,32 @@
   .phys-sheet-detail
   .phys-ledger
   .sheet-banner {
-  border-radius: 2px;
-  padding: 6px 9px;
-  font-size: 11.5px;
+  border-radius: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  background: transparent;
+  border: 0;
+  border-left: 2px solid var(--tray-danger);
+  color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(76px, 0.85fr) 114px 104px;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 6px 5px;
-  border-bottom: 1.5px solid var(--phys-paper-rule);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--phys-paper-ink-muted);
+  display: none;
 }
 
-:root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-head,
+:root:not([data-terminal-mode]) .phys-ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 3px 12px;
+  padding-top: 3px;
+}
+
+:root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-grid {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+
 :root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-row {
-  grid-template-columns: minmax(0, 1.5fr) minmax(76px, 0.9fr) 74px 62px;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-col-num,
@@ -1283,33 +1233,33 @@
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-empty {
-  padding: 14px 6px;
-  font-size: 12px;
-  color: var(--phys-paper-ink-muted);
-  border-bottom: 1px dashed var(--phys-paper-rule);
+  padding: 8px 2px;
+  font-size: 11.5px;
+  color: var(--tray-ink-muted);
+  border-bottom: 1px dashed var(--tray-line);
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(76px, 0.85fr) 114px 104px;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
-  gap: 8px;
-  padding: 7px 6px;
-  border-bottom: 1px solid var(--phys-paper-rule-line);
+  gap: 5px;
+  padding: 3px 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tray-line) 65%, transparent);
   background: transparent;
   transition: background 0.14s ease;
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-row:hover,
 :root:not([data-terminal-mode]) .phys-ledger-row:focus-within {
-  background: var(--phys-paper-hover);
+  background: var(--tray-wash);
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-name {
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--phys-paper-ink-strong);
+  color: var(--tray-ink-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1317,8 +1267,8 @@
 
 :root:not([data-terminal-mode]) .phys-ledger-formula {
   min-width: 0;
-  font: 500 11.5px/1.2 var(--font-mono, monospace);
-  color: var(--phys-paper-ink-muted);
+  font: 500 10.5px/1.2 var(--font-mono, monospace);
+  color: var(--tray-ink-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1328,23 +1278,24 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-step-btn {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   display: inline-grid;
   place-items: center;
-  border-radius: 2px;
-  border: 1px solid var(--phys-paper-rule);
-  background: rgba(255, 255, 255, 0.42);
-  color: var(--phys-paper-ink-strong);
-  font: 700 13px/1 var(--font-mono, monospace);
+  border-radius: 0;
+  border: 1px solid var(--tray-line);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  font: 600 12px/1 var(--font-mono, monospace);
   cursor: pointer;
   transition:
     background 0.12s ease,
@@ -1356,8 +1307,8 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-step-btn:hover {
-  border-color: var(--phys-paper-rule-strong);
-  background: rgba(255, 255, 255, 0.85);
+  border-color: var(--tray-line-strong);
+  background: var(--tray-wash-active);
 }
 
 :root:not([data-terminal-mode])
@@ -1368,11 +1319,11 @@
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-val {
-  min-width: 44px;
+  min-width: 22px;
   text-align: center;
-  font: 700 13px/1 var(--font-mono, monospace);
+  font: 700 12px/1 var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
-  color: var(--phys-paper-ink-strong);
+  color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-actions {
@@ -1390,13 +1341,14 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-roll-btn {
-  border-radius: 2px;
-  border: 1px solid var(--phys-roll-border);
-  background: var(--phys-roll-bg);
-  color: var(--phys-roll-ink);
-  padding: 3px 8px;
-  font-size: 11.5px;
-  font-weight: 700;
+  border-radius: 0;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  padding: 1.5px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
@@ -1410,8 +1362,9 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-roll-btn:hover {
-  background: var(--phys-roll-ink);
-  color: var(--phys-paper-bg);
+  background: var(--tray-wash-active);
+  border-color: var(--tray-ink-strong);
+  color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode])
@@ -1425,8 +1378,8 @@
 :root:not([data-terminal-mode]) .phys-ledger-row-tools {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  width: 46px;
+  gap: 1px;
+  width: 35px;
   justify-content: flex-end;
   flex-shrink: 0;
 }
@@ -1435,17 +1388,17 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-tool-btn {
-  width: 21px;
-  height: 22px;
+  width: 17px;
+  height: 18px;
   padding: 0;
-  border-radius: 2px;
+  border-radius: 0;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--phys-paper-ink-muted);
-  font-size: 11px;
+  color: var(--tray-ink-muted);
+  font-size: 10.5px;
   font-family: inherit;
   cursor: pointer;
-  opacity: 0.34;
+  opacity: 0.42;
   transition:
     opacity 0.14s ease,
     border-color 0.14s ease,
@@ -1461,17 +1414,17 @@
   .phys-ledger-row:focus-within
   .phys-ledger-tool-btn {
   opacity: 1;
-  border-color: var(--phys-paper-rule);
-  color: var(--phys-paper-ink-strong);
-  background: rgba(255, 255, 255, 0.45);
+  border-color: var(--tray-line);
+  color: var(--tray-ink-strong);
+  background: transparent;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-tool-btn:hover {
-  border-color: var(--phys-paper-rule-strong);
-  background: rgba(255, 255, 255, 0.85);
+  border-color: var(--tray-line-strong);
+  background: var(--tray-wash-active);
 }
 
 :root:not([data-terminal-mode])
@@ -1480,8 +1433,8 @@
 :root:not([data-terminal-mode])
   .phys-ledger-row:focus-within
   .phys-ledger-tool-btn--danger {
-  color: var(--phys-stamp-red);
-  border-color: color-mix(in srgb, var(--phys-stamp-red) 42%, transparent);
+  color: var(--tray-danger);
+  border-color: color-mix(in srgb, var(--tray-danger) 55%, transparent);
 }
 
 :root:not([data-terminal-mode])
@@ -1493,13 +1446,14 @@
 
 /* Inline Row Edit Mode */
 :root:not([data-terminal-mode]) .phys-ledger-edit-row {
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(72px, 0.7fr) minmax(96px, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 8px 6px;
-  border-bottom: 1.5px solid var(--phys-paper-rule-strong);
-  background: var(--phys-paper-indent);
+  gap: 6px;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--tray-line-strong);
+  background: var(--tray-wash);
 }
 
 :root:not([data-terminal-mode])
@@ -1523,12 +1477,13 @@
   .phys-ledger-add-row
   input[type="number"] {
   border: 0;
-  border-bottom: 1.5px solid var(--phys-paper-rule);
+  border-bottom: 1px solid var(--tray-line);
   border-radius: 0;
   background: transparent;
-  color: var(--phys-paper-ink-strong);
-  padding: 4px 3px;
-  font-size: 12.5px;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  padding: 3px 2px;
+  font-size: 12px;
   min-width: 0;
 }
 
@@ -1543,8 +1498,8 @@
   .phys-ledger-add-row
   input:focus {
   outline: none;
-  border-bottom-color: var(--phys-paper-rule-strong);
-  background: rgba(255, 255, 255, 0.36);
+  border-bottom-color: var(--tray-line-strong);
+  background: var(--tray-field-bg);
 }
 
 :root:not([data-terminal-mode])
@@ -1557,7 +1512,7 @@
   .phys-sheet-detail
   .phys-ledger-add-row
   input::placeholder {
-  color: color-mix(in srgb, var(--phys-paper-ink-muted) 84%, transparent);
+  color: var(--tray-ink-subtle);
   font-weight: 400;
 }
 
@@ -1579,15 +1534,16 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-add-btn {
-  border-radius: 2px;
-  padding: 4px 9px;
-  font-size: 11.5px;
+  border-radius: 0;
+  padding: 2.5px 8px;
+  font-size: 11px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
   transition:
     background 0.12s ease,
+    border-color 0.12s ease,
     color 0.12s ease,
     transform 0.07s ease;
 }
@@ -1600,18 +1556,30 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-add-btn {
-  border: 1px solid var(--phys-paper-rule-strong);
-  background: var(--phys-paper-rule-strong);
-  color: var(--phys-paper-bg);
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-save-btn:hover,
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-ledger-add-btn:hover {
+  background: var(--tray-wash-active);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-ledger-cancel-btn {
-  border: 1px solid var(--phys-paper-rule);
+  border: 1px solid var(--tray-line);
   background: transparent;
-  color: var(--phys-paper-ink-muted);
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode])
@@ -1628,10 +1596,10 @@
 /* Inline Ledger Add Row */
 :root:not([data-terminal-mode]) .phys-ledger-add-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(76px, 0.85fr) 114px 104px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(96px, 1fr) 64px auto;
   align-items: center;
-  gap: 8px;
-  padding: 9px 6px 2px;
+  gap: 6px;
+  padding: 3px 2px 1px;
 }
 
 :root:not([data-terminal-mode]) .phys-ledger-add-row input[type="number"] {
@@ -1644,7 +1612,7 @@
 }
 
 /* ==========================================================================
-   4. Separate GM Confidential Sealed Slip Attachment
+   4. GM Confidential Silkscreen Section (Left Column Under ID Card)
    ========================================================================== */
 
 :root:not([data-terminal-mode])
@@ -1652,53 +1620,51 @@
   .phys-sheet-detail
   .phys-gm-sealed-slip {
   position: relative;
-  border-top: 0;
-  padding: 20px clamp(16px, 2.4vw, 24px) 16px;
-  border-radius: 2px;
-  border: 1px solid var(--phys-seal-slip-border);
-  background:
-    repeating-linear-gradient(
-      -45deg,
-      rgba(140, 38, 31, 0.025) 0 8px,
-      transparent 8px 16px
-    ),
-    var(--phys-seal-slip-bg);
-  color: var(--phys-paper-ink-strong);
-  text-shadow: none;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    3px 10px 24px rgba(10, 14, 12, 0.24);
-  gap: 10px;
-}
-
-:root:not([data-terminal-mode]) .phys-sealed-tape {
-  position: absolute;
-  top: -10px;
-  left: 18px;
-  padding: 2px 10px;
-  background: var(--phys-seal-tape-bg);
-  color: var(--phys-seal-tape-ink);
-  font: 700 9.5px/1.4 var(--font-mono, monospace);
-  letter-spacing: 0.12em;
-  box-shadow: 0 2px 5px rgba(24, 10, 8, 0.28);
-  pointer-events: none;
+  border: 0;
+  border-top: 1px dashed color-mix(in srgb, var(--tray-danger) 55%, var(--tray-line));
+  padding: 8px 2px 0;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  color: var(--tray-ink);
+  text-shadow: var(--tray-halo);
+  box-shadow: none;
+  gap: 5px;
+  mix-blend-mode: var(--tray-blend);
+  opacity: var(--tray-ui-opacity);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-sealed-head {
-  color: var(--phys-paper-ink-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--tray-ink-strong);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+:root:not([data-terminal-mode]) .phys-sealed-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-sealed-pill {
-  border-radius: 1px;
-  background: var(--phys-stamp-red);
-  color: #fbf5f0;
-  padding: 2px 6px;
+  border-radius: 0;
+  border: 1px solid color-mix(in srgb, var(--tray-danger) 65%, transparent);
+  background: transparent;
+  color: var(--tray-danger);
+  font-size: 9.5px;
+  padding: 1px 4px;
 }
 
 :root:not([data-terminal-mode])
@@ -1707,15 +1673,16 @@
   .phys-gm-sealed-slip
   textarea {
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--phys-stamp-red) 30%, transparent);
-  border-bottom: 1.5px solid color-mix(in srgb, var(--phys-stamp-red) 42%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--tray-danger) 48%, var(--tray-line));
   border-radius: 0;
-  background: rgba(255, 255, 255, 0.34);
-  color: var(--phys-paper-ink-strong);
-  font-size: 13px;
-  line-height: 1.65;
-  padding: 7px 6px;
-  resize: vertical;
+  background: transparent;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 3px 2px 4px;
+  min-height: 44px;
+  resize: none;
 }
 
 :root:not([data-terminal-mode])
@@ -1724,8 +1691,8 @@
   .phys-gm-sealed-slip
   textarea:focus {
   outline: none;
-  border-bottom-color: var(--phys-stamp-red);
-  background: rgba(255, 255, 255, 0.56);
+  border-bottom-color: var(--tray-danger);
+  background: var(--tray-field-bg);
 }
 
 :root:not([data-terminal-mode])
@@ -1733,28 +1700,28 @@
   .phys-sheet-detail
   .phys-gm-sealed-slip
   textarea::placeholder {
-  color: color-mix(in srgb, var(--phys-paper-ink-muted) 80%, transparent);
+  color: var(--tray-ink-subtle);
   font-weight: 400;
-}
-
-:root:not([data-terminal-mode]) .phys-sealed-hint {
-  font-size: 11px;
-  color: var(--phys-paper-ink-muted);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-sealed-save-btn {
-  border-radius: 2px;
-  border: 1.5px solid var(--phys-stamp-red);
-  color: var(--phys-stamp-red);
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--tray-danger) 55%, var(--tray-line));
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
   background: transparent;
-  padding: 5px 12px;
-  font-weight: 700;
+  padding: 2px 2px;
+  font-size: 11px;
+  font-weight: 600;
   letter-spacing: 0.06em;
+  white-space: nowrap;
   transition:
     background 0.12s ease,
+    border-color 0.12s ease,
     color 0.12s ease,
     transform 0.07s ease;
 }
@@ -1767,8 +1734,9 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-sealed-save-btn:hover:not(:disabled) {
-  background: var(--phys-stamp-red);
-  color: #fbf7f2;
+  background: transparent;
+  border-bottom-color: var(--tray-danger);
+  color: var(--tray-danger);
 }
 
 :root:not([data-terminal-mode])
@@ -1788,9 +1756,9 @@
     .phys-sheet-detail
     .phys-ledger-tool-btn {
     opacity: 0.92;
-    border-color: var(--phys-paper-rule);
-    color: var(--phys-paper-ink-strong);
-    background: rgba(255, 255, 255, 0.46);
+    border-color: var(--tray-line);
+    color: var(--tray-ink-strong);
+    background: transparent;
   }
 }
 
@@ -1814,23 +1782,15 @@
 
 @media (max-width: 600px) {
   :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
-    padding: 8px 2px 24px;
+    padding: 4px 2px 16px;
   }
 
   :root:not([data-terminal-mode]) .phys-dossier-paper {
-    padding: 20px 14px 18px;
-  }
-
-  :root:not([data-terminal-mode]) .phys-paperclip {
-    right: 12px;
-    top: -13px;
-    width: 20px;
-    height: 44px;
+    padding: 2px 0;
   }
 
   :root:not([data-terminal-mode]) .phys-dossier-meta {
     align-items: flex-start;
-    padding-right: 0;
   }
 
   :root:not([data-terminal-mode]) .phys-dossier-badges {
@@ -1838,13 +1798,19 @@
   }
 
   :root:not([data-terminal-mode]) .phys-ruled-row,
+  :root:not([data-terminal-mode]) .phys-ruled-row--3,
   :root:not([data-terminal-mode]) .phys-readonly-grid {
     grid-template-columns: 1fr;
-    gap: 12px;
+    gap: 8px;
   }
 
   :root:not([data-terminal-mode]) .phys-ledger-head {
     display: none;
+  }
+
+  :root:not([data-terminal-mode]) .phys-ledger-grid,
+  :root:not([data-terminal-mode]) .phys-ledger--readonly .phys-ledger-grid {
+    grid-template-columns: 1fr;
   }
 
   :root:not([data-terminal-mode]) .phys-ledger-row,

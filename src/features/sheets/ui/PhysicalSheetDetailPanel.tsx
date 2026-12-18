@@ -619,46 +619,52 @@ export function PhysicalSheetDetailPanel({
               )}
             </div>
           )}
+
+          {effectiveRole === "gm" && !readOnly && sheet.kind !== "crew" && (
+            <section
+              className="sheet-gm-secret-section phys-gm-sealed-slip"
+              aria-label="GM 机密备注附页"
+            >
+              <div className="sheet-section-head phys-sealed-head">
+                <span className="phys-sealed-title">
+                  GM 机密备注
+                  <span className="sheet-secret-pill phys-sealed-pill">
+                    {gmNotesDirty ? "未保存 · 仅 GM" : "仅 GM"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className={`sheet-secondary-btn phys-sealed-save-btn ${gmNotesDirty ? "is-dirty" : ""}`}
+                  disabled={savingGmNotes}
+                  onClick={() => void handleSaveGmNotes()}
+                >
+                  {savingGmNotes ? "保存中…" : "保存机密备注"}
+                </button>
+              </div>
+              <textarea
+                aria-label="GM 机密备注"
+                rows={2}
+                value={draftGmNotes}
+                maxLength={800}
+                placeholder="暗线弱点、幕后动机或未公开提示（玩家不可见）…"
+                onChange={(event) => setDraftGmNotes(event.target.value)}
+              />
+            </section>
+          )}
         </aside>
 
         <div className="archive-sheet-detail-form-col phys-dossier-col">
           <article className="phys-dossier-paper">
-            <svg
-              className="phys-paperclip"
-              viewBox="0 0 34 74"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                className="phys-paperclip-shadow"
-                d="M11 19V54C11 61.5 16.5 66 22 66C27.5 66 31 61.2 31 54.5V16.5C31 8.5 25.2 3.5 18 3.5C10.8 3.5 5 8.8 5 17V50.5C5 55.2 8.2 58.2 12.2 58.2C16.2 58.2 19.2 55 19.2 50.2V21.5"
-                strokeWidth="3.6"
-                strokeLinecap="round"
-              />
-              <path
-                className="phys-paperclip-wire"
-                d="M10 18V53C10 60.5 15.5 65 21 65C26.5 65 30 60.2 30 53.5V15.5C30 7.5 24.2 2.5 17 2.5C9.8 2.5 4 7.8 4 16V49.5C4 54.2 7.2 57.2 11.2 57.2C15.2 57.2 18.2 54 18.2 49.2V20.5"
-                strokeWidth="2.8"
-                strokeLinecap="round"
-              />
-              <path
-                className="phys-paperclip-highlight"
-                d="M10 18V53C10 60.5 15.5 65 21 65C26.5 65 30 60.2 30 53.5V15.5C30 7.5 24.2 2.5 17 2.5C9.8 2.5 4 7.8 4 16V49.5C4 54.2 7.2 57.2 11.2 57.2C15.2 57.2 18.2 54 18.2 49.2V20.5"
-                strokeWidth="1"
-                strokeLinecap="round"
-              />
-            </svg>
-
             <header className="phys-dossier-head">
               <div className="phys-dossier-title-group">
                 <h2>{formHeading.title}</h2>
                 <span className="phys-dossier-sub">{formHeading.subtitle}</span>
               </div>
               <div className="phys-dossier-meta">
-                <span className="phys-dossier-serial">
-                  XID-<b>{identity.serial}</b>
-                </span>
                 <span className="phys-dossier-badges">
+                  <span className="phys-dossier-serial">
+                    XID-<b>{identity.serial}</b>
+                  </span>
                   <span className="phys-dossier-code">{identity.code}</span>
                   <span
                     className={`phys-dossier-vis ${activeIsSecretMode ? "is-secret" : ""}`}
@@ -672,13 +678,25 @@ export function PhysicalSheetDetailPanel({
                     {coreStatusText}
                   </span>
                 </span>
+                {canEditActive && (
+                  <button
+                    type="button"
+                    className={`sheet-primary-btn phys-stamp-save-btn ${coreDirty ? "is-dirty" : ""}`}
+                    disabled={savingCore}
+                    onClick={() => void handleSaveCore()}
+                  >
+                    {savingCore ? "保存中…" : "保存基础档案"}
+                  </button>
+                )}
               </div>
             </header>
 
             <section className="sheet-core-section phys-core-section">
               {canEditActive ? (
                 <div className="sheet-core-form phys-core-form">
-                  <div className="sheet-core-row phys-ruled-row">
+                  <div
+                    className={`sheet-core-row phys-ruled-row${sheet.kind === "danger" ? " phys-ruled-row--3" : ""}`}
+                  >
                     <label className="sheet-field phys-ruled-field">
                       <span>名称</span>
                       <input
@@ -704,27 +722,27 @@ export function PhysicalSheetDetailPanel({
                         }}
                       />
                     </label>
+                    {sheet.kind === "danger" && (
+                      <label className="sheet-field phys-ruled-field phys-ruled-field--danger">
+                        <span>威胁标签</span>
+                        <input
+                          type="text"
+                          value={draftThreatTag}
+                          maxLength={24}
+                          placeholder="例如：高危 / 仪式体"
+                          onChange={(event) => {
+                            setDraftThreatTag(event.target.value);
+                            setJustSavedCore(false);
+                          }}
+                        />
+                      </label>
+                    )}
                   </div>
-                  {sheet.kind === "danger" && (
-                    <label className="sheet-field phys-ruled-field phys-ruled-field--danger">
-                      <span>威胁标签</span>
-                      <input
-                        type="text"
-                        value={draftThreatTag}
-                        maxLength={24}
-                        placeholder="例如：高危 / 仪式体"
-                        onChange={(event) => {
-                          setDraftThreatTag(event.target.value);
-                          setJustSavedCore(false);
-                        }}
-                      />
-                    </label>
-                  )}
                   <label className="sheet-field phys-ruled-field phys-ruled-field--memo">
                     <span>档案介绍</span>
                     <textarea
                       aria-label="档案介绍"
-                      rows={3}
+                      rows={2}
                       value={draftIntro}
                       maxLength={800}
                       placeholder="角色背景、外貌特征或团队共用记录…"
@@ -743,6 +761,9 @@ export function PhysicalSheetDetailPanel({
                         <span>证件卡样</span>
                         <span className="phys-card-style-label">
                           {getPcCardStyleLabel(activeCardStyle)}
+                          {activeCardStyle === "cain-obsidian"
+                            ? " · 仅印制姓名、XID 与主显亵渎局部 UV 原画"
+                            : ""}
                         </span>
                       </div>
 
@@ -759,11 +780,7 @@ export function PhysicalSheetDetailPanel({
                             } as CSSProperties
                           }
                         >
-                          {draftCain.variant === "obsidian" ? (
-                            <p className="phys-cain-obsidian-hint">
-                              黑卡卡面仅印制姓名、XID 编号与亵渎原画（局部 UV），可于下方更换主显亵渎原画。
-                            </p>
-                          ) : (
+                          {draftCain.variant !== "obsidian" && (
                             <div className="phys-cain-meta-row">
                               <label className="sheet-field phys-ruled-field">
                                 <span>英文名（可选）</span>
@@ -956,7 +973,7 @@ export function PhysicalSheetDetailPanel({
                             </div>
                           </div>
 
-                          <div className="phys-trpg-grid-2">
+                          <div className="phys-trpg-grid-4">
                             <label className="sheet-field phys-ruled-field">
                               <span>职业 OCCUPATION</span>
                               <input
@@ -991,9 +1008,6 @@ export function PhysicalSheetDetailPanel({
                                 }}
                               />
                             </label>
-                          </div>
-
-                          <div className="phys-trpg-grid-2">
                             <label className="sheet-field phys-ruled-field">
                               <span>性别 / 代词</span>
                               <input
@@ -1153,7 +1167,7 @@ export function PhysicalSheetDetailPanel({
                             </label>
                           </div>
 
-                          <div className="phys-trpg-stats-4">
+                          <div className="phys-trpg-stats-8">
                             {COC_CHARACTERISTICS.map((charSpec) => (
                               <label
                                 key={charSpec.key}
@@ -1637,23 +1651,6 @@ export function PhysicalSheetDetailPanel({
                       )}
                     </div>
                   )}
-                  <div className="sheet-core-actions phys-core-actions">
-                    <span className="phys-save-hint">
-                      {coreDirty
-                        ? "左侧证件正实时预览草稿，盖章保存后同步给全房。"
-                        : justSavedCore
-                          ? "基础档案已更新并同步。"
-                          : "编辑名称、身份、介绍时左侧证件实时预览。"}
-                    </span>
-                    <button
-                      type="button"
-                      className={`sheet-primary-btn phys-stamp-save-btn ${coreDirty ? "is-dirty" : ""}`}
-                      disabled={savingCore}
-                      onClick={() => void handleSaveCore()}
-                    >
-                      {savingCore ? "保存中…" : "保存基础档案"}
-                    </button>
-                  </div>
                 </div>
               ) : (
                 <div className="sheet-core-readonly phys-core-readonly">
@@ -1804,44 +1801,6 @@ export function PhysicalSheetDetailPanel({
                 })()}
             </section>
           </article>
-
-          {effectiveRole === "gm" && !readOnly && sheet.kind !== "crew" && (
-            <section
-              className="sheet-gm-secret-section phys-gm-sealed-slip"
-              aria-label="GM 机密备注附页"
-            >
-              <div className="phys-sealed-tape" aria-hidden="true">
-                <span>CONFIDENTIAL // 仅 GM 封签附页</span>
-              </div>
-              <div className="sheet-section-head phys-sealed-head">
-                <span>GM 机密备注</span>
-                <span className="sheet-secret-pill phys-sealed-pill">
-                  {gmNotesDirty ? "未保存 · 玩家不可见" : "玩家不可见"}
-                </span>
-              </div>
-              <textarea
-                aria-label="GM 机密备注"
-                rows={3}
-                value={draftGmNotes}
-                maxLength={800}
-                placeholder="暗线弱点、幕后动机或未公开提示（绝不显示在公开证件上）…"
-                onChange={(event) => setDraftGmNotes(event.target.value)}
-              />
-              <div className="sheet-core-actions phys-sealed-actions">
-                <span className="phys-sealed-hint">
-                  独立保存，不写入公开基础档案
-                </span>
-                <button
-                  type="button"
-                  className={`sheet-secondary-btn phys-sealed-save-btn ${gmNotesDirty ? "is-dirty" : ""}`}
-                  disabled={savingGmNotes}
-                  onClick={() => void handleSaveGmNotes()}
-                >
-                  {savingGmNotes ? "保存中…" : "保存机密备注"}
-                </button>
-              </div>
-            </section>
-          )}
         </div>
       </div>
     </div>
