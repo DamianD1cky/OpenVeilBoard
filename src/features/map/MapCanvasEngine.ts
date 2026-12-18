@@ -13,15 +13,6 @@ import {
   normalizeCalibrationCells,
   type GridCalibrationState,
 } from "./gridCalibration.ts";
-import {
-  PinchZoomTracker,
-  computeAnchoredViewportTransform,
-} from "../../lib/input/pinchZoomTracker.ts";
-import {
-  getTextureCopySecurityErrorCount,
-  registerTacticalMapDiagnostics,
-  type TacticalMapDiagnosticsSlice,
-} from "../../lib/diagnosticsRegistry.ts";
 import type {
   AoEKind,
   DrawingItem,
@@ -35,18 +26,6 @@ import type {
 } from "./types";
 
 const SQRT3 = Math.sqrt(3);
-const DIRECT_URL_PATTERN = /^(?:data:|blob:|https?:\/\/|\/)/i;
-
-function createEngineEntityId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
-    const rand = Math.floor(Math.random() * 16);
-    const value = ch === "x" ? rand : (rand & 0x3) | 0x8;
-    return value.toString(16);
-  });
-}
 
 export interface MapEngineOptions {
   isGm: boolean;
@@ -59,19 +38,9 @@ export interface MapEngineOptions {
   senderName: string;
 }
 
-export interface MapInteractionGuard {
-  userId: string;
-  canMoveOwnToken: boolean;
-  canMoveAnyToken: boolean;
-  canAuthorMap: boolean;
-  isMobileTouch: boolean;
-  onBlockedTokenDrag?: (reason: string) => void;
-}
-
 export interface MapEngineCallbacks {
   onSelectIds: (ids: string[]) => void;
   onMoveItems: (updates: Array<{ id: string; x: number; y: number }>) => void;
-  onTokenDragPreview?: (tokenId: string, x: number, y: number) => void;
   onAddDrawing: (item: DrawingItem) => void;
   onAddPin: (x: number, y: number) => void;
   onAddFog: (mode: "reveal" | "cover", a: Point2D, b: Point2D) => void;
@@ -82,10 +51,6 @@ export interface MapEngineCallbacks {
   onRulerReadout: (text: string | null) => void;
   onZoomChange: (zoomPercent: number) => void;
   onFrameRendered?: (canvas: HTMLCanvasElement) => void;
-  resolveImageUrl?: (storagePath: string) => Promise<string>;
-  onImageLoadError?: (storagePath: string) => Promise<string | null>;
-  registerDiagnostics?: boolean;
-  maxImageCacheEntries?: number;
 }
 
 export class MapCanvasEngine {
@@ -118,46 +83,21 @@ export class MapCanvasEngine {
 
   // Image & Tile LRU cache
   private imageCache = new Map<string, HTMLImageElement | "loading" | "error">();
-  private retriedImageKeys = new Set<string>();
-  private imageErrorCount = 0;
-  private imageCacheGeneration = 0;
   private tileCache = new Map<string, HTMLImageElement | "loading" | "error">();
   private tileOrder: string[] = [];
   private maxTiles = 56;
-  private remoteTokenPreviews: Record<string, Point2D> = {};
 
   // Ephemeral interaction state
   private spaceDown = false;
-  private guard: MapInteractionGuard = {
-    userId: "",
-    canMoveOwnToken: true,
-    canMoveAnyToken: true,
-    canAuthorMap: true,
-    isMobileTouch: false,
-  };
-  private pinchTracker: PinchZoomTracker;
-  private holdTimer: number | null = null;
-  private lastBlockedNotice: string | null = null;
-  private unregisterDiagnostics: (() => void) | null = null;
   private drag:
     | null
     | { kind: "pan"; sx: number; sy: number; tx0: number; ty0: number }
-    | {
-        kind: "pending-touch-token";
-        pointerId: number;
-        tokenId: string;
-        startScr: Point2D;
-        curScr: Point2D;
-        startWorld: Point2D;
-        origin: Point2D;
-      }
     | {
         kind: "move";
         startWorld: Point2D;
         origins: Map<string, Point2D>;
         previewOffsets: Map<string, Point2D>;
         moved: boolean;
-        isTouch?: boolean;
       }
     | { kind: "box"; startWorld: Point2D; curWorld: Point2D }
     | { kind: "ruler"; points: Point2D[]; curWorld: Point2D }
@@ -189,16 +129,6 @@ export class MapCanvasEngine {
     this.fogCanvas = document.createElement("canvas");
     this.fogCtx = this.fogCanvas.getContext("2d")!;
     this.callbacks = callbacks;
-    this.pinchTracker = new PinchZoomTracker({
-      onPinchStart: () => {
-        this.cancelActiveInteraction();
-      },
-    });
-    if (callbacks.registerDiagnostics !== false) {
-      this.unregisterDiagnostics = registerTacticalMapDiagnostics(() =>
-        this.buildDiagnosticsSlice(),
-      );
-    }
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(canvas);
@@ -212,177 +142,11 @@ export class MapCanvasEngine {
     this.canvas.addEventListener("pointerleave", this.onPointerLeave);
     window.addEventListener("pointermove", this.onPointerMove);
     window.addEventListener("pointerup", this.onPointerUp);
-    window.addEventListener("pointercancel", this.onPointerCancel);
     this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
     this.canvas.addEventListener("dblclick", this.onDoubleClick);
     this.canvas.addEventListener("contextmenu", this.onContextMenu);
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
-  }
-
-  public setInteractionGuard(guard: Partial<MapInteractionGuard>) {
-    this.guard = { ...this.guard, ...guard };
-    this.evictLruImages();
-  }
-
-  private clearHoldTimer() {
-    if (this.holdTimer !== null) {
-      globalThis.clearTimeout(this.holdTimer);
-      this.holdTimer = null;
-    }
-  }
-
-  private cancelActiveInteraction() {
-    this.clearHoldTimer();
-    if (this.drag) {
-      this.drag = null;
-      this.callbacks.onRulerReadout(null);
-      this.dirty = true;
-    }
-  }
-
-  private isOwnToken(token: TokenItem): boolean {
-    if (!this.guard.userId) return false;
-    return Boolean(token.ownerUserId && token.ownerUserId === this.guard.userId);
-  }
-
-  private canMoveItem(item: MapItem): { allowed: boolean; reason?: string } {
-    if (item.locked) {
-      return { allowed: false, reason: "该元素已锁定" };
-    }
-    if (item.kind === "token") {
-      if (this.guard.canMoveAnyToken) return { allowed: true };
-      if (this.guard.canMoveOwnToken && this.isOwnToken(item)) {
-        return { allowed: true };
-      }
-      return { allowed: false, reason: "该棋子未分配给你" };
-    }
-    if (this.guard.canAuthorMap || this.guard.canMoveAnyToken) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "当前仅可移动自己的棋子" };
-  }
-
-  public getMaxImageCacheEntries(): number {
-    if (
-      typeof this.callbacks.maxImageCacheEntries === "number" &&
-      this.callbacks.maxImageCacheEntries > 0
-    ) {
-      return Math.floor(this.callbacks.maxImageCacheEntries);
-    }
-    return this.guard.isMobileTouch ? 2 : 4;
-  }
-
-  public getImageCacheKeys(): string[] {
-    const keys: string[] = [];
-    for (const [key, value] of this.imageCache.entries()) {
-      if (value !== "loading" && value !== "error") {
-        keys.push(key);
-      }
-    }
-    return keys;
-  }
-
-  public getImageErrorCount(): number {
-    return this.imageErrorCount;
-  }
-
-  public clearImageCache() {
-    this.imageCacheGeneration += 1;
-    for (const value of this.imageCache.values()) {
-      if (value !== "loading" && value !== "error") {
-        try {
-          value.src = "";
-        } catch {
-          // Ignore release failures in synthetic DOM environments
-        }
-      }
-    }
-    this.imageCache.clear();
-    this.retriedImageKeys.clear();
-    this.dirty = true;
-  }
-
-  private evictLruImages() {
-    const maxEntries = this.getMaxImageCacheEntries();
-    const loadedKeys: string[] = [];
-    for (const [key, value] of this.imageCache.entries()) {
-      if (value !== "loading" && value !== "error") {
-        loadedKeys.push(key);
-      }
-    }
-    let overflow = loadedKeys.length - maxEntries;
-    for (let idx = 0; idx < loadedKeys.length && overflow > 0; idx++) {
-      const oldestKey = loadedKeys[idx];
-      const oldestVal = this.imageCache.get(oldestKey);
-      if (oldestVal && oldestVal !== "loading" && oldestVal !== "error") {
-        try {
-          oldestVal.src = "";
-        } catch {
-          // Ignore release failures
-        }
-      }
-      this.imageCache.delete(oldestKey);
-      overflow -= 1;
-    }
-  }
-
-  public setRemoteTokenPreviews(previews: Record<string, Point2D>) {
-    this.remoteTokenPreviews = previews;
-    this.dirty = true;
-  }
-
-  public getCanvasDiagnostics(): Partial<TacticalMapDiagnosticsSlice> {
-    let loadedCount = 0;
-    for (const value of this.imageCache.values()) {
-      if (value !== "loading" && value !== "error") loadedCount += 1;
-    }
-    const tokens = (this.scene?.items ?? [])
-      .filter(
-        (item): item is TokenItem =>
-          item.kind === "token" && !item.hidden,
-      )
-      .map((token) => ({
-        id: token.id,
-        label: token.label,
-        faction: token.faction,
-        ownerUserId: token.ownerUserId ?? null,
-        x: Math.round(token.x * 100) / 100,
-        y: Math.round(token.y * 100) / 100,
-        screenX: Math.round((token.x * this.scale + this.tx) * 100) / 100,
-        screenY: Math.round((token.y * this.scale + this.ty) * 100) / 100,
-      }));
-    return {
-      imageCacheSize: loadedCount,
-      imageErrorCount: this.imageErrorCount,
-      viewport: {
-        scale: Math.round(this.scale * 1000) / 1000,
-        tx: Math.round(this.tx * 100) / 100,
-        ty: Math.round(this.ty * 100) / 100,
-        cssW: this.cssW,
-        cssH: this.cssH,
-      },
-      tokens,
-      lastBlockedNotice: this.lastBlockedNotice,
-    };
-  }
-
-  private buildDiagnosticsSlice(): TacticalMapDiagnosticsSlice {
-    const canvasDiag = this.getCanvasDiagnostics();
-    return {
-      activeSceneId: this.scene?.id ?? null,
-      repositoryMode: "local",
-      bodyRev: 0,
-      tokensRev: 0,
-      pendingMoveCount: 0,
-      imageCacheSize: canvasDiag.imageCacheSize ?? 0,
-      imageErrorCount: canvasDiag.imageErrorCount ?? 0,
-      textureCopySecurityErrorCount: getTextureCopySecurityErrorCount(),
-      authDeniedCount: 0,
-      viewport: canvasDiag.viewport,
-      tokens: canvasDiag.tokens,
-      lastBlockedNotice: canvasDiag.lastBlockedNotice ?? null,
-    };
   }
 
   private handleResize() {
@@ -412,8 +176,7 @@ export class MapCanvasEngine {
     this.paused = paused;
     if (paused) {
       this.spaceDown = false;
-      this.cancelActiveInteraction();
-      this.pinchTracker.reset();
+      this.drag = null;
       this.hoveredPinId = null;
       this.projectedScreenPt = null;
       this.calibrationPointer = null;
@@ -467,10 +230,8 @@ export class MapCanvasEngine {
         this.onPointerDown(event as PointerEvent);
       } else if (type === "pointermove") {
         this.onPointerMove(event as PointerEvent);
-      } else if (type === "pointerup") {
+      } else if (type === "pointerup" || type === "pointercancel") {
         this.onPointerUp(event as PointerEvent);
-      } else if (type === "pointercancel") {
-        this.onPointerCancel(event as PointerEvent);
       } else if (type === "wheel") {
         this.onWheel(event as WheelEvent);
       } else if (type === "dblclick") {
@@ -505,10 +266,8 @@ export class MapCanvasEngine {
     }
     const changed = !this.scene || this.scene.id !== scene.id;
     this.scene = scene;
-    const playerKey = scene.playerImagePath || scene.playerSrc;
-    if (playerKey) this.ensureImage(playerKey, scene.playerSrc);
-    const gmKey = scene.gmImagePath || scene.gmSrc;
-    if (gmKey) this.ensureImage(gmKey, scene.gmSrc);
+    this.ensureImage(scene.playerSrc);
+    if (scene.gmSrc) this.ensureImage(scene.gmSrc);
     if (changed || refit) {
       this.drag = null;
       this.clearCalibration();
@@ -693,114 +452,30 @@ export class MapCanvasEngine {
     };
   }
 
-  private attachImageElement(
-    cacheKey: string,
-    url: string,
-    generation: number,
-    isRetry: boolean,
-  ) {
+  private ensureImage(url: string): HTMLImageElement | null {
+    const existing = this.imageCache.get(url);
+    if (existing instanceof HTMLImageElement) return existing;
+    if (existing === "loading" || existing === "error") return null;
+    this.imageCache.set(url, "loading");
     const img = new Image();
-    img.crossOrigin = "anonymous";
     img.decoding = "async";
     img.onload = () => {
-      if (this.disposed || generation !== this.imageCacheGeneration) return;
-      this.imageCache.delete(cacheKey);
-      this.imageCache.set(cacheKey, img);
-      this.evictLruImages();
+      this.imageCache.set(url, img);
       this.dirty = true;
     };
     img.onerror = () => {
-      if (this.disposed || generation !== this.imageCacheGeneration) return;
-      if (
-        !isRetry &&
-        !this.retriedImageKeys.has(cacheKey) &&
-        this.callbacks.onImageLoadError
-      ) {
-        this.retriedImageKeys.add(cacheKey);
-        void this.callbacks
-          .onImageLoadError(cacheKey)
-          .then((freshUrl) => {
-            if (this.disposed || generation !== this.imageCacheGeneration) return;
-            if (freshUrl) {
-              this.attachImageElement(cacheKey, freshUrl, generation, true);
-              return;
-            }
-            this.imageCache.set(cacheKey, "error");
-            this.imageErrorCount += 1;
-            this.dirty = true;
-          })
-          .catch(() => {
-            if (this.disposed || generation !== this.imageCacheGeneration) return;
-            this.imageCache.set(cacheKey, "error");
-            this.imageErrorCount += 1;
-            this.dirty = true;
-          });
-        return;
-      }
-      this.imageCache.set(cacheKey, "error");
-      this.imageErrorCount += 1;
-      this.dirty = true;
+      this.imageCache.set(url, "error");
     };
     img.src = url;
-  }
-
-  private ensureImage(
-    storagePath: string,
-    fallbackUrl?: string,
-  ): HTMLImageElement | null {
-    const cacheKey = storagePath || fallbackUrl || "";
-    if (!cacheKey) return null;
-    const existing = this.imageCache.get(cacheKey);
-    if (existing && existing !== "loading" && existing !== "error") {
-      // Touch LRU recency
-      this.imageCache.delete(cacheKey);
-      this.imageCache.set(cacheKey, existing);
-      return existing;
-    }
-    if (existing === "loading" || existing === "error") return null;
-    this.imageCache.set(cacheKey, "loading");
-    const generation = this.imageCacheGeneration;
-
-    if (DIRECT_URL_PATTERN.test(cacheKey)) {
-      this.attachImageElement(cacheKey, cacheKey, generation, false);
-      return null;
-    }
-    if (fallbackUrl && DIRECT_URL_PATTERN.test(fallbackUrl)) {
-      this.attachImageElement(cacheKey, fallbackUrl, generation, false);
-      return null;
-    }
-    if (this.callbacks.resolveImageUrl) {
-      void this.callbacks
-        .resolveImageUrl(cacheKey)
-        .then((resolvedUrl) => {
-          if (this.disposed || generation !== this.imageCacheGeneration) return;
-          if (!resolvedUrl) {
-            this.imageCache.set(cacheKey, "error");
-            this.imageErrorCount += 1;
-            this.dirty = true;
-            return;
-          }
-          this.attachImageElement(cacheKey, resolvedUrl, generation, false);
-        })
-        .catch(() => {
-          if (this.disposed || generation !== this.imageCacheGeneration) return;
-          this.imageCache.set(cacheKey, "error");
-          this.imageErrorCount += 1;
-          this.dirty = true;
-        });
-      return null;
-    }
-    this.attachImageElement(cacheKey, cacheKey, generation, false);
     return null;
   }
 
   private ensureTile(key: string, url: string): HTMLImageElement | null {
     const existing = this.tileCache.get(key);
-    if (existing && existing !== "loading" && existing !== "error") return existing;
+    if (existing instanceof HTMLImageElement) return existing;
     if (existing === "loading" || existing === "error") return null;
     this.tileCache.set(key, "loading");
     const img = new Image();
-    img.crossOrigin = "anonymous";
     img.decoding = "async";
     img.onload = () => {
       this.tileCache.set(key, img);
@@ -908,17 +583,6 @@ export class MapCanvasEngine {
     if (this.paused || !this.scene) return;
     const scr = this.eventToScreen(e);
     const w = this.screenToWorld(scr.x, scr.y);
-    const isTouchLike =
-      e.pointerType === "touch" ||
-      (this.guard.isMobileTouch && e.pointerType !== "mouse");
-
-    if (!this.projectedScreenPt && (e.pointerType === "touch" || e.button === 0)) {
-      const pinch = this.pinchTracker.onPointerDown(e.pointerId, scr.x, scr.y);
-      if (pinch.ignored || pinch.active) {
-        this.tryCapturePointer(e.pointerId);
-        return;
-      }
-    }
 
     // Middle button, Pan tool, or Space+Left -> pan viewport
     if (
@@ -1047,83 +711,6 @@ export class MapCanvasEngine {
     // Select tool
     const hit = this.hitTestItem(w);
     if (hit) {
-      const movePerm = this.canMoveItem(hit);
-      if (isTouchLike || this.guard.isMobileTouch) {
-        if (!movePerm.allowed) {
-          if (hit.kind === "token") {
-            const reason = movePerm.reason ?? "该棋子未分配给你";
-            this.lastBlockedNotice = reason;
-            this.guard.onBlockedTokenDrag?.(reason);
-          }
-          this.drag = {
-            kind: "pan",
-            sx: scr.x,
-            sy: scr.y,
-            tx0: this.tx,
-            ty0: this.ty,
-          };
-          this.tryCapturePointer(e.pointerId);
-          this.dirty = true;
-          return;
-        }
-        if (hit.kind === "token") {
-          const alreadySelected = this.opts.selectedIds.includes(hit.id);
-          if (alreadySelected) {
-            const origins = new Map<string, Point2D>([
-              [hit.id, { x: hit.x, y: hit.y }],
-            ]);
-            this.drag = {
-              kind: "move",
-              startWorld: w,
-              origins,
-              previewOffsets: new Map(),
-              moved: false,
-              isTouch: true,
-            };
-            this.tryCapturePointer(e.pointerId);
-            this.dirty = true;
-            return;
-          }
-          this.clearHoldTimer();
-          const pointerId = e.pointerId;
-          const tokenId = hit.id;
-          const origin = { x: hit.x, y: hit.y };
-          this.drag = {
-            kind: "pending-touch-token",
-            pointerId,
-            tokenId,
-            startScr: scr,
-            curScr: scr,
-            startWorld: w,
-            origin,
-          };
-          this.tryCapturePointer(pointerId);
-          this.holdTimer = globalThis.setTimeout(() => {
-            this.holdTimer = null;
-            if (
-              this.drag?.kind !== "pending-touch-token" ||
-              this.drag.pointerId !== pointerId ||
-              this.drag.tokenId !== tokenId
-            ) {
-              return;
-            }
-            this.opts.selectedIds = [tokenId];
-            this.callbacks.onSelectIds([tokenId]);
-            this.drag = {
-              kind: "move",
-              startWorld: this.drag.startWorld,
-              origins: new Map([[tokenId, origin]]),
-              previewOffsets: new Map(),
-              moved: false,
-              isTouch: true,
-            };
-            this.dirty = true;
-          }, 180) as unknown as number;
-          this.dirty = true;
-          return;
-        }
-      }
-
       let nextSelected = this.opts.selectedIds;
       if (e.shiftKey) {
         nextSelected = nextSelected.includes(hit.id)
@@ -1135,11 +722,11 @@ export class MapCanvasEngine {
       this.opts.selectedIds = nextSelected;
       this.callbacks.onSelectIds(nextSelected);
 
-      if (movePerm.allowed) {
+      if (!hit.locked) {
         const origins = new Map<string, Point2D>();
         for (const id of nextSelected) {
           const item = this.scene.items.find((it) => it.id === id);
-          if (item && this.canMoveItem(item).allowed) {
+          if (item && !item.locked) {
             origins.set(id, { x: item.x, y: item.y });
           }
         }
@@ -1149,13 +736,8 @@ export class MapCanvasEngine {
           origins,
           previewOffsets: new Map(),
           moved: false,
-          isTouch: isTouchLike,
         };
         this.tryCapturePointer(e.pointerId);
-      } else if (hit.kind === "token") {
-        const reason = movePerm.reason ?? "该棋子未分配给你";
-        this.lastBlockedNotice = reason;
-        this.guard.onBlockedTokenDrag?.(reason);
       }
       this.dirty = true;
     } else {
@@ -1180,30 +762,6 @@ export class MapCanvasEngine {
     const scr = this.eventToScreen(e);
     const w = this.screenToWorld(scr.x, scr.y);
 
-    if (!this.projectedScreenPt && this.pinchTracker.hasPointer(e.pointerId)) {
-      const pinchMove = this.pinchTracker.onPointerMove(
-        e.pointerId,
-        scr.x,
-        scr.y,
-      );
-      if (pinchMove) {
-        const next = computeAnchoredViewportTransform(
-          { scale: this.scale, panX: this.tx, panY: this.ty },
-          pinchMove,
-          { minScale: 0.08, maxScale: 5.0 },
-        );
-        this.scale = next.scale;
-        this.tx = next.panX;
-        this.ty = next.panY;
-        this.callbacks.onZoomChange(Math.round(this.scale * 100));
-        this.dirty = true;
-        return;
-      }
-      if (this.pinchTracker.isPinching()) return;
-    } else if (this.pinchTracker.isPinching()) {
-      return;
-    }
-
     if (!this.drag) {
       if (this.calibration?.mode === "points") {
         this.calibrationPointer = w.x >= 0 && w.y >= 0 && w.x <= this.scene.width && w.y <= this.scene.height ? w : null;
@@ -1225,31 +783,6 @@ export class MapCanvasEngine {
               ? "pointer"
               : "default"
             : "crosshair";
-      return;
-    }
-
-    if (this.drag.kind === "pending-touch-token") {
-      this.drag.curScr = scr;
-      const dist = Math.hypot(
-        scr.x - this.drag.startScr.x,
-        scr.y - this.drag.startScr.y,
-      );
-      if (dist >= 8) {
-        this.clearHoldTimer();
-        const startScr = this.drag.startScr;
-        const tx0 = this.tx;
-        const ty0 = this.ty;
-        this.drag = {
-          kind: "pan",
-          sx: startScr.x,
-          sy: startScr.y,
-          tx0,
-          ty0,
-        };
-        this.tx = tx0 + (scr.x - startScr.x);
-        this.ty = ty0 + (scr.y - startScr.y);
-        this.dirty = true;
-      }
       return;
     }
 
@@ -1300,9 +833,6 @@ export class MapCanvasEngine {
           ny = snapped.y;
         }
         this.drag.previewOffsets.set(id, { x: nx, y: ny });
-        if (this.drag.moved && item?.kind === "token") {
-          this.callbacks.onTokenDragPreview?.(id, nx, ny);
-        }
         if (!primaryStart && item?.kind === "token") {
           primaryStart = origin;
           primaryEnd = { x: nx, y: ny };
@@ -1363,28 +893,17 @@ export class MapCanvasEngine {
   };
 
   private onPointerUp = (e: PointerEvent) => {
-    if (this.externalInput && !this.projectedScreenPt) return;
-    if (!this.projectedScreenPt) {
-      const pinchResult = this.pinchTracker.onPointerUp(e.pointerId);
-      if (pinchResult.ended || this.pinchTracker.isPinching()) {
-        this.cancelActiveInteraction();
-        return;
-      }
-    }
     if (this.paused || !this.drag || !this.scene) return;
+    if (this.externalInput && !this.projectedScreenPt) return;
     const d = this.drag;
     this.drag = null;
-    this.clearHoldTimer();
     if (!this.projectedScreenPt) {
       try {
         this.canvas.releasePointerCapture(e.pointerId);
       } catch {}
     }
 
-    if (d.kind === "pending-touch-token") {
-      this.opts.selectedIds = [d.tokenId];
-      this.callbacks.onSelectIds([d.tokenId]);
-    } else if (d.kind === "move") {
+    if (d.kind === "move") {
       this.callbacks.onRulerReadout(null);
       if (d.moved && d.previewOffsets.size > 0) {
         const updates: Array<{ id: string; x: number; y: number }> = [];
@@ -1411,7 +930,7 @@ export class MapCanvasEngine {
       this.callbacks.onRulerReadout(null);
     } else if (d.kind === "draw-freehand" && d.points.length >= 2) {
       this.callbacks.onAddDrawing({
-        id: createEngineEntityId(),
+        id: `draw-${Date.now()}`,
         kind: "drawing",
         layer: "DRAWING",
         shape: "freehand",
@@ -1444,7 +963,7 @@ export class MapCanvasEngine {
           line: "直线 Line",
         };
         this.callbacks.onAddDrawing({
-          id: createEngineEntityId(),
+          id: `draw-${Date.now()}`,
           kind: "drawing",
           layer: "DRAWING",
           shape: isAoe
@@ -1469,17 +988,6 @@ export class MapCanvasEngine {
       }
     }
     this.dirty = true;
-  };
-
-  private onPointerCancel = (e: PointerEvent) => {
-    if (this.externalInput && !this.projectedScreenPt) return;
-    if (!this.projectedScreenPt) {
-      this.pinchTracker.onPointerCancel(e.pointerId);
-      try {
-        this.canvas.releasePointerCapture(e.pointerId);
-      } catch {}
-    }
-    this.cancelActiveInteraction();
   };
 
   private onDoubleClick = (e: MouseEvent) => {
@@ -1584,10 +1092,7 @@ export class MapCanvasEngine {
     // -----------------------------------------------------------------------
     // Layer 1: MAP (Base Preview + Spatial 1024px Tile Pyramid + GM Dual Layer)
     // -----------------------------------------------------------------------
-    const baseImg = this.ensureImage(
-      scene.playerImagePath || scene.playerSrc,
-      scene.playerSrc,
-    );
+    const baseImg = this.ensureImage(scene.playerSrc);
     if (baseImg) {
       ctx.drawImage(baseImg, 0, 0, scene.width, scene.height);
     }
@@ -1618,9 +1123,8 @@ export class MapCanvasEngine {
     }
 
     // GM Numbered Overlay Map (GM-only!)
-    const gmKey = scene.gmImagePath || scene.gmSrc;
-    if (gmView && gmKey && this.opts.gmOpacity > 0.01) {
-      const gmImg = this.ensureImage(gmKey, scene.gmSrc);
+    if (gmView && scene.gmSrc && this.opts.gmOpacity > 0.01) {
+      const gmImg = this.ensureImage(scene.gmSrc);
       if (gmImg) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, this.opts.gmOpacity));
@@ -1708,26 +1212,11 @@ export class MapCanvasEngine {
         this.drag?.kind === "move"
           ? this.drag.previewOffsets.get(item.id)
           : null;
-      const remotePreview = !preview ? this.remoteTokenPreviews[item.id] : null;
-      const touchLiftWorldY =
-        preview && this.drag?.kind === "move" && this.drag.isTouch && this.drag.moved
-          ? 24 / this.scale
-          : 0;
-      if (preview && touchLiftWorldY > 0) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(242, 193, 90, 0.78)";
-        ctx.lineWidth = 2 / this.scale;
-        ctx.setLineDash([4 / this.scale, 3 / this.scale]);
-        ctx.beginPath();
-        ctx.arc(preview.x, preview.y, Math.max(10 / this.scale, 8), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
       this.drawToken(
         ctx,
         item,
-        preview?.x ?? remotePreview?.x ?? item.x,
-        (preview?.y ?? remotePreview?.y ?? item.y) - touchLiftWorldY,
+        preview?.x ?? item.x,
+        preview?.y ?? item.y,
         this.opts.selectedIds.includes(item.id),
       );
     }
@@ -1888,10 +1377,7 @@ export class MapCanvasEngine {
       ctx.translate(lensX, lensY);
       ctx.scale(lensScale, lensScale);
       ctx.translate(-point.x, -point.y);
-      const base = this.ensureImage(
-        scene.playerImagePath || scene.playerSrc,
-        scene.playerSrc,
-      );
+      const base = this.ensureImage(scene.playerSrc);
       if (base) ctx.drawImage(base, 0, 0, scene.width, scene.height);
       if (scene.tiles) {
         const { tileSize, cols, rows, basePath, memoryTiles } = scene.tiles;
@@ -1911,9 +1397,8 @@ export class MapCanvasEngine {
           }
         }
       }
-      const gmLensKey = scene.gmImagePath || scene.gmSrc;
-      if (this.isEffectiveGmView() && gmLensKey && this.opts.gmOpacity > 0.01) {
-        const gmImage = this.ensureImage(gmLensKey, scene.gmSrc);
+      if (this.isEffectiveGmView() && scene.gmSrc && this.opts.gmOpacity > 0.01) {
+        const gmImage = this.ensureImage(scene.gmSrc);
         if (gmImage) {
           ctx.globalAlpha = Math.max(0, Math.min(1, this.opts.gmOpacity));
           ctx.drawImage(gmImage, 0, 0, scene.width, scene.height);
@@ -2413,23 +1898,18 @@ export class MapCanvasEngine {
 
   public dispose() {
     this.disposed = true;
-    this.clearHoldTimer();
-    this.pinchTracker.reset();
-    this.unregisterDiagnostics?.();
-    this.unregisterDiagnostics = null;
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerup", this.onPointerUp);
-    window.removeEventListener("pointercancel", this.onPointerCancel);
     this.canvas.removeEventListener("wheel", this.onWheel);
     this.canvas.removeEventListener("dblclick", this.onDoubleClick);
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
-    this.clearImageCache();
+    this.imageCache.clear();
     this.tileCache.clear();
   }
 }

@@ -1,10 +1,5 @@
 import { requireSupabase, rpc } from "../../../lib/supabase/client";
 import { createSignedUrlCache } from "../../../data/signedUrlCache";
-import {
-  createRoomSyncHub,
-  type RoomSyncHub,
-} from "../../../data/roomSyncHub";
-import type { RoomSyncHubStatus } from "../../../lib/diagnosticsRegistry";
 import { normalizePortraitImage } from "./portraitImage";
 import type {
   CreateSheetInput,
@@ -24,16 +19,8 @@ import type {
 } from "../domain/types";
 
 const MAX_DIAGNOSTIC_EVENTS = 100;
+const MAX_BACKOFF_MS = 30_000;
 const CATCHUP_DEBOUNCE_MS = 300;
-
-function mapHubStatusToSheetStatus(status: RoomSyncHubStatus): SheetRealtimeStatus {
-  if (status === "subscribed") return "subscribed";
-  if (status === "connecting") return "connecting";
-  if (status === "reconnecting") return "reconnecting";
-  if (status === "offline") return "offline";
-  if (status === "error") return "error";
-  return "idle";
-}
 
 function mapCoreData(raw: unknown): SheetCoreData {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -130,7 +117,6 @@ function collectPortraitPaths(rows: readonly Record<string, unknown>[]): string[
 
 export function createSupabaseSheetRepository(
   campaignId: string,
-  options?: { hub?: RoomSyncHub },
 ): SheetRepository {
   const client = requireSupabase();
   const portraitBucket = client.storage.from("campaign-portraits");
@@ -139,7 +125,7 @@ export function createSupabaseSheetRepository(
     chunkSize: 50,
   });
   const events: SheetDiagnosticsEvent[] = [];
-  let activeHub: RoomSyncHub | null = options?.hub ?? null;
+  let activeChannel: ReturnType<typeof client.channel> | null = null;
   let realtimeStatus: SheetRealtimeStatus = "idle";
   let reconnectAttempts = 0;
 
@@ -351,9 +337,13 @@ export function createSupabaseSheetRepository(
         args,
       );
       const sheet = await hydrateOne(res.sheet as Record<string, unknown>);
-      if (visibility === "gm_only" && activeHub) {
-        void activeHub
-          .sendBroadcast("sheet_hidden", { sheetId })
+      if (visibility === "gm_only" && activeChannel) {
+        void activeChannel
+          .send({
+            type: "broadcast",
+            event: "sheet_hidden",
+            payload: { sheetId },
+          })
           .catch(() => {});
       }
       return {
@@ -414,13 +404,9 @@ export function createSupabaseSheetRepository(
 
     subscribe(handlers: SheetSubscribeHandlers) {
       let disposed = false;
+      let retryTimer: ReturnType<typeof setTimeout> | null = null;
       let catchUpTimer: ReturnType<typeof setTimeout> | null = null;
-      let lastSheetsDelRev: number | null = null;
-      const ownedHub = options?.hub ? null : createRoomSyncHub(campaignId);
-      const hub = options?.hub ?? ownedHub!;
-      activeHub = hub;
-      const campaignFilter = `campaign_id=eq.${campaignId}`;
-      const unsubscribers: Array<() => void> = [];
+      let currentChannel: ReturnType<typeof client.channel> | null = null;
 
       function setStatus(next: SheetRealtimeStatus) {
         if (realtimeStatus === next) return;
@@ -437,14 +423,48 @@ export function createSupabaseSheetRepository(
         }, CATCHUP_DEBOUNCE_MS);
       }
 
-      for (const event of ["INSERT", "UPDATE"] as const) {
-        unsubscribers.push(
-          hub.onPostgresChange(
+      function scheduleReconnect() {
+        if (disposed || retryTimer) return;
+        const base = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** reconnectAttempts);
+        reconnectAttempts++;
+        const jitter = base * (0.75 + Math.random() * 0.5);
+        setStatus("reconnecting");
+        recordEvent("realtime_reconnect_scheduled", {
+          attempt: reconnectAttempts,
+          delayMs: Math.round(jitter),
+        });
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          if (!disposed) mountChannel();
+        }, jitter);
+      }
+
+      function teardownChannel() {
+        if (currentChannel) {
+          const old = currentChannel;
+          currentChannel = null;
+          if (activeChannel === old) activeChannel = null;
+          void client.removeChannel(old);
+        }
+      }
+
+      function mountChannel() {
+        teardownChannel();
+        setStatus(reconnectAttempts > 0 ? "reconnecting" : "connecting");
+        const channel = client.channel(`sheets:${campaignId}`, {
+          config: { broadcast: { self: false } },
+        });
+        currentChannel = channel;
+        activeChannel = channel;
+
+        for (const event of ["INSERT", "UPDATE"] as const) {
+          channel.on(
+            "postgres_changes",
             {
               event,
               schema: "public",
               table: "campaign_sheets",
-              filter: campaignFilter,
+              filter: `campaign_id=eq.${campaignId}`,
             },
             (payload) => {
               const row = payload.new as Record<string, unknown> | null;
@@ -455,85 +475,92 @@ export function createSupabaseSheetRepository(
                 })
                 .catch((cause) => {
                   recordEvent("realtime_hydrate_error", {
-                    message:
-                      cause instanceof Error ? cause.message : String(cause),
+                    message: cause instanceof Error ? cause.message : String(cause),
                   });
                 });
             },
-          ),
-        );
-      }
+          );
+        }
 
-      unsubscribers.push(
-        hub.onPostgresChange(
-          {
-            event: "*",
-            schema: "public",
-            table: "room_delete_signals",
-            filter: campaignFilter,
-          },
+        channel.on(
+          "postgres_changes",
+          { event: "DELETE", schema: "public", table: "campaign_sheets" },
           (payload) => {
-            const row = payload.new as Record<string, unknown> | null;
-            if (!row) return;
-            const sheetsRev = Number(row.sheets_del_rev ?? 0);
-            const bumped =
-              lastSheetsDelRev === null
-                ? sheetsRev > 0
-                : sheetsRev > lastSheetsDelRev;
-            lastSheetsDelRev = sheetsRev;
-            if (bumped) {
-              scheduleCatchUp();
+            const deletedId = String(
+              (payload.old as Record<string, unknown> | null)?.id ?? "",
+            );
+            if (deletedId && handlers.hasLocalSheet(deletedId)) {
+              handlers.onSheetDelete(deletedId);
             }
           },
-        ),
-      );
+        );
 
-      unsubscribers.push(
-        hub.onBroadcast("sheet_hidden", (payload) => {
+        channel.on("broadcast", { event: "sheet_hidden" }, (packet) => {
           const sheetId = String(
-            (payload as Record<string, unknown> | null)?.sheetId ?? "",
+            (packet?.payload as Record<string, unknown> | null)?.sheetId ?? "",
           );
           if (!sheetId) return;
           recordEvent("sheet_hidden_received", { sheetId });
           handlers.onSheetHidden(sheetId);
-        }),
-      );
+        });
 
-      unsubscribers.push(
-        hub.onStatusChange((hubStatus) => {
-          if (disposed) return;
-          const mapped = mapHubStatusToSheetStatus(hubStatus);
-          if (mapped === "reconnecting") {
-            reconnectAttempts += 1;
-          } else if (mapped === "subscribed") {
+        channel.subscribe((status) => {
+          if (disposed || currentChannel !== channel) return;
+          if (status === "SUBSCRIBED") {
             reconnectAttempts = 0;
-          }
-          setStatus(mapped);
-        }),
-      );
-
-      unsubscribers.push(
-        hub.onReconnect(() => {
-          if (!disposed) {
+            setStatus("subscribed");
             scheduleCatchUp();
+          } else if (
+            status === "CHANNEL_ERROR" ||
+            status === "TIMED_OUT" ||
+            status === "CLOSED"
+          ) {
+            recordEvent("realtime_status", { status });
+            scheduleReconnect();
           }
-        }),
-      );
-
-      if (hub.getStatus() === "error" || hub.getStatus() === "offline") {
-        hub.retry();
+        });
       }
+
+      const onOnline = () => {
+        if (disposed) return;
+        if (realtimeStatus !== "subscribed") {
+          reconnectAttempts = 0;
+          mountChannel();
+        } else {
+          scheduleCatchUp();
+        }
+      };
+      const onOffline = () => {
+        if (!disposed) setStatus("offline");
+      };
+      const onVisibilityChange = () => {
+        if (!disposed && typeof document !== "undefined" && document.visibilityState === "visible") {
+          scheduleCatchUp();
+        }
+      };
+
+      if (typeof window !== "undefined") {
+        window.addEventListener("online", onOnline);
+        window.addEventListener("offline", onOffline);
+      }
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", onVisibilityChange);
+      }
+
+      mountChannel();
 
       return () => {
         disposed = true;
+        if (retryTimer) clearTimeout(retryTimer);
         if (catchUpTimer) clearTimeout(catchUpTimer);
-        if (activeHub === hub && ownedHub) {
-          activeHub = null;
+        if (typeof window !== "undefined") {
+          window.removeEventListener("online", onOnline);
+          window.removeEventListener("offline", onOffline);
         }
-        for (const unsubscribe of unsubscribers) {
-          unsubscribe();
+        if (typeof document !== "undefined") {
+          document.removeEventListener("visibilitychange", onVisibilityChange);
         }
-        ownedHub?.dispose();
+        teardownChannel();
         portraitUrlCache.clear();
       };
     },

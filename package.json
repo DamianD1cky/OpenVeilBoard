@@ -30,7 +30,6 @@
     "check": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "check:browser": "node scripts/verify-browser.mjs",
-    "check:mobile": "node scripts/verify-mobile.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 5188",
     "supabase:push:dry": "node scripts/supabase-push-management.mjs --dry-run",
     "supabase:push": "node scripts/supabase-push-management.mjs",

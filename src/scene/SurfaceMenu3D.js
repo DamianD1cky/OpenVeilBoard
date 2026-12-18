@@ -68,7 +68,6 @@ export class SurfaceMenu3D {
     };
     this.hoveredId = null;
     this.routeHidden = false;
-    this.suppressed = false;
     this.leftHit = null;
     this.rightHits = [];
     this.leftKey = "";
@@ -116,36 +115,10 @@ export class SurfaceMenu3D {
     this.frame();
   }
 
-  setSuppressed(suppressed) {
-    const next = Boolean(suppressed);
-    if (this.suppressed === next) return;
-    this.suppressed = next;
-    const mats = [this.left.material, this.right.material];
-    gsap.killTweensOf(mats);
-    if (next) {
-      this.hoveredId = null;
-      this.object.visible = false;
-      this.left.material.opacity = 0;
-      this.right.material.opacity = 0;
-    } else if (!this.routeHidden) {
-      this.object.visible = true;
-      this.left.material.opacity = 1;
-      this.right.material.opacity = 1;
-    }
-    this.ctx.app.invalidate?.();
-  }
-
   setRouteHidden(hidden) {
     const next = Boolean(hidden);
     if (this.routeHidden === next) return;
     this.routeHidden = next;
-    if (this.suppressed) {
-      this.hoveredId = null;
-      this.object.visible = false;
-      this.left.material.opacity = 0;
-      this.right.material.opacity = 0;
-      return;
-    }
     this.ctx.app.invalidate?.();
     const mats = [this.left.material, this.right.material];
     gsap.killTweensOf(mats);
@@ -348,7 +321,7 @@ export class SurfaceMenu3D {
   }
 
   itemAt(point) {
-    if (!point || this.suppressed || this.routeHidden || !this.object.visible) return null;
+    if (!point || this.routeHidden || !this.object.visible) return null;
     if (this.leftHit) {
       const hit = this.hitMesh(this.left, [this.leftHit], point);
       if (hit) return hit;
@@ -357,7 +330,7 @@ export class SurfaceMenu3D {
   }
 
   getWorldHitCenters() {
-    if (this.suppressed || this.routeHidden || !this.object.visible) return [];
+    if (this.routeHidden || !this.object.visible) return [];
     const results = [];
     const pushHits = (part, hits) => {
       const pos = part.mesh.position;
