@@ -1,4 +1,4 @@
-import { supabase } from "../../lib/supabase/client";
+import type { RoomSyncHub } from "../../data/roomSyncHub";
 import {
   sanitizeTerminalChatMessage,
   type TerminalChatMessage,
@@ -50,9 +50,19 @@ export interface TerminalChatChannelHandle {
 export function createTerminalChatChannel(options: {
   campaignId: string;
   demo: boolean;
+  hub?: RoomSyncHub | null;
+  enabled?: boolean;
   onMessage: (message: TerminalChatMessage) => void;
 }): TerminalChatChannelHandle {
-  const { campaignId, demo, onMessage } = options;
+  const { campaignId, demo, hub = null, enabled = true, onMessage } = options;
+  if (!enabled) {
+    return {
+      async send() {
+        return { ok: false, error: "当前台面模式未启用终端聊天频道。" };
+      },
+      dispose() {},
+    };
+  }
   const seenIds = new Set<string>(
     loadCachedTerminalChat(campaignId).map((item) => item.id),
   );
@@ -88,20 +98,11 @@ export function createTerminalChatChannel(options: {
   };
   window.addEventListener("storage", onStorage);
 
-  let realtimeChannel: ReturnType<NonNullable<typeof supabase>["channel"]> | null =
-    null;
-  let realtimeReady = false;
-  if (!demo && supabase) {
-    realtimeChannel = supabase.channel(`veilboard-chat:${campaignId}`, {
-      config: { broadcast: { self: false } },
+  let unsubscribeHub: (() => void) | null = null;
+  if (!demo && hub) {
+    unsubscribeHub = hub.onBroadcast("terminal_chat", (payload) => {
+      deliver(payload);
     });
-    realtimeChannel
-      .on("broadcast", { event: "terminal_chat" }, (packet) => {
-        deliver(packet?.payload);
-      })
-      .subscribe((status) => {
-        realtimeReady = status === "SUBSCRIBED";
-      });
   }
 
   return {
@@ -116,14 +117,10 @@ export function createTerminalChatChannel(options: {
       try {
         bc?.postMessage(sanitized);
       } catch {}
-      if (!demo && realtimeChannel) {
+      if (!demo && hub) {
         try {
-          const status = await realtimeChannel.send({
-            type: "broadcast",
-            event: "terminal_chat",
-            payload: sanitized,
-          });
-          if (status !== "ok" && realtimeReady) {
+          const status = await hub.sendBroadcast("terminal_chat", sanitized);
+          if (status !== "ok" && hub.getStatus() === "subscribed") {
             return { ok: false, error: "实时广播发送失败，请检查网络连接。" };
           }
         } catch (cause) {
@@ -144,8 +141,9 @@ export function createTerminalChatChannel(options: {
           bc.close();
         } catch {}
       }
-      if (realtimeChannel && supabase) {
-        void supabase.removeChannel(realtimeChannel);
+      if (unsubscribeHub) {
+        unsubscribeHub();
+        unsubscribeHub = null;
       }
     },
   };

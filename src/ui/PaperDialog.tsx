@@ -12,6 +12,7 @@ import {
   useDismissStackEntry,
   useHasDismissStackProvider,
 } from "./dismissStack";
+import { useViewportStage } from "./ViewportStageProvider";
 export interface IndentRect {
   left: number;
   top: number;
@@ -45,6 +46,7 @@ export function PaperDialog({
   const ref = useRef<HTMLDivElement>(null);
   const dismissId = useId();
   const hasDismissStack = useHasDismissStackProvider();
+  const { isMobileUi } = useViewportStage();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const [exiting, setExiting] = useState(false);
@@ -78,9 +80,11 @@ export function PaperDialog({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
     const node = ref.current!;
-    (
-      node.querySelector("input,button,select,textarea") as HTMLElement
-    )?.focus();
+    if (!isMobileUi) {
+      (
+        node.querySelector("input,button,select,textarea") as HTMLElement
+      )?.focus();
+    }
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !hasDismissStack) {
         e.preventDefault();
@@ -108,7 +112,7 @@ export function PaperDialog({
       document.removeEventListener("keydown", key);
       previous?.focus();
     };
-  }, [page, requestClose, hasDismissStack]);
+  }, [page, requestClose, hasDismissStack, isMobileUi]);
   if (page) {
     const stageStyle: CSSProperties = indentRect
       ? ({
@@ -122,8 +126,8 @@ export function PaperDialog({
           "--well-w": `${indentRect.well ? indentRect.well.width + 24 : 180}px`,
         } as CSSProperties)
       : ({
-          "--frame-safe-top": "24px",
-          "--well-h": "110px",
+          "--frame-safe-top": isMobileUi ? "8px" : "24px",
+          "--well-h": isMobileUi ? "0px" : "110px",
           "--well-w": "180px",
         } as CSSProperties);
     return (

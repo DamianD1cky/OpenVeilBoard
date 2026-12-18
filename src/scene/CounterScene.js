@@ -54,10 +54,34 @@ import {
 import { Opening } from "./Opening.js";
 import { DustField } from "./DustField.js";
 import { ensureWenKaiLoaded } from "../shared/fonts.js";
+import { recordTextureCopySecurityError } from "../lib/diagnosticsRegistry.ts";
+import { resolveSceneProfile } from "./webgpuLifecycle.ts";
 export class CounterScene {
-  static async create(root, callbacks) {
-    const app = await SceneApp.create(root, { dpr: [1, 2] });
-    const scene = new CounterScene(app, callbacks);
+  static async create(root, callbacks = {}, profile = resolveSceneProfile({ deviceClass: "desktop" })) {
+    const resolvedProfile = profile ?? resolveSceneProfile({ deviceClass: "desktop" });
+    let sceneRef = null;
+    const app = await SceneApp.create(root, {
+      dpr: [resolvedProfile.dprMin, resolvedProfile.dprMax],
+      renderer: {
+        powerPreference: resolvedProfile.powerPreference,
+        includeCopySrc: resolvedProfile.includeCopySrc,
+        onDeviceLost: (info) => {
+          if (sceneRef && !sceneRef.disposed) {
+            callbacks.onLost?.(info);
+          }
+        },
+        onUncapturedError: (error) => {
+          if (sceneRef && !sceneRef.disposed) {
+            callbacks.onUncapturedError?.(error);
+          }
+        },
+        onTextureCopySecurityError: () => {
+          recordTextureCopySecurityError();
+        },
+      },
+    });
+    const scene = new CounterScene(app, callbacks, resolvedProfile);
+    sceneRef = scene;
     try {
       await scene.init();
       return scene;
@@ -66,9 +90,11 @@ export class CounterScene {
       throw error;
     }
   }
-  constructor(app, callbacks) {
+  constructor(app, callbacks, profile = resolveSceneProfile({ deviceClass: "desktop" })) {
     this.app = app;
     this.callbacks = callbacks;
+    this.profile = profile ?? resolveSceneProfile({ deviceClass: "desktop" });
+    this.renderPaused = false;
     this.cleanups = [];
     this.indentListeners = new Set();
     this.layoutCam = new PerspectiveCamera(32, 1, 0.1, 80);
@@ -134,7 +160,8 @@ export class CounterScene {
     key.position.set(c.key.x, c.key.y, c.key.z);
     key.target = target;
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    const shadowSize = this.profile.shadowMapSize ?? 2048;
+    key.shadow.mapSize.set(shadowSize, shadowSize);
     Object.assign(key.shadow.camera, {
       near: 0.5,
       far: 40,
@@ -176,7 +203,7 @@ export class CounterScene {
         threshold: 0.95,
         smoothWidth: 0.01,
       },
-      samples: 4,
+      samples: this.profile.samples ?? 4,
     });
     this.counter = ctx.counterObject = new Counter(ctx);
     app.scene.add(this.counter.object);
@@ -193,8 +220,14 @@ export class CounterScene {
     app.scene.add(this.rope.object);
     this.clock = ctx.clock = new SurfaceClock3D(ctx);
     app.scene.add(this.clock.object);
+    if (this.profile.disableSurfaceClock) {
+      this.clock.setSuppressed(true);
+    }
     this.surfaceMenu = ctx.surfaceMenu = new SurfaceMenu3D(ctx);
     app.scene.add(this.surfaceMenu.object);
+    if (this.profile.deviceClass === "mobile") {
+      this.surfaceMenu.setSuppressed(true);
+    }
     this.eventClock = ctx.eventClock = new SurfaceEventClock3D(ctx);
     app.scene.add(this.eventClock.object);
     this.clockAtmosphere = ctx.clockAtmosphere = new ClockAtmosphere3D(ctx);
@@ -227,9 +260,9 @@ export class CounterScene {
     this.blur = { value: 0 };
     this.blurTarget = 0;
     const budget = createRenderBudget({
-      dprMin: c.scene.dprMin,
-      dprMax: c.scene.dprMax,
-      deviceDpr: devicePixelRatio,
+      dprMin: this.profile.dprMin ?? c.scene.dprMin,
+      dprMax: this.profile.dprMax ?? c.scene.dprMax,
+      deviceDpr: Math.min(devicePixelRatio, this.profile.dprMax ?? c.scene.dprMax),
     });
     const input = () => {
       noteRenderBudgetInput(budget);
@@ -255,8 +288,7 @@ export class CounterScene {
         if (next != null) app.setDpr(next);
       }),
     );
-    const visibility = () =>
-      app.setFrameloop(document.hidden ? "never" : "demand");
+    const visibility = () => this.syncFrameloop();
     document.addEventListener("visibilitychange", visibility);
     const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
     this.motionPreference = motionPreference;
@@ -266,7 +298,11 @@ export class CounterScene {
     );
     this.cleanups.push(() => motionPreference.removeEventListener("change", input));
     this.cleanups.push(
-      app.onFrame((_, dt) => this.clockAtmosphere?.frame(dt), -0.95),
+      app.onFrame((_, dt) => {
+        if (!this.profile.disableIdleAnimations) {
+          this.clockAtmosphere?.frame(dt);
+        }
+      }, -0.95),
     );
     this.cleanups.push(
       app.onFrame((_, dt) => this.updateViewCamera(dt), -0.9),
@@ -306,9 +342,6 @@ export class CounterScene {
     ]);
     // Re-apply after async gobo texture load so pattern & softness take effect on Flora 11
     this.applyLightingRig(computeLightingRig(this.lightingState));
-    app.renderer.device.lost.then(() => {
-      if (!this.disposed) this.callbacks.onLost?.();
-    });
     visibility();
     app.start();
     const warmPipelines = setTimeout(() => {
@@ -502,8 +535,12 @@ export class CounterScene {
     if (this.field?.object) this.field.object.visible = !next;
     if (this.pins?.object) this.pins.object.visible = !next;
     if (this.rope?.object) this.rope.object.visible = !next;
-    if (this.clock?.object) this.clock.object.visible = !next;
-    if (this.surfaceMenu?.object) this.surfaceMenu.object.visible = !next;
+    if (this.clock?.object) {
+      this.clock.object.visible = !next && !this.clock.suppressed;
+    }
+    if (this.surfaceMenu?.object) {
+      this.surfaceMenu.object.visible = !next && !this.surfaceMenu.suppressed;
+    }
     if (this.eventClock?.object) {
       if (next) {
         this.eventClock.object.visible = false;
@@ -532,7 +569,7 @@ export class CounterScene {
       this.app.canvas.style.visibility = "";
       this.app.canvas.style.pointerEvents = next ? "none" : "";
     }
-    this.app.setFrameloop(document.hidden ? "never" : "demand");
+    this.syncFrameloop();
     this.emitIndentRect();
     if (!next && this._deferredSnapshot) {
       const pending = this._deferredSnapshot;
@@ -547,6 +584,57 @@ export class CounterScene {
   }
   setSuspended(suspended) {
     this.setTerminalOsMode(suspended);
+  }
+  syncFrameloop() {
+    if (this.disposed) return;
+    const shouldStop = Boolean(document.hidden || this.renderPaused);
+    this.app.setFrameloop(shouldStop ? "never" : "demand");
+    if (!shouldStop) {
+      this.app.invalidate();
+    }
+  }
+  setRenderPaused(paused) {
+    const next = Boolean(paused);
+    if (this.renderPaused === next) return;
+    this.renderPaused = next;
+    this.syncFrameloop();
+  }
+  setSurfaceMenuSuppressed(suppressed) {
+    this.surfaceMenu?.setSuppressed?.(Boolean(suppressed));
+    this.app.invalidate();
+  }
+  setPullRingAnchorCss(anchor) {
+    this.mapProjection?.setPullRingAnchorCss?.(anchor);
+    this.app.invalidate();
+  }
+  setCanDragNotes(canDrag) {
+    this.field?.setCanDragNotes?.(Boolean(canDrag));
+  }
+  getViewCameraState() {
+    return {
+      zoom: this.viewCam.targetZoom,
+      panX: this.viewCam.targetPanX,
+      panZ: this.viewCam.targetPanZ,
+      focusedNoteId: this.viewCam.focusedNoteId,
+    };
+  }
+  restoreViewCameraState(saved) {
+    if (!saved) return;
+    const vc = this.viewCam;
+    const zoom = Math.max(1, Math.min(2.4, Number(saved.zoom) || 1));
+    const clamped = this.clampViewPan(
+      Number(saved.panX) || 0,
+      Number(saved.panZ) || 0,
+      zoom,
+    );
+    vc.targetZoom = zoom;
+    vc.zoom = zoom;
+    vc.targetPanX = clamped.x;
+    vc.panX = clamped.x;
+    vc.targetPanZ = clamped.z;
+    vc.panZ = clamped.z;
+    vc.focusedNoteId = saved.focusedNoteId ?? null;
+    this.app.invalidate();
   }
   setNoteProjection(state) {
     this.projection?.setState(state);
@@ -722,21 +810,27 @@ export class CounterScene {
     ctx.post.bloomSettings.strength = rig.post.bloomStrength;
     if (ctx.post.bloom) ctx.post.bloom.strength = rig.post.bloomStrength;
     const isTerminal = Boolean(this.counter?.theme?.tray?.terminalMode);
+    const suppressIdle = Boolean(this.profile?.disableIdleAnimations);
     if (ctx.gobo) {
       c.gobo.pattern = isTerminal ? "none" : rig.gobo.pattern;
       c.gobo.enabled = isTerminal ? false : rig.gobo.enabled;
       c.gobo.opacity = isTerminal ? 0 : rig.gobo.opacity;
       c.gobo.downOpacity = isTerminal ? 0 : rig.gobo.downOpacity;
       c.gobo.soft = rig.gobo.soft;
-      c.gobo.sway = isTerminal ? 0 : rig.gobo.sway;
+      c.gobo.sway = isTerminal || suppressIdle ? 0 : rig.gobo.sway;
       c.gobo.speed = rig.gobo.speed;
       c.gobo.color = rig.gobo.color;
       ctx.gobo.setPattern(c.gobo.pattern);
-      ctx.gobo.setClouds(isTerminal ? false : rig.gobo.clouds, rig.gobo.cloudDepth);
+      ctx.gobo.setClouds(
+        isTerminal || suppressIdle ? false : rig.gobo.clouds,
+        suppressIdle ? 0 : rig.gobo.cloudDepth,
+      );
       ctx.gobo.configure(c, app.size);
     }
-    this.dust?.setOptions(isTerminal ? { ...rig.dust, enabled: false } : rig.dust);
-    if (!isTerminal) {
+    this.dust?.setOptions(
+      isTerminal || suppressIdle ? { ...rig.dust, enabled: false } : rig.dust,
+    );
+    if (!isTerminal && !suppressIdle) {
       this.clockAtmosphere?.applyLightingToScene?.();
     }
     app.invalidate();
@@ -864,7 +958,13 @@ export class CounterScene {
     this.app.invalidate();
   }
   captureDiceSnapshot() {
-    if (this.disposed || !this.app?.canvas) return Promise.resolve(null);
+    if (
+      this.disposed ||
+      !this.app?.canvas ||
+      this.profile?.skipDiceSnapshotReadback
+    ) {
+      return Promise.resolve(null);
+    }
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         if (this.pendingSnapshot?.resolve === done) {
@@ -1085,6 +1185,10 @@ export class CounterScene {
     this.app.invalidate();
   }
   setClockAtmosphere(config) {
+    if (this.profile?.disableIdleAnimations) {
+      this.clockAtmosphere?.setState?.({ ...(config ?? {}), enabled: false });
+      return;
+    }
     this.clockAtmosphere?.setState(config);
     this.app.invalidate();
   }
@@ -1296,8 +1400,10 @@ export class CounterScene {
     this.app.invalidate();
   }
   needsNextFrame() {
+    if (this.renderPaused) return false;
     const gobo = this.ctx.gobo;
     const reduced = this.motionPreference?.matches;
+    const suppressIdle = Boolean(this.profile?.disableIdleAnimations);
     const view = this.viewCam;
     const clock = this.eventClock;
     if (this.terminalOsMode) {
@@ -1314,9 +1420,16 @@ export class CounterScene {
             ),
       );
     }
-    if (!reduced && (this.dust?.object.visible || gobo.cloudsEnabled ||
-      (gobo.controls?.enabled && gobo.pattern === "flora" && gobo.controls.sway > 0) ||
-      this.clockAtmosphere?.isAnimating?.())) return true;
+    if (
+      !reduced &&
+      !suppressIdle &&
+      (this.dust?.object.visible ||
+        gobo.cloudsEnabled ||
+        (gobo.controls?.enabled && gobo.pattern === "flora" && gobo.controls.sway > 0) ||
+        this.clockAtmosphere?.isAnimating?.())
+    ) {
+      return true;
+    }
     if ((this.ctx.post.ambientEligible && !this.ctx.post.ambientReady) ||
       Math.abs(gobo.cloudStrength - Number(gobo.cloudsEnabled)) > 0.002 ||
       this.blur.value !== this.blurTarget || this.opening?.active || this.pendingSnapshot ||
@@ -1324,7 +1437,7 @@ export class CounterScene {
       this.field.downState || this.rope.active.size || this.rope.snapping.size ||
       this.dice.state === "rolling" || this.dice.exiting.size ||
       this.mapProjection?.isAnimating?.() ||
-      (clock.clock && !clock.routeHidden && clock.clock.segments - clock.clock.value === 1)) return true;
+      (!suppressIdle && clock.clock && !clock.routeHidden && clock.clock.segments - clock.clock.value === 1)) return true;
     for (const card of this.field.cards.values()) {
       if (card.hasMotion) return true;
     }
@@ -1387,6 +1500,8 @@ export class CounterScene {
     return {
       frame: this.app.frame,
       frameloop: this.app.frameloop,
+      renderPaused: this.renderPaused,
+      profile: this.profile.deviceClass,
       render: { ...this.app.renderer.info, samples: this.ctx.post.beauty.samples, blur: this.ctx.post.viewerProgress,
         ambient: this.ctx.post.ambientReady, ambientStatus: this.ctx.post.ambientStatus,
         interactionCoverage: this.ctx.post.interactionCoverage,
@@ -1641,6 +1756,7 @@ export class CounterScene {
   bindMapProjectionInput() {
     const canvas = this.app?.canvas;
     if (!canvas) return;
+    if (this.profile?.disablePullRingCanvasInteraction) return;
     const isPullScreenMounted = () =>
       Boolean(
         !this.terminalOsMode &&
@@ -1911,6 +2027,23 @@ export class CounterScene {
       event.stopImmediatePropagation();
       this.mapInputHandler({ type: "contextmenu", event, uv });
     };
+    const onPointerCancel = (event) => {
+      if (this.pullBarDragging) {
+        this.pullBarDragging = false;
+        this.pullBarHovered = false;
+        canvas.style.cursor = "";
+        this.mapProjection?.setPullBarHovered?.(false);
+        this.setMapProjection({
+          active: Boolean(this.pullBarStartActive),
+          peek: Boolean(this.pullBarStartPeek),
+          immediate: true,
+        });
+        return;
+      }
+      if (!this.mapPointerActive) return;
+      this.mapPointerActive = false;
+      dispatch("pointercancel", event, true);
+    };
     canvas.addEventListener("pointerdown", onPointerDown, true);
     canvas.addEventListener("pointermove", onCanvasPointerMove, true);
     canvas.addEventListener("wheel", onWheel, { passive: false, capture: true });
@@ -1918,7 +2051,7 @@ export class CounterScene {
     canvas.addEventListener("contextmenu", onContextMenu, true);
     window.addEventListener("pointermove", onWindowPointerMove);
     window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
     this.cleanups.push(() => {
       canvas.removeEventListener("pointerdown", onPointerDown, true);
       canvas.removeEventListener("pointermove", onCanvasPointerMove, true);
@@ -1927,7 +2060,7 @@ export class CounterScene {
       canvas.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("pointermove", onWindowPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
     });
   }
 }

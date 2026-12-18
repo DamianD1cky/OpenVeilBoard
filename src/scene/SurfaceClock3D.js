@@ -111,19 +111,57 @@ export class SurfaceClock3D {
     this.hovered = false;
     this.hoveredPart = null;
     this.routeHidden = false;
+    this.suppressed = false;
     this.musicState = { playing: true, muted: false, active: false };
     this.clockHit = null;
     this.musicHit = null;
     this.drawKey = "";
     this.timer = setInterval(() => {
-      if (this.clock && !this.routeHidden) this.frame();
+      if (this.clock && !this.routeHidden && !this.suppressed) this.frame();
     }, 1000);
     this.off = ctx.app.onFrame(() => this.frame());
+  }
+  setSuppressed(suppressed) {
+    const next = Boolean(suppressed);
+    if (this.suppressed === next) return;
+    this.suppressed = next;
+    const mat = this.stamp.material;
+    gsap.killTweensOf(mat);
+    if (next) {
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      this.hovered = false;
+      this.hoveredPart = null;
+      this.object.visible = false;
+      mat.opacity = 0;
+    } else {
+      if (!this.timer) {
+        this.timer = setInterval(() => {
+          if (this.clock && !this.routeHidden && !this.suppressed) this.frame();
+        }, 1000);
+      }
+      if (!this.routeHidden) {
+        this.object.visible = true;
+        mat.opacity = 1;
+        this.dirty = true;
+        this.frame();
+      }
+    }
+    this.ctx.app.invalidate?.();
   }
   setRouteHidden(hidden) {
     const next = Boolean(hidden);
     if (this.routeHidden === next) return;
     this.routeHidden = next;
+    if (this.suppressed) {
+      this.hovered = false;
+      this.hoveredPart = null;
+      this.object.visible = false;
+      this.stamp.material.opacity = 0;
+      return;
+    }
     const mat = this.stamp.material;
     gsap.killTweensOf(mat);
     if (next) {
@@ -343,6 +381,7 @@ export class SurfaceClock3D {
     return true;
   }
   frame() {
+    if (this.suppressed) return;
     const { layout, floorY } = this.ctx.counter.get();
     if (!layout) return;
     const narrow = (this.ctx.app.size?.width ?? 1280) < 920;
@@ -385,7 +424,7 @@ export class SurfaceClock3D {
     }
   }
   hitAt(point) {
-    if (!point || this.routeHidden || !this.object.visible) return null;
+    if (!point || this.suppressed || this.routeHidden || !this.object.visible) return null;
     const p = this.object.position;
     const s = this.object.scale.x || 1;
     const halfZ = this.stamp.height * s * 1.15;
