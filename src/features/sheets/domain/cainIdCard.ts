@@ -112,6 +112,21 @@ const CAIN_TIER_COLORS: readonly [string, string][] = [
   ["#ce94ff", "#622581"],
 ] as const;
 
+export const CAIN_OBSIDIAN_SUBSTRATE_LAYOUT = {
+  frameLeft: 36,
+  frameRight: 964,
+  dividerX: 462,
+  zhX: 514,
+  zhFontSize: 82,
+  zhFirstY: 232,
+  zhSecondY: 330,
+  romanAnchor: "end",
+  romanX: 942,
+  romanY: 338,
+  romanFontSize: 220,
+  romanLetterSpacing: -8,
+} as const;
+
 export const CAIN_OBSIDIAN_PLATES: Readonly<
   Record<CainBlasphemyId, CainObsidianPlateSpec>
 > = {
@@ -238,40 +253,40 @@ export const CAIN_OBSIDIAN_PLATES: Readonly<
   tongue: {
     accent: "#ef1f28",
     ar: 820 / 900,
-    h: "84.5%",
+    h: "76%",
     top: "auto",
     bottom: "-1.5%",
-    right: "1%",
+    right: "0.5%",
     darkRelief: false,
     mirrorX: false,
   },
   track: {
     accent: "#f59b14",
     ar: 771 / 900,
-    h: "83.5%",
+    h: "78%",
     top: "auto",
     bottom: "-1.5%",
-    right: "3.5%",
+    right: "2%",
     darkRelief: false,
     mirrorX: false,
   },
   wire: {
     accent: "#2780ff",
     ar: 817 / 900,
-    h: "84%",
+    h: "77%",
     top: "auto",
     bottom: "-1%",
-    right: "2.2%",
+    right: "1.2%",
     darkRelief: true,
     mirrorX: false,
   },
   mother: {
     accent: "#a642f5",
     ar: 862 / 900,
-    h: "82.5%",
+    h: "75%",
     top: "auto",
     bottom: "-1.5%",
-    right: "0.8%",
+    right: "0.5%",
     darkRelief: false,
     mirrorX: false,
   },
