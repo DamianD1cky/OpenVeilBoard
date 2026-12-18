@@ -891,8 +891,12 @@ export function TacticalMapView({
       await store.importLocalMap(file, null, "我的地图");
       setImporting(false);
       setLibraryOpen(false);
-    } catch {
-      setUploadError("地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）");
+    } catch (err) {
+      setUploadError(
+        err instanceof Error && err.message
+          ? err.message
+          : "地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）",
+      );
     }
   };
 
@@ -909,9 +913,24 @@ export function TacticalMapView({
       setPendingGmFile(null);
       setImporting(false);
       setLibraryOpen(false);
-    } catch {
-      setUploadError("地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）");
+    } catch (err) {
+      setUploadError(
+        err instanceof Error && err.message
+          ? err.message
+          : "地图图片读取失败，请检查文件格式（支持 PNG / JPG / WebP）",
+      );
     }
+  };
+
+  const handleExportMapBackup = () => {
+    const json = store.exportBackupJson();
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `veilboard-maps-${campaignId}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   };
 
   const activeScreenRect = useMemo(() => {
@@ -1079,6 +1098,17 @@ export function TacticalMapView({
       }}
     >
       {fallbackProjected2d && <div className="tmap-proj-optics" aria-hidden="true" />}
+      {snap.storageError && (
+        <div className="tmap-calibration-strip" role="alert" aria-live="assertive">
+          <span>{snap.storageError}</span>
+          <button type="button" className="tmap-pill" onClick={handleExportMapBackup}>
+            导出 JSON 备份
+          </button>
+          <button type="button" className="tmap-pill" onClick={() => store.clearStorageError()}>
+            关闭
+          </button>
+        </div>
+      )}
       {tool === "grid-calibrate" && scene && isGm && (
         <div className="tmap-calibration-strip" aria-label="两点定格">
           <span aria-live="polite">

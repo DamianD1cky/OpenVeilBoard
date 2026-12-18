@@ -456,6 +456,18 @@ export function createSupabaseSheetRepository(
         });
         currentChannel = channel;
         activeChannel = channel;
+        let lastSheetsDelRev = -1;
+        const handleSheetDeleteSignal = (payload: any) => {
+          const row = (payload?.new ?? null) as Record<string, unknown> | null;
+          const sheetsRev = Number(row?.sheets_del_rev ?? 0);
+          if (sheetsRev > lastSheetsDelRev && sheetsRev > 0) {
+            lastSheetsDelRev = sheetsRev;
+            recordEvent("sheets_delete_signal", { sheetsRev });
+            scheduleCatchUp();
+          } else if (sheetsRev > lastSheetsDelRev) {
+            lastSheetsDelRev = sheetsRev;
+          }
+        };
 
         for (const event of ["INSERT", "UPDATE"] as const) {
           channel.on(
@@ -480,20 +492,17 @@ export function createSupabaseSheetRepository(
                 });
             },
           );
+          channel.on(
+            "postgres_changes",
+            {
+              event,
+              schema: "public",
+              table: "room_delete_signals",
+              filter: `campaign_id=eq.${campaignId}`,
+            },
+            handleSheetDeleteSignal,
+          );
         }
-
-        channel.on(
-          "postgres_changes",
-          { event: "DELETE", schema: "public", table: "campaign_sheets" },
-          (payload) => {
-            const deletedId = String(
-              (payload.old as Record<string, unknown> | null)?.id ?? "",
-            );
-            if (deletedId && handlers.hasLocalSheet(deletedId)) {
-              handlers.onSheetDelete(deletedId);
-            }
-          },
-        );
 
         channel.on("broadcast", { event: "sheet_hidden" }, (packet) => {
           const sheetId = String(

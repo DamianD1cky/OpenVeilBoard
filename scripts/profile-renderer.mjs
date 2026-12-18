@@ -333,6 +333,7 @@ async function profile() {
     await Promise.all(probe.pending);
     const stats = window.__veilboardDiagnostics();
     const canvas = document.querySelector("#scene-root canvas");
+    const renderInfo = stats?.render ?? {};
     const labels = Object.create(null);
     for (const frame of probe.frames) {
       for (const label of frame.labels) labels[label] = (labels[label] ?? 0) + 1;
@@ -343,6 +344,16 @@ async function profile() {
     return {
       adapter: probe.adapter,
       drawingBuffer: [canvas.width, canvas.height],
+      samples: renderInfo.samples ?? null,
+      activeTextureBytes: renderInfo.activeTextureBytes ?? null,
+      peakTextureBytes: renderInfo.peakTextureBytes ?? null,
+      bufferCount: renderInfo.bufferCount ?? null,
+      bindGroupCount: renderInfo.bindGroupCount ?? null,
+      lastSubmitPasses: renderInfo.lastSubmitPasses ?? null,
+      localHitCount: renderInfo.localHitCount ?? null,
+      localFallbackCount: renderInfo.localFallbackCount ?? null,
+      lastLocalFallbackReason: renderInfo.lastLocalFallbackReason ?? null,
+      activeNoteLoopCount: renderInfo.activeNoteLoopCount ?? null,
       submits: probe.frames.length,
       submitsPerSecond: probe.frames.length / seconds,
       averagePassesPerSubmit: average(probe.frames.map((frame) => frame.labels.length)),

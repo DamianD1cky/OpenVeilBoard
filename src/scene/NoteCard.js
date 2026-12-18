@@ -74,9 +74,20 @@ export class NoteCard {
     this.pulseUntil = 0;
     this.archiving = false;
     this.swept = false;
+    this.off = null;
     this.update(note, width);
     ctx.pinBatch.add(this);
-    this.off = ctx.app.onFrame((_, dt) => this.frame(dt), -0.6);
+    this.ensureFrameLoop();
+  }
+  ensureFrameLoop() {
+    if (this.disposed || this.off) return;
+    this.off = this.ctx.app.onFrame((_, dt) => this.frame(dt), -0.6);
+  }
+  detachFrameLoop() {
+    if (!this.off) return;
+    const off = this.off;
+    this.off = null;
+    off();
   }
   update(note, width = this.width) {
     const aspect = cardAspect(note);
@@ -90,8 +101,8 @@ export class NoteCard {
       this.height = width / aspect;
       this.aspect = aspect;
       this.rig = createPolaroidRig(this.width, this.height, {
-        segmentsX: 10,
-        segmentsY: 12,
+        segmentsX: 4,
+        segmentsY: 5,
       });
       this.mesh.geometry = this.rig.geometry;
       this.mesh.add(this.rig.root);
@@ -129,13 +140,16 @@ export class NoteCard {
     ]);
     if (key !== this.textureKey) {
       this.textureKey = key;
-      this.texture?.dispose();
       const texOpts = {
         activeClockCapId: this.activeClockCapId,
         terminalMode,
         terminalPalette,
       };
-      this.texture = createNoteTexture(note, null, texOpts);
+      const prevTexture = this.texture;
+      this.texture = createNoteTexture(note, null, texOpts, prevTexture);
+      if (prevTexture && prevTexture !== this.texture) {
+        prevTexture.dispose();
+      }
       this.material.map = this.texture;
       this.material.roughnessMap = terminalMode ? null : noteRoughnessMap(note, false);
       const isPolaroid = note.cardStyle === "polaroid";
@@ -168,8 +182,11 @@ export class NoteCard {
         image.crossOrigin = "anonymous";
         image.onload = () => {
           if (this.disposed || token !== this.imageToken) return;
-          this.texture.dispose();
-          this.texture = createNoteTexture(note, image, texOpts);
+          const prevImgTex = this.texture;
+          this.texture = createNoteTexture(note, image, texOpts, prevImgTex);
+          if (prevImgTex && prevImgTex !== this.texture) {
+            prevImgTex.dispose();
+          }
           this.material.map = this.texture;
           if (terminalMode) {
             this.material.emissiveMap = this.texture;
@@ -186,6 +203,9 @@ export class NoteCard {
     }
     if (!this.burningAway) {
       this.burnActive = this.burnHooks.update(note, aspect);
+      if (this.burnActive === 2) {
+        this.ensureFrameLoop();
+      }
     }
     this.material.alphaTest = this.burnActive || this.burningAway || isIdCard ? 0.08 : 0;
     this.note = note;
@@ -259,6 +279,7 @@ export class NoteCard {
     if (!this.simulation) return;
     this.simulation.sleeping = false;
     this.simulation.quietTime = 0;
+    this.ensureFrameLoop();
   }
   resetWiggle() {
     this.object.updateMatrixWorld(true);
@@ -269,6 +290,7 @@ export class NoteCard {
       this.simulation.quietTime = 0;
       this.simulation.sleeping = false;
     }
+    this.ensureFrameLoop();
   }
   setHover(on) {
     if (this.hovered === on) return;
@@ -299,6 +321,7 @@ export class NoteCard {
     if (this.pinHovered === hovered && this.pinSelected === selected) return;
     this.pinHovered = hovered;
     this.pinSelected = selected;
+    this.ensureFrameLoop();
     this.wakeLinks();
   }
   pinHitTest(point, radius = 0.045) {
@@ -583,6 +606,9 @@ export class NoteCard {
     this.hasMotion = settling || this.burnActive === 2 || this.burningAway ||
       this.printing || this.dragging || (this.pinSelected && this.pin.visible) ||
       now < this.pulseUntil || Boolean(simulation && !simulation.sleeping);
+    if (!this.hasMotion && !this.ctx.clockAtmosphere?.frameState?.active) {
+      this.detachFrameLoop();
+    }
   }
   anchor() {
     const pos = this.pin.getWorldPosition(new Vector3());
@@ -825,6 +851,7 @@ export class NoteCard {
   returnToDesk(exitX, done) {
     this.printing = true;
     this.archiving = true;
+    this.ensureFrameLoop();
     gsap.killTweensOf(this.object.position);
     gsap.killTweensOf(this.object.scale);
     gsap.to(this.object.position, {
@@ -888,6 +915,7 @@ export class NoteCard {
     this.wakeLinks();
     this.printing = true;
     this.archiving = true;
+    this.ensureFrameLoop();
     const fit = fitScaleInWell(zone, this.width, this.height);
     const { floorY } = this.ctx.counter.get();
     const targetZ = zone.z + wellSeatOffsetZ(zone);
@@ -968,7 +996,7 @@ export class NoteCard {
   }
   dispose() {
     this.disposed = true;
-    this.off();
+    this.detachFrameLoop();
     if (this.burnAnim) gsap.killTweensOf(this.burnAnim);
     if (this.exitWellAnim) gsap.killTweensOf(this.exitWellAnim);
     if (this.glideAnim) gsap.killTweensOf(this.glideAnim);

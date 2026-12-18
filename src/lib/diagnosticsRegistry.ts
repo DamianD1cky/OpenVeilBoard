@@ -32,15 +32,40 @@ export interface RpcErrorSnapshot {
   at: string;
 }
 
+export interface BoardSyncDiagnosticsSlice {
+  campaignId: string;
+  fullReloadCount: number;
+  singleNoteUpsertCount: number;
+  deleteSignalRev: { notes: number; links: number };
+  moveRpcCount: number;
+  moveRpcFallbackActive: boolean;
+  signedUrlCache: Record<string, unknown>;
+  mediaCache: Record<string, unknown>;
+}
+
+export interface LocalStorageHealthDiagnosticsSlice {
+  campaignId: string;
+  idbAvailable: boolean;
+  quotaExceeded: boolean;
+  hydrating: boolean;
+  sceneCount: number;
+  idbBlobCount: number;
+  lastError: string | null;
+}
+
 export type SheetsDiagnosticsProvider = () => Record<string, unknown> | null;
 export type ThemeDiagnosticsProvider = () => ThemeDiagnosticsSlice | null;
 export type SurfaceDiagnosticsProvider = () => SurfaceDiagnosticsSlice | null;
 export type BlueprintDiagnosticsProvider = () => BlueprintDiagnosticsSlice | null;
+export type BoardSyncDiagnosticsProvider = () => BoardSyncDiagnosticsSlice | null;
+export type LocalStorageHealthDiagnosticsProvider = () => LocalStorageHealthDiagnosticsSlice | null;
 
 let sheetsProvider: SheetsDiagnosticsProvider | null = null;
 let themeProvider: ThemeDiagnosticsProvider | null = null;
 let surfaceProvider: SurfaceDiagnosticsProvider | null = null;
 let blueprintProvider: BlueprintDiagnosticsProvider | null = null;
+let boardSyncProvider: BoardSyncDiagnosticsProvider | null = null;
+let localStorageHealthProvider: LocalStorageHealthDiagnosticsProvider | null = null;
 let lastRpcError: RpcErrorSnapshot | null = null;
 
 export function registerSheetsDiagnostics(
@@ -87,6 +112,28 @@ export function registerBlueprintDiagnostics(
   };
 }
 
+export function registerBoardSyncDiagnostics(
+  provider: BoardSyncDiagnosticsProvider | null,
+): () => void {
+  boardSyncProvider = provider;
+  return () => {
+    if (boardSyncProvider === provider) {
+      boardSyncProvider = null;
+    }
+  };
+}
+
+export function registerLocalStorageHealthDiagnostics(
+  provider: LocalStorageHealthDiagnosticsProvider | null,
+): () => void {
+  localStorageHealthProvider = provider;
+  return () => {
+    if (localStorageHealthProvider === provider) {
+      localStorageHealthProvider = null;
+    }
+  };
+}
+
 export function recordLastRpcError(error: RpcErrorSnapshot | null): void {
   lastRpcError = error;
 }
@@ -97,6 +144,8 @@ export function readRegisteredDiagnostics(): {
   surfaceMode: "physical" | "terminal" | null;
   surfaceModeSource: "db" | "fallback" | "demo" | null;
   blueprint: BlueprintDiagnosticsSlice | null;
+  boardSync: BoardSyncDiagnosticsSlice | null;
+  localStorageHealth: LocalStorageHealthDiagnosticsSlice | null;
   lastRpcError: RpcErrorSnapshot | null;
 } {
   const surface = surfaceProvider ? surfaceProvider() : null;
@@ -106,6 +155,8 @@ export function readRegisteredDiagnostics(): {
     surfaceMode: surface?.surfaceMode ?? null,
     surfaceModeSource: surface?.surfaceModeSource ?? null,
     blueprint: blueprintProvider ? blueprintProvider() : null,
+    boardSync: boardSyncProvider ? boardSyncProvider() : null,
+    localStorageHealth: localStorageHealthProvider ? localStorageHealthProvider() : null,
     lastRpcError,
   };
 }

@@ -12,6 +12,12 @@ import { Group } from "../src/engine/core.js";
 import { decodeBakedPMREM, packBakedPMREM } from "../src/engine/bakedPMREM.js";
 import { PinBatch } from "../src/scene/PinBatch.js";
 import { RopeLinkLayer } from "../src/scene/RopeLinkLayer.js";
+import { resolveDefaultSamples } from "../src/scene/post.js";
+import { NOTE_TEXTURE_MAX_MIP_LEVELS, createNoteTexture } from "../src/features/polaroids/noteTexture.js";
+import { IDB_BLOB_PREFIX, createTacticalMapStore } from "../src/features/map/mapStore.ts";
+import { LocalBlobStoreError } from "../src/data/localBlobStore.ts";
+import { MapCanvasEngine } from "../src/features/map/MapCanvasEngine.ts";
+import { readRegisteredDiagnostics } from "../src/lib/diagnosticsRegistry.ts";
 
 test("render cache invalidates for transforms, burn uniforms and texture edits", () => {
   const inputs = new RenderInputs();
@@ -96,6 +102,291 @@ test("demand frame loop coalesces wakes and stops when idle or hidden", (context
   assert.equal(queued.size, 0);
   app.setFrameloop("demand");
   assert.equal(queued.size, 1);
+});
+
+test("ScenePost defaults to samples=1 across all resolutions with ?msaa=4 debug override", () => {
+  assert.equal(resolveDefaultSamples(""), 1);
+  assert.equal(resolveDefaultSamples("?demo=1"), 1);
+  assert.equal(resolveDefaultSamples("?msaa=4"), 4);
+  assert.equal(resolveDefaultSamples("?demo=1&msaa=4"), 4);
+  assert.equal(NOTE_TEXTURE_MAX_MIP_LEVELS, 4);
+});
+
+test("createNoteTexture reuses existing CanvasTexture in-place when dimensions match", (context) => {
+  const prevDocument = globalThis.document;
+  const createdCanvases = [];
+  context.after(() => {
+    globalThis.document = prevDocument;
+  });
+  const noopCtx = new Proxy(
+    {
+      measureText: (text) => ({ width: String(text).length * 8 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      save() {},
+      restore() {},
+      clearRect() {},
+      fillRect() {},
+      strokeRect() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      quadraticCurveTo() {},
+      bezierCurveTo() {},
+      rect() {},
+      clip() {},
+      fill() {},
+      stroke() {},
+      fillText() {},
+      strokeText() {},
+      translate() {},
+      rotate() {},
+      scale() {},
+      setTransform() {},
+      setLineDash() {},
+      drawImage() {},
+    },
+    { get: (target, prop) => (prop in target ? target[prop] : () => {}) },
+  );
+  globalThis.document = {
+    createElement(tag) {
+      assert.equal(tag, "canvas");
+      const canvas = { width: 0, height: 0, getContext: () => noopCtx };
+      createdCanvases.push(canvas);
+      return canvas;
+    },
+  };
+
+  const note = {
+    id: "n-1",
+    title: "线索一",
+    body: "初始正文",
+    cardStyle: "note",
+    color: "#f2e5bc",
+    capabilities: [],
+  };
+  const tex1 = createNoteTexture(note, null, { photo: false });
+  const canvasCountAfterFirst = createdCanvases.length;
+  assert.equal(tex1.maxMipLevels, NOTE_TEXTURE_MAX_MIP_LEVELS);
+
+  const tex2 = createNoteTexture({ ...note, body: "更新后的正文" }, null, { photo: false }, tex1);
+  assert.equal(tex2, tex1, "同尺寸重绘应原位复用 CanvasTexture 实例");
+  assert.equal(tex2.image, tex1.image, "同尺寸重绘应复用同一 canvas");
+  assert.equal(createdCanvases.length, canvasCountAfterFirst, "不应新分配离屏 canvas");
+});
+
+test("MapCanvasEngine runs event-driven rAF with zero idle frames", (context) => {
+  const queued = new Map();
+  let nextId = 0;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  const prevResizeObserver = globalThis.ResizeObserver;
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  context.after(() => {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+    globalThis.ResizeObserver = prevResizeObserver;
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+  });
+
+  globalThis.requestAnimationFrame = (cb) => {
+    queued.set(++nextId, cb);
+    return nextId;
+  };
+  globalThis.cancelAnimationFrame = (id) => queued.delete(id);
+  globalThis.ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  globalThis.window = {
+    devicePixelRatio: 1,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const stubCtx = new Proxy(
+    {
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      measureText: () => ({ width: 20 }),
+    },
+    { get: (target, prop) => (prop in target ? target[prop] : () => {}) },
+  );
+  const makeCanvas = () => ({
+    width: 800,
+    height: 600,
+    getBoundingClientRect: () => ({ width: 800, height: 600, left: 0, top: 0 }),
+    getContext: () => stubCtx,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  globalThis.document = { createElement: () => makeCanvas() };
+
+  const engine = new MapCanvasEngine(makeCanvas(), {
+    onSelectIds() {},
+    onMoveItems() {},
+    onAddDrawing() {},
+    onAddPin() {},
+    onAddFog() {},
+    onPing() {},
+    onGridCalibrate() {},
+    onActivatePin() {},
+    onRulerReadout() {},
+  });
+
+  // Initial dirty frame scheduled once
+  assert.equal(queued.size, 1);
+  const [id1, cb1] = queued.entries().next().value;
+  queued.delete(id1);
+  cb1(16);
+
+  // Once rendered and idle (no pings), zero rAFs remain scheduled!
+  assert.equal(queued.size, 0, "静止后不应继续预约 requestAnimationFrame");
+  assert.equal(engine.getRenderStats().rafScheduled, false);
+
+  // Active ping keeps animation alive until cleared
+  engine.setPings([{ id: "p1", x: 10, y: 10, color: "#fff", sender: "GM", createdAt: Date.now() }]);
+  assert.equal(queued.size, 1);
+  const [id2, cb2] = queued.entries().next().value;
+  queued.delete(id2);
+  cb2(32);
+  assert.equal(queued.size, 1, "活跃 Ping 期间应持续渲染");
+
+  engine.setPings([]);
+  const [id3, cb3] = queued.entries().next().value;
+  queued.delete(id3);
+  cb3(48);
+  assert.equal(queued.size, 0, "Ping 结束后立即停帧");
+  engine.dispose();
+});
+
+test("mapStore persists blobs via idb-blob:, gates hydrating, shares history, uses on-demand ping timer & reports quota errors", async () => {
+  const storageData = new Map();
+  let failStorageSet = false;
+  const fakeStorage = {
+    get length() { return storageData.size; },
+    key(i) { return [...storageData.keys()][i] ?? null; },
+    getItem(k) { return storageData.get(k) ?? null; },
+    setItem(k, v) {
+      if (failStorageSet) {
+        throw Object.assign(new Error("Quota exceeded"), { name: "QuotaExceededError" });
+      }
+      storageData.set(k, String(v));
+    },
+    removeItem(k) { storageData.delete(k); },
+    clear() { storageData.clear(); },
+  };
+
+  const blobs = new Map();
+  let getUrlGate = null;
+  const fakeBlobStore = {
+    async put(key, blob) {
+      blobs.set(key, blob);
+      return `blob:mock/${key}`;
+    },
+    async getUrl(key) {
+      if (getUrlGate) await getUrlGate;
+      return blobs.has(key) ? `blob:mock/${key}` : null;
+    },
+    async remove(key) { blobs.delete(key); },
+    revokeAll() {},
+  };
+
+  // 1. Import two local maps -> persisted as idb-blob:<key> in localStorage (no inline base64, not dropped!)
+  const store1 = createTacticalMapStore("camp-test", {
+    storage: fakeStorage,
+    blobStore: fakeBlobStore,
+    broadcastChannel: null,
+    loadImage: async () => ({ width: 1024, height: 768 }),
+  });
+  const map1 = await store1.importLocalMap(new File([new Uint8Array(64)], "dock.png", { type: "image/png" }));
+  const map2 = await store1.importLocalMap(new File([new Uint8Array(64)], "crypt.png", { type: "image/png" }));
+  await Promise.resolve();
+
+  const persistedRaw = fakeStorage.getItem("veilboard:tactical-maps:v3:camp-test");
+  assert.ok(persistedRaw, "元数据应写入 v3 key");
+  const persisted = JSON.parse(persistedRaw);
+  assert.equal(persisted.scenes.length, 2);
+  assert.ok(persisted.scenes[0].playerSrc.startsWith(IDB_BLOB_PREFIX));
+  assert.ok(!persistedRaw.includes("data:image/"), "localStorage 不应内联大底图 DataURL");
+
+  // Structural sharing: mutating map2 should keep map1 exact reference across undo
+  const map1Before = store1.getSnapshot().scenes[0];
+  store1.addItem({
+    id: "tok-1",
+    kind: "token",
+    layer: "CHARACTER",
+    label: "侦探",
+    faction: "player",
+    color: "#3aa",
+    size: 1,
+    x: 50,
+    y: 50,
+    rotation: 0,
+  });
+  const map1After = store1.getSnapshot().scenes[0];
+  assert.equal(map1After, map1Before, "未修改场景应结构共享同一引用");
+  store1.undo();
+  assert.equal(store1.getSnapshot().scenes[0], map1Before);
+  assert.equal(store1.getSnapshot().scenes[1].items.length, 0);
+
+  // Diagnostics slice registered
+  const diag = readRegisteredDiagnostics().localStorageHealth;
+  assert.equal(diag?.campaignId, "camp-test");
+  assert.equal(diag?.idbBlobCount, 2);
+
+  // Quota error explicitly surfaced, never swallowed
+  failStorageSet = true;
+  store1.setFogEnabled(true);
+  await Promise.resolve();
+  assert.ok(store1.getSnapshot().storageError, "配额异常必须显式暴露给 UI");
+  assert.equal(readRegisteredDiagnostics().localStorageHealth?.quotaExceeded, true);
+  store1.clearStorageError();
+  assert.equal(store1.getSnapshot().storageError, null);
+  failStorageSet = false;
+  store1.dispose();
+
+  // 2. Hydrating gate prevents persist() overwrite before async IDB restore finishes
+  let releaseHydrate;
+  getUrlGate = new Promise((resolve) => { releaseHydrate = resolve; });
+  const store2 = createTacticalMapStore("camp-test", {
+    storage: fakeStorage,
+    blobStore: fakeBlobStore,
+    broadcastChannel: null,
+  });
+  assert.equal(store2.getSnapshot().hydrating, true);
+  const rawBeforeHydrate = fakeStorage.getItem("veilboard:tactical-maps:v3:camp-test");
+  store2.setActiveScene(map1.id);
+  await Promise.resolve();
+  assert.equal(
+    fakeStorage.getItem("veilboard:tactical-maps:v3:camp-test"),
+    rawBeforeHydrate,
+    "hydrating 期间不得提前覆盖存储",
+  );
+  releaseHydrate();
+  await store2.whenReady();
+  assert.equal(store2.getSnapshot().hydrating, false);
+  assert.equal(store2.getSnapshot().scenes[0].playerSrc, `blob:mock/${map1.playerStorageRef.slice(IDB_BLOB_PREFIX.length)}`);
+  store2.dispose();
+
+  // 3. IDB quota error on importLocalMap surfaces explicit error
+  const quotaStore = createTacticalMapStore("camp-quota", {
+    storage: fakeStorage,
+    blobStore: {
+      async put() { throw new LocalBlobStoreError("storage_quota_exceeded"); },
+      async getUrl() { return null; },
+      async remove() {},
+      revokeAll() {},
+    },
+    broadcastChannel: null,
+    loadImage: async () => ({ width: 512, height: 512 }),
+  });
+  await quotaStore.importLocalMap(new File([new Uint8Array(16)], "fail.png", { type: "image/png" }));
+  assert.ok(quotaStore.getSnapshot().storageError?.includes("存储空间不足"));
+  quotaStore.dispose();
 });
 
 test("sustained overload during interaction can reduce DPR to the device floor", () => {

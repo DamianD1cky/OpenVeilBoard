@@ -1,7 +1,11 @@
+export type MusicTrackSourceKind = "uploaded" | "builtin" | "external_url";
+
 export interface CustomMusicTrack {
   id: string;
   name: string;
   path: string;
+  sourceKind?: MusicTrackSourceKind;
+  externalUrl?: string;
   url?: string | null;
   mimeType?: string;
   sizeBytes?: number;
@@ -19,6 +23,46 @@ export interface RoomMusicConfig {
 
 export const MAX_CUSTOM_MUSIC_TRACKS = 12;
 export const MAX_MUSIC_UPLOAD_BYTES = 20 * 1024 * 1024;
+export const MAX_EXTERNAL_AUDIO_URL_LENGTH = 1024;
+
+export interface BuiltinAmbientTrackPreset {
+  id: string;
+  name: string;
+  path: string;
+  description: string;
+}
+
+export const BUILTIN_AMBIENT_TRACKS: readonly BuiltinAmbientTrackPreset[] = [
+  {
+    id: "builtin-rain-study",
+    name: "深夜雨声与书房壁炉",
+    path: "builtin://rain-study",
+    description: "零云端流量消耗的内置环境氛围",
+  },
+  {
+    id: "builtin-noir-hum",
+    name: "暗室霓虹与低频电台",
+    path: "builtin://noir-hum",
+    description: "适合调查团与都市异闻的低频底噪",
+  },
+];
+
+export function validateExternalAudioUrl(raw: string): string {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed || trimmed.length > MAX_EXTERNAL_AUDIO_URL_LENGTH) {
+    throw new Error("请输入 1024 字符以内的有效 HTTPS 音频链接。");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error("音频外链格式无效，请输入完整的 https:// 地址。");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error("仅支持安全的 https:// 音频外链。");
+  }
+  return parsed.toString();
+}
 
 export const ALLOWED_AUDIO_MIME_TO_EXT: Record<string, string> = {
   "audio/mpeg": "mp3",
@@ -85,13 +129,35 @@ export function normalizeRoomMusic(raw: any): RoomMusicConfig {
     const id = String(item.id ?? "").trim();
     const name = String(item.name ?? "").trim();
     const path = String(item.path ?? "").trim();
-    if (!id || !name || !path || seen.has(id)) continue;
+    const rawKind = String(item.sourceKind ?? "").trim();
+    const sourceKind: MusicTrackSourceKind =
+      rawKind === "builtin" || rawKind === "external_url" || rawKind === "uploaded"
+        ? rawKind
+        : "uploaded";
+    let externalUrl: string | undefined;
+    if (sourceKind === "external_url") {
+      try {
+        externalUrl = validateExternalAudioUrl(item.externalUrl ?? item.url ?? "");
+      } catch {
+        continue;
+      }
+    }
+    const effectivePath =
+      sourceKind === "external_url" ? path || externalUrl || "" : path;
+    if (!id || !name || !effectivePath || seen.has(id)) continue;
     seen.add(id);
     tracks.push({
       id: id.slice(0, 80),
       name: name.slice(0, 80),
-      path,
-      url: typeof item.url === "string" ? item.url : null,
+      path: effectivePath,
+      sourceKind,
+      ...(externalUrl ? { externalUrl } : {}),
+      url:
+        sourceKind === "external_url"
+          ? externalUrl ?? null
+          : typeof item.url === "string"
+            ? item.url
+            : null,
       mimeType: typeof item.mimeType === "string" ? item.mimeType : undefined,
       sizeBytes: typeof item.sizeBytes === "number" ? item.sizeBytes : undefined,
       uploadedBy: typeof item.uploadedBy === "string" ? item.uploadedBy : undefined,
@@ -125,6 +191,10 @@ export function serializeRoomMusic(config: RoomMusicConfig): Omit<RoomMusicConfi
       id: t.id,
       name: t.name,
       path: t.path,
+      ...(t.sourceKind && t.sourceKind !== "uploaded"
+        ? { sourceKind: t.sourceKind }
+        : {}),
+      ...(t.externalUrl ? { externalUrl: t.externalUrl } : {}),
       ...(t.mimeType ? { mimeType: t.mimeType } : {}),
       ...(typeof t.sizeBytes === "number" ? { sizeBytes: t.sizeBytes } : {}),
       ...(t.uploadedBy ? { uploadedBy: t.uploadedBy } : {}),

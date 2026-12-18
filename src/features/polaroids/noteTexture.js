@@ -1838,9 +1838,28 @@ export function drawNoteToCanvas(canvas, note, image = null, options = {}) {
   }
 }
 
-export function createNoteTexture(note, image = null, options = {}) {
+export const NOTE_TEXTURE_MAX_MIP_LEVELS = 4;
+
+export function createNoteTexture(note, image = null, options = {}, existingTexture = null) {
   const width = note?.cardStyle === "id_card" ? 1024 : 768,
     height = Math.round(width / cardAspect(note));
+  if (
+    existingTexture &&
+    existingTexture.image &&
+    existingTexture.image.width === width &&
+    existingTexture.image.height === height &&
+    typeof existingTexture.image.getContext === "function"
+  ) {
+    const existingCanvas = existingTexture.image;
+    const existingCtx = existingCanvas.getContext("2d");
+    if (existingCtx) {
+      existingCtx.clearRect(0, 0, width, height);
+    }
+    drawNoteToCanvas(existingCanvas, note, image, options);
+    existingTexture.maxMipLevels = NOTE_TEXTURE_MAX_MIP_LEVELS;
+    existingTexture.needsUpdate = true;
+    return existingTexture;
+  }
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -1849,6 +1868,7 @@ export function createNoteTexture(note, image = null, options = {}) {
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   texture.generateMipmaps = true;
+  texture.maxMipLevels = NOTE_TEXTURE_MAX_MIP_LEVELS;
   return texture;
 }
 

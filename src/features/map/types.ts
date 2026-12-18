@@ -324,6 +324,8 @@ export interface MapScene {
   diorama?: DioramaSceneData;
   playerSrc: string;
   gmSrc?: string;
+  playerStorageRef?: string;
+  gmStorageRef?: string;
   tiles?: TilePyramidSpec;
   grid: MapGridConfig;
   fogEnabled: boolean;
@@ -364,4 +366,6 @@ export interface TacticalMapSnapshot {
   canUndo: boolean;
   canRedo: boolean;
   pings: MapPing[];
+  hydrating: boolean;
+  storageError: string | null;
 }

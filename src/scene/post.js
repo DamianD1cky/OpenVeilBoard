@@ -143,12 +143,25 @@ function staticDrawInputs(scene, camera, lights, target) {
   ];
 }
 
+export function resolveDefaultSamples(search = typeof location !== "undefined" ? location.search : "") {
+  try {
+    const params = new URLSearchParams(search);
+    if (params.get("msaa") === "4") {
+      return 4;
+    }
+  } catch {}
+  return 1;
+}
+
 export class ScenePost {
-  constructor(renderer, { gobo, gtao, bloom, samples = 4 }) {
+  constructor(renderer, { gobo, gtao, bloom, samples = resolveDefaultSamples() }) {
     this.renderer = renderer;
     this.gobo = gobo;
     this.gtaoSettings = gtao;
     this.samples = samples;
+    this.localHitCount = 0;
+    this.localFallbackCount = 0;
+    this.lastLocalFallbackReason = null;
     this.prepass = new RenderTarget(1, 1, {
       colors: [],
       depth: `depth24plus`,
@@ -197,7 +210,7 @@ export class ScenePost {
     this.gtao.setSize(Math.round(width * scale), Math.round(height * scale));
     this.beauty.setSize(width, height);
     this.accumulation.setSize(width, height);
-    const samples = width * height > 6_000_000 ? 1 : this.samples;
+    const samples = this.samples;
     this.beauty.setSamples(samples);
     if (samples > 1) this.accumulation.dispose();
     this.mediaMask.setSamples(samples);
@@ -259,6 +272,26 @@ export class ScenePost {
         [`dust-sprite`, `surface-stamp`, `surface-event-clock`].includes(material.hooks?.key));
     const canLocal = tryLocal && canUseUntinted && draws.every((item) => item === dust || canMeasureDamage(item));
     const canCache = options.allowAmbient && canUseUntinted && !canLocal;
+    if (options.allowInteraction && !target) {
+      if (canLocal) {
+        this.localHitCount += 1;
+        this.lastLocalFallbackReason = null;
+      } else {
+        this.localFallbackCount += 1;
+        this.lastLocalFallbackReason =
+          this.beauty.samples > 1
+            ? "msaa"
+            : mask
+              ? "mediaMask"
+              : glow
+                ? "bloom"
+                : blur
+                  ? "blur"
+                  : !canUseUntinted
+                    ? "transparent"
+                    : "unmeasurable";
+      }
+    }
     this.interactionCoverage = null;
     this.interactionRegionCount = null;
     this.ambientEligible = canCache;
@@ -321,6 +354,9 @@ export class ScenePost {
       }
       this.interactionCoverage = regions ? regionArea(regions.beauty) / (this.width * this.height) : 1;
       this.interactionRegionCount = regions?.beauty.length ?? null;
+      if (!regions) {
+        this.lastLocalFallbackReason = "damageOverflow";
+      }
       this.ambient.render(scene, camera, this.beauty, hook, prepared, dust);
       return;
     }

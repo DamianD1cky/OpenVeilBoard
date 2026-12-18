@@ -40,6 +40,7 @@ export function createLocalBlobStore(
   idbFactory?: IDBFactory | null,
 ): LocalBlobStore {
   const urlCache = new Map<string, string>();
+  let dbPromise: Promise<IDBDatabase> | null = null;
 
   function resolveIdb(): IDBFactory {
     const factory =
@@ -55,8 +56,9 @@ export function createLocalBlobStore(
   }
 
   function openDb(): Promise<IDBDatabase> {
+    if (dbPromise) return dbPromise;
     const factory = resolveIdb();
-    return new Promise<IDBDatabase>((resolve, reject) => {
+    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       try {
         const req = factory.open(dbName, 1);
         req.onupgradeneeded = () => {
@@ -65,8 +67,19 @@ export function createLocalBlobStore(
             db.createObjectStore(storeName);
           }
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () =>
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onversionchange = () => {
+            db.close();
+            dbPromise = null;
+          };
+          db.onclose = () => {
+            dbPromise = null;
+          };
+          resolve(db);
+        };
+        req.onerror = () => {
+          dbPromise = null;
           reject(
             new LocalBlobStoreError(
               isQuotaError(req.error) ? "storage_quota_exceeded" : "idb_unavailable",
@@ -74,7 +87,9 @@ export function createLocalBlobStore(
               { cause: req.error },
             ),
           );
+        };
       } catch (cause) {
+        dbPromise = null;
         reject(
           new LocalBlobStoreError(
             isQuotaError(cause) ? "storage_quota_exceeded" : "idb_unavailable",
@@ -84,6 +99,7 @@ export function createLocalBlobStore(
         );
       }
     });
+    return dbPromise;
   }
 
   function revokeCached(path: string) {

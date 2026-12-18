@@ -98,6 +98,7 @@ export interface BoardSubscribeHooks {
   onMemberEvent?: (member: BoardMemberRealtimeEvent) => void;
   onRuleSystemChange?: (ruleSystem: RuleSystemId) => void;
   onSurfaceModeChange?: (surfaceMode: RoomSurfaceMode) => void;
+  onNoteUpsert?: (note: Note) => void;
 }
 export interface BoardSnapshot {
   notes: Note[];

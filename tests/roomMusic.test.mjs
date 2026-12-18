@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  BUILTIN_AMBIENT_TRACKS,
   MAX_CUSTOM_MUSIC_TRACKS,
   cleanTrackTitle,
   defaultRoomMusic,
@@ -8,6 +9,7 @@ import {
   resolveActiveTrackLabel,
   resolveAudioFileMeta,
   serializeRoomMusic,
+  validateExternalAudioUrl,
 } from "../src/features/audio/roomMusic.ts";
 import { resolveTrayInk } from "../src/scene/surfacePresets.js";
 import { AUDIO_TRACKS } from "../src/features/audio/audioCatalog.js";
@@ -138,4 +140,47 @@ test("resolveTrayInk adapts burlap, slate linen, and crimson velvet contrast", (
   const crtIce = resolveTrayInk({ presetId: "orbital_ice_crt" });
   assert.equal(crtIce.terminalMode, "ice");
   assert.equal(crtIce.stampInk, "#62d8ff");
+});
+
+test("room music supports uploaded, builtin, and https external_url tracks while rejecting unsafe protocols", () => {
+  assert.ok(BUILTIN_AMBIENT_TRACKS.length >= 1);
+  assert.equal(
+    validateExternalAudioUrl("https://cdn.example.com/audio/rain.mp3"),
+    "https://cdn.example.com/audio/rain.mp3",
+  );
+  assert.throws(() => validateExternalAudioUrl("http://insecure.example/a.mp3"), /HTTPS/i);
+  assert.throws(() => validateExternalAudioUrl("javascript:alert(1)"), /HTTPS/i);
+  assert.throws(() => validateExternalAudioUrl("data:audio/mp3;base64,AA=="), /HTTPS/i);
+
+  const mixed = normalizeRoomMusic({
+    activeTrackId: "ext-1",
+    playing: true,
+    loop: true,
+    tracks: [
+      // Legacy track without sourceKind defaults to uploaded
+      { id: "legacy-1", name: "旧上传曲", path: "camp/audio-legacy.mp3" },
+      { id: "bi-1", name: "内置雨声", sourceKind: "builtin", path: "builtin://rain-hearth" },
+      {
+        id: "ext-1",
+        name: "外链直链",
+        sourceKind: "external_url",
+        externalUrl: "https://cdn.example.com/tavern.ogg",
+      },
+      {
+        id: "bad-ext",
+        name: "非法外链应忽略",
+        sourceKind: "external_url",
+        externalUrl: "http://bad.example/a.mp3",
+      },
+    ],
+  });
+  assert.equal(mixed.tracks.length, 3);
+  assert.equal(mixed.tracks[0].sourceKind, "uploaded");
+  assert.equal(mixed.tracks[1].sourceKind, "builtin");
+  assert.equal(mixed.tracks[2].sourceKind, "external_url");
+  assert.equal(mixed.tracks[2].externalUrl, "https://cdn.example.com/tavern.ogg");
+  assert.equal(resolveActiveTrackLabel(mixed), "外链直链");
+
+  const roundTrip = normalizeRoomMusic(serializeRoomMusic(mixed));
+  assert.deepEqual(roundTrip, mixed);
 });
