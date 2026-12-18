@@ -22,6 +22,33 @@ import {
   type CainCategory,
   type CainIdCardDraft,
 } from "../domain/cainIdCard";
+import {
+  COC_CHARACTERISTICS,
+  COC_PRESETS,
+  COC_SHORT_TEXT_MAX_LENGTH,
+  COC_STATUS_STAMPS,
+  COC_TEXT_MAX_LENGTH,
+  computeCocDerived,
+  extractSavedCocIdCard,
+  mergeCocIdCardIntoCoreData,
+  type CocIdCardDraft,
+} from "../domain/cocIdCard";
+import {
+  DND_ABILITIES,
+  DND_ALIGNMENTS,
+  DND_BACKGROUNDS,
+  DND_CLASSES,
+  DND_SPECIES,
+  DND_TEXT_MAX_LENGTH,
+  DND_WEAPON_MASTERIES,
+  computeDndDerived,
+  extractSavedDndIdCard,
+  formatSignedMod,
+  mergeDndIdCardIntoCoreData,
+  type DndBackgroundId,
+  type DndIdCardDraft,
+  type DndSpeciesId,
+} from "../domain/dndIdCard";
 import { getIdCardIdentity } from "../domain/idCard";
 import {
   buildPhysicalPreviewSheet,
@@ -37,6 +64,7 @@ import {
 import type { SheetStore } from "../domain/sheetStore";
 import type {
   ModulePatchOp,
+  SheetCoreData,
   SheetEnvelope,
   SheetKind,
   SheetRole,
@@ -45,6 +73,7 @@ import "../plugins/genericPlugin";
 import type { SheetMemberOption } from "./SheetDetailPanel";
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
+import { DND_2024_ASSETS } from "./trpgCardAssets";
 import "./physicalSheets.css";
 
 const DOSSIER_FORM_TITLES: Record<SheetKind, { title: string; subtitle: string }> = {
@@ -88,6 +117,21 @@ function readGmNotes(sheet: SheetEnvelope): string {
   return typeof secretCore.gmNotes === "string" ? secretCore.gmNotes : "";
 }
 
+type ActiveCardStyleKey =
+  | "generic"
+  | "cain-classic"
+  | "cain-obsidian"
+  | "coc-1920s"
+  | "coc-modern"
+  | "dnd-parchment"
+  | "dnd-obsidian";
+
+function parseIntOrFallback(raw: string, fallback: number): number {
+  if (raw.trim() === "") return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 export function PhysicalSheetDetailPanel({
   store,
   sheet,
@@ -128,6 +172,12 @@ export function PhysicalSheetDetailPanel({
   const [draftCain, setDraftCain] = useState<CainIdCardDraft>(() =>
     extractSavedCainIdCard(sheet),
   );
+  const [draftCoc, setDraftCoc] = useState<CocIdCardDraft>(() =>
+    extractSavedCocIdCard(sheet),
+  );
+  const [draftDnd, setDraftDnd] = useState<DndIdCardDraft>(() =>
+    extractSavedDndIdCard(sheet),
+  );
   const [draftGmNotes, setDraftGmNotes] = useState(readGmNotes(sheet));
 
   useEffect(() => {
@@ -137,6 +187,8 @@ export function PhysicalSheetDetailPanel({
     setDraftThreatTag(fields.threatTag);
     setDraftIntro(fields.intro);
     setDraftCain(extractSavedCainIdCard(sheet));
+    setDraftCoc(extractSavedCocIdCard(sheet));
+    setDraftDnd(extractSavedDndIdCard(sheet));
     setDraftGmNotes(readGmNotes(sheet));
     setJustSavedCore(false);
   }, [
@@ -177,9 +229,24 @@ export function PhysicalSheetDetailPanel({
       subtitle: draftSubtitle,
       threatTag: draftThreatTag,
       intro: draftIntro,
-      ...(sheet.kind === "pc" ? { cainIdCard: draftCain } : {}),
+      ...(sheet.kind === "pc"
+        ? {
+            cainIdCard: draftCain,
+            cocIdCard: draftCoc,
+            dndIdCard: draftDnd,
+          }
+        : {}),
     }),
-    [draftName, draftSubtitle, draftThreatTag, draftIntro, sheet.kind, draftCain],
+    [
+      draftName,
+      draftSubtitle,
+      draftThreatTag,
+      draftIntro,
+      sheet.kind,
+      draftCain,
+      draftCoc,
+      draftDnd,
+    ],
   );
 
   const coreDirty = useMemo(
@@ -201,6 +268,53 @@ export function PhysicalSheetDetailPanel({
     () => getCainBlasphemy(draftCain.blasphemy),
     [draftCain.blasphemy],
   );
+  const cocDerived = useMemo(() => computeCocDerived(draftCoc), [draftCoc]);
+  const dndDerived = useMemo(() => computeDndDerived(draftDnd), [draftDnd]);
+
+  const activeCardStyle: ActiveCardStyleKey = draftCain.enabled
+    ? draftCain.variant === "obsidian"
+      ? "cain-obsidian"
+      : "cain-classic"
+    : draftCoc.enabled
+      ? draftCoc.era === "modern"
+        ? "coc-modern"
+        : "coc-1920s"
+      : draftDnd.enabled
+        ? draftDnd.variant === "obsidian"
+          ? "dnd-obsidian"
+          : "dnd-parchment"
+        : "generic";
+
+  function selectCardStyle(nextStyle: ActiveCardStyleKey) {
+    setDraftCain((prev) => {
+      if (nextStyle === "cain-classic") {
+        return { ...prev, enabled: true, variant: "classic" };
+      }
+      if (nextStyle === "cain-obsidian") {
+        return { ...prev, enabled: true, variant: "obsidian" };
+      }
+      return prev.enabled ? { ...prev, enabled: false } : prev;
+    });
+    setDraftCoc((prev) => {
+      if (nextStyle === "coc-1920s") {
+        return { ...prev, enabled: true, era: "1920s" };
+      }
+      if (nextStyle === "coc-modern") {
+        return { ...prev, enabled: true, era: "modern" };
+      }
+      return prev.enabled ? { ...prev, enabled: false } : prev;
+    });
+    setDraftDnd((prev) => {
+      if (nextStyle === "dnd-parchment") {
+        return { ...prev, enabled: true, variant: "parchment" };
+      }
+      if (nextStyle === "dnd-obsidian") {
+        return { ...prev, enabled: true, variant: "obsidian" };
+      }
+      return prev.enabled ? { ...prev, enabled: false } : prev;
+    });
+    setJustSavedCore(false);
+  }
 
   async function handleSaveCore() {
     if (!canEditActive || savingCore) return;
@@ -212,18 +326,33 @@ export function PhysicalSheetDetailPanel({
     setSavingCore(true);
     setLocalNotice("");
     try {
-      const baseCoreData = {
-        ...sheet.coreData,
+      const sourceCoreData = (
+        activeIsSecretMode
+          ? { ...(sheet.secretOverlay?.secretCore ?? {}) }
+          : { ...sheet.coreData }
+      ) as SheetCoreData;
+      const baseCoreData: SheetCoreData = {
+        ...sourceCoreData,
         intro: draftIntro,
         subtitle: draftSubtitle.trim(),
         ...(sheet.kind === "danger" || draftThreatTag.trim()
           ? { threatTag: draftThreatTag.trim() }
           : {}),
       };
-      const coreData = mergeCainIdCardIntoCoreData(
+      const withCain = mergeCainIdCardIntoCoreData(
         baseCoreData,
         sheet.kind,
         sheet.kind === "pc" ? draftCain : undefined,
+      );
+      const withCoc = mergeCocIdCardIntoCoreData(
+        withCain,
+        sheet.kind,
+        sheet.kind === "pc" ? draftCoc : undefined,
+      );
+      const coreData = mergeDndIdCardIntoCoreData(
+        withCoc,
+        sheet.kind,
+        sheet.kind === "pc" ? draftDnd : undefined,
       );
       const portraitPath = activeIsSecretMode
         ? (sheet.secretOverlay?.secretPortraitPath ?? null)
@@ -276,13 +405,18 @@ export function PhysicalSheetDetailPanel({
       const uploaded = await store.uploadPortrait(sheet.id, normalizedImg.blob);
       const uploadedPath = uploaded.path;
       const currentFields = extractSavedCoreFields(sheet);
+      const portraitSourceCore = (
+        activeIsSecretMode
+          ? { ...(sheet.secretOverlay?.secretCore ?? {}) }
+          : { ...sheet.coreData }
+      ) as SheetCoreData;
       await store.saveCore(
         sheet.id,
         {
           name: currentFields.name,
           portraitPath: uploadedPath,
           coreData: {
-            ...sheet.coreData,
+            ...portraitSourceCore,
             intro: currentFields.intro,
             subtitle: currentFields.subtitle,
             ...(currentFields.threatTag
@@ -640,64 +774,36 @@ export function PhysicalSheetDetailPanel({
                       <div className="phys-card-style-head">
                         <span>证件卡样</span>
                         <div
-                          className="phys-style-seg"
+                          className="phys-style-seg phys-style-seg--multi"
                           role="group"
                           aria-label="选择角色证件卡样"
                         >
-                          <button
-                            type="button"
-                            className={`phys-style-seg-btn ${!draftCain.enabled ? "is-active" : ""}`}
-                            aria-pressed={!draftCain.enabled}
-                            onClick={() => {
-                              setDraftCain((prev) => ({
-                                ...prev,
-                                enabled: false,
-                              }));
-                              setJustSavedCore(false);
-                            }}
-                          >
-                            通用
-                          </button>
-                          <button
-                            type="button"
-                            className={`phys-style-seg-btn ${draftCain.enabled && draftCain.variant === "classic" ? "is-active" : ""}`}
-                            aria-pressed={
-                              draftCain.enabled &&
-                              draftCain.variant === "classic"
-                            }
-                            onClick={() => {
-                              setDraftCain((prev) => ({
-                                ...prev,
-                                enabled: true,
-                                variant: "classic",
-                              }));
-                              setJustSavedCore(false);
-                            }}
-                          >
-                            CAIN 白卡
-                          </button>
-                          <button
-                            type="button"
-                            className={`phys-style-seg-btn ${draftCain.enabled && draftCain.variant === "obsidian" ? "is-active" : ""}`}
-                            aria-pressed={
-                              draftCain.enabled &&
-                              draftCain.variant === "obsidian"
-                            }
-                            onClick={() => {
-                              setDraftCain((prev) => ({
-                                ...prev,
-                                enabled: true,
-                                variant: "obsidian",
-                              }));
-                              setJustSavedCore(false);
-                            }}
-                          >
-                            CAIN 黑卡
-                          </button>
+                          {(
+                            [
+                              ["generic", "通用"],
+                              ["cain-classic", "CAIN 白卡"],
+                              ["cain-obsidian", "CAIN 黑卡"],
+                              ["coc-1920s", "CoC 1920s"],
+                              ["coc-modern", "CoC 现代"],
+                              ["dnd-parchment", "D&D 经典"],
+                              ["dnd-obsidian", "D&D 黑金"],
+                            ] as const
+                          ).map(([styleKey, label]) => (
+                            <button
+                              key={styleKey}
+                              type="button"
+                              className={`phys-style-seg-btn ${activeCardStyle === styleKey ? "is-active" : ""}`}
+                              aria-pressed={activeCardStyle === styleKey}
+                              onClick={() => selectCardStyle(styleKey)}
+                            >
+                              {label}
+                            </button>
+                          ))}
                         </div>
                       </div>
 
-                      {draftCain.enabled && (
+                      {(activeCardStyle === "cain-classic" ||
+                        activeCardStyle === "cain-obsidian") && (
                         <div
                           className="phys-cain-fields"
                           style={
@@ -832,6 +938,11 @@ export function PhysicalSheetDetailPanel({
                                     <span className="phys-cain-mark-roman">
                                       {item.roman}
                                     </span>
+                                    {item.source === "GFF3" && (
+                                      <span className="phys-cain-mark-gff3">
+                                        GFF3
+                                      </span>
+                                    )}
                                     <img
                                       className={
                                         obsidianMode
@@ -853,11 +964,730 @@ export function PhysicalSheetDetailPanel({
                               })}
                             </div>
                             <p className="phys-cain-blsph-note">
-                              {selectedDraftBlasphemy.ability}（CAIN 1.3{" "}
+                              {selectedDraftBlasphemy.ability}（
+                              {selectedDraftBlasphemy.source} p.
                               {selectedDraftBlasphemy.page}
                               ）· 多系成长角色仅挑选一枚主显于证件，不影响实际规则。
                             </p>
                           </div>
+                        </div>
+                      )}
+
+                      {(activeCardStyle === "coc-1920s" ||
+                        activeCardStyle === "coc-modern") && (
+                        <div
+                          className="phys-trpg-fields"
+                          data-coc-editor="true"
+                          style={
+                            {
+                              "--trpg-form-accent":
+                                draftCoc.era === "modern"
+                                  ? "#234a73"
+                                  : "#6e4b26",
+                            } as CSSProperties
+                          }
+                        >
+                          <div className="phys-trpg-head-bar">
+                            <span>调查员预设 · CoC 7e</span>
+                            <div className="phys-trpg-presets">
+                              {COC_PRESETS.map((preset) => (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  className="phys-trpg-chip-btn"
+                                  onClick={() => {
+                                    setDraftCoc({
+                                      enabled: true,
+                                      ...preset.draft,
+                                      stats: { ...preset.draft.stats },
+                                      stamps: { ...preset.draft.stamps },
+                                    });
+                                    setJustSavedCore(false);
+                                  }}
+                                >
+                                  {preset.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="phys-trpg-grid-2">
+                            <label className="sheet-field phys-ruled-field">
+                              <span>职业 OCCUPATION</span>
+                              <input
+                                type="text"
+                                value={draftCoc.occupation}
+                                maxLength={COC_TEXT_MAX_LENGTH}
+                                placeholder="如 考古学家 · ARCHAEOLOGIST"
+                                onChange={(event) => {
+                                  const nextValue = event.target.value;
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    occupation: nextValue,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="sheet-field phys-ruled-field">
+                              <span>英文名 LATIN NAME</span>
+                              <input
+                                type="text"
+                                value={draftCoc.latinName}
+                                maxLength={COC_TEXT_MAX_LENGTH}
+                                placeholder="可选，如 ARTHUR CHEN"
+                                onChange={(event) => {
+                                  const nextValue = event.target.value;
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    latinName: nextValue,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                          </div>
+
+                          <div className="phys-trpg-grid-2">
+                            <label className="sheet-field phys-ruled-field">
+                              <span>性别 / 代词</span>
+                              <input
+                                type="text"
+                                value={draftCoc.genderOrPronoun}
+                                maxLength={COC_SHORT_TEXT_MAX_LENGTH}
+                                placeholder="男 / MALE"
+                                onChange={(event) => {
+                                  const nextValue = event.target.value;
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    genderOrPronoun: nextValue,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="sheet-field phys-ruled-field">
+                              <span>居住地 RESIDENCE</span>
+                              <input
+                                type="text"
+                                value={draftCoc.residence}
+                                maxLength={COC_TEXT_MAX_LENGTH}
+                                placeholder="阿卡姆 · ARKHAM, MA"
+                                onChange={(event) => {
+                                  const nextValue = event.target.value;
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    residence: nextValue,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                          </div>
+
+                          <div className="phys-trpg-stats-6">
+                            <label className="phys-trpg-num-field">
+                              <span>年龄 AGE</span>
+                              <input
+                                type="number"
+                                min={15}
+                                max={99}
+                                value={draftCoc.age}
+                                onChange={(event) => {
+                                  const nextAge = parseIntOrFallback(
+                                    event.target.value,
+                                    draftCoc.age,
+                                  );
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    age: nextAge,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>HP /{cocDerived.hpMax}</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={cocDerived.hpMax}
+                                value={draftCoc.hpCurrent}
+                                onChange={(event) => {
+                                  const nextHp = parseIntOrFallback(
+                                    event.target.value,
+                                    draftCoc.hpCurrent,
+                                  );
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    hpCurrent: nextHp,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>SAN /{cocDerived.sanMax}</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={cocDerived.sanMax}
+                                value={draftCoc.sanCurrent}
+                                onChange={(event) => {
+                                  const nextSan = parseIntOrFallback(
+                                    event.target.value,
+                                    draftCoc.sanCurrent,
+                                  );
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    sanCurrent: nextSan,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>MP /{cocDerived.mpMax}</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={cocDerived.mpMax}
+                                value={draftCoc.mpCurrent}
+                                onChange={(event) => {
+                                  const nextMp = parseIntOrFallback(
+                                    event.target.value,
+                                    draftCoc.mpCurrent,
+                                  );
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    mpCurrent: nextMp,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>幸运 LUCK</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={99}
+                                value={draftCoc.luck}
+                                onChange={(event) => {
+                                  const nextLuck = parseIntOrFallback(
+                                    event.target.value,
+                                    draftCoc.luck,
+                                  );
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    luck: nextLuck,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>神话 CM</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={99}
+                                value={draftCoc.mythos}
+                                onChange={(event) => {
+                                  const nextMythos = parseIntOrFallback(
+                                    event.target.value,
+                                    draftCoc.mythos,
+                                  );
+                                  setDraftCoc((prev) => ({
+                                    ...prev,
+                                    mythos: nextMythos,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                          </div>
+
+                          <div className="phys-trpg-stats-4">
+                            {COC_CHARACTERISTICS.map((charSpec) => (
+                              <label
+                                key={charSpec.key}
+                                className="phys-trpg-num-field"
+                              >
+                                <span>
+                                  {charSpec.label} {charSpec.zh}
+                                </span>
+                                <input
+                                  type="number"
+                                  min={5}
+                                  max={99}
+                                  value={draftCoc.stats[charSpec.key]}
+                                  onChange={(event) => {
+                                    const nextStat = parseIntOrFallback(
+                                      event.target.value,
+                                      draftCoc.stats[charSpec.key],
+                                    );
+                                    setDraftCoc((prev) => ({
+                                      ...prev,
+                                      stats: {
+                                        ...prev.stats,
+                                        [charSpec.key]: nextStat,
+                                      },
+                                    }));
+                                    setJustSavedCore(false);
+                                  }}
+                                />
+                              </label>
+                            ))}
+                          </div>
+
+                          <div className="phys-trpg-head-bar">
+                            <span>状态印章 STAMPS</span>
+                            <div
+                              className="phys-trpg-presets"
+                              role="group"
+                              aria-label="CoC 状态红戳"
+                            >
+                              {COC_STATUS_STAMPS.map((stamp) => {
+                                const active = draftCoc.stamps[stamp.id];
+                                return (
+                                  <button
+                                    key={stamp.id}
+                                    type="button"
+                                    className="phys-trpg-chip-btn"
+                                    aria-pressed={active}
+                                    onClick={() => {
+                                      setDraftCoc((prev) => ({
+                                        ...prev,
+                                        stamps: {
+                                          ...prev.stamps,
+                                          [stamp.id]: !prev.stamps[stamp.id],
+                                        },
+                                      }));
+                                      setJustSavedCore(false);
+                                    }}
+                                  >
+                                    {stamp.zh}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <p className="phys-trpg-derived-note">
+                            HP {cocDerived.hpCurrent}/{cocDerived.hpMax}（重伤
+                            ≥{cocDerived.majorWoundThreshold}）· SAN{" "}
+                            {cocDerived.sanCurrent}/{cocDerived.sanMax}
+                            （单日疯狂 ≥{cocDerived.dailyInsaneThreshold}）· MP{" "}
+                            {cocDerived.mpCurrent}/{cocDerived.mpMax} · MOV{" "}
+                            {cocDerived.mov} · BLD {cocDerived.build} · DB{" "}
+                            {cocDerived.db} · 闪避 {cocDerived.dodge}
+                          </p>
+                        </div>
+                      )}
+
+                      {(activeCardStyle === "dnd-parchment" ||
+                        activeCardStyle === "dnd-obsidian") && (
+                        <div
+                          className="phys-trpg-fields"
+                          data-dnd-editor="true"
+                          style={
+                            {
+                              "--trpg-form-accent": dndDerived.cls.print,
+                            } as CSSProperties
+                          }
+                        >
+                          <div className="phys-trpg-head-bar">
+                            <span>职业 CLASS · D&amp;D 2024</span>
+                            <span>
+                              {dndDerived.cls.zh} · {dndDerived.cls.en}（
+                              {dndDerived.cls.subclassZh} · d
+                              {dndDerived.cls.hitDie}）
+                            </span>
+                          </div>
+
+                          <div
+                            className="phys-dnd-class-grid"
+                            role="group"
+                            aria-label="选择 D&D 2024 职业"
+                          >
+                            {DND_CLASSES.map((cls) => {
+                              const active = cls.id === draftDnd.classId;
+                              return (
+                                <button
+                                  key={cls.id}
+                                  type="button"
+                                  className="phys-dnd-class-btn"
+                                  aria-pressed={active}
+                                  title={`${cls.zh} ${cls.en} · ${cls.subclassZh}`}
+                                  style={
+                                    {
+                                      "--dnd-item-accent": cls.accent,
+                                    } as CSSProperties
+                                  }
+                                  onClick={() => {
+                                    setDraftDnd((prev) => {
+                                      const nextStats = { ...cls.defaultStats };
+                                      const nextDerived = computeDndDerived({
+                                        classId: cls.id,
+                                        speciesId: prev.speciesId,
+                                        backgroundId: prev.backgroundId,
+                                        level: prev.level,
+                                        hasShield: prev.hasShield,
+                                        stats: nextStats,
+                                        hpCurrent: 999,
+                                        perceptionProf: prev.perceptionProf,
+                                      });
+                                      return {
+                                        ...prev,
+                                        classId: cls.id,
+                                        stats: nextStats,
+                                        masteries: [...cls.defaultMasteries],
+                                        hpCurrent: nextDerived.hpMax,
+                                      };
+                                    });
+                                    setJustSavedCore(false);
+                                  }}
+                                >
+                                  <img
+                                    className="phys-dnd-class-thumb"
+                                    src={DND_2024_ASSETS[cls.id].art}
+                                    alt=""
+                                    draggable={false}
+                                  />
+                                  <span className="phys-dnd-class-zh">
+                                    {cls.zh}
+                                  </span>
+                                  <span className="phys-dnd-class-en">
+                                    {cls.en}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="phys-trpg-grid-3">
+                            <label className="sheet-field phys-ruled-field">
+                              <span>英文名 LATIN NAME</span>
+                              <input
+                                type="text"
+                                value={draftDnd.latinName}
+                                maxLength={DND_TEXT_MAX_LENGTH}
+                                placeholder="如 ELARA VANE"
+                                onChange={(event) => {
+                                  const nextValue = event.target.value;
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    latinName: nextValue,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>种族 SPECIES</span>
+                              <select
+                                aria-label="D&D 种族"
+                                value={draftDnd.speciesId}
+                                onChange={(event) => {
+                                  const nextSpecies = event.target
+                                    .value as DndSpeciesId;
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    speciesId: nextSpecies,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              >
+                                {DND_SPECIES.map((sp) => (
+                                  <option key={sp.id} value={sp.id}>
+                                    {sp.zh} · {sp.en}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>背景 BACKGROUND</span>
+                              <select
+                                aria-label="D&D 背景"
+                                value={draftDnd.backgroundId}
+                                onChange={(event) => {
+                                  const nextBg = event.target
+                                    .value as DndBackgroundId;
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    backgroundId: nextBg,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              >
+                                {DND_BACKGROUNDS.map((bg) => (
+                                  <option key={bg.id} value={bg.id}>
+                                    {bg.zh} · {bg.featZh}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+
+                          <div className="phys-trpg-stats-6">
+                            <label className="phys-trpg-num-field">
+                              <span>等级 LV</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={20}
+                                value={draftDnd.level}
+                                onChange={(event) => {
+                                  const nextLv = parseIntOrFallback(
+                                    event.target.value,
+                                    draftDnd.level,
+                                  );
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    level: nextLv,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>阵营 ALIGN</span>
+                              <select
+                                aria-label="D&D 阵营"
+                                value={draftDnd.alignment}
+                                onChange={(event) => {
+                                  const nextAlign = event.target.value;
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    alignment: nextAlign,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              >
+                                {DND_ALIGNMENTS.map((align) => (
+                                  <option key={align} value={align}>
+                                    {align}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>HP /{dndDerived.hpMax}</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={dndDerived.hpMax}
+                                value={draftDnd.hpCurrent}
+                                onChange={(event) => {
+                                  const nextHp = parseIntOrFallback(
+                                    event.target.value,
+                                    draftDnd.hpCurrent,
+                                  );
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    hpCurrent: nextHp,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>豁免成功</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={3}
+                                value={draftDnd.deathPass}
+                                onChange={(event) => {
+                                  const nextPass = parseIntOrFallback(
+                                    event.target.value,
+                                    draftDnd.deathPass,
+                                  );
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    deathPass: nextPass,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>豁免失败</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={3}
+                                value={draftDnd.deathFail}
+                                onChange={(event) => {
+                                  const nextFail = parseIntOrFallback(
+                                    event.target.value,
+                                    draftDnd.deathFail,
+                                  );
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    deathFail: nextFail,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              />
+                            </label>
+                            <label className="phys-trpg-num-field">
+                              <span>察觉熟练</span>
+                              <select
+                                aria-label="察觉熟练度"
+                                value={draftDnd.perceptionProf}
+                                onChange={(event) => {
+                                  const nextProf = Number(event.target.value) as
+                                    | 0
+                                    | 1
+                                    | 2;
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    perceptionProf: nextProf,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              >
+                                <option value={0}>无</option>
+                                <option value={1}>熟练</option>
+                                <option value={2}>专精</option>
+                              </select>
+                            </label>
+                          </div>
+
+                          <div className="phys-trpg-stats-6">
+                            {DND_ABILITIES.map((abilitySpec) => (
+                              <label
+                                key={abilitySpec.key}
+                                className="phys-trpg-num-field"
+                              >
+                                <span>
+                                  {abilitySpec.label}{" "}
+                                  {formatSignedMod(
+                                    dndDerived.mods[abilitySpec.key],
+                                  )}
+                                </span>
+                                <input
+                                  type="number"
+                                  min={3}
+                                  max={20}
+                                  value={draftDnd.stats[abilitySpec.key]}
+                                  onChange={(event) => {
+                                    const nextScore = parseIntOrFallback(
+                                      event.target.value,
+                                      draftDnd.stats[abilitySpec.key],
+                                    );
+                                    setDraftDnd((prev) => ({
+                                      ...prev,
+                                      stats: {
+                                        ...prev.stats,
+                                        [abilitySpec.key]: nextScore,
+                                      },
+                                    }));
+                                    setJustSavedCore(false);
+                                  }}
+                                />
+                              </label>
+                            ))}
+                          </div>
+
+                          <div className="phys-trpg-head-bar">
+                            <span>战术状态</span>
+                            <div className="phys-trpg-presets">
+                              <button
+                                type="button"
+                                className="phys-trpg-chip-btn"
+                                aria-pressed={draftDnd.hasShield}
+                                onClick={() => {
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    hasShield: !prev.hasShield,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              >
+                                持盾 SHIELD (+2 AC)
+                              </button>
+                              <button
+                                type="button"
+                                className="phys-trpg-chip-btn"
+                                aria-pressed={draftDnd.heroicInspiration}
+                                onClick={() => {
+                                  setDraftDnd((prev) => ({
+                                    ...prev,
+                                    heroicInspiration: !prev.heroicInspiration,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              >
+                                英勇激励 INSPIRATION
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="phys-trpg-head-bar">
+                            <span>武器精通 MASTERIES（≤4）</span>
+                            <div
+                              className="phys-trpg-presets"
+                              role="group"
+                              aria-label="D&D 2024 武器精通"
+                            >
+                              {DND_WEAPON_MASTERIES.map((mastery) => {
+                                const active = draftDnd.masteries.includes(
+                                  mastery.id,
+                                );
+                                return (
+                                  <button
+                                    key={mastery.id}
+                                    type="button"
+                                    className="phys-trpg-chip-btn"
+                                    aria-pressed={active}
+                                    onClick={() => {
+                                      setDraftDnd((prev) => {
+                                        if (
+                                          prev.masteries.includes(mastery.id)
+                                        ) {
+                                          return {
+                                            ...prev,
+                                            masteries: prev.masteries.filter(
+                                              (entry) => entry !== mastery.id,
+                                            ),
+                                          };
+                                        }
+                                        if (prev.masteries.length >= 4) {
+                                          return prev;
+                                        }
+                                        return {
+                                          ...prev,
+                                          masteries: [
+                                            ...prev.masteries,
+                                            mastery.id,
+                                          ],
+                                        };
+                                      });
+                                      setJustSavedCore(false);
+                                    }}
+                                  >
+                                    {mastery.id} {mastery.zh}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <p className="phys-trpg-derived-note">
+                            PB +{dndDerived.pb} · AC {dndDerived.ac}（
+                            {dndDerived.cls.armorNote}）· HP{" "}
+                            {dndDerived.hpCurrent}/{dndDerived.hpMax} · 先攻{" "}
+                            {formatSignedMod(dndDerived.init)} · 速度{" "}
+                            {dndDerived.speed}ft · 被动察觉{" "}
+                            {dndDerived.passivePerception}
+                            {dndDerived.spellDc !== null &&
+                            dndDerived.spellAtk !== null
+                              ? ` · 法术 DC ${dndDerived.spellDc} / 攻击 ${formatSignedMod(dndDerived.spellAtk)}`
+                              : ""}
+                          </p>
                         </div>
                       )}
                     </div>
@@ -938,6 +1768,63 @@ export function PhysicalSheetDetailPanel({
                           {identity.cainCard.blasphemy.roman}{" "}
                           {identity.cainCard.blasphemy.zh}{" "}
                           {identity.cainCard.blasphemy.en}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  {identity.cocCard && (
+                    <div className="phys-trpg-readonly-band">
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">证件卡样</span>
+                        <strong className="phys-readonly-val">
+                          {identity.cocCard.era === "modern"
+                            ? "CoC 7e · 现代局证"
+                            : "CoC 7e · 1920s 铜版"}
+                        </strong>
+                      </div>
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">职业</span>
+                        <span className="phys-readonly-val">
+                          {identity.cocCard.occupation || "调查员"}
+                        </span>
+                      </div>
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">核心状态</span>
+                        <span className="phys-readonly-val">
+                          HP {identity.cocCard.derived.hpCurrent}/
+                          {identity.cocCard.derived.hpMax} · SAN{" "}
+                          {identity.cocCard.derived.sanCurrent}/
+                          {identity.cocCard.derived.sanMax} · LUCK{" "}
+                          {identity.cocCard.luck}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  {identity.dndCard && (
+                    <div className="phys-trpg-readonly-band">
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">证件卡样</span>
+                        <strong className="phys-readonly-val">
+                          {identity.dndCard.variant === "obsidian"
+                            ? "D&D 2024 · 黑金烫印"
+                            : "D&D 2024 · 经典羊皮纸"}
+                        </strong>
+                      </div>
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">职业与种族</span>
+                        <span className="phys-readonly-val">
+                          LV {identity.dndCard.derived.level}{" "}
+                          {identity.dndCard.derived.species.zh} ·{" "}
+                          {identity.dndCard.derived.cls.zh}
+                        </span>
+                      </div>
+                      <div className="phys-readonly-item">
+                        <span className="phys-readonly-label">战斗面板</span>
+                        <span className="phys-readonly-val">
+                          AC {identity.dndCard.derived.ac} · HP{" "}
+                          {identity.dndCard.derived.hpCurrent}/
+                          {identity.dndCard.derived.hpMax} · PB +
+                          {identity.dndCard.derived.pb}
                         </span>
                       </div>
                     </div>

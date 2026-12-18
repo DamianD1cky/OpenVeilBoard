@@ -16,9 +16,15 @@ export type CainBlasphemyId =
   | "bind"
   | "palace"
   | "jaunt"
-  | "sympathy";
+  | "sympathy"
+  | "tongue"
+  | "track"
+  | "wire"
+  | "mother";
 
 export type CainCategory = "I" | "II" | "III" | "IV" | "V" | "VI" | "VII";
+
+export type CainBlasphemySource = "CAIN 1.3" | "GFF3";
 
 export interface CainObsidianPlateSpec {
   accent: string;
@@ -39,6 +45,8 @@ export interface CainBlasphemySpec {
   zh: string;
   en: string;
   page: number;
+  source: CainBlasphemySource;
+  tier: 0 | 1 | 2 | 3;
   spriteX: number;
   spriteY: number;
   accent: string;
@@ -89,6 +97,9 @@ export const CAIN_AGENDA_SUGGESTIONS: readonly string[] = [
   "术士 SORCERER",
   "鸣禽 SONGBIRD",
   "机械 MACHINE",
+  "摇篮 CRADLE",
+  "人偶 DOLL",
+  "破碎 BROKEN",
 ] as const;
 
 export const CAIN_AGENDA_MAX_LENGTH = 40;
@@ -224,6 +235,46 @@ export const CAIN_OBSIDIAN_PLATES: Readonly<
     darkRelief: true,
     mirrorX: true,
   },
+  tongue: {
+    accent: "#ef1f28",
+    ar: 820 / 900,
+    h: "84.5%",
+    top: "auto",
+    bottom: "-1.5%",
+    right: "1%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  track: {
+    accent: "#f59b14",
+    ar: 771 / 900,
+    h: "83.5%",
+    top: "auto",
+    bottom: "-1.5%",
+    right: "3.5%",
+    darkRelief: false,
+    mirrorX: false,
+  },
+  wire: {
+    accent: "#2780ff",
+    ar: 817 / 900,
+    h: "84%",
+    top: "auto",
+    bottom: "-1%",
+    right: "2.2%",
+    darkRelief: true,
+    mirrorX: false,
+  },
+  mother: {
+    accent: "#a642f5",
+    ar: 862 / 900,
+    h: "82.5%",
+    top: "auto",
+    bottom: "-1.5%",
+    right: "0.8%",
+    darkRelief: false,
+    mirrorX: false,
+  },
 } as const;
 
 const RAW_BLASPHEMIES: readonly {
@@ -232,6 +283,8 @@ const RAW_BLASPHEMIES: readonly {
   zh: string;
   en: string;
   page: number;
+  source: CainBlasphemySource;
+  tier: 0 | 1 | 2 | 3;
   spriteX: number;
   spriteY: number;
   ability: string;
@@ -243,6 +296,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "张力",
     en: "TENSION",
     page: 54,
+    source: "CAIN 1.3",
+    tier: 0,
     spriteX: 118,
     spriteY: 148,
     ability: "投射强大的力场以阻挡、切斩或诱困。",
@@ -254,6 +309,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "炽热",
     en: "ARDENCE",
     page: 56,
+    source: "CAIN 1.3",
+    tier: 0,
     spriteX: 269,
     spriteY: 148,
     ability: "将势能转化为狂暴的破坏力。",
@@ -265,6 +322,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "时流",
     en: "FLUX",
     page: 58,
+    source: "CAIN 1.3",
+    tier: 0,
     spriteX: 428,
     spriteY: 148,
     ability: "探索时间的涨落。",
@@ -276,6 +335,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "矢量",
     en: "VECTOR",
     page: 60,
+    source: "CAIN 1.3",
+    tier: 1,
     spriteX: 118,
     spriteY: 379,
     ability: "为任何你触摸到的东西注入强烈的速度爆发。",
@@ -287,6 +348,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "门扉",
     en: "GATE",
     page: 62,
+    source: "CAIN 1.3",
+    tier: 1,
     spriteX: 268,
     spriteY: 379,
     ability: "像雕塑家塑造黏土一样操控空间。",
@@ -298,6 +361,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "遏制",
     en: "SMOTHER",
     page: 64,
+    source: "CAIN 1.3",
+    tier: 1,
     spriteX: 429,
     spriteY: 379,
     ability: "抑制事物固有属性，如摩擦、声音或光线。",
@@ -309,6 +374,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "低语",
     en: "WHISPER",
     page: 66,
+    source: "CAIN 1.3",
+    tier: 2,
     spriteX: 121,
     spriteY: 613,
     ability: "你的影子与你对话。它通晓未来。",
@@ -320,6 +387,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "剪切",
     en: "EDIT",
     page: 68,
+    source: "CAIN 1.3",
+    tier: 2,
     spriteX: 269,
     spriteY: 613,
     ability: "从不同可能现实中抽离来改变自己、世界或他人。",
@@ -331,6 +400,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "束缚",
     en: "BIND",
     page: 70,
+    source: "CAIN 1.3",
+    tier: 2,
     spriteX: 431,
     spriteY: 613,
     ability: "将弱小的罪孽束缚于你的意愿之下，并将它们作为仆人或武器使用。",
@@ -342,6 +413,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "心宫",
     en: "PALACE",
     page: 72,
+    source: "CAIN 1.3",
+    tier: 3,
     spriteX: 274,
     spriteY: 854,
     ability: "你内心之物是你可以访问的有形之地。",
@@ -353,6 +426,8 @@ const RAW_BLASPHEMIES: readonly {
     zh: "远足",
     en: "JAUNT",
     page: 74,
+    source: "CAIN 1.3",
+    tier: 3,
     spriteX: 127,
     spriteY: 854,
     ability: "分离身体与灵魂，感知与肉体。",
@@ -364,16 +439,70 @@ const RAW_BLASPHEMIES: readonly {
     zh: "共鸣",
     en: "SYMPATHY",
     page: 76,
+    source: "CAIN 1.3",
+    tier: 3,
     spriteX: 434,
     spriteY: 854,
     ability: "利用人类工具或物品的内在维系。",
     effectDesc: "指纹浮出覆膜，钥匙被牵引着回应主人。",
   },
+  {
+    id: "tongue",
+    roman: "XIII",
+    zh: "言灵",
+    en: "TONGUE",
+    page: 32,
+    source: "GFF3",
+    tier: 0,
+    spriteX: 118,
+    spriteY: 148,
+    ability: "以声音敕令现实。同场狩猎中反复施放强制升阶过载；第四次达到 CAT 7 必成但使用者即死。",
+    effectDesc: "猩红声浪与言灵断层从喉间炸开，冲击波沿视窗玻璃扩散。",
+  },
+  {
+    id: "track",
+    roman: "XIV",
+    zh: "音轨",
+    en: "TRACK",
+    page: 34,
+    source: "GFF3",
+    tier: 1,
+    spriteX: 269,
+    spriteY: 379,
+    ability: "随身听与磁带机诅咒物。每次狩猎前编排 6 首真实曲目作为磁带轨，切歌驱动异能。",
+    effectDesc: "琥珀色同心靶纹随节拍旋转，耳罩与频谱在暗匣中震动。",
+  },
+  {
+    id: "wire",
+    roman: "XV",
+    zh: "脉络",
+    en: "WIRE",
+    page: 36,
+    source: "GFF3",
+    tier: 2,
+    spriteX: 431,
+    spriteY: 613,
+    ability: "灵能手机与电信号感知。将指尖或终端翻出接入线缆与电器，窃听并劫持电子脉络。",
+    effectDesc: "悬浮插头光环轻颤，钴蓝电弧与信号扫线穿透线圈头颅。",
+  },
+  {
+    id: "mother",
+    roman: "XVI",
+    zh: "母体",
+    en: "MOTHER",
+    page: 38,
+    source: "GFF3",
+    tier: 3,
+    spriteX: 274,
+    spriteY: 854,
+    ability: "罪孽溢出时可改获不降低上限的母体印记代替变异；一旦失控则被母体彻底吞噬。",
+    effectDesc: "深紫触须在暗匣中缓步摇曳，脑褶微光与孢子随倾斜漂浮。",
+  },
 ];
 
 export const CAIN_BLASPHEMIES: readonly CainBlasphemySpec[] = RAW_BLASPHEMIES.map(
   (entry, index) => {
-    const [accent, print] = CAIN_TIER_COLORS[Math.floor(index / 3)] ?? [
+    const [accent, print] = CAIN_TIER_COLORS[entry.tier] ?? [
       "#ff5945",
       "#aa231c",
     ];
