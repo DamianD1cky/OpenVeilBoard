@@ -149,11 +149,11 @@
   font-family: var(--cain-serif);
   font-size: 540px;
   font-weight: 900;
-  fill: var(--cain-print);
-  fill-opacity: 0.11;
-  stroke: var(--cain-print);
-  stroke-width: 5.5px;
-  stroke-opacity: 0.38;
+  fill: color-mix(in srgb, var(--cain-print) 58%, #394a49);
+  fill-opacity: 0.045;
+  stroke: color-mix(in srgb, var(--cain-print) 58%, #394a49);
+  stroke-width: 3.4px;
+  stroke-opacity: 0.15;
   stroke-linejoin: round;
   paint-order: stroke fill;
 }
@@ -795,8 +795,8 @@
 }
 
 :root:not([data-terminal-mode]) .cain-obs-substrate-en-fill {
-  fill: color-mix(in srgb, var(--cain-accent) 28%, #e4ecf9);
-  fill-opacity: 0.3;
+  fill: color-mix(in srgb, var(--cain-accent) 18%, #cbd6e8);
+  fill-opacity: 0.14;
 }
 
 :root:not([data-terminal-mode])
