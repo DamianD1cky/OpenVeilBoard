@@ -33,6 +33,12 @@ import {
   projectPoint3D,
   screenToHorizontalPlane,
 } from "../src/features/terminal-blueprint/holo3dEngine.ts";
+import {
+  SOLID_FLOOR_SPACING,
+  buildSolidFloorLayout,
+  computeVerticalShaftLinks,
+  greedyMeshGrid,
+} from "../src/features/terminal-blueprint/solid3dMeshBuilder.ts";
 import { readRegisteredDiagnostics } from "../src/lib/diagnosticsRegistry.ts";
 
 function makeFloorSnapshot(overrides = {}) {
@@ -612,4 +618,100 @@ test("holo3dEngine round-trips 3D projection to floor plane and enforces PL fog 
     plDecoded.fogEdges.some((e) => e.x1 === 8 && e.x2 === 8),
     "must emit dashed fog cutoff edge at x=8 boundary",
   );
+});
+
+test("solid3dMeshBuilder greedy-meshes rectangles without overlap and enforces PL fog secrecy", () => {
+  // 6x4 L-shaped block of targetKind=1
+  const gridW = 6;
+  const gridH = 4;
+  const grid = new Uint8Array(gridW * gridH);
+  for (let y = 0; y < 4; y += 1) {
+    for (let x = 0; x < 3; x += 1) grid[y * gridW + x] = 1;
+  }
+  for (let y = 2; y < 4; y += 1) {
+    for (let x = 3; x < 6; x += 1) grid[y * gridW + x] = 1;
+  }
+  const rects = greedyMeshGrid(gridW, gridH, grid, 1);
+  assert.ok(rects.length <= 3, `expected <= 3 merged rects, got ${rects.length}`);
+
+  // Exact coverage & zero overlap check
+  const covered = new Uint8Array(gridW * gridH);
+  for (const r of rects) {
+    for (let dy = 0; dy < r.h; dy += 1) {
+      for (let dx = 0; dx < r.w; dx += 1) {
+        const idx = (r.y + dy) * gridW + (r.x + dx);
+        assert.equal(grid[idx], 1, "merged rect must only cover targetKind cells");
+        assert.equal(covered[idx], 0, "merged rects must not overlap");
+        covered[idx] = 1;
+      }
+    }
+  }
+  for (let i = 0; i < grid.length; i += 1) {
+    assert.equal(covered[i], grid[i], "merged rects must cover all targetKind cells");
+  }
+
+  // Strict PL fog secrecy on buildSolidFloorLayout
+  const snap = makeFloorSnapshot({ gridW: 20, gridH: 12 });
+  const walk = createEmptyBitset(20, 12);
+  const rev = createEmptyBitset(20, 12);
+  fillRectBits(walk, 20, 12, 2, 2, 7, 9, 1);
+  fillRectBits(walk, 20, 12, 12, 2, 17, 9, 1);
+  fillRectBits(rev, 20, 12, 1, 1, 8, 10, 1);
+  snap.walkableBitsB64 = encodeBitsetBase64(walk, 20, 12);
+  snap.revealedBitsB64 = encodeBitsetBase64(rev, 20, 12);
+  snap.stamps = [
+    { id: "st-vis", kind: "generator", x: 4, y: 4, rotation: 0 },
+    { id: "st-hid", kind: "alarm", x: 14, y: 4, rotation: 0 },
+  ];
+  snap.labels = [
+    { id: "lb-vis", text: "大厅", x: 4, y: 6, size: "md" },
+    { id: "lb-hid", text: "密室", x: 14, y: 6, size: "md" },
+  ];
+  snap.tokens = [
+    { id: "tk-vis", floorId: snap.header.id, ownerUserId: "u1", kind: "pc", label: "P1", glyph: "A", isHidden: false, x: 4.5, y: 5.5, revision: 1 },
+    { id: "tk-gm-hid", floorId: snap.header.id, ownerUserId: null, kind: "threat", label: "暗怪", glyph: "X", isHidden: true, x: 5.5, y: 5.5, revision: 1 },
+    { id: "tk-fog", floorId: snap.header.id, ownerUserId: null, kind: "npc", label: "暗室NPC", glyph: "N", isHidden: false, x: 14.5, y: 5.5, revision: 1 },
+  ];
+
+  const plLayout = buildSolidFloorLayout(snap, true);
+  assert.equal(plLayout.walkableDim.length, 0);
+  assert.equal(plLayout.wallsDim.length, 0);
+  assert.deepEqual(plLayout.stamps.map((s) => s.id), ["st-vis"]);
+  assert.deepEqual(plLayout.labels.map((l) => l.id), ["lb-vis"]);
+  assert.deepEqual(plLayout.tokens.map((t) => t.id), ["tk-vis"]);
+
+  const gmLayout = buildSolidFloorLayout(snap, false);
+  assert.ok(gmLayout.walkableDim.length > 0, "GM view must show unrevealed floor geometry");
+  assert.equal(gmLayout.tokens.length, 3, "GM view must show all tokens including hidden ones");
+
+  // Multi-floor vertical shaft linking
+  const complexFloors = generateProceduralFloors({
+    template: "complex",
+    seed: "1984",
+    gridW: 48,
+    gridH: 32,
+    density: "medium",
+    symmetric: false,
+    includeDoors: true,
+    includeStamps: true,
+    includeLabels: true,
+    revealMode: "all",
+  });
+  const floorsWithY = complexFloors.map((f, idx) => {
+    const fs = makeFloorSnapshot({ id: `f-${idx}`, code: f.code, title: f.title, gridW: f.gridW, gridH: f.gridH });
+    fs.walkableBitsB64 = f.body.walkableBitsB64;
+    fs.revealedBitsB64 = f.body.revealedBitsB64;
+    fs.doors = f.body.doors;
+    fs.stamps = f.body.stamps;
+    fs.labels = f.body.labels;
+    return {
+      layout: buildSolidFloorLayout(fs, false),
+      baseY: -idx * SOLID_FLOOR_SPACING,
+    };
+  });
+  const links = computeVerticalShaftLinks(floorsWithY);
+  assert.ok(links.length >= 2, `expected aligned vertical shaft links across complex floors, got ${links.length}`);
+  for (const link of links) {
+    assert.ok(link.upperY > link.lowerY, "shaft link upperY must be strictly above lowerY");
+  }
 });

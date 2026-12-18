@@ -16,8 +16,15 @@ import {
   renderHolo3DScene,
   type CameraMatrices,
   type Holo3DCamera,
+  type Holo3DHitResult,
   type Holo3DHitZones,
 } from "./holo3dEngine.ts";
+import {
+  createSolid3DController,
+  type Solid3DController,
+  type Solid3DOverlayLabel,
+  type Solid3DStyleMode,
+} from "./solid3dScene.js";
 import type {
   BlueprintDoorState,
   BlueprintFloorSnapshot,
@@ -89,7 +96,19 @@ export function CadMapHolo3D({
 }: CadMapHolo3DProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const controllerRef = useRef<Solid3DController | null>(null);
+  const rafIdRef = useRef<number>(0);
+  const floorTabRectsRef = useRef<
+    Array<{ floorId: string; x: number; y: number; w: number; h: number }>
+  >([]);
+
   const [size, setSize] = useState({ width: 960, height: 560 });
+  const [renderBackend, setRenderBackend] = useState<"webgpu" | "fallback2d">(
+    "webgpu",
+  );
+  const [controllerReady, setControllerReady] = useState(false);
+  const [styleMode, setStyleMode] = useState<Solid3DStyleMode>("industrial");
   const [camera, setCamera] = useState<Holo3DCamera>(() =>
     createDefaultHoloCamera(floor.header.gridW, floor.header.gridH),
   );
@@ -189,10 +208,317 @@ export function CadMapHolo3D({
     return () => ro.disconnect();
   }, []);
 
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const styleModeRef = useRef(styleMode);
+  styleModeRef.current = styleMode;
+  const paletteRef = useRef(palette);
+  paletteRef.current = palette;
+  const multiFloorXrayRef = useRef(multiFloorXray);
+  multiFloorXrayRef.current = multiFloorXray;
+  const stackFloorsLengthRef = useRef(stackFloors.length);
+  stackFloorsLengthRef.current = stackFloors.length;
+
+  const drawOverlay2D = useCallback((items: Solid3DOverlayLabel[]) => {
+    const overlay = overlayCanvasRef.current;
+    if (!overlay) return;
+    const ctx = overlay.getContext("2d");
+    if (!ctx) return;
+
+    const { width, height } = sizeRef.current;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.max(1, Math.floor(width * dpr));
+    const targetH = Math.max(1, Math.floor(height * dpr));
+    if (overlay.width !== targetW || overlay.height !== targetH) {
+      overlay.width = targetW;
+      overlay.height = targetH;
+    }
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const isInd = styleModeRef.current === "industrial";
+    const pal = paletteRef.current;
+    const nextTabs: Array<{
+      floorId: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }> = [];
+
+    const rawFloorTabs: Array<{
+      item: Solid3DOverlayLabel;
+      label: string;
+      bw: number;
+      bh: number;
+      bx: number;
+      by: number;
+    }> = [];
+
+    for (const item of items) {
+      if (item.kind === "label") {
+        const fontSize = item.size === "md" ? 12 : 10.5;
+        ctx.font = `700 ${fontSize}px "JetBrains Mono", "Courier New", monospace`;
+        const textW = ctx.measureText(item.text).width;
+        const padX = 6;
+        const boxW = textW + padX * 2;
+        const boxH = fontSize + 6;
+        const bx = item.sx - boxW * 0.5;
+        const by = item.sy - boxH * 0.5;
+        ctx.fillStyle = isInd
+          ? "rgba(18, 23, 28, 0.78)"
+          : "rgba(3, 12, 7, 0.82)";
+        ctx.strokeStyle = isInd
+          ? "rgba(195, 208, 220, 0.35)"
+          : pal.dim;
+        ctx.lineWidth = 1;
+        ctx.fillRect(bx, by, boxW, boxH);
+        ctx.strokeRect(bx, by, boxW, boxH);
+        ctx.fillStyle = isInd ? "#e5edf4" : pal.bright;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(item.text, item.sx, item.sy);
+      } else if (item.kind === "token") {
+        const caption = item.subtext
+          ? `[${item.subtext}] ${item.text}`
+          : item.text;
+        ctx.font = '700 10.5px "JetBrains Mono", "Courier New", monospace';
+        const textW = ctx.measureText(caption).width;
+        const boxW = textW + 20;
+        const boxH = 19;
+        const bx = item.sx - boxW * 0.5;
+        const by = item.sy - boxH - 4;
+        ctx.fillStyle = item.active
+          ? isInd
+            ? "rgba(22, 40, 32, 0.92)"
+            : "rgba(10, 34, 20, 0.94)"
+          : isInd
+            ? "rgba(16, 20, 25, 0.86)"
+            : "rgba(3, 12, 7, 0.86)";
+        ctx.strokeStyle = item.active
+          ? isInd
+            ? "#54f0a0"
+            : pal.bright
+          : item.color || (isInd ? "#8ea2b4" : pal.ink);
+        ctx.lineWidth = item.active ? 1.6 : 1;
+        ctx.fillRect(bx, by, boxW, boxH);
+        ctx.strokeRect(bx, by, boxW, boxH);
+
+        ctx.fillStyle = item.color || pal.ink;
+        ctx.beginPath();
+        ctx.arc(bx + 8, by + boxH * 0.5, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isInd ? "#edf3f8" : pal.bright;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(caption, bx + 15, by + boxH * 0.5 + 0.5);
+      } else if (item.kind === "floor_tab") {
+        const label = item.subtext
+          ? `${item.text} · ${item.subtext}`
+          : item.text;
+        ctx.font = '700 10.5px "JetBrains Mono", "Courier New", monospace';
+        const textW = ctx.measureText(label).width;
+        const bw = textW + 14;
+        const bh = 20;
+        const bx = Math.max(10, Math.min(width - bw - 10, item.sx - bw * 0.5));
+        const by = Math.max(46, Math.min(height - bh - 34, item.sy - bh * 0.5));
+        rawFloorTabs.push({ item, label, bw, bh, bx, by });
+      }
+    }
+
+    // Prevent stacked floor tabs from overlapping near viewport edges
+    rawFloorTabs.sort((a, b) => a.by - b.by);
+    for (let i = 1; i < rawFloorTabs.length; i += 1) {
+      const prev = rawFloorTabs[i - 1]!;
+      const curr = rawFloorTabs[i]!;
+      if (
+        Math.abs(curr.bx - prev.bx) < Math.max(curr.bw, prev.bw) &&
+        curr.by < prev.by + prev.bh + 4
+      ) {
+        curr.by = prev.by + prev.bh + 4;
+      }
+    }
+    const maxBottom = height - 34;
+    if (rawFloorTabs.length > 0) {
+      const last = rawFloorTabs[rawFloorTabs.length - 1]!;
+      if (last.by + last.bh > maxBottom) {
+        const overflow = last.by + last.bh - maxBottom;
+        for (const tab of rawFloorTabs) {
+          tab.by = Math.max(46, tab.by - overflow);
+        }
+      }
+    }
+
+    for (const { item, label, bw, bh, bx, by } of rawFloorTabs) {
+      ctx.font = '700 10.5px "JetBrains Mono", "Courier New", monospace';
+        ctx.fillStyle = item.active
+          ? isInd
+            ? "rgba(44, 62, 52, 0.92)"
+            : "rgba(18, 48, 28, 0.92)"
+          : isInd
+            ? "rgba(18, 24, 30, 0.8)"
+            : "rgba(4, 14, 8, 0.78)";
+        ctx.strokeStyle = item.active
+          ? isInd
+            ? "#69f0ae"
+            : pal.bright
+          : isInd
+            ? "rgba(148, 172, 194, 0.5)"
+            : pal.dim;
+        ctx.lineWidth = item.active ? 1.5 : 1;
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.fillStyle = item.active
+          ? isInd
+            ? "#e8fff2"
+            : pal.bright
+          : isInd
+            ? "#b4c5d4"
+            : pal.ink;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+        nextTabs.push({ floorId: item.id, x: bx, y: by, w: bw, h: bh });
+      }
+
+    floorTabRectsRef.current = nextTabs;
+
+    const cam = cameraRef.current;
+    const styleTag = isInd ? "工业实体" : "终端实体";
+    const stackTag =
+      multiFloorXrayRef.current && stackFloorsLengthRef.current > 1
+        ? ` · STACK ${stackFloorsLengthRef.current}F`
+        : "";
+    ctx.font = '600 10px "JetBrains Mono", "Courier New", monospace';
+    ctx.fillStyle = isInd ? "rgba(196, 210, 224, 0.78)" : pal.dim;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(
+      `SOLID-3D [${styleTag}] // YAW ${Math.round(((cam.yaw * 180) / Math.PI) % 360)}° · PITCH ${Math.round((cam.pitch * 180) / Math.PI)}°${stackTag}`,
+      14,
+      height - 14,
+    );
+    ctx.restore();
+  }, []);
+
+  const scheduleWebGpuFrame = useCallback(() => {
+    if (rafIdRef.current) return;
+    const tick = (ts: number) => {
+      rafIdRef.current = 0;
+      const ctrl = controllerRef.current;
+      if (!ctrl) return;
+      const keepGoing = ctrl.render(ts);
+      drawOverlay2D(ctrl.getOverlayItems());
+      if (keepGoing) {
+        rafIdRef.current = window.requestAnimationFrame(tick);
+      }
+    };
+    rafIdRef.current = window.requestAnimationFrame(tick);
+  }, [drawOverlay2D]);
+
+  // Initialize WebGPU Solid 3D controller with graceful fallback to 2D Holo
+  useEffect(() => {
+    if (renderBackend !== "webgpu") return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let cancelled = false;
+    setControllerReady(false);
+
+    createSolid3DController(canvas)
+      .then((ctrl) => {
+        if (cancelled) {
+          ctrl.dispose();
+          return;
+        }
+        controllerRef.current = ctrl;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        ctrl.resize(sizeRef.current.width, sizeRef.current.height, dpr);
+        ctrl.setCamera(cameraRef.current);
+        setControllerReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRenderBackend("fallback2d");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (rafIdRef.current) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = 0;
+      }
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+      setControllerReady(false);
+    };
+  }, [renderBackend]);
+
+  useEffect(() => {
+    if (renderBackend !== "webgpu" || !controllerReady) return;
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    ctrl.resize(size.width, size.height, dpr);
+    scheduleWebGpuFrame();
+  }, [renderBackend, controllerReady, size.width, size.height, scheduleWebGpuFrame]);
+
+  useEffect(() => {
+    if (renderBackend !== "webgpu" || !controllerReady) return;
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
+    ctrl.setCamera(camera);
+    scheduleWebGpuFrame();
+  }, [renderBackend, controllerReady, camera, scheduleWebGpuFrame]);
+
+  useEffect(() => {
+    if (renderBackend !== "webgpu" || !controllerReady) return;
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
+    ctrl.syncScene({
+      activeFloor: floor,
+      stackFloors,
+      multiFloorXray,
+      fogEnforced,
+      styleMode,
+      palette,
+      selection,
+      selectedTokenId,
+      hoveredDoorId,
+      hoveredCell,
+      dragPreviews,
+      pings,
+    });
+    scheduleWebGpuFrame();
+  }, [
+    renderBackend,
+    controllerReady,
+    floor,
+    stackFloors,
+    multiFloorXray,
+    fogEnforced,
+    styleMode,
+    palette,
+    selection,
+    selectedTokenId,
+    hoveredDoorId,
+    hoveredCell,
+    dragPreviews,
+    pings,
+    scheduleWebGpuFrame,
+  ]);
+
+  // Fallback 2D holographic renderer when WebGPU is unavailable
   const needsAnimation = pings.length > 0 || selectedTokenId !== null;
 
   const paint = useCallback(
     (nowMs: number) => {
+      if (renderBackend !== "fallback2d") return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
@@ -226,6 +552,7 @@ export function CadMapHolo3D({
       ctx.restore();
     },
     [
+      renderBackend,
       size.width,
       size.height,
       floor,
@@ -244,6 +571,7 @@ export function CadMapHolo3D({
   );
 
   useEffect(() => {
+    if (renderBackend !== "fallback2d") return;
     paint(performance.now());
     if (!needsAnimation) return;
     let raf = 0;
@@ -253,11 +581,33 @@ export function CadMapHolo3D({
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [paint, needsAnimation]);
+  }, [renderBackend, paint, needsAnimation]);
 
   const getLocalCoords = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const performHitTest = (x: number, y: number): Holo3DHitResult => {
+    if (renderBackend === "webgpu") {
+      for (const tab of floorTabRectsRef.current) {
+        if (x >= tab.x && x <= tab.x + tab.w && y >= tab.y && y <= tab.y + tab.h) {
+          return { kind: "floor_tab", floorId: tab.floorId };
+        }
+      }
+      return controllerRef.current?.hitTest(x, y) ?? null;
+    }
+    const renderInfo = lastRenderRef.current;
+    if (!renderInfo) return null;
+    return hitTestHolo3D(
+      x,
+      y,
+      floor,
+      fogEnforced,
+      renderInfo.matrices,
+      renderInfo.hitZones,
+      renderInfo.activeBaseY,
+    );
   };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -322,18 +672,8 @@ export function CadMapHolo3D({
       return;
     }
 
-    const renderInfo = lastRenderRef.current;
-    if (!renderInfo) return;
     const { x, y } = getLocalCoords(e);
-    const hit = hitTestHolo3D(
-      x,
-      y,
-      floor,
-      fogEnforced,
-      renderInfo.matrices,
-      renderInfo.hitZones,
-      renderInfo.activeBaseY,
-    );
+    const hit = performHitTest(x, y);
     if (hit?.kind === "door") {
       setHoveredDoorId(hit.door.id);
       setHoveredCell(null);
@@ -385,18 +725,8 @@ export function CadMapHolo3D({
       if (drag.moved || e.button !== 0) return;
     }
 
-    const renderInfo = lastRenderRef.current;
-    if (!renderInfo) return;
     const { x, y } = getLocalCoords(e);
-    const hit = hitTestHolo3D(
-      x,
-      y,
-      floor,
-      fogEnforced,
-      renderInfo.matrices,
-      renderInfo.hitZones,
-      renderInfo.activeBaseY,
-    );
+    const hit = performHitTest(x, y);
     if (!hit) {
       onSelect(null);
       setSelectedTokenId(null);
@@ -498,9 +828,10 @@ export function CadMapHolo3D({
       onContextMenu={(e) => e.preventDefault()}
     >
       <canvas
+        key={renderBackend}
         ref={canvasRef}
         className={`cad-map-canvas cad-map-holo3d-canvas ${selectedToken ? "moving-token" : ""}`}
-        aria-label="3D 全息工程蓝图视图"
+        aria-label="3D 实体工程蓝图视图"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -511,8 +842,29 @@ export function CadMapHolo3D({
         }}
         onWheel={handleWheel}
       />
+      {renderBackend === "webgpu" && (
+        <canvas
+          ref={overlayCanvasRef}
+          className="cad-map-holo3d-overlay"
+          aria-hidden="true"
+        />
+      )}
 
-      <div className="cad-map-holo-hud" role="toolbar" aria-label="3D 全息视角控制">
+      <div className="cad-map-holo-hud" role="toolbar" aria-label="3D 实体视角控制">
+        {renderBackend === "webgpu" ? (
+          <button
+            type="button"
+            className={`cad-map-btn ${styleMode === "industrial" ? "active" : ""}`}
+            title="切换冷战工业实体 PBR 与终端实体 PBR 材质风格"
+            onClick={() =>
+              setStyleMode((m) => (m === "industrial" ? "terminal" : "industrial"))
+            }
+          >
+            {styleMode === "industrial" ? "工业实体" : "终端实体"}
+          </button>
+        ) : (
+          <span className="cad-map-holo-fallback-tag">2D 全息降级</span>
+        )}
         <button
           type="button"
           className={`cad-map-btn ${multiFloorXray ? "active" : ""}`}
