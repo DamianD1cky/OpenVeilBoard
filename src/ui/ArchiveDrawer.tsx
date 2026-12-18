@@ -1931,7 +1931,14 @@ export function ArchiveDrawer({
               aria-label="关闭归档盒"
               onClick={onClose}
             >
-              ×
+              <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path
+                  d="M2.2 2.2L9.8 9.8M9.8 2.2L2.2 9.8"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              </svg>
             </button>
           </div>
         </header>
@@ -2064,7 +2071,18 @@ export function ArchiveDrawer({
           aria-label="关闭归档盒"
           onClick={onClose}
         >
-          ×
+          {isTerminalShell ? (
+            "×"
+          ) : (
+            <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path
+                d="M2.2 2.2L9.8 9.8M9.8 2.2L2.2 9.8"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+          )}
         </button>
       </div>
     );
@@ -2447,12 +2465,6 @@ export function ArchiveDrawer({
               </span>
             </div>
             <div className="term-archive-title-right">
-              <span
-                className="term-archive-hint"
-                title="归档时会清除关联连线；恢复后档案回到桌面，旧连线需按需重建"
-              >
-                恢复不还原旧连线
-              </span>
               <button
                 type="button"
                 className="term-archive-close-btn"
@@ -2726,12 +2738,6 @@ export function ArchiveDrawer({
           <span className="archive-bar-title">
             归档盒 · 便签
           </span>
-          <span
-            className="archive-bar-hint"
-            title="归档时会清除关联连线；恢复后便签回到台面，旧连线需按需重建"
-          >
-            恢复不还原旧连线
-          </span>
           {totalArchived > 0 && (
             <div className="archive-bar-filters">
               <input
@@ -2792,7 +2798,14 @@ export function ArchiveDrawer({
             aria-label="关闭归档盒"
             onClick={onClose}
           >
-            ×
+            <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path
+                d="M2.2 2.2L9.8 9.8M9.8 2.2L2.2 9.8"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </div>
       </header>

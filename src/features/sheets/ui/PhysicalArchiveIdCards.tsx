@@ -219,9 +219,6 @@ export function PhysicalArchiveIdCards({
             </option>
           ))}
         </select>
-        <span className="archive-id-count">
-          {filtered.length} 张 · 点击查阅角色卡
-        </span>
       </div>
       <div
         className={`archive-id-scroll phys-id-scroll${isAvoiding ? " is-avoiding" : ""}`}
