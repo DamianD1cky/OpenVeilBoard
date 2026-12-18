@@ -28,6 +28,12 @@ import {
   CAIN_OBSIDIAN_BURST_HEIGHT,
   drawCainBurstFrame,
 } from "../src/features/sheets/ui/cainBurstEffects.ts";
+import {
+  CAIN_CLASSIC_SPECIMEN_SPECS,
+  CAIN_SPECIMEN_MANUAL_DURATION_MS,
+  drawCainClassicSpecimenFrame,
+  getCainClassicSpecimenSpec,
+} from "../src/features/sheets/ui/cainClassicSpecimenEffects.ts";
 import { createLocalSheetRepository } from "../src/features/sheets/data/localSheetRepository.ts";
 
 function makeMemoryStorage() {
@@ -100,11 +106,14 @@ function makeRecordingCanvas(width = 1680, height = 1200) {
   const fillStyles = new Set();
   const strokeStyles = new Set();
   const transforms = [];
+  const translations = [];
+  const drawImages = [];
   let currentFillStyle = "";
   let currentStrokeStyle = "";
   const ctx = {
     globalAlpha: 1,
     lineWidth: 1,
+    lineCap: "butt",
     filter: "none",
     font: "",
     textAlign: "left",
@@ -128,7 +137,9 @@ function makeRecordingCanvas(width = 1680, height = 1200) {
     clearRect() {},
     save() {},
     restore() {},
-    translate() {},
+    translate(x, y) {
+      translations.push([x, y]);
+    },
     rotate() {},
     scale() {},
     beginPath() {},
@@ -156,11 +167,19 @@ function makeRecordingCanvas(width = 1680, height = 1200) {
     fillRect() {
       calls.push("fillRect");
     },
-    strokeRect() {},
+    strokeRect() {
+      calls.push("strokeRect");
+    },
     fillText() {},
-    drawImage() {},
+    drawImage(...args) {
+      calls.push("drawImage");
+      drawImages.push(args);
+    },
     setLineDash() {},
     createRadialGradient() {
+      return { addColorStop() {} };
+    },
+    createLinearGradient() {
       return { addColorStop() {} };
     },
   };
@@ -169,6 +188,8 @@ function makeRecordingCanvas(width = 1680, height = 1200) {
     fillStyles,
     strokeStyles,
     transforms,
+    translations,
+    drawImages,
     canvas: {
       width,
       height,
@@ -855,5 +876,88 @@ test("cainIdCard.css 严格限定非终端模式，避免影响终端模式样�
         `Selector must be scoped to non-terminal mode: ${part}`,
       );
     }
+  }
+});
+
+test("CAIN 白卡右侧 2.5D 标本视窗覆盖全部 12 种亵渎并在不同时间与倾斜角产出差异化绘制", () => {
+  assert.equal(CAIN_SPECIMEN_MANUAL_DURATION_MS, 1800);
+  assert.equal(Object.keys(CAIN_CLASSIC_SPECIMEN_SPECS).length, 12);
+
+  const fakeImage = { width: 900, height: 1400 };
+
+  for (const spec of CAIN_BLASPHEMIES) {
+    const specimenSpec = getCainClassicSpecimenSpec(spec.id);
+    assert.equal(specimenSpec.id, spec.id);
+    assert.ok(specimenSpec.scale > 0.8 && specimenSpec.scale < 1.3);
+
+    const idle = makeRecordingCanvas(240, 412);
+    drawCainClassicSpecimenFrame(idle.canvas, {
+      blasphemyId: spec.id,
+      timeSec: 0,
+      activity: 0,
+      tiltX: 0,
+      tiltY: 0,
+      accent: spec.accent,
+      image: fakeImage,
+      imageWidth: fakeImage.width,
+      imageHeight: fakeImage.height,
+    });
+    assert.ok(
+      idle.calls.length > 0 && idle.drawImages.length > 0,
+      `${spec.id} idle frame must render artwork`,
+    );
+
+    const leftTilt = makeRecordingCanvas(240, 412);
+    drawCainClassicSpecimenFrame(leftTilt.canvas, {
+      blasphemyId: spec.id,
+      timeSec: 0.42,
+      activity: 1,
+      tiltX: -0.85,
+      tiltY: -0.6,
+      accent: spec.accent,
+      image: fakeImage,
+      imageWidth: fakeImage.width,
+      imageHeight: fakeImage.height,
+    });
+
+    const rightTilt = makeRecordingCanvas(240, 412);
+    drawCainClassicSpecimenFrame(rightTilt.canvas, {
+      blasphemyId: spec.id,
+      timeSec: 1.35,
+      activity: 1,
+      tiltX: 0.85,
+      tiltY: 0.6,
+      accent: spec.accent,
+      image: fakeImage,
+      imageWidth: fakeImage.width,
+      imageHeight: fakeImage.height,
+    });
+
+    assert.ok(
+      leftTilt.calls.length >= idle.calls.length,
+      `${spec.id} active hover frame must draw full layered effects`,
+    );
+    assert.notDeepEqual(
+      leftTilt.translations,
+      rightTilt.translations,
+      `${spec.id} must produce parallax translation differences between opposite tilts`,
+    );
+
+    const noImage = makeRecordingCanvas(240, 412);
+    drawCainClassicSpecimenFrame(noImage.canvas, {
+      blasphemyId: spec.id,
+      timeSec: 0.8,
+      activity: 0.7,
+      tiltX: 0.25,
+      tiltY: -0.2,
+      accent: spec.accent,
+      image: null,
+      imageWidth: 900,
+      imageHeight: 1400,
+    });
+    assert.ok(
+      noImage.calls.length > 0,
+      `${spec.id} must safely draw fallback chamber even before image loads`,
+    );
   }
 });
