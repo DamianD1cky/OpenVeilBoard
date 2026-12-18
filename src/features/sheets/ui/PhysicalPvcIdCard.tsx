@@ -204,7 +204,8 @@ export function PhysicalPvcIdCard({
     cainBurstRef.current?.stopAll();
   };
 
-  const canManualTrigger = interactive && detailTrigger && Boolean(card.cainCard);
+  const canManualTrigger =
+    interactive && detailTrigger && card.cainCard?.variant === "classic";
 
   const handleManualClick = () => {
     if (!canManualTrigger) return;
@@ -391,7 +392,7 @@ export function PhysicalPvcIdCard({
       tabIndex={canManualTrigger ? 0 : undefined}
       aria-label={
         canManualTrigger && card.cainCard
-          ? `触发 ${card.name} 的 ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} 亵渎异象`
+          ? `预览 ${card.name} 的 ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} 视窗景深活画`
           : undefined
       }
       onPointerEnter={handlePointerEnter}

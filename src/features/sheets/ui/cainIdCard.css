@@ -620,24 +620,6 @@
   font-style: normal;
 }
 
-:root:not([data-terminal-mode]) .cain-burst-canvas {
-  position: absolute;
-  left: -20%;
-  top: -30.4%;
-  width: 140%;
-  height: 158.55%;
-  z-index: 3;
-  pointer-events: none;
-}
-
-:root:not([data-terminal-mode]) .cain-burst-canvas--obsidian {
-  left: -20%;
-  top: -51%;
-  width: 140%;
-  height: 179%;
-  opacity: 0.95;
-}
-
 /* ==========================================================================
    CAIN Obsidian Black Card — Matte Graphite + Spot UV Varnish (v4)
    ========================================================================== */
@@ -1204,7 +1186,7 @@
     3px 13px 26px rgba(4, 5, 7, 0.62);
 }
 
-/* Keep overview scroll free of horizontal scrollbars & let hovered/bursting cards rise */
+/* Keep overview scroll free of horizontal scrollbars & let hovered cards rise */
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-id-scroll {
   overflow-x: hidden;
   padding: 40px 18px 28px;
@@ -1243,20 +1225,12 @@
   .archive-id-card-button.phys-id-card-btn:hover,
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
-  .archive-id-card-button.phys-id-card-btn:focus-visible,
-:root:not([data-terminal-mode])
-  .archive-tabletop-ids
-  .archive-id-card-button.phys-id-card-btn:has([data-cain-bursting="true"]) {
+  .archive-id-card-button.phys-id-card-btn:focus-visible {
   z-index: 8;
 }
 
 :root:not([data-terminal-mode]) .phys-card-stage {
   z-index: 3;
-}
-
-:root:not([data-terminal-mode])
-  .phys-card-stage:has([data-cain-variant="obsidian"]) {
-  padding-top: 56px;
 }
 
 :root:not([data-terminal-mode])
@@ -1270,17 +1244,6 @@
   outline: 2px solid var(--tray-ink-strong, #f2efe4);
   outline-offset: 6px;
   border-radius: 10px;
-}
-
-:root:not([data-terminal-mode]) .phys-cain-trigger-hint {
-  margin: 0;
-  padding: 0 2px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--tray-ink-muted, #ebe7da);
-  text-shadow: var(--tray-halo, none);
-  mix-blend-mode: var(--tray-blend);
-  opacity: var(--tray-ui-opacity);
 }
 
 /* ==========================================================================
@@ -1547,10 +1510,6 @@
 @media (max-width: 720px) {
   :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
     padding: 20px 10px 24px;
-  }
-  :root:not([data-terminal-mode])
-    .phys-card-stage:has([data-cain-variant="obsidian"]) {
-    padding-top: 0;
   }
   :root:not([data-terminal-mode]) .phys-cain-meta-row {
     grid-template-columns: 1fr;
