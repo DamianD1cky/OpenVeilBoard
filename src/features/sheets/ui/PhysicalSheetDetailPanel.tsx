@@ -45,7 +45,6 @@ import "../plugins/genericPlugin";
 import type { SheetMemberOption } from "./SheetDetailPanel";
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
-import { useViewportStage } from "../../../ui/ViewportStageProvider";
 import "./physicalSheets.css";
 
 const DOSSIER_FORM_TITLES: Record<SheetKind, { title: string; subtitle: string }> = {
@@ -113,7 +112,6 @@ export function PhysicalSheetDetailPanel({
   menuParted?: boolean;
 }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const { isMobileUi } = useViewportStage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const agendaListId = useId();
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
@@ -121,14 +119,6 @@ export function PhysicalSheetDetailPanel({
   const [justSavedCore, setJustSavedCore] = useState(false);
   const [savingGmNotes, setSavingGmNotes] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
-  const [mobileCardExpanded, setMobileCardExpanded] = useState(false);
-  const [mobileCoreExpanded, setMobileCoreExpanded] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      void store.flushPendingWrites();
-    };
-  }, [store]);
 
   const initialFields = extractSavedCoreFields(sheet);
   const [draftName, setDraftName] = useState(initialFields.name);
@@ -426,19 +416,6 @@ export function PhysicalSheetDetailPanel({
 
       <div className="archive-sheet-detail-grid phys-detail-layout">
         <aside className="archive-sheet-detail-card-col phys-card-stage">
-          {isMobileUi && (
-            <button
-              type="button"
-              className="mobile-sheet-collapse-toggle"
-              aria-expanded={mobileCardExpanded}
-              onClick={() => setMobileCardExpanded((prev) => !prev)}
-            >
-              <span>{displayNameForSheet(sheet)} · 证件卡预览</span>
-              <span>{mobileCardExpanded ? "收起 ▲" : "展开 ▼"}</span>
-            </button>
-          )}
-          {(!isMobileUi || mobileCardExpanded) && (
-            <>
           <div className="phys-card-float-wrap">
             <PhysicalPvcIdCard
               sheet={previewSheet}
@@ -545,8 +522,6 @@ export function PhysicalSheetDetailPanel({
               )}
             </div>
           )}
-            </>
-          )}
         </aside>
 
         <div className="archive-sheet-detail-form-col phys-dossier-col">
@@ -604,19 +579,6 @@ export function PhysicalSheetDetailPanel({
             </header>
 
             <section className="sheet-core-section phys-core-section">
-              {isMobileUi && (
-                <button
-                  type="button"
-                  className="mobile-sheet-collapse-toggle"
-                  aria-expanded={mobileCoreExpanded}
-                  onClick={() => setMobileCoreExpanded((prev) => !prev)}
-                >
-                  <span>基础档案与卡样设置</span>
-                  <span>{mobileCoreExpanded ? "收起 ▲" : "展开 ▼"}</span>
-                </button>
-              )}
-              {(!isMobileUi || mobileCoreExpanded) && (
-                <>
               {canEditActive ? (
                 <div className="sheet-core-form phys-core-form">
                   <div className="sheet-core-row phys-ruled-row">
@@ -986,8 +948,6 @@ export function PhysicalSheetDetailPanel({
                     </div>
                   )}
                 </div>
-              )}
-                </>
               )}
             </section>
 

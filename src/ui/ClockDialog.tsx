@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { IndentRect } from "./PaperDialog";
 import { TrayOverlay } from "./TrayOverlay";
-import { useViewportStage } from "./ViewportStageProvider";
 import {
   configureCampaignClockValue,
   materializeCampaignClock,
@@ -22,7 +21,6 @@ import type { ActiveFloorClockInfo } from "../features/terminal-os/TerminalDeskt
 export function ClockDialog({
   store,
   role,
-  editingLocked = false,
   eventClocks = [],
   activeFloorClockKey = null,
   canEditNoteId,
@@ -36,7 +34,6 @@ export function ClockDialog({
 }: {
   store: BoardStore;
   role: string;
-  editingLocked?: boolean;
   eventClocks?: ActiveFloorClockInfo[];
   activeFloorClockKey?: string | null;
   canEditNoteId?: (noteId: string) => boolean;
@@ -52,148 +49,25 @@ export function ClockDialog({
   indentRect?: IndentRect | null;
   exiting?: boolean;
 }) {
-  const { isMobileUi } = useViewportStage();
   const [clock, setClock] = useState(
       materializeCampaignClock(store.getSnapshot().clock),
     ),
     [error, setError] = useState("");
   const text = useClockText(clock);
-  const canEditCampaignClock = role === "gm" && !editingLocked;
-  const canEditEventClock = (noteId: string) =>
-    !editingLocked && (canEditNoteId ? canEditNoteId(noteId) : false);
-
-  const eventClocksSection = (
-    <div className="tray-event-clocks">
-      <div className="tray-event-clocks-head">
-        <span>活跃事件钟 ({eventClocks.length})</span>
-      </div>
-      {eventClocks.length === 0 ? (
-        <p className="tray-inline-status">当前桌面暂无活跃事件钟。</p>
-      ) : (
-        <div className="tray-event-clocks-list">
-          {eventClocks.map((item) => {
-            const editable = canEditEventClock(item.noteId);
-            const isActive = activeFloorClockKey === item.key;
-            const pct = Math.round((item.value / Math.max(1, item.segments)) * 100);
-            const presetId = normalizePhysicalPreset(item.atmosphere);
-            const presetMeta = getPhysicalPresetMeta(presetId);
-            const nextPreset =
-              PHYSICAL_CLOCK_PRESETS[
-                (PHYSICAL_CLOCK_PRESETS.findIndex((p) => p.id === presetId) + 1) %
-                  PHYSICAL_CLOCK_PRESETS.length
-              ];
-            return (
-              <div
-                key={item.key}
-                className={`tray-event-clock-row ${isActive ? "primary" : ""} ${item.value >= item.segments ? "full" : ""}`}
-              >
-                <div className="tray-event-clock-main">
-                  <button
-                    type="button"
-                    className="tray-event-clock-title"
-                    onClick={() => onOpenClockNote?.(item.noteId)}
-                    title={`打开来源档案「${item.noteTitle}」`}
-                  >
-                    <strong>{item.name}</strong>
-                    <small>{item.noteTitle}</small>
-                  </button>
-                  <div className="tray-event-clock-progress" aria-hidden="true">
-                    <span style={{ width: `${pct}%` }} />
-                  </div>
-                  {item.consequence && (
-                    <p className="tray-event-clock-note">{item.consequence}</p>
-                  )}
-                </div>
-                <div className="tray-event-clock-actions">
-                  <code className="tray-event-clock-val">
-                    {item.value}/{item.segments}
-                  </code>
-                  {!isMobileUi && item.glitch !== false && (
-                    <button
-                      type="button"
-                      className="tray-chip tray-clock-preset-chip"
-                      disabled={!editable || !onChangeEventClockAtmosphere}
-                      title={
-                        editable
-                          ? `物理氛围：${presetMeta.label}（点击切换为「${nextPreset.label}」）`
-                          : `物理氛围：${presetMeta.label}`
-                      }
-                      onClick={() =>
-                        onChangeEventClockAtmosphere?.(
-                          item.noteId,
-                          item.capId,
-                          nextPreset.id,
-                        )
-                      }
-                    >
-                      {presetMeta.shortLabel}
-                    </button>
-                  )}
-                  {editable && onStepEventClock && (
-                    <span className="tray-event-clock-steppers">
-                      <button
-                        type="button"
-                        className="tray-chip"
-                        aria-label={`回退 ${item.name}`}
-                        disabled={item.value <= 0}
-                        onClick={() =>
-                          onStepEventClock(item.noteId, item.capId, -1)
-                        }
-                      >
-                        −
-                      </button>
-                      <button
-                        type="button"
-                        className="tray-chip"
-                        aria-label={`推进 ${item.name}`}
-                        disabled={item.value >= item.segments}
-                        onClick={() =>
-                          onStepEventClock(item.noteId, item.capId, 1)
-                        }
-                      >
-                        ＋
-                      </button>
-                    </span>
-                  )}
-                  {!editingLocked && onToggleEventClockBackdrop && (
-                    <button
-                      type="button"
-                      className="tray-chip"
-                      aria-pressed={isActive}
-                      title={isActive ? "取消设为重点事件钟" : "设为重点事件钟"}
-                      onClick={() =>
-                        onToggleEventClockBackdrop(item.noteId, item.capId)
-                      }
-                    >
-                      {isActive ? "重点" : "置顶"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-
   return (
     <TrayOverlay
       menu="clock"
-      title={isMobileUi ? "事件钟与战役时间" : "战役时钟"}
+      title="战役时钟"
       onClose={onClose}
       indentRect={indentRect}
       exiting={exiting}
     >
       <p className="tray-clock-display">{text}</p>
-      {isMobileUi && eventClocksSection}
-      {(!isMobileUi || canEditCampaignClock) && (
-        <>
       <div className="tray-pill-row">
         <button
           type="button"
           className="tray-chip"
-          disabled={!canEditCampaignClock}
+          disabled={role !== "gm"}
           onClick={() =>
             setClock({
               ...materializeCampaignClock(clock),
@@ -212,7 +86,7 @@ export function ClockDialog({
             type="button"
             className="tray-chip"
             key={name}
-            disabled={!canEditCampaignClock}
+            disabled={role !== "gm"}
             onClick={() =>
               setClock(
                 configureCampaignClockValue(
@@ -238,7 +112,7 @@ export function ClockDialog({
         <span>模式</span>
         <select
           aria-label="模式"
-          disabled={!canEditCampaignClock}
+          disabled={role !== "gm"}
           value={clock.mode}
           onChange={(e) =>
             setClock({
@@ -262,7 +136,7 @@ export function ClockDialog({
             <input
               value={clock.era}
               maxLength={2}
-              readOnly={!canEditCampaignClock}
+              readOnly={role !== "gm"}
               onChange={(e) =>
                 setClock({ ...clock, era: e.target.value.toUpperCase() })
               }
@@ -272,7 +146,7 @@ export function ClockDialog({
             <span>日期时间</span>
             <input
               type="datetime-local"
-              readOnly={!canEditCampaignClock}
+              readOnly={role !== "gm"}
               value={localDate(clock.valueMs)}
               onChange={(e) => {
                 const value = new Date(e.target.value).getTime();
@@ -288,7 +162,7 @@ export function ClockDialog({
           <input
             type="number"
             min={0}
-            readOnly={!canEditCampaignClock}
+            readOnly={role !== "gm"}
             value={clock.valueMs / 60_000}
             onChange={(e) =>
               setClock(
@@ -306,7 +180,7 @@ export function ClockDialog({
           {error}
         </p>
       )}
-      {canEditCampaignClock && (
+      {role === "gm" && (
         <div className="tray-overlay-footer">
           <button
             type="button"
@@ -324,9 +198,116 @@ export function ClockDialog({
           </button>
         </div>
       )}
-        </>
+      {eventClocks.length > 0 && (
+        <div className="tray-event-clocks">
+          <div className="tray-event-clocks-head">
+            <span>重点事件钟 ({eventClocks.length})</span>
+          </div>
+          <div className="tray-event-clocks-list">
+            {eventClocks.map((item) => {
+              const editable = canEditNoteId ? canEditNoteId(item.noteId) : false;
+              const isActive = activeFloorClockKey === item.key;
+              const pct = Math.round((item.value / Math.max(1, item.segments)) * 100);
+              const presetId = normalizePhysicalPreset(item.atmosphere);
+              const presetMeta = getPhysicalPresetMeta(presetId);
+              const nextPreset =
+                PHYSICAL_CLOCK_PRESETS[
+                  (PHYSICAL_CLOCK_PRESETS.findIndex((p) => p.id === presetId) + 1) %
+                    PHYSICAL_CLOCK_PRESETS.length
+                ];
+              return (
+                <div
+                  key={item.key}
+                  className={`tray-event-clock-row ${isActive ? "primary" : ""} ${item.value >= item.segments ? "full" : ""}`}
+                >
+                  <div className="tray-event-clock-main">
+                    <button
+                      type="button"
+                      className="tray-event-clock-title"
+                      onClick={() => onOpenClockNote?.(item.noteId)}
+                      title={`打开来源档案「${item.noteTitle}」`}
+                    >
+                      <strong>{item.name}</strong>
+                      <small>{item.noteTitle}</small>
+                    </button>
+                    <div className="tray-event-clock-progress" aria-hidden="true">
+                      <span style={{ width: `${pct}%` }} />
+                    </div>
+                    {item.consequence && (
+                      <p className="tray-event-clock-note">{item.consequence}</p>
+                    )}
+                  </div>
+                  <div className="tray-event-clock-actions">
+                    <code className="tray-event-clock-val">
+                      {item.value}/{item.segments}
+                    </code>
+                    {item.glitch !== false && (
+                      <button
+                        type="button"
+                        className="tray-chip tray-clock-preset-chip"
+                        disabled={!editable || !onChangeEventClockAtmosphere}
+                        title={
+                          editable
+                            ? `物理氛围：${presetMeta.label}（点击切换为「${nextPreset.label}」）`
+                            : `物理氛围：${presetMeta.label}`
+                        }
+                        onClick={() =>
+                          onChangeEventClockAtmosphere?.(
+                            item.noteId,
+                            item.capId,
+                            nextPreset.id,
+                          )
+                        }
+                      >
+                        {presetMeta.shortLabel}
+                      </button>
+                    )}
+                    {editable && onStepEventClock && (
+                      <span className="tray-event-clock-steppers">
+                        <button
+                          type="button"
+                          className="tray-chip"
+                          aria-label={`回退 ${item.name}`}
+                          disabled={item.value <= 0}
+                          onClick={() =>
+                            onStepEventClock(item.noteId, item.capId, -1)
+                          }
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          className="tray-chip"
+                          aria-label={`推进 ${item.name}`}
+                          disabled={item.value >= item.segments}
+                          onClick={() =>
+                            onStepEventClock(item.noteId, item.capId, 1)
+                          }
+                        >
+                          ＋
+                        </button>
+                      </span>
+                    )}
+                    {onToggleEventClockBackdrop && (
+                      <button
+                        type="button"
+                        className="tray-chip"
+                        aria-pressed={isActive}
+                        title={isActive ? "取消设为重点事件钟" : "设为重点事件钟"}
+                        onClick={() =>
+                          onToggleEventClockBackdrop(item.noteId, item.capId)
+                        }
+                      >
+                        {isActive ? "重点" : "置顶"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
-      {!isMobileUi && eventClocks.length > 0 && eventClocksSection}
     </TrayOverlay>
   );
 }

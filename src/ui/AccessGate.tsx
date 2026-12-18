@@ -3,7 +3,6 @@ import {
   redeemStagingAccessCode,
 } from "../features/access/data/stagingAccessCodes";
 import { useState } from "react";
-import { useViewportStage } from "./ViewportStageProvider";
 
 export function AccessGate({
   checking = false,
@@ -12,7 +11,6 @@ export function AccessGate({
   checking?: boolean;
   onUnlocked: () => void;
 }) {
-  const { isMobileUi } = useViewportStage();
   const [passcode, setPasscode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -57,7 +55,7 @@ export function AccessGate({
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                autoFocus={!isMobileUi}
+                autoFocus
                 required
                 value={passcode}
                 onChange={(event) => {

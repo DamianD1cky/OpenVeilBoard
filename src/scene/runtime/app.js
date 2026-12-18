@@ -4,10 +4,7 @@ import { EventManager } from "./events.js";
 const _position = new Vector3();
 const _target = new Vector3();
 export class SceneApp {
-  static async create(
-    container,
-    { dpr = [1.5, 2], camera: cameraProps = {}, renderer: rendererOptions = {} } = {},
-  ) {
+  static async create(container, { dpr = [1.5, 2], camera: cameraProps = {} } = {}) {
     const canvas = document.createElement(`canvas`);
     canvas.style.display = `block`;
     canvas.style.width = `100%`;
@@ -20,7 +17,7 @@ export class SceneApp {
     wrapper.className = `h-full w-full`;
     wrapper.append(canvas);
     container.append(wrapper);
-    const renderer = await Renderer.create(canvas, rendererOptions);
+    const renderer = await Renderer.create(canvas);
     return new SceneApp(container, wrapper, canvas, renderer, {
       dpr,
       cameraProps,
