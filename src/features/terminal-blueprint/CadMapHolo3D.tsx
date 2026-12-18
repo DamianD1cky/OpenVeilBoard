@@ -81,6 +81,25 @@ const STACK_MODE_LABELS: Record<Solid3DStackMode, string> = {
 
 const QUALITY_STORAGE_KEY = "veilboard.cadMap3d.quality";
 
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = String(hex || "#3dff7f").replace("#", "");
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((ch) => ch + ch)
+          .join("")
+      : clean.slice(0, 6);
+  const parsed = Number.parseInt(full, 16);
+  if (!Number.isFinite(parsed)) {
+    return `rgba(61, 255, 127, ${alpha})`;
+  }
+  const red = (parsed >> 16) & 255;
+  const green = (parsed >> 8) & 255;
+  const blue = parsed & 255;
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}
+
 function loadStoredQualityMode(): Solid3DQualityMode {
   try {
     const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
@@ -294,16 +313,12 @@ export function CadMapHolo3D({
         const boxH = fontSize + 6;
         const bx = item.sx - boxW * 0.5;
         const by = item.sy - boxH * 0.5;
-        ctx.fillStyle = isInd
-          ? "rgba(18, 23, 28, 0.78)"
-          : "rgba(3, 12, 7, 0.82)";
-        ctx.strokeStyle = isInd
-          ? "rgba(195, 208, 220, 0.35)"
-          : pal.dim;
+        ctx.fillStyle = hexToRgba(pal.bg, isInd ? 0.82 : 0.86);
+        ctx.strokeStyle = hexToRgba(pal.ink, isInd ? 0.42 : 0.56);
         ctx.lineWidth = 1;
         ctx.fillRect(bx, by, boxW, boxH);
         ctx.strokeRect(bx, by, boxW, boxH);
-        ctx.fillStyle = isInd ? "#e5edf4" : pal.bright;
+        ctx.fillStyle = pal.bright;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(item.text, item.sx, item.sy);
@@ -318,17 +333,11 @@ export function CadMapHolo3D({
         const bx = item.sx - boxW * 0.5;
         const by = item.sy - boxH - 4;
         ctx.fillStyle = item.active
-          ? isInd
-            ? "rgba(22, 40, 32, 0.92)"
-            : "rgba(10, 34, 20, 0.94)"
-          : isInd
-            ? "rgba(16, 20, 25, 0.86)"
-            : "rgba(3, 12, 7, 0.86)";
+          ? hexToRgba(pal.panel, 0.94)
+          : hexToRgba(pal.bg, 0.88);
         ctx.strokeStyle = item.active
-          ? isInd
-            ? "#54f0a0"
-            : pal.bright
-          : item.color || (isInd ? "#8ea2b4" : pal.ink);
+          ? pal.bright
+          : item.color || hexToRgba(pal.ink, 0.72);
         ctx.lineWidth = item.active ? 1.6 : 1;
         ctx.fillRect(bx, by, boxW, boxH);
         ctx.strokeRect(bx, by, boxW, boxH);
@@ -338,7 +347,7 @@ export function CadMapHolo3D({
         ctx.arc(bx + 8, by + boxH * 0.5, 3, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = isInd ? "#edf3f8" : pal.bright;
+        ctx.fillStyle = pal.bright;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillText(caption, bx + 15, by + boxH * 0.5 + 0.5);
@@ -381,35 +390,21 @@ export function CadMapHolo3D({
 
     for (const { item, label, bw, bh, bx, by } of rawFloorTabs) {
       ctx.font = '700 10.5px "JetBrains Mono", "Courier New", monospace';
-        ctx.fillStyle = item.active
-          ? isInd
-            ? "rgba(44, 62, 52, 0.92)"
-            : "rgba(18, 48, 28, 0.92)"
-          : isInd
-            ? "rgba(18, 24, 30, 0.8)"
-            : "rgba(4, 14, 8, 0.78)";
-        ctx.strokeStyle = item.active
-          ? isInd
-            ? "#69f0ae"
-            : pal.bright
-          : isInd
-            ? "rgba(148, 172, 194, 0.5)"
-            : pal.dim;
-        ctx.lineWidth = item.active ? 1.5 : 1;
-        ctx.fillRect(bx, by, bw, bh);
-        ctx.strokeRect(bx, by, bw, bh);
-        ctx.fillStyle = item.active
-          ? isInd
-            ? "#e8fff2"
-            : pal.bright
-          : isInd
-            ? "#b4c5d4"
-            : pal.ink;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(label, bx + bw * 0.5, by + bh * 0.5 + 0.5);
-        nextTabs.push({ floorId: item.id, x: bx, y: by, w: bw, h: bh });
-      }
+      ctx.fillStyle = item.active
+        ? hexToRgba(pal.panel, 0.95)
+        : hexToRgba(pal.bg, 0.82);
+      ctx.strokeStyle = item.active
+        ? pal.ink
+        : hexToRgba(pal.dim, 0.75);
+      ctx.lineWidth = item.active ? 1.5 : 1;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = item.active ? pal.bright : hexToRgba(pal.ink, 0.88);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+      nextTabs.push({ floorId: item.id, x: bx, y: by, w: bw, h: bh });
+    }
 
     floorTabRectsRef.current = nextTabs;
 
@@ -421,7 +416,7 @@ export function CadMapHolo3D({
         ? ` · ${STACK_MODE_LABELS[stackModeRef.current]} ${stackFloorsLengthRef.current}F`
         : "";
     ctx.font = '600 10px "JetBrains Mono", "Courier New", monospace';
-    ctx.fillStyle = isInd ? "rgba(196, 210, 224, 0.78)" : pal.dim;
+    ctx.fillStyle = hexToRgba(pal.ink, 0.74);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.fillText(
