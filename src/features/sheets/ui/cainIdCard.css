@@ -53,6 +53,7 @@
   container-type: inline-size;
   user-select: none;
   text-align: left;
+  text-shadow: none;
 }
 
 :root:not([data-terminal-mode]) .cain-pvc-card {

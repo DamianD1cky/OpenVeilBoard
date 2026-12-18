@@ -1287,3 +1287,21 @@ test("白卡具备字内凹版斜排线与边角刻度，黑卡具备双轴拉�
   assert.match(cardCss, /\.cain-obs-en-hatch-line\s*\{/);
   assert.match(cardCss, /filter:\s*brightness\(1\.04\)/);
 });
+
+test("所有实体证件卡壳层与悬浮热区显式重置 text-shadow，避免编辑页继承托盘黑影染黑底字", () => {
+  const cainCss = readFileSync(
+    new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
+    "utf8",
+  );
+  const trpgCss = readFileSync(
+    new URL("../src/features/sheets/ui/trpgIdCards.css", import.meta.url),
+    "utf8",
+  );
+  const physCss = readFileSync(
+    new URL("../src/features/sheets/ui/physicalSheets.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(cainCss, /\.cain-id-shell\s*\{[^}]*text-shadow:\s*none;/);
+  assert.match(trpgCss, /\.trpg-id-shell\s*\{[^}]*text-shadow:\s*none;/);
+  assert.match(physCss, /\.phys-id-hitbox\s*\{[^}]*text-shadow:\s*none;/);
+});
