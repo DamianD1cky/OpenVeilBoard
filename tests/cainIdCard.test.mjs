@@ -1189,7 +1189,7 @@ test("切换主显亵渎时不污染解码缓存、不沿用旧图并预加载�
     "utf8",
   );
   assert.match(cardTsx, /key=\{obsidianAssets\.art\}/);
-  assert.match(cardTsx, /stroke="#d4deee"[\s\S]*strokeWidth="3\.6"/);
+  assert.match(cardTsx, /stroke="#d4deee"[\s\S]*vectorEffect="non-scaling-stroke"/);
   assert.match(cardTsx, /className="cain-obs-substrate-en-fill"/);
   assert.doesNotMatch(cardTsx, /cain-obs-photo-ticks/);
   assert.doesNotMatch(cardTsx, /cain-photo-glare/);
@@ -1198,7 +1198,7 @@ test("切换主显亵渎时不污染解码缓存、不沿用旧图并预加载�
     new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
     "utf8",
   );
-  assert.match(cardCss, /\.cain-spiro-zh[\s\S]*stroke-width:\s*3\.4px/);
+  assert.match(cardCss, /\.cain-spiro-zh\s*\{[\s\S]*vector-effect:\s*non-scaling-stroke;/);
   assert.match(cardCss, /\.cain-obs-substrate-en-fill[\s\S]*color-mix/);
   assert.match(cardCss, /\.cain-photo\s*\{[\s\S]*border:\s*0;[\s\S]*padding:\s*0;/);
   assert.match(cardCss, /\.cain-obs-photo\s*\{[\s\S]*padding:\s*0;[\s\S]*border:\s*0;/);
@@ -1261,4 +1261,29 @@ test("黑白卡均含波浪扭索底纹并叠置于背景大字之上，且范�
 
   const webpPath = new URL("../public/portraits/van-helsing.webp", import.meta.url);
   assert.ok(existsSync(webpPath));
+});
+
+test("白卡具备字内凹版斜排线与边角刻度，黑卡具备双轴拉丝斜刻、灵能星环测绘与 XID 专属波形", () => {
+  const cardTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/CainExorcistIdCard.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(cardTsx, /id=\{classicHatchId\}/);
+  assert.match(cardTsx, /id=\{obsZhHatchId\}/);
+  assert.match(cardTsx, /id=\{obsEnHatchId\}/);
+  assert.match(cardTsx, /data-classic-reticle="true"/);
+  assert.match(cardTsx, /data-obs-reticle="true"/);
+  assert.match(cardTsx, /data-obs-waveform="true"/);
+  assert.match(cardTsx, /buildCainObsidianFieldData/);
+
+  const cardCss = readFileSync(
+    new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(cardCss, /\.cain-spiro-hatch-primary\s*\{/);
+  assert.match(cardCss, /\.cain-obs-en-hatch-line\s*\{/);
+  assert.match(cardCss, /filter:\s*brightness\(1\.04\)/);
 });

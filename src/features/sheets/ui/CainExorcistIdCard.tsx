@@ -129,6 +129,69 @@ function buildCainRosetteData(serial: string) {
   return { ellipses, curves };
 }
 
+function buildCainObsidianFieldData(serial: string) {
+  let seed = 2166136261;
+  for (let index = 0; index < serial.length; index++) {
+    seed = Math.imul(seed ^ serial.charCodeAt(index), 16777619);
+  }
+  const unit = (shift: number) => (((seed >>> shift) & 255) / 255);
+  const freqA = 0.015 + unit(0) * 0.011;
+  const freqB = 0.036 + unit(8) * 0.018;
+  const phaseA = unit(16) * Math.PI * 2;
+  const phaseB = unit(24) * Math.PI * 2;
+  const peakCenter = 480 + (unit(4) - 0.5) * 240;
+
+  const makeWave = (baseY: number, amp: number, phaseOffset: number, freqScale: number) => {
+    const points: string[] = [];
+    for (let x = 28; x <= 972; x += 12) {
+      const norm = (x - 28) / (972 - 28);
+      const edgeFade = Math.sin(norm * Math.PI);
+      const focus = 0.38 + 0.62 * Math.exp(-Math.pow((x - peakCenter) / 260, 2));
+      const wave =
+        Math.sin(x * freqA * freqScale + phaseA + phaseOffset) * 0.68 +
+        Math.sin(x * freqB * freqScale + phaseB - phaseOffset * 1.4) * 0.32;
+      const y = baseY + wave * amp * edgeFade * focus;
+      points.push(`${x === 28 ? "M" : "L"}${x} ${y.toFixed(1)}`);
+    }
+    return points.join(" ");
+  };
+
+  const wavePaths = [
+    makeWave(512, 16, 0, 1),
+    makeWave(519, 10, 1.05, 1.16),
+    makeWave(505, 7, -0.85, 0.86),
+  ];
+
+  const waveNodes = Array.from({ length: 15 }, (_, index) => {
+    const x = 68 + index * 62;
+    const major = index % 3 === 0;
+    return { x, halfH: major ? 7.5 : 3.5 };
+  });
+
+  const cx = 736;
+  const cy = 355;
+  const reticleTicks = Array.from({ length: 36 }, (_, index) => {
+    const rad = (index * 10 * Math.PI) / 180;
+    const major = index % 3 === 0;
+    const innerR = major ? 224 : 231;
+    const outerR = 239;
+    return {
+      x1: +(cx + Math.cos(rad) * innerR).toFixed(1),
+      y1: +(cy + Math.sin(rad) * innerR).toFixed(1),
+      x2: +(cx + Math.cos(rad) * outerR).toFixed(1),
+      y2: +(cy + Math.sin(rad) * outerR).toFixed(1),
+      major,
+    };
+  });
+
+  const sideTicks = Array.from({ length: 21 }, (_, index) => ({
+    y: 96 + index * 22,
+    len: index % 4 === 0 ? 11 : 5.5,
+  }));
+
+  return { wavePaths, waveNodes, reticleTicks, sideTicks };
+}
+
 function isTerminalModeActive(): boolean {
   if (typeof document === "undefined") return false;
   return document.documentElement.hasAttribute("data-terminal-mode");
@@ -156,6 +219,9 @@ export const CainExorcistIdCard = forwardRef<
   const subFillId = `cain-sub-fill-${safeUid}`;
   const subShineId = `cain-sub-shine-${safeUid}`;
   const subVarnishId = `cain-sub-varnish-${safeUid}`;
+  const obsZhHatchId = `cain-obs-zh-hatch-${safeUid}`;
+  const obsEnHatchId = `cain-obs-en-hatch-${safeUid}`;
+  const classicHatchId = `cain-classic-hatch-${safeUid}`;
   const wordMaskGradId = `cain-word-mask-grad-${safeUid}`;
   const wordMaskId = `cain-word-mask-${safeUid}`;
 
@@ -180,6 +246,10 @@ export const CainExorcistIdCard = forwardRef<
   }, [portraitUrl, sheetId]);
 
   const rosette = useMemo(() => buildCainRosetteData(serial), [serial]);
+  const obsidianField = useMemo(
+    () => buildCainObsidianFieldData(serial),
+    [serial],
+  );
   const barcodeRects = useMemo(() => buildCainBarcode(serial), [serial]);
   const verticalBarcodeRects = useMemo(
     () => buildObsidianBarcode(serial),
@@ -439,13 +509,13 @@ export const CainExorcistIdCard = forwardRef<
                 y2="100%"
                 gradientUnits="userSpaceOnUse"
               >
-                <stop offset="0%" stopColor="#c4cedf" stopOpacity="0.12" />
-                <stop offset="38%" stopColor="#cbd5e4" stopOpacity="0.16" />
-                <stop offset="48%" stopColor="#dfe6f2" stopOpacity="0.26" />
-                <stop offset="50%" stopColor="#f2f6fc" stopOpacity="0.34" />
-                <stop offset="54%" stopColor="#cdd6e5" stopOpacity="0.18" />
-                <stop offset="64%" stopColor="#c4cedf" stopOpacity="0.13" />
-                <stop offset="100%" stopColor="#c4cedf" stopOpacity="0.12" />
+                <stop offset="0%" stopColor="#c4cedf" stopOpacity="0.1" />
+                <stop offset="38%" stopColor="#cbd5e4" stopOpacity="0.14" />
+                <stop offset="48%" stopColor="#dfe6f2" stopOpacity="0.21" />
+                <stop offset="50%" stopColor="#f2f6fc" stopOpacity="0.26" />
+                <stop offset="54%" stopColor="#cdd6e5" stopOpacity="0.15" />
+                <stop offset="64%" stopColor="#c4cedf" stopOpacity="0.11" />
+                <stop offset="100%" stopColor="#c4cedf" stopOpacity="0.1" />
               </linearGradient>
               <linearGradient
                 ref={subVarnishRef}
@@ -485,6 +555,48 @@ export const CainExorcistIdCard = forwardRef<
                   fill={`url(#${wordMaskGradId})`}
                 />
               </mask>
+              <pattern
+                id={obsZhHatchId}
+                width="10"
+                height="10"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(-42)"
+              >
+                <line
+                  x1="0"
+                  y1="2.5"
+                  x2="10"
+                  y2="2.5"
+                  stroke="#d5e0f2"
+                  strokeOpacity="0.24"
+                  strokeWidth="1.2"
+                />
+                <line
+                  x1="0"
+                  y1="7.5"
+                  x2="10"
+                  y2="7.5"
+                  stroke="#b5c2d9"
+                  strokeOpacity="0.12"
+                  strokeWidth="0.65"
+                />
+              </pattern>
+              <pattern
+                id={obsEnHatchId}
+                width="9"
+                height="9"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(48)"
+              >
+                <line
+                  className="cain-obs-en-hatch-line"
+                  x1="0"
+                  y1="3"
+                  x2="9"
+                  y2="3"
+                  strokeWidth="1.15"
+                />
+              </pattern>
             </defs>
             <g fill="none" stroke="#c8d0dc" opacity="0.16">
               <path
@@ -518,7 +630,14 @@ export const CainExorcistIdCard = forwardRef<
                   x={wordX}
                   y={wordY}
                   fill="#cfd9eb"
-                  fillOpacity="0.14"
+                  fillOpacity="0.06"
+                >
+                  {obsidianWord}
+                </text>
+                <text
+                  x={wordX}
+                  y={wordY}
+                  fill={`url(#${obsEnHatchId})`}
                 >
                   {obsidianWord}
                 </text>
@@ -543,21 +662,14 @@ export const CainExorcistIdCard = forwardRef<
                 <text
                   x={zhCenterX + zhLetterSpacing * 0.5}
                   y={zhY}
-                  fill="none"
-                  stroke="#d4deee"
-                  strokeOpacity="0.24"
-                  strokeWidth="3.6"
-                  strokeLinejoin="round"
+                  fill={`url(#${subFillId})`}
                 >
                   {blasphemy.zh}
                 </text>
                 <text
                   x={zhCenterX + zhLetterSpacing * 0.5}
                   y={zhY}
-                  fill={`url(#${subFillId})`}
-                  stroke={`url(#${subShineId})`}
-                  strokeWidth="1.8"
-                  strokeLinejoin="round"
+                  fill={`url(#${obsZhHatchId})`}
                 >
                   {blasphemy.zh}
                 </text>
@@ -568,28 +680,130 @@ export const CainExorcistIdCard = forwardRef<
                 >
                   {blasphemy.zh}
                 </text>
+                <text
+                  x={zhCenterX + zhLetterSpacing * 0.5}
+                  y={zhY}
+                  fill="none"
+                  stroke="#d4deee"
+                  strokeOpacity="0.24"
+                  strokeWidth="0.85"
+                  vectorEffect="non-scaling-stroke"
+                  strokeLinejoin="round"
+                >
+                  {blasphemy.zh}
+                </text>
+                <text
+                  x={zhCenterX + zhLetterSpacing * 0.5}
+                  y={zhY}
+                  fill="none"
+                  stroke={`url(#${subShineId})`}
+                  strokeWidth="0.7"
+                  vectorEffect="non-scaling-stroke"
+                  strokeLinejoin="round"
+                >
+                  {blasphemy.zh}
+                </text>
               </g>
             </g>
             <g
               data-obs-guilloche="true"
               fill="none"
-              stroke="#c7d3e6"
-              strokeWidth="0.92"
-              opacity="0.14"
             >
-              {rosette.ellipses.map((item, index) => (
-                <ellipse
-                  key={`obs-e-${index}`}
+              <g stroke="#c7d3e6" strokeWidth="0.75" opacity="0.065">
+                {rosette.curves
+                  .filter((_, index) => index % 2 === 0)
+                  .map((curve, index) => (
+                    <path key={`obs-c-${index}`} d={curve} />
+                  ))}
+              </g>
+              <g data-obs-reticle="true" stroke="#d0dcf0" opacity="0.18">
+                <circle
                   cx="736"
-                  cy="359"
-                  rx={item.rx}
-                  ry={item.ry}
-                  transform={`rotate(${item.angle} 736 359)`}
+                  cy="355"
+                  r="236"
+                  strokeWidth="0.9"
+                  strokeDasharray="3 5"
                 />
-              ))}
-              {rosette.curves.map((curve, index) => (
-                <path key={`obs-c-${index}`} opacity="0.62" d={curve} />
-              ))}
+                <circle cx="736" cy="355" r="176" strokeWidth="0.7" opacity="0.72" />
+                <circle
+                  cx="736"
+                  cy="355"
+                  r="116"
+                  strokeWidth="0.65"
+                  strokeDasharray="2 6"
+                  opacity="0.58"
+                />
+                <line
+                  x1="468"
+                  y1="355"
+                  x2="984"
+                  y2="355"
+                  strokeWidth="0.65"
+                  opacity="0.5"
+                />
+                <line
+                  x1="736"
+                  y1="82"
+                  x2="736"
+                  y2="606"
+                  strokeWidth="0.65"
+                  opacity="0.5"
+                />
+                {obsidianField.reticleTicks.map((tick, index) => (
+                  <line
+                    key={`obs-rt-${index}`}
+                    x1={tick.x1}
+                    y1={tick.y1}
+                    x2={tick.x2}
+                    y2={tick.y2}
+                    strokeWidth={tick.major ? "1.1" : "0.65"}
+                    opacity={tick.major ? "0.95" : "0.55"}
+                  />
+                ))}
+                {obsidianField.sideTicks.map((tick, index) => (
+                  <g key={`obs-st-${index}`} strokeWidth="0.75" opacity="0.6">
+                    <line x1="22" y1={tick.y} x2={22 + tick.len} y2={tick.y} />
+                    <line x1={978 - tick.len} y1={tick.y} x2="978" y2={tick.y} />
+                  </g>
+                ))}
+              </g>
+              <g data-obs-waveform="true" stroke="#d5e1f5">
+                <line
+                  x1="28"
+                  y1="512"
+                  x2="972"
+                  y2="512"
+                  strokeWidth="0.6"
+                  strokeDasharray="2 5"
+                  opacity="0.14"
+                />
+                {obsidianField.waveNodes.map((node, index) => (
+                  <line
+                    key={`obs-wn-${index}`}
+                    x1={node.x}
+                    y1={512 - node.halfH}
+                    x2={node.x}
+                    y2={512 + node.halfH}
+                    strokeWidth="0.75"
+                    opacity="0.16"
+                  />
+                ))}
+                <path
+                  d={obsidianField.wavePaths[0]}
+                  strokeWidth="1.05"
+                  opacity="0.21"
+                />
+                <path
+                  d={obsidianField.wavePaths[1]}
+                  strokeWidth="0.75"
+                  opacity="0.13"
+                />
+                <path
+                  d={obsidianField.wavePaths[2]}
+                  strokeWidth="0.65"
+                  opacity="0.1"
+                />
+              </g>
             </g>
           </svg>
 
@@ -782,16 +996,52 @@ export const CainExorcistIdCard = forwardRef<
           preserveAspectRatio="none"
           aria-hidden="true"
         >
+          <defs>
+            <pattern
+              id={classicHatchId}
+              width="11"
+              height="11"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(-42)"
+            >
+              <line
+                className="cain-spiro-hatch-primary"
+                x1="0"
+                y1="2.5"
+                x2="11"
+                y2="2.5"
+                strokeWidth="1.5"
+              />
+              <line
+                className="cain-spiro-hatch-secondary"
+                x1="0"
+                y1="8"
+                x2="11"
+                y2="8"
+                strokeWidth="0.85"
+              />
+            </pattern>
+          </defs>
           <g
             data-classic-substrate-zh="true"
             transform="translate(0 315.5) scale(1 1.16) translate(0 -315.5)"
           >
+            <text
+              className="cain-spiro-zh-wash"
+              x={500 - 20 * 0.5}
+              y="482"
+              textAnchor="middle"
+              letterSpacing="-20"
+            >
+              {blasphemy.zh}
+            </text>
             <text
               className="cain-spiro-zh"
               x={500 - 20 * 0.5}
               y="482"
               textAnchor="middle"
               letterSpacing="-20"
+              fill={`url(#${classicHatchId})`}
             >
               {blasphemy.zh}
             </text>
@@ -819,11 +1069,27 @@ export const CainExorcistIdCard = forwardRef<
                 rx={item.rx}
                 ry={item.ry}
                 transform={`rotate(${item.angle} 736 359)`}
+                opacity={index % 4 === 0 ? "0.95" : "0.52"}
               />
             ))}
             {rosette.curves.map((curve, index) => (
-              <path key={`c-${index}`} opacity="0.6" d={curve} />
+              <path
+                key={`c-${index}`}
+                opacity={index % 4 === 0 ? "0.68" : "0.34"}
+                d={curve}
+              />
             ))}
+            <g data-classic-reticle="true" strokeWidth="0.85" opacity="0.82">
+              <path d="M18 36V18H36 M964 18H982V36 M18 595V613H36 M964 613H982V595" />
+              {obsidianField.sideTicks
+                .filter((_, index) => index % 2 === 0)
+                .map((tick, index) => (
+                  <g key={`cls-st-${index}`}>
+                    <line x1="18" y1={tick.y} x2={18 + tick.len * 0.8} y2={tick.y} />
+                    <line x1={982 - tick.len * 0.8} y1={tick.y} x2="982" y2={tick.y} />
+                  </g>
+                ))}
+            </g>
           </g>
         </svg>
 

@@ -145,17 +145,35 @@
   pointer-events: none;
 }
 
+:root:not([data-terminal-mode]) .cain-spiro-zh-wash,
 :root:not([data-terminal-mode]) .cain-spiro-zh {
   font-family: var(--cain-serif);
   font-size: 540px;
   font-weight: 900;
+}
+
+:root:not([data-terminal-mode]) .cain-spiro-zh-wash {
   fill: color-mix(in srgb, var(--cain-print) 58%, #394a49);
-  fill-opacity: 0.045;
+  fill-opacity: 0.024;
+}
+
+:root:not([data-terminal-mode]) .cain-spiro-zh {
   stroke: color-mix(in srgb, var(--cain-print) 58%, #394a49);
-  stroke-width: 3.4px;
-  stroke-opacity: 0.15;
+  stroke-width: 0.72px;
+  stroke-opacity: 0.2;
+  vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
   paint-order: stroke fill;
+}
+
+:root:not([data-terminal-mode]) .cain-spiro-hatch-primary {
+  stroke: color-mix(in srgb, var(--cain-print) 52%, #334342);
+  stroke-opacity: 0.155;
+}
+
+:root:not([data-terminal-mode]) .cain-spiro-hatch-secondary {
+  stroke: color-mix(in srgb, var(--cain-print) 42%, #394a49);
+  stroke-opacity: 0.085;
 }
 
 :root:not([data-terminal-mode]) .cain-scuff {
@@ -802,13 +820,18 @@
 
 :root:not([data-terminal-mode]) .cain-obs-substrate-en-fill {
   fill: color-mix(in srgb, var(--cain-accent) 18%, #cbd6e8);
-  fill-opacity: 0.14;
+  fill-opacity: 0.055;
+}
+
+:root:not([data-terminal-mode]) .cain-obs-en-hatch-line {
+  stroke: color-mix(in srgb, var(--cain-accent) 26%, #cfd9eb);
+  stroke-opacity: 0.22;
 }
 
 :root:not([data-terminal-mode])
   .phys-id-tilt-body[data-tilting="true"]
   .cain-obs-substrate {
-  filter: brightness(1.09);
+  filter: brightness(1.04);
 }
 
 :root:not([data-terminal-mode]) .cain-obs-art-clip {
