@@ -74,6 +74,7 @@ export interface Holo3DRenderOptions {
   activeFloor: BlueprintFloorSnapshot;
   stackFloors: BlueprintFloorSnapshot[];
   multiFloorXray: boolean;
+  stackMode?: "below" | "all" | "off";
   palette: BlueprintPalette;
   camera: Holo3DCamera;
   width: number;
@@ -666,14 +667,49 @@ function drawFloor3D(
   baseY: number,
   m: CameraMatrices,
   palette: BlueprintPalette,
-  isActive: boolean,
+  floorRole: "active" | "below" | "above",
   opts: Holo3DRenderOptions,
   hitZones: Holo3DHitZones,
   pulse: number,
+  tabOnly = false,
 ): void {
   const { gridW, gridH, cellKind, doorMap, fogEdges, snapshot } = decoded;
-  const alpha = isActive ? 1 : 0.32;
+  const isActive = floorRole === "active";
+  const isAbove = floorRole === "above";
+  const alpha = isActive ? 1 : isAbove ? 0.12 : 0.24;
   const wallH = HOLO_WALL_HEIGHT;
+
+  if (tabOnly) {
+    const plateAnchor = projectPoint3D({ x: -0.9, y: baseY + 0.4, z: gridH * 0.5 }, m);
+    if (plateAnchor.visible) {
+      ctx.save();
+      const tagText = `[${snapshot.header.code}] ${snapshot.header.title}`;
+      ctx.font = '700 10px "JetBrains Mono", "Courier New", monospace';
+      const tw = ctx.measureText(tagText).width;
+      const bw = tw + 14;
+      const bh = 18;
+      const bx = plateAnchor.x - bw * 0.5;
+      const by = plateAnchor.y - bh * 0.5;
+      ctx.fillStyle = hexToRgba(palette.panel, 0.85);
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = palette.dim;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = palette.ink;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tagText, plateAnchor.x, plateAnchor.y + 0.5);
+      ctx.restore();
+      hitZones.floorTabs.push({
+        floorId: snapshot.header.id,
+        x: bx,
+        y: by,
+        w: bw,
+        h: bh,
+      });
+    }
+    return;
+  }
 
   ctx.save();
   const outer = [
@@ -686,41 +722,45 @@ function drawFloor3D(
     ctx,
     outer,
     isActive ? hexToRgba(palette.bg, 0.45) : undefined,
-    hexToRgba(palette.gridLine, isActive ? 0.9 : 0.5),
+    hexToRgba(palette.gridLine, isActive ? 0.9 : isAbove ? 0.2 : 0.42),
     1,
   );
 
-  const gridStep = gridW > 64 ? 8 : 4;
-  ctx.strokeStyle = hexToRgba(palette.gridLine, isActive ? 0.55 : 0.25);
-  ctx.lineWidth = 0.8;
-  for (let gx = gridStep; gx < gridW; gx += gridStep) {
-    drawLine3D(ctx, { x: gx, y: baseY, z: 0 }, { x: gx, y: baseY, z: gridH }, m);
-  }
-  for (let gz = gridStep; gz < gridH; gz += gridStep) {
-    drawLine3D(ctx, { x: 0, y: baseY, z: gz }, { x: gridW, y: baseY, z: gz }, m);
+  if (!isAbove) {
+    const gridStep = gridW > 64 ? 8 : 4;
+    ctx.strokeStyle = hexToRgba(palette.gridLine, isActive ? 0.55 : 0.2);
+    ctx.lineWidth = 0.8;
+    for (let gx = gridStep; gx < gridW; gx += gridStep) {
+      drawLine3D(ctx, { x: gx, y: baseY, z: 0 }, { x: gx, y: baseY, z: gridH }, m);
+    }
+    for (let gz = gridStep; gz < gridH; gz += gridStep) {
+      drawLine3D(ctx, { x: 0, y: baseY, z: gz }, { x: gridW, y: baseY, z: gz }, m);
+    }
   }
   ctx.restore();
 
-  const brightFloorFill = hexToRgba(palette.ink, isActive ? 0.11 : 0.05);
-  const dimFloorFill = hexToRgba(palette.dim, isActive ? 0.05 : 0.02);
-  const floorStroke = hexToRgba(palette.gridLine, isActive ? 0.72 : 0.25);
-  for (let y = 0; y < gridH; y += 1) {
-    for (let x = 0; x < gridW; x += 1) {
-      const k = cellKind[y * gridW + x];
-      if (k !== 1 && k !== 2) continue;
-      const pts = [
-        projectPoint3D({ x, y: baseY, z: y }, m),
-        projectPoint3D({ x: x + 1, y: baseY, z: y }, m),
-        projectPoint3D({ x: x + 1, y: baseY, z: y + 1 }, m),
-        projectPoint3D({ x, y: baseY, z: y + 1 }, m),
-      ];
-      drawPoly(
-        ctx,
-        pts,
-        k === 1 ? brightFloorFill : dimFloorFill,
-        isActive ? floorStroke : undefined,
-        0.6,
-      );
+  if (!isAbove) {
+    const brightFloorFill = hexToRgba(palette.ink, isActive ? 0.11 : 0.04);
+    const dimFloorFill = hexToRgba(palette.dim, isActive ? 0.05 : 0.02);
+    const floorStroke = hexToRgba(palette.gridLine, isActive ? 0.72 : 0.2);
+    for (let y = 0; y < gridH; y += 1) {
+      for (let x = 0; x < gridW; x += 1) {
+        const k = cellKind[y * gridW + x];
+        if (k !== 1 && k !== 2) continue;
+        const pts = [
+          projectPoint3D({ x, y: baseY, z: y }, m),
+          projectPoint3D({ x: x + 1, y: baseY, z: y }, m),
+          projectPoint3D({ x: x + 1, y: baseY, z: y + 1 }, m),
+          projectPoint3D({ x, y: baseY, z: y + 1 }, m),
+        ];
+        drawPoly(
+          ctx,
+          pts,
+          k === 1 ? brightFloorFill : dimFloorFill,
+          isActive ? floorStroke : undefined,
+          0.6,
+        );
+      }
     }
   }
 
@@ -1113,6 +1153,7 @@ export function renderHolo3DScene(
   opts: Holo3DRenderOptions,
 ): { matrices: CameraMatrices; hitZones: Holo3DHitZones; activeBaseY: number } {
   const { width, height, palette, activeFloor, stackFloors, multiFloorXray } = opts;
+  const stackMode = opts.stackMode ?? (multiFloorXray ? "all" : "off");
   const matrices = computeCameraMatrices(opts.camera, width, height);
   const hitZones: Holo3DHitZones = { tokens: [], doors: [], floorTabs: [] };
 
@@ -1134,7 +1175,7 @@ export function renderHolo3DScene(
   ctx.restore();
 
   const floorsToDraw =
-    multiFloorXray && stackFloors.length > 1
+    stackMode !== "off" && stackFloors.length > 1
       ? stackFloors
       : [activeFloor];
 
@@ -1148,6 +1189,12 @@ export function renderHolo3DScene(
     decoded: decodeHoloFloor(snap, opts.fogEnforced),
     baseY: (activeIdx - idx) * HOLO_FLOOR_SPACING,
     isActive: snap.header.id === activeFloor.header.id,
+    floorRole: (snap.header.id === activeFloor.header.id
+      ? "active"
+      : idx < activeIdx
+        ? "above"
+        : "below") as "active" | "below" | "above",
+    tabOnly: stackMode === "below" && idx < activeIdx,
   }));
 
   floorEntries.sort((a, b) => {
@@ -1158,8 +1205,9 @@ export function renderHolo3DScene(
 
   const pulse = 0.5 + 0.5 * Math.sin(opts.nowMs * 0.006);
 
-  if (multiFloorXray && floorEntries.length > 1) {
-    const orderedByY = [...floorEntries].sort((a, b) => b.baseY - a.baseY);
+  const visibleGeomEntries = floorEntries.filter((e) => !e.tabOnly);
+  if (stackMode !== "off" && visibleGeomEntries.length > 1) {
+    const orderedByY = [...visibleGeomEntries].sort((a, b) => b.baseY - a.baseY);
     ctx.save();
     ctx.setLineDash([4, 4]);
     ctx.lineWidth = 1.3;
@@ -1203,10 +1251,11 @@ export function renderHolo3DScene(
       entry.baseY,
       matrices,
       palette,
-      entry.isActive,
+      entry.floorRole,
       opts,
       hitZones,
       pulse,
+      entry.tabOnly,
     );
   }
 
@@ -1215,7 +1264,7 @@ export function renderHolo3DScene(
   ctx.fillStyle = hexToRgba(palette.dim, 0.85);
   ctx.textAlign = "left";
   ctx.fillText(
-    `HOLO-3D // YAW ${Math.round(((opts.camera.yaw * 180) / Math.PI) % 360)}° · PITCH ${Math.round((opts.camera.pitch * 180) / Math.PI)}°${multiFloorXray && floorEntries.length > 1 ? ` · STACK ${floorEntries.length}F` : ""}`,
+    `HOLO-3D // YAW ${Math.round(((opts.camera.yaw * 180) / Math.PI) % 360)}° · PITCH ${Math.round((opts.camera.pitch * 180) / Math.PI)}°${stackMode !== "off" && floorEntries.length > 1 ? ` · STACK ${floorEntries.length}F` : ""}`,
     14,
     height - 14,
   );

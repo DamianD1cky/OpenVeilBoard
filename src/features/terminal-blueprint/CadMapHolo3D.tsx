@@ -23,6 +23,8 @@ import {
   createSolid3DController,
   type Solid3DController,
   type Solid3DOverlayLabel,
+  type Solid3DQualityMode,
+  type Solid3DStackMode,
   type Solid3DStyleMode,
 } from "./solid3dScene.js";
 import type {
@@ -39,8 +41,8 @@ export interface CadMapHolo3DProps {
   store: BlueprintStore;
   floor: BlueprintFloorSnapshot;
   stackFloors: BlueprintFloorSnapshot[];
-  multiFloorXray: boolean;
-  onToggleMultiFloorXray: () => void;
+  stackMode: Solid3DStackMode;
+  onCycleStackMode: () => void;
   palette: BlueprintPalette;
   role: Member["role"];
   userId: string;
@@ -71,12 +73,30 @@ const DOOR_LABELS: Record<BlueprintDoorState, string> = {
   locked: "锁定",
 };
 
+const STACK_MODE_LABELS: Record<Solid3DStackMode, string> = {
+  below: "仅下层",
+  all: "全层透视",
+  off: "单层",
+};
+
+const QUALITY_STORAGE_KEY = "veilboard.cadMap3d.quality";
+
+function loadStoredQualityMode(): Solid3DQualityMode {
+  try {
+    const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+    if (raw === "balanced" || raw === "high") return raw;
+  } catch {
+    // ignore storage failures
+  }
+  return "high";
+}
+
 export function CadMapHolo3D({
   store,
   floor,
   stackFloors,
-  multiFloorXray,
-  onToggleMultiFloorXray,
+  stackMode,
+  onCycleStackMode,
   palette,
   role,
   userId,
@@ -109,6 +129,9 @@ export function CadMapHolo3D({
   );
   const [controllerReady, setControllerReady] = useState(false);
   const [styleMode, setStyleMode] = useState<Solid3DStyleMode>("industrial");
+  const [qualityMode, setQualityMode] = useState<Solid3DQualityMode>(() =>
+    loadStoredQualityMode(),
+  );
   const [camera, setCamera] = useState<Holo3DCamera>(() =>
     createDefaultHoloCamera(floor.header.gridW, floor.header.gridH),
   );
@@ -216,10 +239,12 @@ export function CadMapHolo3D({
   styleModeRef.current = styleMode;
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
-  const multiFloorXrayRef = useRef(multiFloorXray);
-  multiFloorXrayRef.current = multiFloorXray;
+  const stackModeRef = useRef(stackMode);
+  stackModeRef.current = stackMode;
   const stackFloorsLengthRef = useRef(stackFloors.length);
   stackFloorsLengthRef.current = stackFloors.length;
+  const qualityModeRef = useRef(qualityMode);
+  qualityModeRef.current = qualityMode;
 
   const drawOverlay2D = useCallback((items: Solid3DOverlayLabel[]) => {
     const overlay = overlayCanvasRef.current;
@@ -390,16 +415,17 @@ export function CadMapHolo3D({
 
     const cam = cameraRef.current;
     const styleTag = isInd ? "工业实体" : "终端实体";
+    const qualTag = qualityModeRef.current === "balanced" ? "流畅" : "高质";
     const stackTag =
-      multiFloorXrayRef.current && stackFloorsLengthRef.current > 1
-        ? ` · STACK ${stackFloorsLengthRef.current}F`
+      stackModeRef.current !== "off" && stackFloorsLengthRef.current > 1
+        ? ` · ${STACK_MODE_LABELS[stackModeRef.current]} ${stackFloorsLengthRef.current}F`
         : "";
     ctx.font = '600 10px "JetBrains Mono", "Courier New", monospace';
     ctx.fillStyle = isInd ? "rgba(196, 210, 224, 0.78)" : pal.dim;
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.fillText(
-      `SOLID-3D [${styleTag}] // YAW ${Math.round(((cam.yaw * 180) / Math.PI) % 360)}° · PITCH ${Math.round((cam.pitch * 180) / Math.PI)}°${stackTag}`,
+      `SOLID-3D [${styleTag}·${qualTag}] // YAW ${Math.round(((cam.yaw * 180) / Math.PI) % 360)}° · PITCH ${Math.round((cam.pitch * 180) / Math.PI)}°${stackTag}`,
       14,
       height - 14,
     );
@@ -436,6 +462,7 @@ export function CadMapHolo3D({
           return;
         }
         controllerRef.current = ctrl;
+        ctrl.setQuality(qualityModeRef.current);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         ctrl.resize(sizeRef.current.width, sizeRef.current.height, dpr);
         ctrl.setCamera(cameraRef.current);
@@ -463,6 +490,14 @@ export function CadMapHolo3D({
     if (renderBackend !== "webgpu" || !controllerReady) return;
     const ctrl = controllerRef.current;
     if (!ctrl) return;
+    ctrl.setQuality(qualityMode);
+    scheduleWebGpuFrame();
+  }, [renderBackend, controllerReady, qualityMode, scheduleWebGpuFrame]);
+
+  useEffect(() => {
+    if (renderBackend !== "webgpu" || !controllerReady) return;
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     ctrl.resize(size.width, size.height, dpr);
     scheduleWebGpuFrame();
@@ -483,14 +518,12 @@ export function CadMapHolo3D({
     ctrl.syncScene({
       activeFloor: floor,
       stackFloors,
-      multiFloorXray,
+      stackMode,
       fogEnforced,
       styleMode,
       palette,
       selection,
       selectedTokenId,
-      hoveredDoorId,
-      hoveredCell,
       dragPreviews,
       pings,
     });
@@ -500,21 +533,43 @@ export function CadMapHolo3D({
     controllerReady,
     floor,
     stackFloors,
-    multiFloorXray,
+    stackMode,
     fogEnforced,
     styleMode,
     palette,
     selection,
     selectedTokenId,
-    hoveredDoorId,
-    hoveredCell,
     dragPreviews,
     pings,
     scheduleWebGpuFrame,
   ]);
 
+  // Lightweight hover update without rebuilding floor architecture meshes
+  useEffect(() => {
+    if (renderBackend !== "webgpu" || !controllerReady) return;
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
+    ctrl.setHoverState({
+      hoveredDoorId,
+      hoveredCell,
+      selectedTokenId,
+      fogEnforced,
+      dragPreviews,
+    });
+    scheduleWebGpuFrame();
+  }, [
+    renderBackend,
+    controllerReady,
+    hoveredDoorId,
+    hoveredCell,
+    selectedTokenId,
+    fogEnforced,
+    dragPreviews,
+    scheduleWebGpuFrame,
+  ]);
+
   // Fallback 2D holographic renderer when WebGPU is unavailable
-  const needsAnimation = pings.length > 0 || selectedTokenId !== null;
+  const needsAnimation = pings.length > 0;
 
   const paint = useCallback(
     (nowMs: number) => {
@@ -535,7 +590,8 @@ export function CadMapHolo3D({
       lastRenderRef.current = renderHolo3DScene(ctx, {
         activeFloor: floor,
         stackFloors,
-        multiFloorXray,
+        multiFloorXray: stackMode !== "off",
+        stackMode,
         palette,
         camera,
         width: size.width,
@@ -557,7 +613,7 @@ export function CadMapHolo3D({
       size.height,
       floor,
       stackFloors,
-      multiFloorXray,
+      stackMode,
       palette,
       camera,
       fogEnforced,
@@ -852,32 +908,56 @@ export function CadMapHolo3D({
 
       <div className="cad-map-holo-hud" role="toolbar" aria-label="3D 实体视角控制">
         {renderBackend === "webgpu" ? (
-          <button
-            type="button"
-            className={`cad-map-btn ${styleMode === "industrial" ? "active" : ""}`}
-            title="切换冷战工业实体 PBR 与终端实体 PBR 材质风格"
-            onClick={() =>
-              setStyleMode((m) => (m === "industrial" ? "terminal" : "industrial"))
-            }
-          >
-            {styleMode === "industrial" ? "工业实体" : "终端实体"}
-          </button>
+          <>
+            <button
+              type="button"
+              className={`cad-map-btn ${styleMode === "industrial" ? "active" : ""}`}
+              title="切换冷战工业实体 PBR 与终端实体 PBR 材质风格"
+              onClick={() =>
+                setStyleMode((m) => (m === "industrial" ? "terminal" : "industrial"))
+              }
+            >
+              {styleMode === "industrial" ? "工业实体" : "终端实体"}
+            </button>
+            <button
+              type="button"
+              className={`cad-map-btn ${qualityMode === "balanced" ? "active" : ""}`}
+              title={
+                qualityMode === "high"
+                  ? "当前为高质渲染（4×MSAA · 2048阴影 · 局域点光）；点击切至流畅省电档（核显/轻薄本推荐）"
+                  : "当前为流畅省电档（1×MSAA · 1024阴影 · 1×DPR）；点击切回高质渲染"
+              }
+              onClick={() =>
+                setQualityMode((prev) => {
+                  const next = prev === "high" ? "balanced" : "high";
+                  try {
+                    window.localStorage.setItem(QUALITY_STORAGE_KEY, next);
+                  } catch {
+                    // ignore
+                  }
+                  return next;
+                })
+              }
+            >
+              {qualityMode === "high" ? "画质:高" : "画质:流畅"}
+            </button>
+          </>
         ) : (
           <span className="cad-map-holo-fallback-tag">2D 全息降级</span>
         )}
         <button
           type="button"
-          className={`cad-map-btn ${multiFloorXray ? "active" : ""}`}
-          aria-pressed={multiFloorXray}
+          className={`cad-map-btn ${stackMode !== "off" ? "active" : ""}`}
+          aria-pressed={stackMode !== "off"}
           disabled={stackFloors.length <= 1}
           title={
             stackFloors.length <= 1
-              ? "当前蓝图仅有 1 层；添加或生成多层后可开启 X 光叠层透视"
-              : "切换多楼层 X 光垂直叠放透视"
+              ? "当前蓝图仅有 1 层；添加或生成多层后可开启多层透视"
+              : "循环切换：仅下层（隐藏上层不挡视线）→ 全层透视（上层极淡轮廓）→ 单层"
           }
-          onClick={onToggleMultiFloorXray}
+          onClick={onCycleStackMode}
         >
-          多层透视 ({stackFloors.length}F)
+          {STACK_MODE_LABELS[stackMode]} ({stackFloors.length}F)
         </button>
         <button
           type="button"
