@@ -52,8 +52,9 @@ ${COMMON}
 fn fs(in: FullscreenOut) -> @location(0) vec4f {
   let raw = textureSample(beauty, linearSampler, in.uv);
   let centerDist = distance(in.uv, vec2f(0.5, 0.5));
-  let vignette = 1.0 - smoothstep(0.46, 0.92, centerDist) * 0.22;
-  let mapped = sRGBTransferOETF(acesFilmicToneMapping(raw.rgb * vignette, 1.08));
+  let vignette = 1.0 - smoothstep(0.42, 0.94, centerDist) * 0.26;
+  let scanline = 1.0 - step(0.5, fract(in.clip.y * 0.5)) * 0.04;
+  let mapped = sRGBTransferOETF(acesFilmicToneMapping(raw.rgb * vignette * scanline, 1.08));
   return vec4f(mapped, 1.0);
 }
 `;
@@ -396,8 +397,11 @@ function disposeObjectTree(root) {
 
 function createMaterialSet(styleMode, palette, textures) {
   const isIndustrial = styleMode === "industrial";
+  const mode = palette?.mode || "green";
   const ink = palette?.ink || "#3dff7f";
+  const dim = palette?.dim || "#27a457";
   const bg = palette?.bg || "#030a05";
+  const panel = palette?.panel || "#06150b";
   const bright = palette?.bright || "#d4ffe2";
   const alert = palette?.alert || "#ff5a45";
 
@@ -407,17 +411,37 @@ function createMaterialSet(styleMode, palette, textures) {
   };
 
   if (isIndustrial) {
+    const lightingByTheme =
+      mode === "amber"
+        ? {
+            ambientColor: mixHex("#d6bc92", ink, 0.3),
+            keyColor: mixHex("#fff2d6", bright, 0.5),
+            rimColor: mixHex("#e09838", ink, 0.55),
+          }
+        : mode === "ice"
+          ? {
+              ambientColor: mixHex("#a4cde0", ink, 0.28),
+              keyColor: mixHex("#eef9ff", bright, 0.45),
+              rimColor: mixHex("#4fb8e8", ink, 0.55),
+            }
+          : {
+              ambientColor: mixHex("#a8d4b8", ink, 0.28),
+              keyColor: mixHex("#eafff0", bright, 0.45),
+              rimColor: mixHex("#54c880", ink, 0.55),
+            };
+    const floorBaseTint = mixHex(mixHex("#aeb6bc", bright, 0.26), ink, 0.08);
+    const wallBaseTint = mixHex(mixHex("#bcc4ca", bright, 0.24), ink, 0.06);
     return {
-      bgHex: "#171d23",
-      ambientColor: "#c8d8e8",
-      ambientIntensity: 0.86,
-      keyColor: "#fff3dd",
-      keyIntensity: 2.95,
-      rimColor: "#7ea5cf",
-      rimIntensity: 1.15,
+      bgHex: mixHex(bg, panel, 0.45),
+      ambientColor: lightingByTheme.ambientColor,
+      ambientIntensity: 0.84,
+      keyColor: lightingByTheme.keyColor,
+      keyIntensity: 2.85,
+      rimColor: lightingByTheme.rimColor,
+      rimIntensity: 1.25,
       floorBright: shared(
         new MeshStandardMaterial({
-          color: "#c0c7cd",
+          color: floorBaseTint,
           map: textures.indFloor,
           roughness: 0.86,
           metalness: 0.08,
@@ -425,7 +449,7 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       floorDim: shared(
         new MeshStandardMaterial({
-          color: "#4c5258",
+          color: mixHex("#444b50", panel, 0.45),
           map: textures.indFloor,
           roughness: 0.92,
           metalness: 0.06,
@@ -433,21 +457,21 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       foundation: shared(
         new MeshStandardMaterial({
-          color: "#22282e",
+          color: mixHex(panel, dim, 0.14),
           roughness: 0.9,
           metalness: 0.15,
         }),
       ),
       wallBase: shared(
         new MeshStandardMaterial({
-          color: "#384149",
+          color: mixHex("#30383e", panel, 0.38),
           roughness: 0.56,
           metalness: 0.48,
         }),
       ),
       wallCore: shared(
         new MeshStandardMaterial({
-          color: "#cbd2d8",
+          color: wallBaseTint,
           map: textures.indWall,
           roughness: 0.84,
           metalness: 0.06,
@@ -455,37 +479,39 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       wallCap: shared(
         new MeshStandardMaterial({
-          color: "#3d4650",
+          color: mixHex(panel, ink, 0.3),
+          emissive: dim,
+          emissiveIntensity: 0.18,
           roughness: 0.5,
           metalness: 0.34,
         }),
       ),
       wallDim: shared(
         new MeshStandardMaterial({
-          color: "#4c535a",
+          color: mixHex("#40484e", panel, 0.42),
           roughness: 0.9,
           metalness: 0.08,
         }),
       ),
       fogEdge: shared(
         new MeshStandardMaterial({
-          color: "#d49b30",
-          emissive: "#a46a14",
-          emissiveIntensity: 0.7,
+          color: mixHex(ink, "#e6a832", 0.35),
+          emissive: mixHex(dim, "#b87418", 0.35),
+          emissiveIntensity: 0.72,
           roughness: 0.5,
           metalness: 0.25,
         }),
       ),
       doorFrame: shared(
         new MeshStandardMaterial({
-          color: "#3f4950",
+          color: mixHex("#353e45", panel, 0.36),
           roughness: 0.48,
           metalness: 0.62,
         }),
       ),
       doorSill: shared(
         new MeshStandardMaterial({
-          color: "#e2e2e2",
+          color: mixHex("#e4e4e4", bright, 0.22),
           map: textures.hazard,
           roughness: 0.62,
           metalness: 0.18,
@@ -493,63 +519,63 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       doorLeafClosed: shared(
         new MeshStandardMaterial({
-          color: "#5c6858",
+          color: mixHex("#556258", dim, 0.26),
           roughness: 0.52,
           metalness: 0.55,
         }),
       ),
       doorLeafLocked: shared(
         new MeshStandardMaterial({
-          color: "#6e3b36",
+          color: mixHex("#753934", alert, 0.25),
           roughness: 0.5,
           metalness: 0.52,
         }),
       ),
       doorLeafOpen: shared(
         new MeshStandardMaterial({
-          color: "#485852",
+          color: mixHex("#42524c", dim, 0.22),
           roughness: 0.55,
           metalness: 0.5,
         }),
       ),
       steelDark: shared(
         new MeshStandardMaterial({
-          color: "#363e45",
+          color: mixHex("#2e363d", panel, 0.34),
           roughness: 0.48,
           metalness: 0.66,
         }),
       ),
       steelLight: shared(
         new MeshStandardMaterial({
-          color: "#7f8a94",
+          color: mixHex("#7a8690", bright, 0.18),
           roughness: 0.4,
           metalness: 0.72,
         }),
       ),
       oliveMetal: shared(
         new MeshStandardMaterial({
-          color: "#5d694b",
+          color: mixHex("#57644a", dim, 0.22),
           roughness: 0.62,
           metalness: 0.34,
         }),
       ),
       crateWood: shared(
         new MeshStandardMaterial({
-          color: "#7a684a",
+          color: mixHex("#7c6848", bright, 0.12),
           roughness: 0.78,
           metalness: 0.08,
         }),
       ),
       copper: shared(
         new MeshStandardMaterial({
-          color: "#b47842",
+          color: mixHex("#b67a42", bright, 0.1),
           roughness: 0.38,
           metalness: 0.78,
         }),
       ),
       concreteStep: shared(
         new MeshStandardMaterial({
-          color: "#8b9196",
+          color: mixHex("#848c92", bright, 0.2),
           roughness: 0.85,
           metalness: 0.05,
         }),
@@ -596,7 +622,9 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       xrayFloor: shared(
         new MeshStandardMaterial({
-          color: "#688299",
+          color: mixHex(dim, bright, 0.25),
+          emissive: dim,
+          emissiveIntensity: 0.18,
           roughness: 0.75,
           metalness: 0.15,
           transparent: true,
@@ -606,7 +634,9 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       xrayWall: shared(
         new MeshStandardMaterial({
-          color: "#8ea8bf",
+          color: mixHex(ink, bright, 0.35),
+          emissive: dim,
+          emissiveIntensity: 0.22,
           roughness: 0.65,
           metalness: 0.2,
           transparent: true,
@@ -616,7 +646,7 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       xrayAboveWall: shared(
         new MeshBasicMaterial({
-          color: "#9ec0dc",
+          color: mixHex(ink, bright, 0.45),
           transparent: true,
           opacity: 0.065,
           depthWrite: false,
@@ -624,8 +654,8 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       shaftTruss: shared(
         new MeshStandardMaterial({
-          color: "#77b2d9",
-          emissive: "#3a7ca5",
+          color: mixHex(ink, bright, 0.32),
+          emissive: dim,
           emissiveIntensity: 0.65,
           roughness: 0.45,
           metalness: 0.5,
@@ -636,16 +666,16 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       hoverTile: shared(
         new MeshBasicMaterial({
-          color: "#52e695",
+          color: ink,
           transparent: true,
-          opacity: 0.42,
+          opacity: 0.4,
           side: DoubleSide,
           depthWrite: false,
         }),
       ),
       hoverTileBlocked: shared(
         new MeshBasicMaterial({
-          color: "#ff5c4a",
+          color: alert,
           transparent: true,
           opacity: 0.34,
           side: DoubleSide,
@@ -654,15 +684,15 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       trajectory: shared(
         new MeshBasicMaterial({
-          color: "#69f0ae",
+          color: mixHex(ink, bright, 0.35),
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.8,
           depthWrite: false,
         }),
       ),
       selectRing: shared(
         new MeshBasicMaterial({
-          color: "#54f0a0",
+          color: bright,
           transparent: true,
           opacity: 0.88,
           side: DoubleSide,
@@ -671,7 +701,7 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       selectRingOuter: shared(
         new MeshBasicMaterial({
-          color: "#54f0a0",
+          color: ink,
           transparent: true,
           opacity: 0.34,
           side: DoubleSide,
@@ -680,14 +710,14 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       tokenBase: shared(
         new MeshStandardMaterial({
-          color: "#2a3138",
+          color: mixHex("#262d33", panel, 0.42),
           roughness: 0.46,
           metalness: 0.64,
         }),
       ),
       tokenPc: shared(
         new MeshStandardMaterial({
-          color: "#43b5e6",
+          color: mixHex("#4ab8e8", bright, 0.16),
           emissive: "#154e6b",
           emissiveIntensity: 0.42,
           roughness: 0.36,
@@ -714,9 +744,9 @@ function createMaterialSet(styleMode, palette, textures) {
       ),
       tokenObjective: shared(
         new MeshStandardMaterial({
-          color: "#46db84",
-          emissive: "#1a7a42",
-          emissiveIntensity: 0.85,
+          color: mixHex(ink, bright, 0.28),
+          emissive: dim,
+          emissiveIntensity: 0.82,
           roughness: 0.28,
           metalness: 0.5,
         }),
@@ -730,20 +760,20 @@ function createMaterialSet(styleMode, palette, textures) {
           metalness: 0.58,
         }),
       ),
-      pingColor: "#52f09c",
+      pingColor: ink,
     };
   }
 
   // Terminal Solid PBR Style (phosphor-tinted solid modeling)
-  const termBg = mixHex("#020504", bg, 0.85);
-  const termFloorTint = mixHex("#1a2420", ink, 0.34);
-  const termWallTint = mixHex("#202d27", ink, 0.48);
-  const termCapTint = mixHex(ink, bright, 0.45);
-  const termDimTint = mixHex(bg, ink, 0.2);
+  const termBg = bg;
+  const termFloorTint = mixHex(panel, ink, 0.24);
+  const termWallTint = mixHex(panel, ink, 0.42);
+  const termCapTint = mixHex(dim, bright, 0.34);
+  const termDimTint = mixHex(bg, panel, 0.78);
   return {
     bgHex: termBg,
     ambientColor: mixHex("#ffffff", ink, 0.5),
-    ambientIntensity: 0.58,
+    ambientIntensity: 0.62,
     keyColor: mixHex("#ffffff", bright, 0.45),
     keyIntensity: 2.35,
     rimColor: ink,
@@ -752,8 +782,8 @@ function createMaterialSet(styleMode, palette, textures) {
       new MeshStandardMaterial({
         color: termFloorTint,
         map: textures.termFloor,
-        emissive: mixHex("#000000", ink, 0.14),
-        emissiveIntensity: 0.65,
+        emissive: mixHex("#000000", dim, 0.35),
+        emissiveIntensity: 0.32,
         roughness: 0.62,
         metalness: 0.32,
       }),
@@ -768,7 +798,7 @@ function createMaterialSet(styleMode, palette, textures) {
     ),
     foundation: shared(
       new MeshStandardMaterial({
-        color: mixHex("#030605", bg, 0.9),
+        color: mixHex(bg, panel, 0.55),
         roughness: 0.85,
         metalness: 0.28,
       }),
@@ -784,8 +814,8 @@ function createMaterialSet(styleMode, palette, textures) {
       new MeshStandardMaterial({
         color: termWallTint,
         map: textures.termWall,
-        emissive: mixHex("#000000", ink, 0.18),
-        emissiveIntensity: 0.7,
+        emissive: mixHex("#000000", dim, 0.42),
+        emissiveIntensity: 0.36,
         roughness: 0.58,
         metalness: 0.36,
       }),
@@ -794,7 +824,7 @@ function createMaterialSet(styleMode, palette, textures) {
       new MeshStandardMaterial({
         color: termCapTint,
         emissive: ink,
-        emissiveIntensity: 0.45,
+        emissiveIntensity: 0.24,
         roughness: 0.38,
         metalness: 0.48,
       }),
@@ -1853,11 +1883,14 @@ export async function createSolid3DController(canvas) {
   }
 
   function ensureMaterials(styleMode, palette) {
+    const mode = palette?.mode || "green";
     const ink = palette?.ink || "#3dff7f";
+    const dim = palette?.dim || "#27a457";
     const bg = palette?.bg || "#030a05";
+    const panel = palette?.panel || "#06150b";
     const bright = palette?.bright || "#d4ffe2";
     const alert = palette?.alert || "#ff5a45";
-    const nextKey = `${styleMode}|${ink}|${bg}|${bright}|${alert}`;
+    const nextKey = `${styleMode}|${mode}|${ink}|${dim}|${bg}|${panel}|${bright}|${alert}`;
     if (activeMatKey === nextKey && activeMats) return activeMats;
 
     const termKey = `${ink}|${bg}`;
@@ -1925,7 +1958,10 @@ export async function createSolid3DController(canvas) {
           x: stamp.x + 0.5,
           y: 0.9,
           z: stamp.y + 0.5,
-          color: styleMode === "terminal" ? palette?.ink || "#3dff7f" : "#9cf038",
+          color:
+            styleMode === "terminal"
+              ? palette?.ink || "#3dff7f"
+              : mixHex("#9cf038", palette?.ink || "#3dff7f", 0.35),
           intensity: 2.3,
           distance: 6.5,
         });
@@ -1935,7 +1971,10 @@ export async function createSolid3DController(canvas) {
           x: stamp.x + 0.5,
           y: 1.1,
           z: stamp.y + 0.5,
-          color: styleMode === "terminal" ? palette?.bright || "#d4ffe2" : "#ffad44",
+          color:
+            styleMode === "terminal"
+              ? palette?.bright || "#d4ffe2"
+              : mixHex("#ffad44", palette?.bright || "#d4ffe2", 0.3),
           intensity: 2.4,
           distance: 7.5,
         });
@@ -1945,7 +1984,10 @@ export async function createSolid3DController(canvas) {
           x: stamp.x + 0.5,
           y: 1.28,
           z: stamp.y + 0.5,
-          color: styleMode === "terminal" ? palette?.ink || "#3dff7f" : "#64d2ff",
+          color:
+            styleMode === "terminal"
+              ? palette?.ink || "#3dff7f"
+              : mixHex("#64d2ff", palette?.ink || "#3dff7f", 0.35),
           intensity: 1.85,
           distance: 6.0,
         });
@@ -2107,9 +2149,9 @@ export async function createSolid3DController(canvas) {
                 : token.kind === "npc"
                   ? "#e6b95c"
                   : token.kind === "threat"
-                    ? "#ff5c4d"
+                    ? input.palette?.alert || "#ff5c4d"
                     : token.kind === "objective"
-                      ? "#54e692"
+                      ? input.palette?.ink || "#3dff7f"
                       : "#9fb596";
           tokenOverlayEntries.push({
             token,
