@@ -426,9 +426,9 @@ export const CainExorcistIdCard = forwardRef<
                 x2="100%"
                 y2="100%"
               >
-                <stop offset="0%" stopColor="#242a38" stopOpacity="0.96" />
-                <stop offset="50%" stopColor="#141821" stopOpacity="0.95" />
-                <stop offset="100%" stopColor="#1f2532" stopOpacity="0.96" />
+                <stop offset="0%" stopColor="#1d222d" stopOpacity="0.9" />
+                <stop offset="50%" stopColor="#12151d" stopOpacity="0.88" />
+                <stop offset="100%" stopColor="#191e28" stopOpacity="0.9" />
               </linearGradient>
               <linearGradient
                 ref={subShineRef}
@@ -439,13 +439,13 @@ export const CainExorcistIdCard = forwardRef<
                 y2="100%"
                 gradientUnits="userSpaceOnUse"
               >
-                <stop offset="0%" stopColor="#c8d2e2" stopOpacity="0.28" />
-                <stop offset="38%" stopColor="#d0d9e8" stopOpacity="0.36" />
-                <stop offset="48%" stopColor="#e6ebf5" stopOpacity="0.54" />
-                <stop offset="50%" stopColor="#f7fafe" stopOpacity="0.68" />
-                <stop offset="54%" stopColor="#d2dbe9" stopOpacity="0.4" />
-                <stop offset="64%" stopColor="#c8d2e2" stopOpacity="0.3" />
-                <stop offset="100%" stopColor="#c8d2e2" stopOpacity="0.28" />
+                <stop offset="0%" stopColor="#c4cedf" stopOpacity="0.12" />
+                <stop offset="38%" stopColor="#cbd5e4" stopOpacity="0.16" />
+                <stop offset="48%" stopColor="#dfe6f2" stopOpacity="0.26" />
+                <stop offset="50%" stopColor="#f2f6fc" stopOpacity="0.34" />
+                <stop offset="54%" stopColor="#cdd6e5" stopOpacity="0.18" />
+                <stop offset="64%" stopColor="#c4cedf" stopOpacity="0.13" />
+                <stop offset="100%" stopColor="#c4cedf" stopOpacity="0.12" />
               </linearGradient>
               <linearGradient
                 ref={subVarnishRef}
@@ -458,9 +458,9 @@ export const CainExorcistIdCard = forwardRef<
               >
                 <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
                 <stop offset="42%" stopColor="#ffffff" stopOpacity="0" />
-                <stop offset="48%" stopColor="#dfe5ef" stopOpacity="0.095" />
-                <stop offset="50.5%" stopColor="#ffffff" stopOpacity="0.165" />
-                <stop offset="54%" stopColor="#dfe5ef" stopOpacity="0.075" />
+                <stop offset="48%" stopColor="#dfe5ef" stopOpacity="0.055" />
+                <stop offset="50.5%" stopColor="#ffffff" stopOpacity="0.1" />
+                <stop offset="54%" stopColor="#dfe5ef" stopOpacity="0.045" />
                 <stop offset="60%" stopColor="#ffffff" stopOpacity="0" />
                 <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
               </linearGradient>
@@ -471,10 +471,10 @@ export const CainExorcistIdCard = forwardRef<
                 x2="100%"
                 y2="0%"
               >
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.88" />
-                <stop offset="34%" stopColor="#ffffff" stopOpacity="0.92" />
-                <stop offset="46%" stopColor="#ffffff" stopOpacity="1" />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.58" />
+                <stop offset="34%" stopColor="#ffffff" stopOpacity="0.68" />
+                <stop offset="48%" stopColor="#ffffff" stopOpacity="0.88" />
+                <stop offset="100%" stopColor="#ffffff" stopOpacity="0.9" />
               </linearGradient>
               <mask id={wordMaskId}>
                 <rect
@@ -518,7 +518,7 @@ export const CainExorcistIdCard = forwardRef<
                   x={wordX}
                   y={wordY}
                   fill="#cfd9eb"
-                  fillOpacity="0.28"
+                  fillOpacity="0.14"
                 >
                   {obsidianWord}
                 </text>
@@ -526,7 +526,7 @@ export const CainExorcistIdCard = forwardRef<
                   x={wordX}
                   y={wordY}
                   fill={`url(#${subVarnishId})`}
-                  opacity="0.65"
+                  opacity="0.35"
                 >
                   {obsidianWord}
                 </text>
@@ -544,9 +544,9 @@ export const CainExorcistIdCard = forwardRef<
                   x={zhCenterX + zhLetterSpacing * 0.5}
                   y={zhY}
                   fill="none"
-                  stroke="#e6eefb"
-                  strokeOpacity="0.62"
-                  strokeWidth="5.2"
+                  stroke="#d4deee"
+                  strokeOpacity="0.24"
+                  strokeWidth="3.6"
                   strokeLinejoin="round"
                 >
                   {blasphemy.zh}
@@ -556,7 +556,7 @@ export const CainExorcistIdCard = forwardRef<
                   y={zhY}
                   fill={`url(#${subFillId})`}
                   stroke={`url(#${subShineId})`}
-                  strokeWidth="2.4"
+                  strokeWidth="1.8"
                   strokeLinejoin="round"
                 >
                   {blasphemy.zh}
