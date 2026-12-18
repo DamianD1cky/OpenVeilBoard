@@ -30,12 +30,6 @@ import {
   useDismissStackEntry,
   useHasDismissStackProvider,
 } from "../../ui/dismissStack";
-import { useViewportStage } from "../../ui/ViewportStageProvider";
-import type { InteractionPolicy } from "../../domain/interactionPolicy";
-import {
-  PinchZoomTracker,
-  computeAnchoredViewportTransform,
-} from "../../lib/input/pinchZoomTracker";
 import { TerminalAsciiDiceLayer } from "./TerminalAsciiDiceLayer";
 import {
   CALM_SCREEN_FX,
@@ -172,9 +166,6 @@ interface TerminalDesktopProps {
   onSendTerminalChat?: (
     text: string,
   ) => Promise<{ ok: boolean; error?: string }>;
-  policy?: InteractionPolicy;
-  onToggleTemporaryUnlock?: () => void;
-  onSwitchRoom?: () => void;
 }
 
 function stripMarkdownPreview(raw: string): string {
@@ -239,11 +230,7 @@ export function TerminalDesktop({
   onSaveRollNote,
   onClearDiceRoll,
   onSendTerminalChat,
-  policy,
-  onToggleTemporaryUnlock,
-  onSwitchRoom,
 }: TerminalDesktopProps) {
-  const { isMobileUi, switchUiMode } = useViewportStage();
   const clockLabel = useClockText(clock);
   const viewportRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -254,11 +241,6 @@ export function TerminalDesktop({
   const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
 
   const [consoleExpanded, setConsoleExpanded] = useState(false);
-  const [mobileConsoleState, setMobileConsoleState] = useState<
-    "collapsed" | "comms-open" | "dos-open"
-  >("collapsed");
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
-  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [clockMenuOpen, setClockMenuOpen] = useState(false);
   const [consoleFocused, setConsoleFocused] = useState(false);
   const hasDismissStack = useHasDismissStackProvider();
@@ -274,52 +256,12 @@ export function TerminalDesktop({
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const zoomRef = useRef(zoom);
-  const panRef = useRef(pan);
-  zoomRef.current = zoom;
-  panRef.current = pan;
-  const mobileConsoleStateRef = useRef(mobileConsoleState);
-  mobileConsoleStateRef.current = mobileConsoleState;
-  const isMobileUiRef = useRef(isMobileUi);
-  isMobileUiRef.current = isMobileUi;
   const [moving, setMoving] = useState<{ id: string; x: number; y: number } | null>(null);
   const [overArchive, setOverArchive] = useState(false);
   const [linkCursor, setLinkCursor] = useState<{ x: number; y: number } | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 1200, height: 640 });
   const clockMenuRef = useRef<HTMLDivElement>(null);
   const [diceBarDockEl, setDiceBarDockEl] = useState<HTMLDivElement | null>(null);
-
-  const canDragNotes = policy ? policy.canDragNotes : room.role !== "observer";
-  const canCreateNotes = policy ? policy.canCreateNotes : room.role !== "observer";
-  const canLinkRedString = policy
-    ? policy.canLinkRedString
-    : room.role !== "observer";
-  const canRunDosWrite = policy ? policy.canRunDosWrite : room.role === "gm";
-  const canToggleUnlock = Boolean(
-    isMobileUi &&
-      policy &&
-      policy.effectiveRole !== "observer" &&
-      onToggleTemporaryUnlock,
-  );
-
-  useEffect(() => {
-    if (!canRunDosWrite && mobileConsoleState === "dos-open") {
-      setMobileConsoleState("comms-open");
-      setInputMode("chat");
-    }
-  }, [canRunDosWrite, mobileConsoleState]);
-
-  useEffect(() => {
-    if (mobileConsoleState !== "collapsed") {
-      setUnreadChatCount(0);
-    }
-  }, [mobileConsoleState]);
-
-  useEffect(() => {
-    if (cadMapOpen) {
-      setMobileMoreOpen(false);
-    }
-  }, [cadMapOpen]);
 
   const logCounter = useRef(0);
   const makeEntry = useCallback(
@@ -408,9 +350,6 @@ export function TerminalDesktop({
     for (const item of incoming) {
       seenChatIdsRef.current.add(item.id);
     }
-    if (isMobileUiRef.current && mobileConsoleStateRef.current === "collapsed") {
-      setUnreadChatCount((prev) => prev + incoming.length);
-    }
     const entries = incoming.map((item) => {
       const formatted = formatTerminalChatLine(item);
       return makeEntry(formatted.tone, formatted.text, {
@@ -468,20 +407,6 @@ export function TerminalDesktop({
       inputRef.current?.blur();
       setConsoleFocused(false);
     },
-  );
-
-  useDismissStackEntry(
-    "terminal-mobile-more",
-    510,
-    hasDismissStack && mobileMoreOpen,
-    () => setMobileMoreOpen(false),
-  );
-
-  useDismissStackEntry(
-    "terminal-mobile-console",
-    490,
-    hasDismissStack && isMobileUi && mobileConsoleState !== "collapsed",
-    () => setMobileConsoleState("collapsed"),
   );
 
   useEffect(() => {
@@ -545,7 +470,7 @@ export function TerminalDesktop({
   // Global `/` or `` ` `` shortcut focuses the DOS command input when idle.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isMobileUi || activeModal || cadMapOpen) return;
+      if (activeModal || cadMapOpen) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (
@@ -568,7 +493,7 @@ export function TerminalDesktop({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isMobileUi, activeModal, cadMapOpen, zoom, pan]);
+  }, [activeModal, cadMapOpen, zoom, pan]);
 
   const activeNotes = useMemo(() => sortDesktopNotes(notes), [notes]);
   const activeFloorClockNote = useMemo(
@@ -631,55 +556,7 @@ export function TerminalDesktop({
     origPanX: number;
     origPanY: number;
     moved: boolean;
-    tapNoteId?: string;
   } | null>(null);
-
-  const pinchTrackerRef = useRef<PinchZoomTracker | null>(null);
-  if (!pinchTrackerRef.current) {
-    pinchTrackerRef.current = new PinchZoomTracker({
-      onPinchStart: () => {
-        dragRef.current = null;
-        panDragRef.current = null;
-        setMoving(null);
-        setOverArchive(false);
-        setLinkCursor(null);
-      },
-    });
-  }
-
-  const getCenteredViewportCoords = (clientX: number, clientY: number) => {
-    const rect = viewportRef.current?.getBoundingClientRect();
-    if (!rect) return { x: 0, y: 0 };
-    return {
-      x: clientX - rect.left - rect.width * 0.5,
-      y: clientY - rect.top - rect.height * 0.5,
-    };
-  };
-
-  const clampPan = (nextX: number, nextY: number, scale: number) => {
-    const factor = isMobileUi
-      ? Math.max(0.28, (scale - 1) * 0.5 + 0.18)
-      : Math.max(0, (scale - 1) * 0.5);
-    const maxPanX = viewportSize.width * factor;
-    const maxPanY = viewportSize.height * factor;
-    return {
-      x: Math.max(-maxPanX, Math.min(maxPanX, nextX)),
-      y: Math.max(-maxPanY, Math.min(maxPanY, nextY)),
-    };
-  };
-
-  const cancelActivePointerInteractions = (pointerId?: number) => {
-    if (typeof pointerId === "number") {
-      pinchTrackerRef.current?.onPointerCancel(pointerId);
-    } else {
-      pinchTrackerRef.current?.reset();
-    }
-    dragRef.current = null;
-    panDragRef.current = null;
-    setMoving(null);
-    setOverArchive(false);
-    setLinkCursor(null);
-  };
 
   const isOverArchiveEl = (clientX: number, clientY: number) => {
     const r = archiveRef.current?.getBoundingClientRect();
@@ -732,32 +609,8 @@ export function TerminalDesktop({
     ) {
       return;
     }
-    const pt = getCenteredViewportCoords(e.clientX, e.clientY);
-    const pinch = pinchTrackerRef.current!.onPointerDown(
-      e.pointerId,
-      pt.x,
-      pt.y,
-    );
-    if (pinch.ignored || pinch.active) {
-      e.stopPropagation();
-      return;
-    }
     e.stopPropagation();
     callbacks.onPointerDown();
-    if (!canDragNotes) {
-      panDragRef.current = {
-        startX: e.clientX,
-        startY: e.clientY,
-        origPanX: panRef.current.x,
-        origPanY: panRef.current.y,
-        moved: false,
-        tapNoteId: note.id,
-      };
-      try {
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      } catch {}
-      return;
-    }
     const coord = getNoteCoord(note);
     dragRef.current = {
       id: note.id,
@@ -766,45 +619,15 @@ export function TerminalDesktop({
       origX: coord.x,
       origY: coord.y,
       moved: false,
-      shift: e.shiftKey && canLinkRedString,
+      shift: e.shiftKey,
     };
-    if (e.shiftKey && canLinkRedString && (callbacks.canLink?.() ?? true)) {
+    if (e.shiftKey && (callbacks.canLink?.() ?? true)) {
       callbacks.onLinkStart(note.id);
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
 
   const handleCardPointerMove = (e: ReactPointerEvent, note: Note) => {
-    const tracker = pinchTrackerRef.current!;
-    if (tracker.hasPointer(e.pointerId)) {
-      const pt = getCenteredViewportCoords(e.clientX, e.clientY);
-      const pinchMove = tracker.onPointerMove(e.pointerId, pt.x, pt.y);
-      if (pinchMove) {
-        const next = computeAnchoredViewportTransform(
-          { scale: zoomRef.current, panX: panRef.current.x, panY: panRef.current.y },
-          pinchMove,
-          { minScale: 0.7, maxScale: 2.5 },
-        );
-        const clamped = clampPan(next.panX, next.panY, next.scale);
-        setZoom(Number(next.scale.toFixed(3)));
-        setPan(clamped);
-        return;
-      }
-      if (tracker.isPinching()) return;
-    }
-    if (!canDragNotes && panDragRef.current?.tapNoteId === note.id) {
-      const p = panDragRef.current;
-      p.moved ||= Math.hypot(e.clientX - p.startX, e.clientY - p.startY) >= 8;
-      if (!p.moved) return;
-      setPan(
-        clampPan(
-          p.origPanX + (e.clientX - p.startX),
-          p.origPanY + (e.clientY - p.startY),
-          zoomRef.current,
-        ),
-      );
-      return;
-    }
     const d = dragRef.current;
     if (!d || d.id !== note.id || activeModal) return;
     d.moved ||= Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 5;
@@ -831,35 +654,6 @@ export function TerminalDesktop({
   };
 
   const handleCardPointerUp = (e: ReactPointerEvent, note: Note) => {
-    const pinchResult = pinchTrackerRef.current!.onPointerUp(e.pointerId);
-    if (pinchResult.ended || pinchTrackerRef.current!.isPinching()) {
-      dragRef.current = null;
-      panDragRef.current = null;
-      setMoving(null);
-      setOverArchive(false);
-      setLinkCursor(null);
-      return;
-    }
-    if (!canDragNotes && panDragRef.current?.tapNoteId === note.id) {
-      const p = panDragRef.current;
-      panDragRef.current = null;
-      try {
-        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-      } catch {}
-      if (!p.moved) {
-        const readable = canReadNote(note, session.user.id, room.role);
-        callbacks.onSelect(note.id);
-        pushLogs([
-          {
-            tone: readable ? "sys" : "warn",
-            text: readable
-              ? `OPEN // ${formatDosFilename(note, noteIndexMap.get(note.id) ?? 1)} ("${note.title}")`
-              : `LOCKED // 机密档案 :: CLEARANCE REQUIRED`,
-          },
-        ]);
-      }
-      return;
-    }
     const d = dragRef.current;
     if (!d || d.id !== note.id) return;
     dragRef.current = null;
@@ -944,24 +738,8 @@ export function TerminalDesktop({
     setOverArchive(false);
   };
 
-  const handleCardPointerCancel = (e: ReactPointerEvent) => {
-    try {
-      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-    } catch {}
-    cancelActivePointerInteractions(e.pointerId);
-  };
-
   const handleViewportPointerDown = (e: ReactPointerEvent) => {
     if (activeModal || cadMapOpen || e.button !== 0) return;
-    const pt = getCenteredViewportCoords(e.clientX, e.clientY);
-    const pinch = pinchTrackerRef.current!.onPointerDown(
-      e.pointerId,
-      pt.x,
-      pt.y,
-    );
-    if (pinch.ignored || pinch.active) {
-      return;
-    }
     if (linkStart) {
       callbacks.onBlank();
       return;
@@ -969,30 +747,13 @@ export function TerminalDesktop({
     panDragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
-      origPanX: panRef.current.x,
-      origPanY: panRef.current.y,
+      origPanX: pan.x,
+      origPanY: pan.y,
       moved: false,
     };
   };
 
   const handleViewportPointerMove = (e: ReactPointerEvent) => {
-    const tracker = pinchTrackerRef.current!;
-    if (tracker.hasPointer(e.pointerId)) {
-      const pt = getCenteredViewportCoords(e.clientX, e.clientY);
-      const pinchMove = tracker.onPointerMove(e.pointerId, pt.x, pt.y);
-      if (pinchMove) {
-        const next = computeAnchoredViewportTransform(
-          { scale: zoomRef.current, panX: panRef.current.x, panY: panRef.current.y },
-          pinchMove,
-          { minScale: 0.7, maxScale: 2.5 },
-        );
-        const clamped = clampPan(next.panX, next.panY, next.scale);
-        setZoom(Number(next.scale.toFixed(3)));
-        setPan(clamped);
-        return;
-      }
-      if (tracker.isPinching()) return;
-    }
     if (linkStart) {
       const world = worldRef.current?.getBoundingClientRect();
       if (world) {
@@ -1006,31 +767,21 @@ export function TerminalDesktop({
     if (!p) return;
     p.moved ||= Math.hypot(e.clientX - p.startX, e.clientY - p.startY) >= 4;
     if (!p.moved) return;
-    if (!isMobileUi && zoom <= 1.01) return;
-    setPan(
-      clampPan(
-        p.origPanX + (e.clientX - p.startX),
-        p.origPanY + (e.clientY - p.startY),
-        zoomRef.current,
-      ),
-    );
+    if (zoom <= 1.01) return;
+    const maxPanX = (viewportSize.width * (zoom - 1)) / 2;
+    const maxPanY = (viewportSize.height * (zoom - 1)) / 2;
+    setPan({
+      x: Math.max(-maxPanX, Math.min(maxPanX, p.origPanX + (e.clientX - p.startX))),
+      y: Math.max(-maxPanY, Math.min(maxPanY, p.origPanY + (e.clientY - p.startY))),
+    });
   };
 
-  const handleViewportPointerUp = (e: ReactPointerEvent) => {
-    const pinchResult = pinchTrackerRef.current!.onPointerUp(e.pointerId);
-    if (pinchResult.ended || pinchTrackerRef.current!.isPinching()) {
-      panDragRef.current = null;
-      return;
-    }
+  const handleViewportPointerUp = () => {
     const p = panDragRef.current;
     panDragRef.current = null;
     if (p && !p.moved) {
       callbacks.onBlank();
     }
-  };
-
-  const handleViewportPointerCancel = (e: ReactPointerEvent) => {
-    cancelActivePointerInteractions(e.pointerId);
   };
 
   const handleWheel = (e: ReactWheelEvent) => {
@@ -1123,26 +874,6 @@ export function TerminalDesktop({
       const commandText = parsed.command;
       pushLogs([{ tone: "cmd", text: `C:\\VEILBOARD> ${commandText}` }]);
       const headCmd = commandText.split(/\s+/)[0]?.toLowerCase() ?? "";
-      const isWriteDosCommand = [
-        "new",
-        "touch",
-        "link",
-        "unlink",
-        "archive",
-        "restore",
-        "rm",
-        "del",
-        "edit",
-      ].includes(headCmd);
-      if (isMobileUi && !canRunDosWrite && isWriteDosCommand) {
-        pushLogs([
-          {
-            tone: "warn",
-            text: "LOCKED // DOS 写命令已默认收起，如需操作请在顶栏「更多」中开启「临时解锁编辑」。",
-          },
-        ]);
-        return;
-      }
       const maybeAsyncWrite = [
         "new",
         "touch",
@@ -1311,12 +1042,6 @@ export function TerminalDesktop({
     : null;
   const linkStartPos = linkStartNote ? getPortSvgCoords(linkStartNote) : null;
   const isInlaid3D = Boolean(indentRect && indentRect.width > 160 && indentRect.height > 160);
-  const latestLogLine = logs[logs.length - 1] ?? null;
-  const latestChatLine = chatMessages[chatMessages.length - 1] ?? null;
-  const collapsedPreviewText = latestChatLine
-    ? `${latestChatLine.senderName}: ${latestChatLine.text}`
-    : (latestLogLine?.text ?? "VEIL-COMMS STANDBY");
-
   const screenStyle: CSSProperties | undefined = isInlaid3D && indentRect
     ? {
         position: "fixed",
@@ -1417,73 +1142,7 @@ export function TerminalDesktop({
             }
           >
             {/* Top Retro OS Menu Bar */}
-          <header
-            className={`term-os-menubar ${isMobileUi && cadMapOpen ? "is-hidden-for-map" : ""}`}
-            role="banner"
-          >
-            {isMobileUi ? (
-              <>
-                <div className="term-os-menubar-left">
-                  <button
-                    type="button"
-                    className={`term-os-brand-btn ${roomMenuOpen ? "active" : ""}`}
-                    onClick={() => onMenuAction("room")}
-                    title="房间与系统菜单"
-                  >
-                    <span className="term-os-logo-glyph" aria-hidden="true">
-                      ■
-                    </span>
-                    <span className="term-os-room-title">{room.name}</span>
-                  </button>
-                </div>
-                <nav className="term-os-nav" aria-label="移动端终端操作栏">
-                  <button
-                    type="button"
-                    className="term-os-nav-btn"
-                    onClick={() => callbacks.onOpenArchive()}
-                  >
-                    角色卡
-                  </button>
-                  <button
-                    type="button"
-                    className={`term-os-nav-btn ${activeOverlay === "dice" ? "active" : ""}`}
-                    onClick={() => onMenuAction("dice")}
-                  >
-                    {room.role === "observer" ? "骰录" : "投骰"}
-                  </button>
-                  <button
-                    type="button"
-                    className={`term-os-nav-btn ${activeOverlay === "clock" ? "active" : ""}`}
-                    onClick={() => callbacks.onClock()}
-                  >
-                    事件钟
-                  </button>
-                  <button
-                    type="button"
-                    className={`term-os-nav-btn ${cadMapOpen ? "active" : ""}`}
-                    onClick={() => onMenuAction("map")}
-                  >
-                    蓝图
-                  </button>
-                  <button
-                    type="button"
-                    className={`term-os-nav-btn ${activeOverlay === "search" ? "active" : ""}`}
-                    onClick={() => onMenuAction("search")}
-                  >
-                    检索
-                  </button>
-                  <button
-                    type="button"
-                    className={`term-os-nav-btn ${mobileMoreOpen ? "active" : ""}`}
-                    aria-expanded={mobileMoreOpen}
-                    onClick={() => setMobileMoreOpen((prev) => !prev)}
-                  >
-                    更多
-                  </button>
-                </nav>
-              </>
-            ) : (
-              <>
+          <header className="term-os-menubar" role="banner">
             <div className="term-os-menubar-left">
               <button
                 type="button"
@@ -1763,110 +1422,7 @@ export function TerminalDesktop({
                 {clockLabel}
               </button>
             </div>
-              </>
-            )}
           </header>
-
-          {isMobileUi && mobileMoreOpen && (
-            <div
-              className="term-mobile-more-popover"
-              role="dialog"
-              aria-label="终端更多操作"
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              {canToggleUnlock && (
-                <button
-                  type="button"
-                  className={`term-os-nav-btn ${policy?.temporaryUnlock ? "active" : ""}`}
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    onToggleTemporaryUnlock?.();
-                  }}
-                >
-                  {policy?.temporaryUnlock
-                    ? "恢复防误触锁定"
-                    : "临时解锁编辑"}
-                </button>
-              )}
-              {canCreateNotes && (
-                <button
-                  type="button"
-                  className="term-os-nav-btn"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    onMenuAction("new");
-                  }}
-                >
-                  ＋ 新建档案
-                </button>
-              )}
-              <button
-                type="button"
-                className="term-os-nav-btn"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  setZoom(1);
-                  setPan({ x: 0, y: 0 });
-                }}
-              >
-                重置视角
-              </button>
-              <button
-                type="button"
-                className="term-os-nav-btn"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  callbacks.onMusic?.();
-                }}
-              >
-                背景音乐 ({musicPlaying && !musicMuted ? "ON" : "OFF"})
-              </button>
-              <button
-                type="button"
-                className="term-os-nav-btn"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  onMenuAction("surface");
-                }}
-              >
-                外观配色
-              </button>
-              {!demo && (
-                <button
-                  type="button"
-                  className="term-os-nav-btn"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    onMenuAction("account");
-                  }}
-                >
-                  账号与诊断
-                </button>
-              )}
-              <button
-                type="button"
-                className="term-os-nav-btn"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  switchUiMode("desktop");
-                }}
-              >
-                切换桌面视图
-              </button>
-              {onSwitchRoom && (
-                <button
-                  type="button"
-                  className="term-os-nav-btn"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    onSwitchRoom();
-                  }}
-                >
-                  切换房间
-                </button>
-              )}
-            </div>
-          )}
 
           {/* Center OS Graphic Desktop Viewport */}
           <main
@@ -1875,7 +1431,6 @@ export function TerminalDesktop({
             onPointerDown={handleViewportPointerDown}
             onPointerMove={handleViewportPointerMove}
             onPointerUp={handleViewportPointerUp}
-            onPointerCancel={handleViewportPointerCancel}
             onWheel={handleWheel}
           >
             <TerminalClockBackdrop
@@ -2056,13 +1611,12 @@ export function TerminalDesktop({
                     onPointerDown={(e) => handleCardPointerDown(e, note)}
                     onPointerMove={(e) => handleCardPointerMove(e, note)}
                     onPointerUp={(e) => handleCardPointerUp(e, note)}
-                    onPointerCancel={handleCardPointerCancel}
                   >
                     <div className="term-file-titlebar">
                       <span className="term-file-id">
                         [{String(index1).padStart(2, "0")}] {!readable ? "LOCKED" : code}
                       </span>
-                      {canLinkRedString && room.role !== "observer" && readable && (
+                      {room.role !== "observer" && readable && (
                         <button
                           type="button"
                           className={`term-file-port ${isLinkSource ? "active" : ""}`}
@@ -2262,9 +1816,6 @@ export function TerminalDesktop({
                 terminalMode={terminalMode}
                 viewportRef={blueprintViewportRef}
                 onCollapse={() => onCloseMap?.()}
-                canAuthorMap={policy?.canAuthorMap}
-                canMoveOwnToken={policy?.canMoveOwnToken}
-                canMoveAnyToken={policy?.canMoveAnyToken}
               />
             )}
           </main>
@@ -2277,118 +1828,18 @@ export function TerminalDesktop({
 
           {/* Bottom Docked DOS Command Console */}
           <section
-            className={`term-os-console ${
-              isMobileUi
-                ? mobileConsoleState === "collapsed"
-                  ? "mobile-state-collapsed"
-                  : mobileConsoleState === "comms-open"
-                    ? "mobile-state-comms expanded"
-                    : "mobile-state-dos expanded"
-                : `${consoleExpanded ? "expanded" : "compact"}${cadMapOpen && !consoleExpanded ? " compact-map-mode" : ""}`
-            }${isMobileUi && cadMapOpen ? " is-hidden-for-map" : ""}`}
-            data-mobile-console-state={isMobileUi ? mobileConsoleState : undefined}
+            className={`term-os-console ${consoleExpanded ? "expanded" : "compact"}${cadMapOpen && !consoleExpanded ? " compact-map-mode" : ""}`}
             aria-label="DOS 命令行终端"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            {isMobileUi && mobileConsoleState === "collapsed" ? (
-              <div className="term-mobile-console-collapsed-bar">
-                <button
-                  type="button"
-                  className="term-mobile-comms-preview-btn"
-                  onClick={() => {
-                    setInputMode("chat");
-                    setMobileConsoleState("comms-open");
-                  }}
-                >
-                  <span className="term-mobile-comms-badge">
-                    VEIL-COMMS
-                    {unreadChatCount > 0 && (
-                      <span
-                        className="term-mobile-unread-dot"
-                        aria-label={`${unreadChatCount} 条未读消息`}
-                      >
-                        {unreadChatCount > 9 ? "9+" : unreadChatCount}
-                      </span>
-                    )}
-                  </span>
-                  <span className="term-mobile-preview-text">
-                    {collapsedPreviewText}
-                  </span>
-                </button>
-                <div className="term-mobile-console-triggers">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInputMode("chat");
-                      setMobileConsoleState("comms-open");
-                    }}
-                  >
-                    频道
-                  </button>
-                  {canRunDosWrite && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInputMode("cmd");
-                        setMobileConsoleState("dos-open");
-                      }}
-                    >
-                      DOS
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <>
             <div className="term-os-console-bar">
               <div className="term-os-console-meta">
-                <span>
-                  {isMobileUi && mobileConsoleState === "comms-open"
-                    ? "VEIL-COMMS»"
-                    : inputMode === "chat"
-                      ? "VEIL-COMMS»"
-                      : "VEIL-DOS>"}
-                </span>
+                <span>{inputMode === "chat" ? "VEIL-COMMS»" : "VEIL-DOS>"}</span>
                 <span>
                   {activeNotes.length} FILES · {shownEdges.length} LINKS
                 </span>
               </div>
               <div className="term-os-quick-cmds">
-                {isMobileUi ? (
-                  <>
-                    {canRunDosWrite && (
-                      <button
-                        type="button"
-                        className={mobileConsoleState === "dos-open" ? "active" : ""}
-                        onClick={() => {
-                          if (mobileConsoleState === "dos-open") {
-                            setInputMode("chat");
-                            setMobileConsoleState("comms-open");
-                          } else {
-                            setInputMode("cmd");
-                            setMobileConsoleState("dos-open");
-                          }
-                        }}
-                      >
-                        {mobileConsoleState === "dos-open" ? "切至频道" : "DOS 命令"}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void runDosString("rolls", true)}
-                    >
-                      rolls
-                    </button>
-                    <button
-                      type="button"
-                      className="term-os-expand-btn"
-                      onClick={() => setMobileConsoleState("collapsed")}
-                    >
-                      ▼ 收起
-                    </button>
-                  </>
-                ) : (
-                  <>
                 <button
                   type="button"
                   className={inputMode === "chat" ? "active" : ""}
@@ -2440,8 +1891,6 @@ export function TerminalDesktop({
                 >
                   {consoleExpanded ? "▼ 收起" : "▲ 展开"}
                 </button>
-                  </>
-                )}
               </div>
             </div>
 
@@ -2449,11 +1898,9 @@ export function TerminalDesktop({
               className="term-os-log"
               role="log"
               aria-live="polite"
-              onClick={() => {
-                if (!isMobileUi) inputRef.current?.focus();
-              }}
+              onClick={() => inputRef.current?.focus()}
             >
-              {(isMobileUi || consoleExpanded ? logs : logs.slice(-3)).map((entry) => (
+              {(consoleExpanded ? logs : logs.slice(-3)).map((entry) => (
                 <div key={entry.id} className={`term-log-line tone-${entry.tone}`}>
                   <span className="term-log-ts">[{entry.ts}]</span>
                   {entry.badge && (
@@ -2468,31 +1915,18 @@ export function TerminalDesktop({
             </div>
 
             <div
-              className={`term-os-input-row mode-${isMobileUi && mobileConsoleState === "comms-open" ? "chat" : inputMode} role-${room.role}`}
+              className={`term-os-input-row mode-${inputMode} role-${room.role}`}
             >
               <button
                 type="button"
-                className={`term-os-prompt-btn mode-${isMobileUi && mobileConsoleState === "comms-open" ? "chat" : inputMode} role-${room.role}`}
+                className={`term-os-prompt-btn mode-${inputMode} role-${room.role}`}
                 onClick={() => {
-                  if (isMobileUi && !canRunDosWrite) return;
-                  if (isMobileUi) {
-                    const nextState =
-                      mobileConsoleState === "dos-open" ? "comms-open" : "dos-open";
-                    setMobileConsoleState(nextState);
-                    toggleInputMode(nextState === "dos-open" ? "cmd" : "chat", true);
-                  } else {
-                    toggleInputMode(undefined, true);
-                    inputRef.current?.focus();
-                  }
+                  toggleInputMode(undefined, true);
+                  inputRef.current?.focus();
                 }}
                 title="点击切换 DOS 命令模式 / 房间聊天模式"
               >
-                {formatChatPromptLabel(
-                  room.role,
-                  isMobileUi && mobileConsoleState === "comms-open"
-                    ? "chat"
-                    : inputMode,
-                )}
+                {formatChatPromptLabel(room.role, inputMode)}
               </button>
               <div className="term-os-input-wrap">
                 <input
@@ -2509,9 +1943,7 @@ export function TerminalDesktop({
                   }}
                   onKeyDown={handleInputKeyDown}
                   placeholder={
-                    isMobileUi && mobileConsoleState === "comms-open"
-                      ? "房间频道发言：输入消息回车发送（DOS 写命令默认收起）"
-                      : inputMode === "chat"
+                    inputMode === "chat"
                       ? room.role === "gm"
                         ? "GM 频道发言：直接输入叙事或对话回车发送（/ls、/r 1d20 可直接执行命令）"
                         : "PL 频道发言：直接输入文字回车发送（/ls、/r 1d20 可直接执行命令）"
@@ -2537,14 +1969,9 @@ export function TerminalDesktop({
                 className="term-os-exec-btn"
                 onClick={() => void runDosString(commandInput)}
               >
-                {(isMobileUi && mobileConsoleState === "comms-open") ||
-                inputMode === "chat"
-                  ? "SEND ↵"
-                  : "EXEC ↵"}
+                {inputMode === "chat" ? "SEND ↵" : "EXEC ↵"}
               </button>
             </div>
-              </>
-            )}
           </section>
           </div>
           <TerminalClockInterruptModal

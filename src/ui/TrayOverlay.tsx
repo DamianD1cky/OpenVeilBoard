@@ -13,7 +13,6 @@ import {
   useDismissStackEntry,
   useHasDismissStackProvider,
 } from "./dismissStack";
-import { useViewportStage } from "./ViewportStageProvider";
 
 export type TrayMenuKey =
   | "roomMenu"
@@ -176,7 +175,6 @@ export function TrayOverlay({
 }) {
   const dismissId = useId();
   const hasDismissStack = useHasDismissStackProvider();
-  const { isMobileUi } = useViewportStage();
   const isTerminalMode = useIsTerminalMode();
   const pulldownAnchor = isTerminalMode
     ? TERMINAL_PULLDOWN_ANCHOR[menu]
@@ -236,7 +234,7 @@ export function TrayOverlay({
   const baseLeftPct = (zone.left + 0.5) * 100;
   const baseTopPct = (zone.top + 0.5) * 100;
   const panelStyle: CSSProperties | undefined =
-    isMobileUi || termKind === "pulldown"
+    termKind === "pulldown"
       ? undefined
       : {
           left:
@@ -253,7 +251,7 @@ export function TrayOverlay({
 
   const handlePanelPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     e.stopPropagation();
-    if (isMobileUi || termKind !== "window" || exiting || e.button !== 0) return;
+    if (termKind !== "window" || exiting || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (!target?.closest(".tray-overlay-head")) return;
     if (target.closest(DRAG_INTERACTIVE_SELECTOR)) return;

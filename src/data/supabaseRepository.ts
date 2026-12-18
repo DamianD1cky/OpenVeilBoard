@@ -1,5 +1,4 @@
 import { requireSupabase, rpc } from "../lib/supabase/client";
-import { createRoomSyncHub, type RoomSyncHub } from "./roomSyncHub";
 import type {
   BoardRepository,
   BoardSubscribeHooks,
@@ -22,10 +21,7 @@ import {
 } from "../features/audio/roomMusic";
 import { validateDiceNotation } from "../features/dice/engine";
 import { legacyToNormalized } from "../domain/geometry.js";
-export function createSupabaseRepository(
-  campaignId: string,
-  options?: { hub?: RoomSyncHub },
-): BoardRepository {
+export function createSupabaseRepository(campaignId: string): BoardRepository {
   const client = requireSupabase();
   const mediaUrlCache = createSignedUrlCache(
     client.storage.from("campaign-media"),
@@ -38,7 +34,7 @@ export function createSupabaseRepository(
   let supportsExtendedFields = true;
   let supportsIdCardStyle = true;
   let supportsRoomMusicRpc = true;
-  let activeHub: RoomSyncHub | null = options?.hub ?? null;
+  let musicBroadcastChannel: ReturnType<typeof client.channel> | null = null;
 
   function readLocalMusicFallback(): RoomMusicConfig | null {
     try {
@@ -170,9 +166,13 @@ export function createSupabaseRepository(
       updatedAt: new Date().toISOString(),
     });
     writeLocalMusicFallback(local);
-    if (!supportsRoomMusicRpc && activeHub) {
-      void activeHub
-        .sendBroadcast("room_music", serializeRoomMusic(local))
+    if (musicBroadcastChannel) {
+      void musicBroadcastChannel
+        .send({
+          type: "broadcast",
+          event: "room_music",
+          payload: serializeRoomMusic(local),
+        })
         .catch(() => {});
     }
     return local;
@@ -483,174 +483,153 @@ export function createSupabaseRepository(
       return data as DiceRoll;
     },
     subscribe(onChange, onRoll, hooks?: BoardSubscribeHooks) {
-      const ownedHub = options?.hub ? null : createRoomSyncHub(campaignId);
-      const hub = options?.hub ?? ownedHub!;
-      activeHub = hub;
-      const unsubscribers: Array<() => void> = [];
-      const campaignFilter = `campaign_id=eq.${campaignId}`;
-      let lastNotesDelRev: number | null = null;
-      let lastLinksDelRev: number | null = null;
-
-      for (const table of ["notes", "note_links"]) {
-        for (const event of ["INSERT", "UPDATE"] as const) {
-          unsubscribers.push(
-            hub.onPostgresChange(
-              {
-                event,
-                schema: "public",
-                table,
-                filter: campaignFilter,
-              },
-              () => onChange(),
-            ),
-          );
-        }
-      }
-
-      unsubscribers.push(
-        hub.onPostgresChange(
-          {
-            event: "*",
-            schema: "public",
-            table: "room_delete_signals",
-            filter: campaignFilter,
-          },
-          (payload) => {
-            const row = payload.new as Record<string, unknown> | null;
-            if (!row) return;
-            const notesRev = Number(row.notes_del_rev ?? 0);
-            const linksRev = Number(row.links_del_rev ?? 0);
-            const notesBumped =
-              lastNotesDelRev === null ? notesRev > 0 : notesRev > lastNotesDelRev;
-            const linksBumped =
-              lastLinksDelRev === null ? linksRev > 0 : linksRev > lastLinksDelRev;
-            lastNotesDelRev = notesRev;
-            lastLinksDelRev = linksRev;
-            if (notesBumped || linksBumped) {
-              onChange();
-            }
-          },
-        ),
+      const channel = client.channel(
+        `veilboard:${campaignId}:${crypto.randomUUID()}`,
       );
-
-      for (const event of ["INSERT", "UPDATE"] as const) {
-        unsubscribers.push(
-          hub.onPostgresChange(
+      for (const table of ["notes", "note_links"]) {
+        for (const event of ["INSERT", "UPDATE"] as const)
+          channel.on(
+            "postgres_changes",
             {
               event,
               schema: "public",
-              table: "campaign_settings",
-              filter: campaignFilter,
+              table,
+              filter: `campaign_id=eq.${campaignId}`,
             },
-            (payload) => {
-              const row = payload.new as Record<string, unknown> | null;
-              const rawRule = row?.rule_system;
-              if (rawRule === "generic" || rawRule === "city_of_mist") {
-                hooks?.onRuleSystemChange?.(rawRule as RuleSystemId);
-              }
-              const rawSurface = row?.surface_mode;
-              if (rawSurface === "physical" || rawSurface === "terminal") {
-                hooks?.onSurfaceModeChange?.(rawSurface);
-              }
-              onChange();
-            },
-          ),
+            onChange,
+          );
+        channel.on(
+          "postgres_changes",
+          { event: "DELETE", schema: "public", table },
+          onChange,
         );
       }
-      unsubscribers.push(
-        hub.onPostgresChange(
-          {
-            event: "DELETE",
-            schema: "public",
-            table: "campaign_settings",
-            filter: campaignFilter,
-          },
-          () => onChange(),
-        ),
-      );
-      unsubscribers.push(
-        hub.onPostgresChange(
-          {
-            event: "INSERT",
-            schema: "public",
-            table: "campaign_members",
-            filter: campaignFilter,
-          },
-          () => onChange(),
-        ),
-      );
-      unsubscribers.push(
-        hub.onPostgresChange(
-          {
-            event: "UPDATE",
-            schema: "public",
-            table: "campaign_members",
-            filter: campaignFilter,
-          },
-          (payload) => {
-            const row = payload.new as Record<string, unknown> | null;
-            if (
-              hooks?.onMemberEvent &&
-              row &&
-              typeof row.user_id === "string" &&
-              typeof row.character_name === "string" &&
-              (row.role === "gm" ||
-                row.role === "player" ||
-                row.role === "observer") &&
-              typeof row.active === "boolean"
-            ) {
-              hooks.onMemberEvent({
-                userId: row.user_id,
-                name: row.character_name,
-                role: row.role as Member["role"],
-                active: row.active,
-              });
-              return;
-            }
-            onChange();
-          },
-        ),
-      );
-      unsubscribers.push(
-        hub.onPostgresChange(
-          {
-            event: "DELETE",
-            schema: "public",
-            table: "campaign_members",
-            filter: campaignFilter,
-          },
-          () => onChange(),
-        ),
-      );
-      unsubscribers.push(
-        hub.onPostgresChange(
-          {
-            event: "*",
-            schema: "public",
-            table: "dice_rolls",
-            filter: campaignFilter,
-          },
-          (payload) => {
-            const id = (payload.new as Record<string, unknown> | null)?.id;
-            if (typeof id === "string" && id) {
-              void rpc<DiceRoll>("get_dice_roll", { p_id: id })
-                .then((roll) => {
-                  if (roll.status === "complete" && roll.result) onRoll(roll);
-                })
-                .catch(() => {});
-            }
-          },
-        ),
-      );
-      unsubscribers.push(
-        hub.onBroadcast("room_music", (payload) => {
-          if (supportsRoomMusicRpc || !payload) return;
-          writeLocalMusicFallback(normalizeRoomMusic(payload));
+      channel.on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "campaign_settings",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | null;
+          const rawRule = row?.rule_system;
+          if (rawRule === "generic" || rawRule === "city_of_mist") {
+            hooks?.onRuleSystemChange?.(rawRule as RuleSystemId);
+          }
+          const rawSurface = row?.surface_mode;
+          if (rawSurface === "physical" || rawSurface === "terminal") {
+            hooks?.onSurfaceModeChange?.(rawSurface);
+          }
           onChange();
-        }),
+        },
       );
-      unsubscribers.push(hub.onReconnect(() => onChange()));
-
+      channel.on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "campaign_settings",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | null;
+          const rawRule = row?.rule_system;
+          if (rawRule === "generic" || rawRule === "city_of_mist") {
+            hooks?.onRuleSystemChange?.(rawRule as RuleSystemId);
+          }
+          const rawSurface = row?.surface_mode;
+          if (rawSurface === "physical" || rawSurface === "terminal") {
+            hooks?.onSurfaceModeChange?.(rawSurface);
+          }
+          onChange();
+        },
+      );
+      channel.on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "campaign_settings" },
+        onChange,
+      );
+      channel.on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "campaign_members",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onChange,
+      );
+      channel.on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "campaign_members",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | null;
+          if (
+            hooks?.onMemberEvent &&
+            row &&
+            typeof row.user_id === "string" &&
+            typeof row.character_name === "string" &&
+            (row.role === "gm" ||
+              row.role === "player" ||
+              row.role === "observer") &&
+            typeof row.active === "boolean"
+          ) {
+            hooks.onMemberEvent({
+              userId: row.user_id,
+              name: row.character_name,
+              role: row.role as Member["role"],
+              active: row.active,
+            });
+            return;
+          }
+          onChange();
+        },
+      );
+      channel.on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "campaign_members" },
+        onChange,
+      );
+      channel.on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "dice_rolls",
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        (payload) => {
+          // Read the authoritative result through its existing permission RPC.
+          const id = (payload.new as any)?.id;
+          if (id)
+            void rpc<DiceRoll>("get_dice_roll", { p_id: id })
+              .then((r) => {
+                if (r.status === "complete" && r.result) onRoll(r);
+              })
+              .catch(() => {});
+        },
+      );
+      channel.subscribe((status) => {
+        if (status === "SUBSCRIBED") onChange();
+      });
+      const musicChannel = client.channel(`veilboard-music:${campaignId}`, {
+        config: { broadcast: { self: false } },
+      });
+      musicChannel
+        .on("broadcast", { event: "room_music" }, (packet) => {
+          if (!packet?.payload) return;
+          writeLocalMusicFallback(normalizeRoomMusic(packet.payload));
+          onChange();
+        })
+        .subscribe();
+      musicBroadcastChannel = musicChannel;
       const onStorage = (event: StorageEvent) => {
         if (event.key === musicFallbackKey && !supportsRoomMusicRpc) {
           onChange();
@@ -660,16 +639,14 @@ export function createSupabaseRepository(
         window.addEventListener("storage", onStorage);
       }
       return () => {
-        if (activeHub === hub && ownedHub) {
-          activeHub = null;
+        if (musicBroadcastChannel === musicChannel) {
+          musicBroadcastChannel = null;
         }
         if (typeof window !== "undefined") {
           window.removeEventListener("storage", onStorage);
         }
-        for (const unsubscribe of unsubscribers) {
-          unsubscribe();
-        }
-        ownedHub?.dispose();
+        void client.removeChannel(musicChannel);
+        void client.removeChannel(channel);
         mediaUrlCache.clear();
         noteMediaPaths.clear();
         audioUrlCache.clear();

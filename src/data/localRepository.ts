@@ -1,5 +1,4 @@
 import type { BoardRepository, Note, RoomSurfaceMode } from "../domain/types";
-import { parseDemoUrlOverrides } from "../lib/mobile/deviceEnvironment";
 import { defaultCampaignClock } from "../features/campaign/domain/campaignClock";
 import {
   defaultRoomMusic,
@@ -35,31 +34,7 @@ async function deleteLocalAudioBlob(path: string): Promise<void> {
     await localAudioBlobs.remove(path);
   } catch {}
 }
-export interface LocalRepositoryOptions {
-  role?: "gm" | "player" | "observer";
-  surfaceMode?: RoomSurfaceMode;
-}
-
-export function createLocalRepository(
-  campaignId: string,
-  options?: LocalRepositoryOptions,
-): BoardRepository {
-  const urlOverrides = parseDemoUrlOverrides();
-  const effectiveRole = options?.role ?? urlOverrides.role;
-  const effectiveSurfaceMode: RoomSurfaceMode =
-    options?.surfaceMode ?? urlOverrides.surfaceMode;
-  const hasExplicitUrlSurface =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).has("surface");
-  const hasExplicitUrlRole =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).has("role");
-  const demoMemberName =
-    effectiveRole === "player"
-      ? "林探员"
-      : effectiveRole === "observer"
-        ? "旁观者"
-        : "守秘人";
+export function createLocalRepository(campaignId: string): BoardRepository {
   const key = `veilboard:demo:${campaignId}`;
   const listeners = new Set<() => void>();
   const read = () => {
@@ -108,15 +83,8 @@ export function createLocalRepository(
           running: false,
         },
         music: defaultRoomMusic(),
-        surfaceMode: effectiveSurfaceMode,
-        members: [
-          {
-            userId: "demo",
-            name: demoMemberName,
-            role: effectiveRole,
-            online: true,
-          },
-        ],
+        surfaceMode: "physical" as RoomSurfaceMode,
+        members: [{ userId: "demo", name: "守秘人", role: "gm" }],
       };
   };
   const write = (state: any) => {
@@ -138,28 +106,13 @@ export function createLocalRepository(
           })),
         );
       }
-      const resolvedSurfaceMode: RoomSurfaceMode =
-        hasExplicitUrlSurface || options?.surfaceMode
-          ? effectiveSurfaceMode
-          : state.surfaceMode === "terminal"
-            ? "terminal"
-            : "physical";
-      const members =
-        hasExplicitUrlRole || options?.role
-          ? [
-              {
-                userId: "demo",
-                name: demoMemberName,
-                role: effectiveRole,
-                online: true,
-              },
-            ]
-          : state.members;
       return {
         ...state,
-        members,
         music,
-        surfaceMode: resolvedSurfaceMode,
+        surfaceMode:
+          state.surfaceMode === "terminal"
+            ? ("terminal" as const)
+            : ("physical" as const),
         ruleSystem: "generic" as const,
       };
     },

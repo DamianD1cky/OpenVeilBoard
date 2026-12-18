@@ -28,7 +28,6 @@ import {
   useDismissStackEntry,
   useHasDismissStackProvider,
 } from "./dismissStack";
-import { useViewportStage } from "./ViewportStageProvider";
 import { PhysicalArchiveIdCards } from "../features/sheets/ui/PhysicalArchiveIdCards";
 import { PhysicalPvcIdCard } from "../features/sheets/ui/PhysicalPvcIdCard";
 import { PhysicalSheetDetailPanel } from "../features/sheets/ui/PhysicalSheetDetailPanel";
@@ -347,11 +346,6 @@ export function ArchiveDrawer({
   exiting?: boolean;
 }) {
   const isTerminalShell = shellKind === "terminal2d";
-  const { isMobileUi } = useViewportStage();
-  const handleCloseDrawer = () => {
-    void sheetStore.flushPendingWrites();
-    onClose();
-  };
   const activeTerminalMode =
     terminalMode ?? scene?.ctx?.surfaceInk?.terminalMode ?? null;
   const activeTerminalPalette =
@@ -372,11 +366,7 @@ export function ArchiveDrawer({
     view: ArchiveView;
     from: ArchiveView | null;
     seq: number;
-  }>(() => ({
-    view: isMobileUi ? "ids" : "piles",
-    from: null,
-    seq: 0,
-  }));
+  }>({ view: "piles", from: null, seq: 0 });
   const view = viewState.view;
   const setView = (nextView: ArchiveView, from: ArchiveView | null = null) => {
     setViewState((prev) => ({
@@ -1180,9 +1170,8 @@ export function ArchiveDrawer({
     : undefined;
 
   const projectedArchiveWell = scene?.diagnostics?.()?.archive;
-  const tabletopIdsBottomReserve = isMobileUi
-    ? 0
-    : scene && indentRect
+  const tabletopIdsBottomReserve =
+    scene && indentRect
       ? projectedArchiveWell && Number.isFinite(projectedArchiveWell.y)
         ? Math.max(
             118,
@@ -1563,7 +1552,7 @@ export function ArchiveDrawer({
               type="button"
               className="archive-close-btn"
               aria-label="关闭归档盒"
-              onClick={handleCloseDrawer}
+              onClick={onClose}
             >
               ×
             </button>
@@ -1694,7 +1683,7 @@ export function ArchiveDrawer({
           type="button"
           className={isTerminalShell ? "archive-catalog-close" : "archive-close-btn"}
           aria-label="关闭归档盒"
-          onClick={handleCloseDrawer}
+          onClick={onClose}
         >
           ×
         </button>
@@ -1784,7 +1773,7 @@ export function ArchiveDrawer({
                   type="button"
                   className="term-archive-close-btn"
                   aria-label="关闭归档盒"
-                  onClick={handleCloseDrawer}
+                  onClick={onClose}
                 >
                   [ × ESC ]
                 </button>
@@ -1819,7 +1808,6 @@ export function ArchiveDrawer({
                     onClick={() => {
                       setSettingsOpen(false);
                       setCreateOpen(false);
-                      void sheetStore.flushPendingWrites();
                       setSelectedSheetId(null);
                     }}
                   >
@@ -1840,7 +1828,7 @@ export function ArchiveDrawer({
                   <button
                     type="button"
                     className="term-archive-back-btn"
-                    onClick={handleCloseDrawer}
+                    onClick={onClose}
                   >
                     [ &larr; DESKTOP ]
                   </button>
@@ -1926,7 +1914,6 @@ export function ArchiveDrawer({
               onClick={() => {
                 setSettingsOpen(false);
                 setCreateOpen(false);
-                void sheetStore.flushPendingWrites();
                 setSelectedSheetId(null);
               }}
             >

@@ -13,7 +13,6 @@ import {
 } from "../domain/noteSearch";
 import type { IndentRect } from "./PaperDialog";
 import { TrayOverlay } from "./TrayOverlay";
-import { useViewportStage } from "./ViewportStageProvider";
 
 const CARD_STYLE_LABELS: Record<string, string> = {
   note: "便签",
@@ -56,18 +55,17 @@ export function ClueSearchOverlay({
   exiting?: boolean;
 }) {
   const isTerminalShell = shellKind === "terminal2d";
-  const { isMobileUi } = useViewportStage();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!exiting && !isMobileUi) {
+    if (!exiting) {
       const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
       return () => window.clearTimeout(timer);
     }
-  }, [exiting, isMobileUi]);
+  }, [exiting]);
 
   const results = useMemo(
     () => searchNotes(notes, edges, query, { userId, role }, scope),

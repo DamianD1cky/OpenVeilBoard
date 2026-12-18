@@ -31,10 +31,6 @@ import {
   type BlueprintViewport,
 } from "./blueprintRenderer.ts";
 import type { BlueprintStore } from "./blueprintStore.ts";
-import {
-  PinchZoomTracker,
-  computeAnchoredViewportTransform,
-} from "../../lib/input/pinchZoomTracker.ts";
 import type {
   BlueprintDoorState,
   BlueprintFloorSnapshot,
@@ -54,10 +50,6 @@ export interface CadMapCanvasProps {
   userId: string;
   previewAsPlayer: boolean;
   disabled: boolean;
-  canAuthorMap?: boolean;
-  canMoveOwnToken?: boolean;
-  canMoveAnyToken?: boolean;
-  isMobileTouch?: boolean;
   tool: BlueprintTool;
   stampKind: BlueprintStampKind;
   stampRotation: BlueprintRotation;
@@ -136,10 +128,6 @@ export function CadMapCanvas({
   userId,
   previewAsPlayer,
   disabled,
-  canAuthorMap,
-  canMoveOwnToken,
-  canMoveAnyToken,
-  isMobileTouch = false,
   tool,
   stampKind,
   stampRotation,
@@ -178,23 +166,9 @@ export function CadMapCanvas({
   } | null>(null);
   const tokenDragRef = useRef<{
     tokenId: string;
-    origX: number;
-    origY: number;
     x: number;
     y: number;
-    isTouch: boolean;
-    moved: boolean;
   } | null>(null);
-  const pendingTouchTokenRef = useRef<{
-    pointerId: number;
-    tokenId: string;
-    origX: number;
-    origY: number;
-    startX: number;
-    startY: number;
-  } | null>(null);
-  const holdTimerRef = useRef<number | null>(null);
-  const pinchTrackerRef = useRef<PinchZoomTracker | null>(null);
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null);
   const propsRef = useRef({
     floor,
@@ -219,45 +193,7 @@ export function CadMapCanvas({
     symY,
   };
 
-  const isGmEditor =
-    role === "gm" && (canAuthorMap ?? true) && !previewAsPlayer && !disabled;
-
-  const clearHoldTimer = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-  };
-
-  const cancelActiveDrag = () => {
-    clearHoldTimer();
-    pendingTouchTokenRef.current = null;
-    panDragRef.current = null;
-    if (tokenDragRef.current) {
-      const prev = tokenDragRef.current;
-      tokenDragRef.current = null;
-      store.broadcastTokenDrag(prev.tokenId, prev.origX, prev.origY);
-    }
-    strokeBitsRef.current = null;
-    shapeStartRef.current = null;
-    overlayRef.current = { symX: propsRef.current.symX, symY: propsRef.current.symY };
-    scheduleDraw();
-  };
-
-  if (!pinchTrackerRef.current) {
-    pinchTrackerRef.current = new PinchZoomTracker({
-      onPinchStart: () => {
-        cancelActiveDrag();
-      },
-    });
-  }
-
-  useEffect(() => {
-    return () => {
-      clearHoldTimer();
-      pinchTrackerRef.current?.reset();
-    };
-  }, []);
+  const isGmEditor = role === "gm" && !previewAsPlayer && !disabled;
 
   const scheduleDraw = () => {
     dirtyRef.current = true;
@@ -454,16 +390,8 @@ export function CadMapCanvas({
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!viewportRef.current) return;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {}
+    e.currentTarget.setPointerCapture(e.pointerId);
     const { sx, sy } = getLocalCoords(e);
-    if (e.pointerType === "touch" || e.button === 0) {
-      const pinch = pinchTrackerRef.current!.onPointerDown(e.pointerId, sx, sy);
-      if (pinch.ignored || pinch.active) {
-        return;
-      }
-    }
     const { gx, gy, cx, cy } = screenToGrid(sx, sy, viewportRef.current);
     const { gridW, gridH } = floor.header;
     const inBounds = cx >= 0 && cx < gridW && cy >= 0 && cy < gridH;
@@ -496,84 +424,17 @@ export function CadMapCanvas({
         gy,
         Date.now(),
       );
+      onSelect(hit);
       if (hit?.kind === "token" && !disabled) {
         const tok = floor.tokens.find((t) => t.id === hit.id);
         const canDrag =
           tok &&
-          ((canMoveAnyToken ?? role === "gm") ||
-            ((canMoveOwnToken ?? role === "player") &&
-              tok.ownerUserId === userId));
-        const isTouchLike = e.pointerType === "touch" || isMobileTouch;
-        if (canDrag && tok) {
-          if (isTouchLike) {
-            const alreadySelected =
-              selection?.kind === "token" && selection.id === tok.id;
-            if (alreadySelected) {
-              onSelect(hit);
-              tokenDragRef.current = {
-                tokenId: tok.id,
-                origX: tok.x,
-                origY: tok.y,
-                x: tok.x,
-                y: tok.y,
-                isTouch: true,
-                moved: false,
-              };
-              return;
-            }
-            clearHoldTimer();
-            const pointerId = e.pointerId;
-            pendingTouchTokenRef.current = {
-              pointerId,
-              tokenId: tok.id,
-              origX: tok.x,
-              origY: tok.y,
-              startX: sx,
-              startY: sy,
-            };
-            holdTimerRef.current = window.setTimeout(() => {
-              holdTimerRef.current = null;
-              const pending = pendingTouchTokenRef.current;
-              if (!pending || pending.pointerId !== pointerId) return;
-              pendingTouchTokenRef.current = null;
-              onSelect({ kind: "token", id: pending.tokenId });
-              tokenDragRef.current = {
-                tokenId: pending.tokenId,
-                origX: pending.origX,
-                origY: pending.origY,
-                x: pending.origX,
-                y: pending.origY,
-                isTouch: true,
-                moved: false,
-              };
-              scheduleDraw();
-            }, 180);
-            return;
-          }
-          onSelect(hit);
-          tokenDragRef.current = {
-            tokenId: tok.id,
-            origX: tok.x,
-            origY: tok.y,
-            x: tok.x,
-            y: tok.y,
-            isTouch: false,
-            moved: false,
-          };
-          return;
-        }
-        if (isTouchLike) {
-          onStatusMessage("该棋子未分配给你");
-          panDragRef.current = {
-            startX: sx,
-            startY: sy,
-            origPanX: viewportRef.current.panX,
-            origPanY: viewportRef.current.panY,
-          };
+          (role === "gm" || (role === "player" && tok.ownerUserId === userId));
+        if (canDrag) {
+          tokenDragRef.current = { tokenId: tok.id, x: tok.x, y: tok.y };
           return;
         }
       }
-      onSelect(hit);
       if (!hit) {
         panDragRef.current = {
           startX: sx,
@@ -734,50 +595,7 @@ export function CadMapCanvas({
   const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!viewportRef.current) return;
     const { sx, sy } = getLocalCoords(e);
-    const tracker = pinchTrackerRef.current!;
-    if (tracker.hasPointer(e.pointerId)) {
-      const pinchMove = tracker.onPointerMove(e.pointerId, sx, sy);
-      if (pinchMove) {
-        const vp = viewportRef.current;
-        const next = computeAnchoredViewportTransform(
-          { scale: vp.cellSize, panX: vp.panX, panY: vp.panY },
-          pinchMove,
-          { minScale: 8, maxScale: 48 },
-        );
-        viewportRef.current = {
-          cellSize: next.scale,
-          panX: next.panX,
-          panY: next.panY,
-        };
-        scheduleDraw();
-        return;
-      }
-      if (tracker.isPinching()) return;
-    } else if (tracker.isPinching()) {
-      return;
-    }
     const { gx, gy, cx, cy } = screenToGrid(sx, sy, viewportRef.current);
-
-    if (pendingTouchTokenRef.current) {
-      const pending = pendingTouchTokenRef.current;
-      if (Math.hypot(sx - pending.startX, sy - pending.startY) >= 8) {
-        clearHoldTimer();
-        pendingTouchTokenRef.current = null;
-        panDragRef.current = {
-          startX: pending.startX,
-          startY: pending.startY,
-          origPanX: viewportRef.current.panX,
-          origPanY: viewportRef.current.panY,
-        };
-        viewportRef.current = {
-          ...viewportRef.current,
-          panX: panDragRef.current.origPanX + (sx - pending.startX),
-          panY: panDragRef.current.origPanY + (sy - pending.startY),
-        };
-        scheduleDraw();
-      }
-      return;
-    }
 
     if (panDragRef.current) {
       const pan = panDragRef.current;
@@ -794,25 +612,9 @@ export function CadMapCanvas({
       const { gridW, gridH } = floor.header;
       const clampedX = Math.max(0.2, Math.min(gridW - 0.2, gx));
       const clampedY = Math.max(0.2, Math.min(gridH - 0.2, gy));
-      if (
-        Math.hypot(
-          clampedX - tokenDragRef.current.origX,
-          clampedY - tokenDragRef.current.origY,
-        ) > 0.08
-      ) {
-        tokenDragRef.current.moved = true;
-      }
       tokenDragRef.current.x = clampedX;
       tokenDragRef.current.y = clampedY;
-      const liftGridY =
-        tokenDragRef.current.isTouch && tokenDragRef.current.moved
-          ? 24 / viewportRef.current.cellSize
-          : 0;
-      store.broadcastTokenDrag(
-        tokenDragRef.current.tokenId,
-        clampedX,
-        Math.max(0.2, clampedY - liftGridY),
-      );
+      store.broadcastTokenDrag(tokenDragRef.current.tokenId, clampedX, clampedY);
       scheduleDraw();
       return;
     }
@@ -846,19 +648,7 @@ export function CadMapCanvas({
     }
   };
 
-  const handlePointerUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const pinchResult = pinchTrackerRef.current!.onPointerUp(e.pointerId);
-    if (pinchResult.ended || pinchTrackerRef.current!.isPinching()) {
-      cancelActiveDrag();
-      return;
-    }
-    if (pendingTouchTokenRef.current) {
-      const pending = pendingTouchTokenRef.current;
-      clearHoldTimer();
-      pendingTouchTokenRef.current = null;
-      onSelect({ kind: "token", id: pending.tokenId });
-      return;
-    }
+  const handlePointerUp = () => {
     if (panDragRef.current) {
       panDragRef.current = null;
       return;
@@ -870,7 +660,6 @@ export function CadMapCanvas({
       // Snap to cell center if close, otherwise preserve sub-cell precision
       const snappedX = Math.round(drag.x * 2) / 2;
       const snappedY = Math.round(drag.y * 2) / 2;
-      store.broadcastTokenDrag(drag.tokenId, snappedX, snappedY);
       void store.moveToken(drag.tokenId, snappedX, snappedY).catch(() => {});
       return;
     }
@@ -991,14 +780,6 @@ export function CadMapCanvas({
     }
   };
 
-  const handlePointerCancel = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    pinchTrackerRef.current?.onPointerCancel(e.pointerId);
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {}
-    cancelActiveDrag();
-  };
-
   return (
     <div className="cad-map-canvas-wrap" ref={wrapRef}>
       <canvas
@@ -1008,7 +789,7 @@ export function CadMapCanvas({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerCancel}
+        onPointerCancel={handlePointerUp}
         onContextMenu={(e) => e.preventDefault()}
       />
     </div>

@@ -5180,13 +5180,13 @@ body:has(.note-lightbox-overlay) .corner-bar,
 }
 
 @media (max-width: 760px) {
-  html:not([data-device-ui="mobile"]) .tray-overlay-panel {
+  .tray-overlay-panel {
     left: 6% !important;
     width: 88% !important;
     top: 14% !important;
     max-height: 76% !important;
   }
-  html:not([data-device-ui="mobile"]) .tray-linear-gauge i {
+  .tray-linear-gauge i {
     width: 10px;
   }
 }
@@ -9213,35 +9213,10 @@ body:has(.note-lightbox-overlay) .corner-bar,
   align-items: stretch;
   gap: 6px;
 }
-.tmap-scene-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.tmap-scene-lock {
-  align-self: center;
-  padding: 4px 7px;
-  line-height: 1;
-}
 .tmap-scene-del {
   align-self: center;
   padding: 4px 8px;
   line-height: 1;
-}
-.tmap-legacy-banner {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 6px 12px 0;
-  padding: 7px 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(180, 128, 48, 0.45);
-  background: rgba(34, 28, 22, 0.9);
-  color: #f3e8d2;
-  font-size: 12px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
 }
 @media (max-width: 900px) {
   .tmap-diorama-rail {
@@ -11172,7 +11147,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
   gap: 5px;
 }
 
-html:not([data-device-ui="mobile"]) .tray-clock-preset-chip {
+.tray-clock-preset-chip {
   font-size: 11px !important;
   padding: 2px 7px !important;
   opacity: 0.9;
