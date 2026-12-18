@@ -4650,8 +4650,14 @@ body:has(.note-lightbox-overlay) .corner-bar,
 }
 .archive-back-btn,
 .archive-close-btn {
-  padding: 4px 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 6px;
   font-size: 13px;
+  line-height: 1;
   font-weight: 500;
   letter-spacing: 0.06em;
   color: var(--tray-ink);
@@ -4661,8 +4667,16 @@ body:has(.note-lightbox-overlay) .corner-bar,
   transition: color 0.16s ease, opacity 0.16s ease;
 }
 .archive-close-btn {
+  width: 28px;
+  padding: 0;
   font-size: 18px;
   line-height: 1;
+}
+.archive-close-btn svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+  overflow: visible;
 }
 .archive-back-btn:hover,
 .archive-close-btn:hover {
@@ -12396,13 +12410,20 @@ body:has(.note-lightbox-overlay) .corner-bar,
   text-shadow: var(--tray-halo);
 }
 :root:not([data-terminal-mode]) .archive-tray-bar .sheet-head-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  box-sizing: border-box;
   border: none;
+  border-top: 1px solid transparent;
   border-bottom: 1px solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--tray-ink);
-  padding: 4px 2px;
+  padding: 0 2px;
   font-size: 13px;
+  line-height: 1;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-shadow: var(--tray-halo);

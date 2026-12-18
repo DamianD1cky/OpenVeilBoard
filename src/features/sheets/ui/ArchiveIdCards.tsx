@@ -205,9 +205,6 @@ export function ArchiveIdCards({
             </option>
           ))}
         </select>
-        <span className="archive-id-count">
-          {filtered.length} 张 · 点击查阅角色卡
-        </span>
       </div>
       <div className="archive-id-scroll">
         {loading && <p role="status">正在读取证件档案…</p>}
