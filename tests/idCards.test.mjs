@@ -116,3 +116,53 @@ test("证件适配四类通用卡，兼容无属性及损坏属性数据", () =>
     [],
   );
 });
+
+test("支持安全的内置立绘兜底与自定义 XID 编号，且不覆盖已上传立绘", () => {
+  const builtinCard = getIdCardIdentity(
+    sheet({
+      portraitUrl: null,
+      coreData: {
+        intro: "驱魔人档案",
+        xid: "x-6767",
+        builtinPortraitUrl: "/portraits/van-helsing.jpg",
+      },
+    }),
+  );
+  assert.equal(builtinCard.portraitUrl, "/portraits/van-helsing.jpg");
+  assert.equal(builtinCard.serial, "X-6767");
+
+  const uploadedCard = getIdCardIdentity(
+    sheet({
+      portraitUrl: "blob:uploaded-portrait",
+      coreData: {
+        intro: "已上传新立绘",
+        builtinPortraitUrl: "/portraits/van-helsing.jpg",
+      },
+    }),
+  );
+  assert.equal(uploadedCard.portraitUrl, "blob:uploaded-portrait");
+
+  const rejectedCard = getIdCardIdentity(
+    sheet({
+      portraitUrl: null,
+      coreData: {
+        intro: "非法路径与编号",
+        xid: "BAD SERIAL WITH SPACES!!",
+        builtinPortraitUrl: "https://example.com/evil.jpg",
+      },
+    }),
+  );
+  assert.equal(rejectedCard.portraitUrl, null);
+  assert.match(rejectedCard.serial, /^[0-9A-F]{8}$/);
+
+  const traversalCard = getIdCardIdentity(
+    sheet({
+      portraitUrl: null,
+      coreData: {
+        intro: "路径穿越",
+        builtinPortraitUrl: "/portraits/../etc/passwd.jpg",
+      },
+    }),
+  );
+  assert.equal(traversalCard.portraitUrl, null);
+});

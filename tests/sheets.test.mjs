@@ -356,6 +356,8 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
     [
       `demo-crew-${campaignId}`,
       `demo-pc-${campaignId}`,
+      `demo-pc-van-helsing-classic-${campaignId}`,
+      `demo-pc-van-helsing-obsidian-${campaignId}`,
       `demo-npc-${campaignId}`,
       `demo-danger-${campaignId}`,
     ],
@@ -366,7 +368,7 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
 
   repo.setPreviewRole("player");
   const playerLoaded = await repo.load();
-  assert.equal(playerLoaded.sheets.length, 3);
+  assert.equal(playerLoaded.sheets.length, 5);
   assert.ok(playerLoaded.sheets.every((s) => s.visibility !== "gm_only"));
   assert.ok(playerLoaded.sheets.every((s) => s.secretOverlay === undefined));
   await assert.rejects(
@@ -410,6 +412,69 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
   assert.equal(hiddenAgain.sheet.name, "未公开档案");
   assert.equal(hiddenAgain.secretOverlay.secretCore.name, "灯塔潮汐之主");
   assert.equal(hiddenAgain.secretOverlay.secretCore.intro, "已公开后的现场补充");
+
+  const classicVh = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-van-helsing-classic-${campaignId}`,
+  );
+  const obsidianVh = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-van-helsing-obsidian-${campaignId}`,
+  );
+  assert.equal(classicVh.name, "范海辛");
+  assert.equal(classicVh.coreData.xid, "X-6767");
+  assert.equal(classicVh.coreData.builtinPortraitUrl, "/portraits/van-helsing.jpg");
+  assert.equal(classicVh.coreData.cainIdCard.variant, "classic");
+  assert.equal(obsidianVh.coreData.cainIdCard.variant, "obsidian");
+  assert.equal(classicVh.modules.generic_attributes.items.stress.max, 6);
+
+  const legacyStorage = makeMemoryStorage();
+  legacyStorage.setItem(
+    `veilboard:demo:sheets:${campaignId}`,
+    JSON.stringify({
+      schemaVersion: 1,
+      ruleSystem: "generic",
+      sheets: [
+        {
+          id: `demo-crew-${campaignId}`,
+          campaignId,
+          kind: "crew",
+          ownerUserId: null,
+          visibility: "revealed",
+          schemaVersion: 1,
+          name: "旧小队",
+          portraitPath: null,
+          portraitUrl: null,
+          coreData: { intro: "" },
+          modules: {},
+          version: 1,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    }),
+  );
+  const legacyRepo = createLocalSheetRepository(campaignId, {
+    storage: legacyStorage,
+    blobStore: makeMockBlobStore(),
+    initialRole: "gm",
+  });
+  const backfilled = await legacyRepo.load();
+  assert.deepEqual(
+    backfilled.sheets.map((s) => s.id),
+    [
+      `demo-crew-${campaignId}`,
+      `demo-pc-van-helsing-classic-${campaignId}`,
+      `demo-pc-van-helsing-obsidian-${campaignId}`,
+    ],
+  );
+  await legacyRepo.deleteSheet(`demo-pc-van-helsing-classic-${campaignId}`);
+  const afterDelete = await legacyRepo.load();
+  assert.deepEqual(
+    afterDelete.sheets.map((s) => s.id),
+    [
+      `demo-crew-${campaignId}`,
+      `demo-pc-van-helsing-obsidian-${campaignId}`,
+    ],
+  );
 
   const createdWithExtra = await repo.createSheet({
     kind: "npc",

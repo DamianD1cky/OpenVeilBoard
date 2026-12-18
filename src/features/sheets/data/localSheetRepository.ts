@@ -4,6 +4,10 @@ import {
   type LocalBlobStore,
 } from "../../../data/localBlobStore.ts";
 import { createDefaultGenericModules } from "../plugins/genericPluginCore.ts";
+import {
+  VAN_HELSING_PRESET_KEY,
+  buildVanHelsingDemoSheets,
+} from "../domain/characterPresets.ts";
 import type {
   CreateSheetInput,
   ModulePatchOp,
@@ -24,6 +28,7 @@ interface PersistedDemoSheets {
   schemaVersion: 1;
   ruleSystem: SheetRuleSystemId;
   sheets: SheetEnvelope[];
+  seededPresets?: string[];
 }
 
 export interface LocalStorageLike {
@@ -86,6 +91,7 @@ function seedDemoSheets(campaignId: string): SheetEnvelope[] {
       createdAt: now,
       updatedAt: now,
     },
+    ...buildVanHelsingDemoSheets(campaignId, now),
     {
       id: `demo-npc-${campaignId}`,
       campaignId,
@@ -172,12 +178,31 @@ export function createLocalSheetRepository(
           Array.isArray(parsed.sheets) &&
           parsed.sheets.length > 0
         ) {
-          return {
+          const seededPresets = Array.isArray(parsed.seededPresets)
+            ? parsed.seededPresets.filter(
+                (entry): entry is string => typeof entry === "string",
+              )
+            : [];
+          const nextState: PersistedDemoSheets = {
             schemaVersion: 1,
             ruleSystem:
               parsed.ruleSystem === "city_of_mist" ? "city_of_mist" : "generic",
-            sheets: parsed.sheets,
+            sheets: [...parsed.sheets],
+            seededPresets: [...seededPresets],
           };
+          if (!seededPresets.includes(VAN_HELSING_PRESET_KEY)) {
+            const existingIds = new Set(nextState.sheets.map((item) => item.id));
+            const missing = buildVanHelsingDemoSheets(campaignId).filter(
+              (item) => !existingIds.has(item.id),
+            );
+            nextState.sheets.push(...missing);
+            nextState.seededPresets = [
+              ...seededPresets,
+              VAN_HELSING_PRESET_KEY,
+            ];
+            writeState(nextState);
+          }
+          return nextState;
         }
       } catch {
         // Fall through to lazy seed below.
@@ -187,6 +212,7 @@ export function createLocalSheetRepository(
       schemaVersion: 1,
       ruleSystem: "generic",
       sheets: seedDemoSheets(campaignId),
+      seededPresets: [VAN_HELSING_PRESET_KEY],
     };
     writeState(seeded);
     return seeded;

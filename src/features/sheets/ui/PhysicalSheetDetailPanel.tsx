@@ -663,7 +663,13 @@ export function PhysicalSheetDetailPanel({
               <div className="phys-dossier-meta">
                 <span className="phys-dossier-badges">
                   <span className="phys-dossier-serial">
-                    XID-<b>{identity.serial}</b>
+                    {/^(?:X-|XID-)/i.test(identity.serial) ? (
+                      <b>{identity.serial}</b>
+                    ) : (
+                      <>
+                        XID-<b>{identity.serial}</b>
+                      </>
+                    )}
                   </span>
                   <span className="phys-dossier-code">{identity.code}</span>
                   <span
