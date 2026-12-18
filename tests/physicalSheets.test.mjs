@@ -212,6 +212,8 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       "CoC 现代",
       "D&amp;D 经典",
       "D&amp;D 黑金",
+      "范海辛 · CAIN 白卡",
+      "范海辛 · CAIN 黑卡",
     ]) {
       assert.equal(createHtml.includes(label), true, `新建面板应包含卡片类型：${label}`);
     }

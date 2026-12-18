@@ -19,6 +19,10 @@ import {
   buildCoreDataForCardStyle,
   type PcCardStyleKey,
 } from "../domain/cardStyle";
+import {
+  CHARACTER_CARD_PRESETS,
+  type CharacterCardPresetOption,
+} from "../domain/characterPresets";
 import type { SheetStore } from "../domain/sheetStore";
 import type {
   ModulePatchOp,
@@ -260,6 +264,22 @@ export function SheetCreatePopover({
     }
   }
 
+  async function handleCreatePreset(preset: CharacterCardPresetOption) {
+    if (creating) return;
+    setNotice("");
+    setCreating(true);
+    try {
+      const created = await store.createSheet(preset.buildInput());
+      setNewName("");
+      store.selectSheet(created.id);
+      onCreated(created.id);
+    } catch {
+      setNotice("导入预设档案失败，请稍后重试。");
+    } finally {
+      setCreating(false);
+    }
+  }
+
   if (surface === "tabletop") {
     const kindOptions: ReadonlyArray<{
       value: "npc" | "danger" | "pc";
@@ -319,6 +339,24 @@ export function SheetCreatePopover({
                   onClick={() => setNewCardStyle(item.value)}
                 >
                   {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {newKind === "pc" && (
+          <div className="tray-form-field">
+            <span>预设导入</span>
+            <div className="tray-pill-row" role="group" aria-label="预设角色卡">
+              {CHARACTER_CARD_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="tray-chip"
+                  disabled={creating}
+                  onClick={() => void handleCreatePreset(preset)}
+                >
+                  {preset.label}
                 </button>
               ))}
             </div>
@@ -446,6 +484,21 @@ export function SheetCreatePopover({
           创建
         </button>
       </div>
+      {newKind === "pc" && (
+        <div className="sheet-popover-row" role="group" aria-label="预设角色卡">
+          {CHARACTER_CARD_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="sheet-secondary-btn"
+              disabled={creating}
+              onClick={() => void handleCreatePreset(preset)}
+            >
+              导入：{preset.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

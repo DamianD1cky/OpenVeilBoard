@@ -17,6 +17,24 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+const BUILTIN_PORTRAIT_PATTERN =
+  /^\/portraits\/[a-z0-9][a-z0-9._-]*\.(?:jpg|jpeg|png|webp)$/i;
+const CUSTOM_SERIAL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/;
+
+function safeBuiltinPortraitUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes("..")) return null;
+  return BUILTIN_PORTRAIT_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+function customSerial(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || !CUSTOM_SERIAL_PATTERN.test(trimmed)) return null;
+  return trimmed.toUpperCase();
+}
+
 function registrationNumber(id: string): string {
   let hash = 2166136261;
   for (const character of id) {
@@ -73,15 +91,17 @@ export function getIdCardIdentity(sheet: SheetEnvelope) {
   const cainCard = resolveCainIdCard(sheet);
   const cocCard = cainCard ? null : resolveCocIdCard(sheet);
   const dndCard = cainCard || cocCard ? null : resolveDndIdCard(sheet);
+  const uploadedPortraitUrl = privateCard
+    ? (sheet.secretOverlay?.secretPortraitUrl ?? sheet.portraitUrl)
+    : sheet.portraitUrl;
   return {
     name: privateCard ? text(core.name).trim() || sheet.name : sheet.name,
-    portraitUrl: privateCard
-      ? (sheet.secretOverlay?.secretPortraitUrl ?? sheet.portraitUrl)
-      : sheet.portraitUrl,
+    portraitUrl:
+      uploadedPortraitUrl ?? safeBuiltinPortraitUrl(core.builtinPortraitUrl),
     subtitle: text(core.subtitle),
     intro: text(core.intro),
     threatTag: text(core.threatTag),
-    serial: registrationNumber(sheet.id),
+    serial: customSerial(core.xid) ?? registrationNumber(sheet.id),
     attributes,
     privateCard,
     cainCard,
