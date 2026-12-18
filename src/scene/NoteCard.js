@@ -607,6 +607,9 @@ export class NoteCard {
     const startYOffset = Number.isFinite(options?.startYOffset)
       ? options.startYOffset
       : 0.04;
+    const startY = Number.isFinite(options?.startY)
+      ? options.startY
+      : this.floor + startYOffset;
     const startYaw = Number.isFinite(options?.startYaw) ? options.startYaw : 0;
     const duration =
       Number.isFinite(options?.duration) && options.duration > 0
@@ -617,7 +620,7 @@ export class NoteCard {
     gsap.killTweensOf(this.object.position);
     gsap.killTweensOf(this.object.scale);
     gsap.killTweensOf(this.object.rotation);
-    this.object.position.set(wellX, this.floor + startYOffset, wellZ);
+    this.object.position.set(wellX, startY, wellZ);
     this.object.scale.setScalar(startScale);
     this.object.rotation.set(0, startYaw, 0);
     this.resetWiggle();
@@ -668,6 +671,9 @@ export class NoteCard {
     const targetYOffset = Number.isFinite(options?.targetYOffset)
       ? options.targetYOffset
       : 0.025;
+    const targetY = Number.isFinite(options?.targetY)
+      ? options.targetY
+      : this.floor + targetYOffset;
     this.printing = true;
     this.archiving = true;
     gsap.killTweensOf(this.object.position);
@@ -678,7 +684,6 @@ export class NoteCard {
     const startX = this.object.position.x;
     const startY = this.object.position.y;
     const startZ = this.object.position.z;
-    const targetY = this.floor + targetYOffset;
     const travel = { t: 0 };
     this.exitWellAnim = travel;
     gsap.to(travel, {
@@ -711,6 +716,7 @@ export class NoteCard {
     gsap.to(this.object.rotation, {
       x: 0,
       y: endYaw,
+      z: 0,
       duration: whenMotion(Math.max(0.2, duration - 0.04)),
       delay: whenMotion(delaySec),
       ease,

@@ -35,6 +35,33 @@ export {
   shouldShowNotePin,
 } from "./archiveNoteSurface";
 
+const COVER_IMAGE_CACHE_LIMIT = 48;
+const coverImageCache = new Map<string, HTMLImageElement>();
+
+function readCachedCoverImage(url: string | null): HTMLImageElement | null {
+  if (!url) return null;
+  const cached = coverImageCache.get(url);
+  if (!cached) return null;
+  if (!cached.complete || cached.naturalWidth <= 0) {
+    coverImageCache.delete(url);
+    return null;
+  }
+  coverImageCache.delete(url);
+  coverImageCache.set(url, cached);
+  return cached;
+}
+
+function storeCachedCoverImage(url: string, image: HTMLImageElement): void {
+  if (!url || !image.complete || image.naturalWidth <= 0) return;
+  if (coverImageCache.has(url)) {
+    coverImageCache.delete(url);
+  } else if (coverImageCache.size >= COVER_IMAGE_CACHE_LIMIT) {
+    const oldestKey = coverImageCache.keys().next().value;
+    if (typeof oldestKey === "string") coverImageCache.delete(oldestKey);
+  }
+  coverImageCache.set(url, image);
+}
+
 export function RealNoteCardSurface({
   note,
   readable = true,
@@ -62,6 +89,11 @@ export function RealNoteCardSurface({
   const showPin = shouldShowNotePin(displayNote, terminalMode);
   const isIdCard = displayNote.cardStyle === "id_card";
   const coverImageUrl = resolveNoteCoverImageUrl(displayNote);
+  const cachedImage = readCachedCoverImage(coverImageUrl);
+  if (coverImageUrl && cachedImage && loadedImageUrlRef.current !== coverImageUrl) {
+    loadedImageRef.current = cachedImage;
+    loadedImageUrlRef.current = coverImageUrl;
+  }
   const aspect = cardAspect(displayNote);
   const isBurned = !terminalMode && hasNoteBurn(displayNote);
   const canvasWidth = isIdCard ? 1024 : 768;
@@ -89,7 +121,11 @@ export function RealNoteCardSurface({
   renderCanvasRef.current = renderCanvas;
 
   useLayoutEffect(() => {
-    if (!coverImageUrl || loadedImageUrlRef.current !== coverImageUrl) {
+    const hit = readCachedCoverImage(coverImageUrl);
+    if (coverImageUrl && hit) {
+      loadedImageRef.current = hit;
+      loadedImageUrlRef.current = coverImageUrl;
+    } else if (!coverImageUrl || loadedImageUrlRef.current !== coverImageUrl) {
       loadedImageRef.current = null;
       loadedImageUrlRef.current = null;
     }
@@ -114,6 +150,7 @@ export function RealNoteCardSurface({
     image.crossOrigin = "anonymous";
     image.onload = () => {
       if (cancelled) return;
+      storeCachedCoverImage(coverImageUrl, image);
       loadedImageRef.current = image;
       loadedImageUrlRef.current = coverImageUrl;
       renderCanvasRef.current();
