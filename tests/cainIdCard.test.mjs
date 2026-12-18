@@ -12,6 +12,7 @@ import {
   areCainIdCardDraftsEqual,
   extractSavedCainIdCard,
   getCainBlasphemy,
+  getCainCategoryLevel,
   getCainMarkBackgroundPosition,
   mergeCainIdCardIntoCoreData,
   normalizeCainIdCard,
@@ -476,24 +477,28 @@ test("十六亵渎目录顺序、编号、译名、出处、说明与原印鉴 s
   assert.equal(getCainBlasphemy("unknown-id").id, DEFAULT_CAIN_ID_CARD.blasphemy);
 });
 
-test("CAIN 黑卡基底固定竖排中文与右对齐罗马数字的位置和比例", () => {
+test("CAIN 黑卡基底采用通栏中文主基底与底边英文带，并含右上白色 CASTLE 与 CAT 1-7 能级条", () => {
   const layout = CAIN_OBSIDIAN_SUBSTRATE_LAYOUT;
   assert.deepEqual(layout, {
     frameLeft: 36,
     frameRight: 964,
+    frameTop: 36,
+    frameBottom: 595,
     dividerX: 462,
-    zhX: 514,
-    zhFontSize: 82,
-    zhFirstY: 232,
-    zhSecondY: 330,
-    romanAnchor: "end",
-    romanX: 942,
-    romanY: 338,
-    romanFontSize: 220,
-    romanLetterSpacing: -8,
+    zhCenterX: 500,
+    zhY: 402,
+    zhFontSize: 284,
+    zhLetterSpacing: 132,
+    wordCenterX: 500,
+    wordY: 572,
+    wordFontSize: 42,
   });
-  assert.ok(layout.zhX - layout.zhFontSize / 2 >= layout.dividerX + 6);
-  assert.ok(layout.romanX < layout.frameRight);
+  assert.equal(layout.zhCenterX, 500);
+  assert.ok(layout.wordY < layout.frameBottom);
+  assert.deepEqual(
+    CAIN_CATEGORIES.map((category) => getCainCategoryLevel(category)),
+    [1, 2, 3, 4, 5, 6, 7],
+  );
 
   const cardTsx = readFileSync(
     new URL(
@@ -503,10 +508,27 @@ test("CAIN 黑卡基底固定竖排中文与右对齐罗马数字的位置和比
     "utf8",
   );
   assert.match(cardTsx, /CAIN_OBSIDIAN_SUBSTRATE_LAYOUT/);
+  assert.match(cardTsx, /data-obs-substrate-zh="true"/);
+  assert.match(cardTsx, /data-obs-substrate-en="true"/);
+  assert.match(cardTsx, /className="cain-obs-castle"/);
+  assert.match(cardTsx, /className="cain-obs-cat-meter"/);
+  assert.match(cardTsx, /className="cain-spiro-zh"/);
+  assert.doesNotMatch(cardTsx, /cain-obs-micro-footer/);
+  assert.doesNotMatch(cardTsx, />AGND</);
   assert.doesNotMatch(
     cardTsx,
     /OBSIDIAN_ROMAN_SIZES|OBSIDIAN_ROMAN_X|romanIndex/,
   );
+
+  const detailTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/PhysicalSheetDetailPanel.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.doesNotMatch(detailTsx, /议程 AGND/);
+  assert.match(detailTsx, /CAT 能级/);
 });
 
 test("旧档 palace/jaunt 英文 ID 保持原能力、原印鉴与原标本画法不互换", () => {

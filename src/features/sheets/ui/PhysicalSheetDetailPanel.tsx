@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -11,8 +10,6 @@ import {
 } from "react";
 import { normalizePortraitImage } from "../data/portraitImage";
 import {
-  CAIN_AGENDA_MAX_LENGTH,
-  CAIN_AGENDA_SUGGESTIONS,
   CAIN_BLASPHEMIES,
   CAIN_CATEGORIES,
   CAIN_LATIN_NAME_MAX_LENGTH,
@@ -156,7 +153,6 @@ export function PhysicalSheetDetailPanel({
     store.getSnapshot,
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const agendaListId = useId();
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
   const [savingCore, setSavingCore] = useState(false);
   const [justSavedCore, setJustSavedCore] = useState(false);
@@ -768,7 +764,7 @@ export function PhysicalSheetDetailPanel({
                         <span className="phys-card-style-label">
                           {getPcCardStyleLabel(activeCardStyle)}
                           {activeCardStyle === "cain-obsidian"
-                            ? " · 仅印制姓名、XID 与主显亵渎局部 UV 原画"
+                            ? " · 印制姓名、XID、CAT 能级与主显亵渎局部 UV 原画"
                             : ""}
                         </span>
                       </div>
@@ -786,8 +782,14 @@ export function PhysicalSheetDetailPanel({
                             } as CSSProperties
                           }
                         >
-                          {draftCain.variant !== "obsidian" && (
-                            <div className="phys-cain-meta-row">
+                          <div
+                            className={`phys-cain-meta-row${
+                              draftCain.variant === "obsidian"
+                                ? " phys-cain-meta-row--obsidian"
+                                : ""
+                            }`}
+                          >
+                            {draftCain.variant !== "obsidian" && (
                               <label className="sheet-field phys-ruled-field">
                                 <span>英文名（可选）</span>
                                 <input
@@ -805,53 +807,30 @@ export function PhysicalSheetDetailPanel({
                                   }}
                                 />
                               </label>
-                              <label className="sheet-field phys-ruled-field">
-                                <span>CAT 等级</span>
-                                <select
-                                  aria-label="CAT 等级"
-                                  value={draftCain.category}
-                                  onChange={(event) => {
-                                    const nextCategory = event.target
-                                      .value as CainCategory;
-                                    setDraftCain((prev) => ({
-                                      ...prev,
-                                      category: nextCategory,
-                                    }));
-                                    setJustSavedCore(false);
-                                  }}
-                                >
-                                  {CAIN_CATEGORIES.map((category) => (
-                                    <option key={category} value={category}>
-                                      CAT {category}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label className="sheet-field phys-ruled-field">
-                                <span>议程 AGND</span>
-                                <input
-                                  type="text"
-                                  list={agendaListId}
-                                  value={draftCain.agenda}
-                                  maxLength={CAIN_AGENDA_MAX_LENGTH}
-                                  placeholder="如 Temperance / 节制"
-                                  onChange={(event) => {
-                                    const nextAgenda = event.target.value;
-                                    setDraftCain((prev) => ({
-                                      ...prev,
-                                      agenda: nextAgenda,
-                                    }));
-                                    setJustSavedCore(false);
-                                  }}
-                                />
-                                <datalist id={agendaListId}>
-                                  {CAIN_AGENDA_SUGGESTIONS.map((item) => (
-                                    <option key={item} value={item} />
-                                  ))}
-                                </datalist>
-                              </label>
-                            </div>
-                          )}
+                            )}
+                            <label className="sheet-field phys-ruled-field">
+                              <span>CAT 能级</span>
+                              <select
+                                aria-label="CAT 能级"
+                                value={draftCain.category}
+                                onChange={(event) => {
+                                  const nextCategory = event.target
+                                    .value as CainCategory;
+                                  setDraftCain((prev) => ({
+                                    ...prev,
+                                    category: nextCategory,
+                                  }));
+                                  setJustSavedCore(false);
+                                }}
+                              >
+                                {CAIN_CATEGORIES.map((category) => (
+                                  <option key={category} value={category}>
+                                    CAT {category}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
 
                           <div className="phys-cain-blsph-picker">
                             <div className="phys-cain-blsph-head">
@@ -1697,18 +1676,10 @@ export function PhysicalSheetDetailPanel({
                         <span className="phys-readonly-label">证件卡样</span>
                         <strong className="phys-readonly-val">
                           {identity.cainCard.variant === "obsidian"
-                            ? "CAIN 黑卡 · 局部 UV"
+                            ? `CAIN 黑卡 · CAT ${identity.cainCard.category}`
                             : `CAIN 白卡 · CAT ${identity.cainCard.category}`}
                         </strong>
                       </div>
-                      {identity.cainCard.variant !== "obsidian" && (
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">议程 AGND</span>
-                          <span className="phys-readonly-val">
-                            {identity.cainCard.agenda || "—"}
-                          </span>
-                        </div>
-                      )}
                       <div className="phys-readonly-item">
                         <span className="phys-readonly-label">
                           主显亵渎 BLSPH

@@ -115,16 +115,16 @@ const CAIN_TIER_COLORS: readonly [string, string][] = [
 export const CAIN_OBSIDIAN_SUBSTRATE_LAYOUT = {
   frameLeft: 36,
   frameRight: 964,
+  frameTop: 36,
+  frameBottom: 595,
   dividerX: 462,
-  zhX: 514,
-  zhFontSize: 82,
-  zhFirstY: 232,
-  zhSecondY: 330,
-  romanAnchor: "end",
-  romanX: 942,
-  romanY: 338,
-  romanFontSize: 220,
-  romanLetterSpacing: -8,
+  zhCenterX: 500,
+  zhY: 402,
+  zhFontSize: 284,
+  zhLetterSpacing: 132,
+  wordCenterX: 500,
+  wordY: 572,
+  wordFontSize: 42,
 } as const;
 
 export const CAIN_OBSIDIAN_PLATES: Readonly<
@@ -579,6 +579,11 @@ export function normalizeCainCategory(value: unknown): CainCategory {
     }
   }
   return DEFAULT_CAIN_ID_CARD.category;
+}
+
+export function getCainCategoryLevel(category: CainCategory): number {
+  const index = CAIN_CATEGORIES.indexOf(category);
+  return index >= 0 ? index + 1 : 1;
 }
 
 export function normalizeCainBlasphemyId(value: unknown): CainBlasphemyId {
