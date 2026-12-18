@@ -20,6 +20,7 @@ import { CadMapCanvas } from "./CadMapCanvas.tsx";
 import { CadMapFloorBar } from "./CadMapFloorBar.tsx";
 import { CadMapGeneratorPanel } from "./CadMapGeneratorPanel.tsx";
 import { CadMapHolo3D } from "./CadMapHolo3D.tsx";
+import type { Solid3DStackMode } from "./solid3dScene.js";
 import { CadMapInspector } from "./CadMapInspector.tsx";
 import { CadMapToolbar } from "./CadMapToolbar.tsx";
 import type {
@@ -65,7 +66,7 @@ export function CadMapWindow({
   const [selection, setSelection] = useState<BlueprintSelection>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
-  const [multiFloorXray, setMultiFloorXray] = useState(true);
+  const [stackMode, setStackMode] = useState<Solid3DStackMode>("below");
   const [stackFloors, setStackFloors] = useState<BlueprintFloorSnapshot[]>([]);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -441,8 +442,12 @@ export function CadMapWindow({
                 store={store}
                 floor={state.floor}
                 stackFloors={mergedStackFloors}
-                multiFloorXray={multiFloorXray}
-                onToggleMultiFloorXray={() => setMultiFloorXray((v) => !v)}
+                stackMode={stackMode}
+                onCycleStackMode={() =>
+                  setStackMode((m) =>
+                    m === "below" ? "all" : m === "all" ? "off" : "below",
+                  )
+                }
                 palette={palette}
                 role={role}
                 userId={userId}
@@ -513,7 +518,7 @@ export function CadMapWindow({
                         body: r.body,
                       })),
                     );
-                    setMultiFloorXray(true);
+                    setStackMode("below");
                     showToast(
                       `已生成 ${results.length} 层联动设施（电梯/楼梯已垂直对齐），切至 3D 实体可查看多层透视`,
                     );

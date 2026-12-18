@@ -600,7 +600,7 @@ function createMaterialSet(styleMode, palette, textures) {
           roughness: 0.75,
           metalness: 0.15,
           transparent: true,
-          opacity: 0.2,
+          opacity: 0.13,
           depthWrite: false,
         }),
       ),
@@ -610,7 +610,15 @@ function createMaterialSet(styleMode, palette, textures) {
           roughness: 0.65,
           metalness: 0.2,
           transparent: true,
-          opacity: 0.26,
+          opacity: 0.18,
+          depthWrite: false,
+        }),
+      ),
+      xrayAboveWall: shared(
+        new MeshBasicMaterial({
+          color: "#9ec0dc",
+          transparent: true,
+          opacity: 0.065,
           depthWrite: false,
         }),
       ),
@@ -657,6 +665,15 @@ function createMaterialSet(styleMode, palette, textures) {
           color: "#54f0a0",
           transparent: true,
           opacity: 0.88,
+          side: DoubleSide,
+          depthWrite: false,
+        }),
+      ),
+      selectRingOuter: shared(
+        new MeshBasicMaterial({
+          color: "#54f0a0",
+          transparent: true,
+          opacity: 0.34,
           side: DoubleSide,
           depthWrite: false,
         }),
@@ -938,7 +955,7 @@ function createMaterialSet(styleMode, palette, textures) {
         emissiveIntensity: 0.32,
         roughness: 0.6,
         transparent: true,
-        opacity: 0.18,
+        opacity: 0.12,
         depthWrite: false,
       }),
     ),
@@ -949,7 +966,15 @@ function createMaterialSet(styleMode, palette, textures) {
         emissiveIntensity: 0.42,
         roughness: 0.55,
         transparent: true,
-        opacity: 0.26,
+        opacity: 0.18,
+        depthWrite: false,
+      }),
+    ),
+    xrayAboveWall: shared(
+      new MeshBasicMaterial({
+        color: bright,
+        transparent: true,
+        opacity: 0.075,
         depthWrite: false,
       }),
     ),
@@ -995,6 +1020,15 @@ function createMaterialSet(styleMode, palette, textures) {
         color: bright,
         transparent: true,
         opacity: 0.92,
+        side: DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+    selectRingOuter: shared(
+      new MeshBasicMaterial({
+        color: bright,
+        transparent: true,
+        opacity: 0.36,
         side: DoubleSide,
         depthWrite: false,
       }),
@@ -1318,15 +1352,19 @@ function buildTokenMeshGroup(token, mats, isSelected, isHiddenGhost) {
       break;
   }
 
-  let selectionHalo = null;
   if (isSelected) {
-    selectionHalo = new Mesh(new RingGeometry(0.42, 0.54, 28), mats.selectRing);
-    selectionHalo.rotation.x = -Math.PI * 0.5;
-    selectionHalo.position.set(0, 0.03, 0);
-    group.add(selectionHalo);
+    const innerHalo = new Mesh(new RingGeometry(0.41, 0.49, 28), mats.selectRing);
+    innerHalo.rotation.x = -Math.PI * 0.5;
+    innerHalo.position.set(0, 0.032, 0);
+    group.add(innerHalo);
+
+    const outerHalo = new Mesh(new RingGeometry(0.51, 0.61, 28), mats.selectRingOuter);
+    outerHalo.rotation.x = -Math.PI * 0.5;
+    outerHalo.position.set(0, 0.026, 0);
+    group.add(outerHalo);
   }
 
-  return { group, hitMeshes, selectionHalo };
+  return { group, hitMeshes };
 }
 
 function buildDoorEntry(door, mats, isHovered, isSelected, initialProgress) {
@@ -1409,6 +1447,8 @@ function buildDoorEntry(door, mats, isHovered, isSelected, initialProgress) {
     door,
     group,
     leafGroup,
+    ledBar,
+    isSelected,
     hitMeshes,
     targetOpen: door.state === "open" ? 1 : 0,
     currentOpen: initialProgress,
@@ -1416,11 +1456,36 @@ function buildDoorEntry(door, mats, isHovered, isSelected, initialProgress) {
   };
 }
 
-function buildFloorGeometryGroup(layout, mats, isActive, baseY) {
+function buildFloorGeometryGroup(layout, mats, floorRole, baseY) {
   const group = new Group();
   group.position.set(0, baseY, 0);
 
-  if (!isActive) {
+  if (floorRole === "above") {
+    // Upper ghost floor: omit solid floor slab completely and draw only ultra-faint wall base silhouette
+    const wallGeos = [];
+    const outlineH = 0.24;
+    for (const rect of layout.wallsBright) {
+      wallGeos.push(
+        createTiledBox(
+          rect.w,
+          outlineH,
+          rect.h,
+          rect.x + rect.w * 0.5,
+          outlineH * 0.5,
+          rect.y + rect.h * 0.5,
+          1,
+        ),
+      );
+    }
+    const mergedWall = mergeAndDispose(wallGeos);
+    if (mergedWall) {
+      const wallMesh = new Mesh(mergedWall, mats.xrayAboveWall);
+      group.add(wallMesh);
+    }
+    return group;
+  }
+
+  if (floorRole === "below") {
     const floorGeos = [];
     for (const rect of layout.walkableBright) {
       floorGeos.push(
@@ -1446,10 +1511,10 @@ function buildFloorGeometryGroup(layout, mats, isActive, baseY) {
       wallGeos.push(
         createTiledBox(
           rect.w,
-          SOLID_WALL_HEIGHT * 0.85,
+          SOLID_WALL_HEIGHT * 0.68,
           rect.h,
           rect.x + rect.w * 0.5,
-          SOLID_WALL_HEIGHT * 0.425,
+          SOLID_WALL_HEIGHT * 0.34,
           rect.y + rect.h * 0.5,
           1,
         ),
@@ -1727,8 +1792,11 @@ export async function createSolid3DController(canvas) {
 
   let activeMats = null;
   let activeMatKey = "";
+  let qualityMode = "high";
+  let currentPitch = 0.78;
   let viewWidth = Math.max(1, canvas.clientWidth || 800);
   let viewHeight = Math.max(1, canvas.clientHeight || 600);
+  let viewDpr = 1;
 
   let activeLayout = null;
   let activeFloorId = "";
@@ -1738,10 +1806,51 @@ export async function createSolid3DController(canvas) {
   let doorHitMeshes = [];
   let doorEntries = new Map();
   let doorProgressCache = new Map();
-  let selectedTokenHalo = null;
+  let currentHoverState = {
+    hoveredDoorId: null,
+    hoveredCell: null,
+    selectedTokenId: null,
+    fogEnforced: false,
+    dragPreviews: {},
+  };
+  let lastStyleMode = "industrial";
+  let lastPalette = null;
   let currentPings = [];
   let lastFrameMs = 0;
   let disposed = false;
+
+  function resolveEffectiveSamples(pixelW, pixelH) {
+    if (qualityMode === "balanced") return 1;
+    if (pixelW * pixelH > 3_200_000) return 1;
+    return 4;
+  }
+
+  function applyUpperGhostFade() {
+    if (!activeMats?.xrayAboveWall) return;
+    // Fade upper ghost outline even further as camera looks more steeply downward
+    const topFade = Math.max(0, Math.min(1, (currentPitch - 0.55) / 0.85));
+    const baseOpacity = lastStyleMode === "terminal" ? 0.08 : 0.07;
+    activeMats.xrayAboveWall.opacity = Math.max(0.02, baseOpacity * (1 - topFade * 0.65));
+  }
+
+  function applyDoorLedMaterials(hoveredDoorId) {
+    if (!activeMats) return;
+    for (const [doorId, entry] of doorEntries.entries()) {
+      const door = entry.door;
+      const isHovered = hoveredDoorId === doorId;
+      const nextMat =
+        door.state === "locked"
+          ? activeMats.ledRed
+          : door.state === "open"
+            ? activeMats.ledGreen
+            : isHovered || entry.isSelected
+              ? activeMats.ledCyan
+              : activeMats.ledAmber;
+      if (entry.ledBar && entry.ledBar.material !== nextMat) {
+        entry.ledBar.material = nextMat;
+      }
+    }
+  }
 
   function ensureMaterials(styleMode, palette) {
     const ink = palette?.ink || "#3dff7f";
@@ -1847,7 +1956,7 @@ export async function createSolid3DController(canvas) {
     for (let idx = 0; idx < MAX_LOCAL_LIGHTS; idx += 1) {
       const light = localLights[idx];
       const spec = lightCandidates[idx];
-      if (spec) {
+      if (spec && qualityMode === "high") {
         light.visible = true;
         light.color.set(spec.color);
         light.intensity = spec.intensity;
@@ -1862,7 +1971,7 @@ export async function createSolid3DController(canvas) {
 
   function rebuildHoverAndTrajectory(input, mats, layout) {
     disposeObjectTree(dynamicOverlayRoot);
-    if (!input.hoveredCell) return;
+    if (!input?.hoveredCell || !mats || !layout) return;
 
     const { x, y } = input.hoveredCell;
     if (x < 0 || x >= layout.gridW || y < 0 || y >= layout.gridH) return;
@@ -1897,7 +2006,10 @@ export async function createSolid3DController(canvas) {
 
   function syncScene(input) {
     if (disposed) return;
+    lastStyleMode = input.styleMode;
+    lastPalette = input.palette;
     const mats = ensureMaterials(input.styleMode, input.palette);
+    applyUpperGhostFade();
 
     // Preserve existing door animation progress before rebuilding scene meshes
     for (const [doorId, entry] of doorEntries.entries()) {
@@ -1908,26 +2020,27 @@ export async function createSolid3DController(canvas) {
     tokenHitMeshes = [];
     doorHitMeshes = [];
     doorEntries = new Map();
-    selectedTokenHalo = null;
     stackedFloorsMeta = [];
     tokenOverlayEntries = [];
 
-    const floorsToBuild =
-      input.multiFloorXray && input.stackFloors.length > 1
-        ? input.stackFloors
-        : [input.activeFloor];
+    const stackMode = input.stackMode || "below";
+    const hasStack = stackMode !== "off" && input.stackFloors.length > 1;
+    const allFloors = hasStack ? input.stackFloors : [input.activeFloor];
     const activeIdx = Math.max(
       0,
-      floorsToBuild.findIndex((f) => f.header.id === input.activeFloor.header.id),
+      allFloors.findIndex((f) => f.header.id === input.activeFloor.header.id),
     );
 
     const layoutsWithY = [];
-    for (let idx = 0; idx < floorsToBuild.length; idx += 1) {
-      const snap = floorsToBuild[idx];
+    for (let idx = 0; idx < allFloors.length; idx += 1) {
+      const snap = allFloors[idx];
       const isActive = snap.header.id === input.activeFloor.header.id;
       const baseY = (activeIdx - idx) * SOLID_FLOOR_SPACING;
+      const isAbove = idx < activeIdx;
+      const floorRole = isActive ? "active" : isAbove ? "above" : "below";
       const layout = buildSolidFloorLayout(snap, input.fogEnforced);
-      layoutsWithY.push({ layout, baseY, isActive });
+
+      // Always expose floor tab labels when stack mode is active so user can jump back to upper floors
       stackedFloorsMeta.push({
         floorId: layout.floorId,
         code: layout.code,
@@ -1938,7 +2051,12 @@ export async function createSolid3DController(canvas) {
         isActive,
       });
 
-      const floorGroup = buildFloorGeometryGroup(layout, mats, isActive, baseY);
+      if (stackMode === "below" && isAbove) {
+        continue;
+      }
+
+      layoutsWithY.push({ layout, baseY, isActive });
+      const floorGroup = buildFloorGeometryGroup(layout, mats, floorRole, baseY);
       worldRoot.add(floorGroup);
 
       if (isActive) {
@@ -1950,7 +2068,7 @@ export async function createSolid3DController(canvas) {
         }
 
         for (const door of layout.doors) {
-          const isHovered = input.hoveredDoorId === door.id;
+          const isHovered = currentHoverState.hoveredDoorId === door.id;
           const isSelected =
             input.selection?.kind === "door" && input.selection.id === door.id;
           const fallbackProgress = door.state === "open" ? 1 : 0;
@@ -1979,9 +2097,6 @@ export async function createSolid3DController(canvas) {
           built.group.position.set(tx, 0, tz);
           floorGroup.add(built.group);
           tokenHitMeshes.push(...built.hitMeshes);
-          if (built.selectionHalo) {
-            selectedTokenHalo = built.selectionHalo;
-          }
           const tokenColor =
             input.styleMode === "terminal"
               ? token.kind === "threat"
@@ -2006,7 +2121,13 @@ export async function createSolid3DController(canvas) {
         }
 
         fitLightsToFloor(layout, input.styleMode, input.palette);
-        rebuildHoverAndTrajectory(input, mats, layout);
+        currentHoverState = {
+          ...currentHoverState,
+          selectedTokenId: input.selectedTokenId,
+          fogEnforced: input.fogEnforced,
+          dragPreviews: input.dragPreviews,
+        };
+        rebuildHoverAndTrajectory(currentHoverState, mats, layout);
       }
     }
 
@@ -2020,8 +2141,37 @@ export async function createSolid3DController(canvas) {
     );
   }
 
+  function setHoverState(hover) {
+    if (disposed) return;
+    const prevDoorId = currentHoverState.hoveredDoorId;
+    currentHoverState = hover;
+    if (prevDoorId !== hover.hoveredDoorId) {
+      applyDoorLedMaterials(hover.hoveredDoorId);
+    }
+    if (activeMats && activeLayout) {
+      rebuildHoverAndTrajectory(hover, activeMats, activeLayout);
+    }
+  }
+
+  function setQuality(mode) {
+    if (disposed) return;
+    const next = mode === "balanced" ? "balanced" : "high";
+    if (qualityMode === next) return;
+    qualityMode = next;
+    const shadowSize = next === "balanced" ? 1024 : 2048;
+    keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+    keyLight.shadow.radius = next === "balanced" ? 1.0 : 2.0;
+    keyLight.shadow.needsUpdate = true;
+    resize(viewWidth, viewHeight, viewDpr);
+    if (activeLayout) {
+      fitLightsToFloor(activeLayout, lastStyleMode, lastPalette);
+    }
+  }
+
   function setCamera(cam) {
     if (disposed) return;
+    currentPitch = cam.pitch;
+    applyUpperGhostFade();
     const cosP = Math.cos(cam.pitch);
     const sinP = Math.sin(cam.pitch);
     const sinY = Math.sin(cam.yaw);
@@ -2040,14 +2190,18 @@ export async function createSolid3DController(canvas) {
     if (disposed) return;
     viewWidth = Math.max(1, width);
     viewHeight = Math.max(1, height);
-    const pixelW = Math.max(1, Math.round(viewWidth * dpr));
-    const pixelH = Math.max(1, Math.round(viewHeight * dpr));
+    viewDpr = Math.max(1, dpr || 1);
+    const effectiveDpr =
+      qualityMode === "balanced" ? 1 : Math.min(viewDpr, 1.75);
+    const pixelW = Math.max(1, Math.round(viewWidth * effectiveDpr));
+    const pixelH = Math.max(1, Math.round(viewHeight * effectiveDpr));
     if (canvas.width !== pixelW || canvas.height !== pixelH) {
       canvas.width = pixelW;
       canvas.height = pixelH;
     }
     renderer.setSize(pixelW, pixelH);
     beautyTarget.setSize(pixelW, pixelH);
+    beautyTarget.setSamples(resolveEffectiveSamples(pixelW, pixelH));
     camera.aspect = viewWidth / viewHeight;
     camera.updateProjectionMatrix();
   }
@@ -2112,12 +2266,6 @@ export async function createSolid3DController(canvas) {
         entry.applyProgress(entry.currentOpen);
         doorProgressCache.set(entry.door.id, entry.currentOpen);
       }
-    }
-
-    if (selectedTokenHalo) {
-      const pulse = 1 + 0.1 * Math.sin(nowMs * 0.007);
-      selectedTokenHalo.scale.set(pulse, pulse, 1);
-      needsNextFrame = true;
     }
 
     if (updatePings(nowMs)) {
@@ -2274,7 +2422,9 @@ export async function createSolid3DController(canvas) {
 
   return {
     resize,
+    setQuality,
     syncScene,
+    setHoverState,
     setCamera,
     render,
     hitTest,

@@ -10,6 +10,8 @@ import type {
 } from "./types.ts";
 
 export type Solid3DStyleMode = "industrial" | "terminal";
+export type Solid3DQualityMode = "high" | "balanced";
+export type Solid3DStackMode = "below" | "all" | "off";
 
 export interface Solid3DOverlayLabel {
   kind: "label" | "token" | "floor_tab";
@@ -26,16 +28,22 @@ export interface Solid3DOverlayLabel {
 export interface Solid3DSyncInput {
   activeFloor: BlueprintFloorSnapshot;
   stackFloors: BlueprintFloorSnapshot[];
-  multiFloorXray: boolean;
+  stackMode: Solid3DStackMode;
   fogEnforced: boolean;
   styleMode: Solid3DStyleMode;
   palette: BlueprintPalette;
   selection: BlueprintSelection;
   selectedTokenId: string | null;
-  hoveredDoorId: string | null;
-  hoveredCell: { x: number; y: number } | null;
   dragPreviews: Record<string, BlueprintTokenDragPreview>;
   pings: BlueprintRadarPing[];
+}
+
+export interface Solid3DHoverInput {
+  hoveredDoorId: string | null;
+  hoveredCell: { x: number; y: number } | null;
+  selectedTokenId: string | null;
+  fogEnforced: boolean;
+  dragPreviews: Record<string, BlueprintTokenDragPreview>;
 }
 
 export type Solid3DHit =
@@ -46,7 +54,9 @@ export type Solid3DHit =
 
 export interface Solid3DController {
   resize(width: number, height: number, dpr: number): void;
+  setQuality(mode: Solid3DQualityMode): void;
   syncScene(input: Solid3DSyncInput): void;
+  setHoverState(input: Solid3DHoverInput): void;
   setCamera(camera: Holo3DCamera): void;
   render(nowMs: number): boolean;
   hitTest(sx: number, sy: number): Solid3DHit;
