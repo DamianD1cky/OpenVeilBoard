@@ -9,7 +9,10 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import type { ResolvedCainIdCard } from "../domain/cainIdCard";
+import {
+  CAIN_OBSIDIAN_SUBSTRATE_LAYOUT,
+  type ResolvedCainIdCard,
+} from "../domain/cainIdCard";
 import {
   CainClassicSpecimenViewport,
   type CainSpecimenViewportHandle,
@@ -37,14 +40,21 @@ interface CainVerticalBarcodeRect {
   height: number;
 }
 
-const OBSIDIAN_ROMAN_SIZES = [445, 395, 315, 250] as const;
-const OBSIDIAN_ROMAN_X = [744, 752, 768, 782] as const;
-const OBSIDIAN_WORD_SPECS: Record<number, { size: number; track: number }> = {
-  4: { size: 158, track: 50 },
-  5: { size: 148, track: 36 },
-  6: { size: 134, track: 24 },
-  7: { size: 122, track: 16 },
-  8: { size: 108, track: 12 },
+const OBSIDIAN_ROMAN_PROPS = {
+  x: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanX,
+  y: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanY,
+  textAnchor: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanAnchor,
+  fontFamily: "'CAIN Display','Noto Serif Display','Times New Roman',serif",
+  fontSize: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanFontSize,
+  fontWeight: 400,
+  letterSpacing: CAIN_OBSIDIAN_SUBSTRATE_LAYOUT.romanLetterSpacing,
+};
+const OBSIDIAN_WORD_SPACING: Record<number, number> = {
+  4: 84,
+  5: 66,
+  6: 45,
+  7: 28,
+  8: 15,
 };
 
 function buildCainBarcode(serial: string): CainBarcodeRect[] {
@@ -327,18 +337,20 @@ export const CainExorcistIdCard = forwardRef<
     [obsidianPlate, obsidianAssets],
   );
 
-  const romanIndex = Math.min(blasphemy.roman.length - 1, 3);
-  const obsidianRomanSize = OBSIDIAN_ROMAN_SIZES[romanIndex] ?? 250;
-  const obsidianRomanX = OBSIDIAN_ROMAN_X[romanIndex] ?? 782;
   const obsidianWord = blasphemy.en;
-  const obsidianWordSpec = OBSIDIAN_WORD_SPECS[obsidianWord.length] ?? {
-    size: 116,
-    track: 16,
-  };
   const obsidianZhFirst = blasphemy.zh[0] ?? "";
   const obsidianZhSecond = blasphemy.zh[1] ?? "";
 
   if (isObsidian) {
+    const {
+      frameLeft,
+      frameRight,
+      dividerX,
+      zhFontSize,
+      zhX,
+      zhFirstY,
+      zhSecondY,
+    } = CAIN_OBSIDIAN_SUBSTRATE_LAYOUT;
     return (
       <div
         ref={shellRef}
@@ -385,10 +397,10 @@ export const CainExorcistIdCard = forwardRef<
             aria-hidden="true"
           >
             <g fill="none" stroke="#a6aebc" strokeWidth="0.6" opacity="0.065">
-              <line x1="36" y1="36" x2="964" y2="36" />
-              <line x1="36" y1="595" x2="964" y2="595" />
-              <line x1="36" y1="36" x2="36" y2="595" />
-              <line x1="964" y1="36" x2="964" y2="595" />
+              <line x1={frameLeft} y1="36" x2={frameRight} y2="36" />
+              <line x1={frameLeft} y1="595" x2={frameRight} y2="595" />
+              <line x1={frameLeft} y1="36" x2={frameLeft} y2="595" />
+              <line x1={frameRight} y1="36" x2={frameRight} y2="595" />
             </g>
           </svg>
 
@@ -472,81 +484,60 @@ export const CainExorcistIdCard = forwardRef<
                 strokeWidth="1.1"
               />
               <path
-                d="M462 34V597"
+                d={`M${dividerX} 34V597`}
                 strokeWidth="0.7"
                 strokeDasharray="2 4"
                 opacity="0.58"
               />
               <path
-                d="M462 24V38 M455 31H469 M462 593V607 M455 600H469"
+                transform={`translate(${dividerX} 0)`}
+                d="M0 24V38 M-7 31H7 M0 593V607 M-7 600H7"
                 strokeWidth="0.85"
                 opacity="0.76"
               />
             </g>
             <g>
               <text
-                x={obsidianRomanX}
-                y="420"
-                textAnchor="middle"
-                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
-                fontSize={obsidianRomanSize}
-                fontWeight="400"
-                letterSpacing="-10"
+                {...OBSIDIAN_ROMAN_PROPS}
                 fill={`url(#${subFillId})`}
                 stroke={`url(#${subShineId})`}
                 strokeWidth="1.15"
               >
                 {blasphemy.roman}
               </text>
-              <text
-                x={obsidianRomanX}
-                y="420"
-                textAnchor="middle"
-                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
-                fontSize={obsidianRomanSize}
-                fontWeight="400"
-                letterSpacing="-10"
-                fill={`url(#${subVarnishId})`}
-              >
+              <text {...OBSIDIAN_ROMAN_PROPS} fill={`url(#${subVarnishId})`}>
                 {blasphemy.roman}
               </text>
-              <g mask={`url(#${wordMaskId})`}>
+              <g
+                mask={`url(#${wordMaskId})`}
+                textAnchor="middle"
+                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
+                fontSize="104"
+                fontWeight="700"
+                letterSpacing={OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 16}
+              >
                 <text
                   x="500"
-                  y="562"
-                  textAnchor="middle"
-                  fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
-                  fontSize={obsidianWordSpec.size}
-                  fontWeight="700"
-                  letterSpacing={obsidianWordSpec.track}
+                  y="560"
                   fill={`url(#${subFillId})`}
                   stroke={`url(#${subShineId})`}
                   strokeWidth="1.0"
                 >
                   {obsidianWord}
                 </text>
-                <text
-                  x="500"
-                  y="562"
-                  textAnchor="middle"
-                  fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
-                  fontSize={obsidianWordSpec.size}
-                  fontWeight="700"
-                  letterSpacing={obsidianWordSpec.track}
-                  fill={`url(#${subVarnishId})`}
-                >
+                <text x="500" y="560" fill={`url(#${subVarnishId})`}>
                   {obsidianWord}
                 </text>
               </g>
               <g
                 fontFamily="'Noto Serif CJK SC','Songti SC','SimSun',serif"
                 fontWeight="700"
-                fontSize="90"
+                fontSize={zhFontSize}
                 textAnchor="middle"
               >
                 <text
-                  x="524"
-                  y="254"
+                  x={zhX}
+                  y={zhFirstY}
                   fill={`url(#${subFillId})`}
                   stroke={`url(#${subShineId})`}
                   strokeWidth="0.95"
@@ -554,18 +545,18 @@ export const CainExorcistIdCard = forwardRef<
                   {obsidianZhFirst}
                 </text>
                 <text
-                  x="524"
-                  y="362"
+                  x={zhX}
+                  y={zhSecondY}
                   fill={`url(#${subFillId})`}
                   stroke={`url(#${subShineId})`}
                   strokeWidth="0.95"
                 >
                   {obsidianZhSecond}
                 </text>
-                <text x="524" y="254" fill={`url(#${subVarnishId})`}>
+                <text x={zhX} y={zhFirstY} fill={`url(#${subVarnishId})`}>
                   {obsidianZhFirst}
                 </text>
-                <text x="524" y="362" fill={`url(#${subVarnishId})`}>
+                <text x={zhX} y={zhSecondY} fill={`url(#${subVarnishId})`}>
                   {obsidianZhSecond}
                 </text>
               </g>
@@ -594,41 +585,41 @@ export const CainExorcistIdCard = forwardRef<
               </text>
               <line
                 x1="484"
-                y1="75"
-                x2="624"
-                y2="75"
+                y1="64"
+                x2="590"
+                y2="64"
                 stroke="#c8d0dc"
                 strokeWidth="0.75"
                 opacity="0.2"
               />
               <line
                 x1="484"
-                y1="75"
+                y1="64"
                 x2="512"
-                y2="75"
+                y2="64"
                 stroke={obsidianPlate.accent}
                 strokeWidth="1.2"
                 opacity="0.55"
               />
               <text
                 x="484"
-                y="95"
+                y="81"
                 fontFamily="'Noto Serif CJK SC','Songti SC','SimSun',serif"
                 fontSize="13.5"
                 fontWeight="600"
-                letterSpacing="4"
+                letterSpacing="1.5"
                 fill="#d6dce6"
                 opacity="0.58"
               >
                 {blasphemy.zh}
               </text>
               <text
-                x="536"
-                y="94.5"
+                x="520"
+                y="80.5"
                 fontFamily="'CAIN Serif','Noto Serif','Times New Roman',serif"
                 fontSize="10"
                 fontWeight="400"
-                letterSpacing="3"
+                letterSpacing="1.5"
                 fill="#9aa3b4"
                 opacity="0.58"
               >

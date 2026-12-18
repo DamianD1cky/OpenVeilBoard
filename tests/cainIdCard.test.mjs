@@ -7,6 +7,7 @@ import {
   CAIN_CATEGORIES,
   CAIN_LATIN_NAME_MAX_LENGTH,
   CAIN_OBSIDIAN_PLATES,
+  CAIN_OBSIDIAN_SUBSTRATE_LAYOUT,
   DEFAULT_CAIN_ID_CARD,
   areCainIdCardDraftsEqual,
   extractSavedCainIdCard,
@@ -462,9 +463,50 @@ test("十六亵渎目录顺序、编号、译名、出处、说明与原印鉴 s
   );
   assert.equal(CAIN_OBSIDIAN_PLATES.wire.darkRelief, true);
   assert.equal(CAIN_OBSIDIAN_PLATES.tongue.mirrorX, false);
-  assert.equal(CAIN_OBSIDIAN_PLATES.mother.h, "82.5%");
+  assert.deepEqual(
+    gff3Specs.map(({ id, obsidian }) => [id, obsidian.h, obsidian.right]),
+    [
+      ["tongue", "76%", "0.5%"],
+      ["track", "78%", "2%"],
+      ["wire", "77%", "1.2%"],
+      ["mother", "75%", "0.5%"],
+    ],
+  );
 
   assert.equal(getCainBlasphemy("unknown-id").id, DEFAULT_CAIN_ID_CARD.blasphemy);
+});
+
+test("CAIN 黑卡基底固定竖排中文与右对齐罗马数字的位置和比例", () => {
+  const layout = CAIN_OBSIDIAN_SUBSTRATE_LAYOUT;
+  assert.deepEqual(layout, {
+    frameLeft: 36,
+    frameRight: 964,
+    dividerX: 462,
+    zhX: 514,
+    zhFontSize: 82,
+    zhFirstY: 232,
+    zhSecondY: 330,
+    romanAnchor: "end",
+    romanX: 942,
+    romanY: 338,
+    romanFontSize: 220,
+    romanLetterSpacing: -8,
+  });
+  assert.ok(layout.zhX - layout.zhFontSize / 2 >= layout.dividerX + 6);
+  assert.ok(layout.romanX < layout.frameRight);
+
+  const cardTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/CainExorcistIdCard.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(cardTsx, /CAIN_OBSIDIAN_SUBSTRATE_LAYOUT/);
+  assert.doesNotMatch(
+    cardTsx,
+    /OBSIDIAN_ROMAN_SIZES|OBSIDIAN_ROMAN_X|romanIndex/,
+  );
 });
 
 test("旧档 palace/jaunt 英文 ID 保持原能力、原印鉴与原标本画法不互换", () => {
