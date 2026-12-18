@@ -1189,11 +1189,17 @@ test("切换主显亵渎时不污染解码缓存、不沿用旧图并预加载�
     "utf8",
   );
   assert.match(cardTsx, /key=\{obsidianAssets\.art\}/);
-  assert.match(cardTsx, /stroke="#dde6f5"[\s\S]*strokeWidth="5\.2"/);
+  assert.match(cardTsx, /stroke="#e6eefb"[\s\S]*strokeWidth="5\.2"/);
+  assert.match(cardTsx, /className="cain-obs-substrate-en-fill"/);
+  assert.doesNotMatch(cardTsx, /cain-obs-photo-ticks/);
+  assert.doesNotMatch(cardTsx, /cain-photo-glare/);
 
   const cardCss = readFileSync(
     new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
     "utf8",
   );
   assert.match(cardCss, /\.cain-spiro-zh[\s\S]*stroke-width:\s*5\.5px/);
+  assert.match(cardCss, /\.cain-obs-substrate-en-fill[\s\S]*color-mix/);
+  assert.match(cardCss, /\.cain-photo\s*\{[\s\S]*border:\s*0;[\s\S]*padding:\s*0;/);
+  assert.match(cardCss, /\.cain-obs-photo\s*\{[\s\S]*padding:\s*0;[\s\S]*border:\s*0;/);
 });

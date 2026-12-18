@@ -426,9 +426,9 @@ export const CainExorcistIdCard = forwardRef<
                 x2="100%"
                 y2="100%"
               >
-                <stop offset="0%" stopColor="#363e4f" stopOpacity="0.95" />
-                <stop offset="50%" stopColor="#232936" stopOpacity="0.92" />
-                <stop offset="100%" stopColor="#313949" stopOpacity="0.95" />
+                <stop offset="0%" stopColor="#242a38" stopOpacity="0.96" />
+                <stop offset="50%" stopColor="#141821" stopOpacity="0.95" />
+                <stop offset="100%" stopColor="#1f2532" stopOpacity="0.96" />
               </linearGradient>
               <linearGradient
                 ref={subShineRef}
@@ -512,14 +512,13 @@ export const CainExorcistIdCard = forwardRef<
                 fontSize={wordFontSize}
                 fontWeight="700"
                 letterSpacing={OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 28}
-                opacity="0.74"
               >
                 <text
+                  className="cain-obs-substrate-en-fill"
                   x={wordX}
                   y={wordY}
-                  fill="rgba(22, 26, 35, 0.34)"
-                  stroke={`url(#${subShineId})`}
-                  strokeWidth="2.35"
+                  fill="#cfd9eb"
+                  fillOpacity="0.28"
                 >
                   {obsidianWord}
                 </text>
@@ -527,6 +526,7 @@ export const CainExorcistIdCard = forwardRef<
                   x={wordX}
                   y={wordY}
                   fill={`url(#${subVarnishId})`}
+                  opacity="0.65"
                 >
                   {obsidianWord}
                 </text>
@@ -544,8 +544,8 @@ export const CainExorcistIdCard = forwardRef<
                   x={zhCenterX + zhLetterSpacing * 0.5}
                   y={zhY}
                   fill="none"
-                  stroke="#dde6f5"
-                  strokeOpacity="0.54"
+                  stroke="#e6eefb"
+                  strokeOpacity="0.62"
                   strokeWidth="5.2"
                   strokeLinejoin="round"
                 >
@@ -663,7 +663,6 @@ export const CainExorcistIdCard = forwardRef<
                 <span>NO PHOTO</span>
               </div>
             )}
-            <span className="cain-obs-photo-ticks" aria-hidden="true" />
           </div>
 
           <svg
@@ -835,7 +834,6 @@ export const CainExorcistIdCard = forwardRef<
               <span>NO PHOTO</span>
             </div>
           )}
-          <span className="cain-photo-glare" aria-hidden="true" />
         </div>
 
         <div className="cain-info">

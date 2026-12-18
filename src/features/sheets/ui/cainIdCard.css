@@ -284,10 +284,10 @@
   top: 26.2%;
   width: 27.6%;
   height: 56.8%;
-  border: 0.2cqw solid #282b2a;
-  padding: 0.57cqw;
-  background: #f4f3eb;
-  box-shadow: 0 0 0.34cqw rgba(0, 0, 0, 0.25);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
   box-sizing: border-box;
 }
 
@@ -326,21 +326,6 @@
   font: 700 1.55cqw var(--cain-mono);
   letter-spacing: 0.14em;
   opacity: 0.62;
-}
-
-:root:not([data-terminal-mode]) .cain-photo-glare {
-  position: absolute;
-  inset: 0.55cqw;
-  background: linear-gradient(
-      127deg,
-      rgba(255, 255, 255, 0) 31%,
-      rgba(255, 255, 255, 0.34) 49%,
-      rgba(255, 255, 255, 0) 61%
-    )
-    var(--phys-glare-pos, 22%) 0 / 256% 100%;
-  opacity: 0.45;
-  mix-blend-mode: screen;
-  pointer-events: none;
 }
 
 :root:not([data-terminal-mode]) .cain-seal {
@@ -809,6 +794,11 @@
   transition: filter 0.3s ease;
 }
 
+:root:not([data-terminal-mode]) .cain-obs-substrate-en-fill {
+  fill: color-mix(in srgb, var(--cain-accent) 28%, #e4ecf9);
+  fill-opacity: 0.3;
+}
+
 :root:not([data-terminal-mode])
   .phys-id-tilt-body[data-tilting="true"]
   .cain-obs-substrate {
@@ -1069,60 +1059,12 @@
   inset: 15% auto auto 5.4%;
   width: 31.2%;
   height: 59.6%;
-  padding: 0.52cqw;
-  background: linear-gradient(155deg, #1d2027, #0c0e12);
-  border: 0.12cqw solid rgba(226, 232, 242, 0.47);
-  box-shadow:
-    0 0 0 0.3cqw rgba(9, 10, 13, 0.72),
-    0 1px 1.2px rgba(255, 255, 255, 0.12),
-    0 10px 22px rgba(0, 0, 0, 0.6),
-    inset 0 1px 7px rgba(0, 0, 0, 0.86);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   box-sizing: border-box;
   z-index: 3;
-}
-
-:root:not([data-terminal-mode]) .cain-obs-photo::after {
-  content: "";
-  position: absolute;
-  inset: 0.52cqw;
-  border: 0.08cqw solid rgba(255, 255, 255, 0.15);
-  background:
-    repeating-linear-gradient(
-      0deg,
-      rgba(8, 10, 13, 0.15) 0 1px,
-      transparent 1px 2.3px
-    ),
-    linear-gradient(
-        114deg,
-        transparent 28%,
-        rgba(242, 246, 255, 0.18) 47%,
-        transparent 58%
-      )
-      var(--cain-uv-shine, 30%) 0 / 250% 100%;
-  pointer-events: none;
-}
-
-:root:not([data-terminal-mode]) .cain-obs-photo-ticks {
-  position: absolute;
-  inset: -0.48cqw;
-  pointer-events: none;
-  background:
-    linear-gradient(rgba(228, 234, 244, 0.72), rgba(228, 234, 244, 0.72)) 0 0 /
-      1.15cqw 0.12cqw no-repeat,
-    linear-gradient(rgba(228, 234, 244, 0.72), rgba(228, 234, 244, 0.72)) 0 0 /
-      0.12cqw 1.15cqw no-repeat,
-    linear-gradient(rgba(228, 234, 244, 0.72), rgba(228, 234, 244, 0.72)) 100%
-      0 / 1.15cqw 0.12cqw no-repeat,
-    linear-gradient(rgba(228, 234, 244, 0.72), rgba(228, 234, 244, 0.72)) 100%
-      0 / 0.12cqw 1.15cqw no-repeat,
-    linear-gradient(rgba(228, 234, 244, 0.72), rgba(228, 234, 244, 0.72)) 0
-      100% / 1.15cqw 0.12cqw no-repeat,
-    linear-gradient(rgba(228, 234, 244, 0.72), rgba(228, 234, 244, 0.72)) 0
-      100% / 0.12cqw 1.15cqw no-repeat,
-    linear-gradient(rgba(228, 234, 244, 0.72), rgba(228, 234, 244, 0.72)) 100%
-      100% / 1.15cqw 0.12cqw no-repeat,
-    linear-gradient(rgba(228, 234, 244, 0.72), rgba(228, 234, 244, 0.72)) 100%
-      100% / 0.12cqw 1.15cqw no-repeat;
 }
 
 :root:not([data-terminal-mode]) .cain-obs-photo-img {
