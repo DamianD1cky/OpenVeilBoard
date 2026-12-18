@@ -15,6 +15,7 @@ import type { IndentRect } from "../../../ui/PaperDialog";
 import { getIdCardIdentity, ID_CARD_KINDS } from "../domain/idCard";
 import type { SheetEnvelope, SheetKind } from "../domain/types";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
+import { useTabletopLighting } from "./tabletopLightingContext";
 
 const PAGE_SIZE = 8;
 
@@ -43,6 +44,7 @@ export function PhysicalArchiveIdCards({
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SheetKind | "">("");
   const [page, setPage] = useState(0);
+  const { scene } = useTabletopLighting();
   const gridRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const hadAvoidanceRef = useRef(false);
@@ -86,6 +88,7 @@ export function PhysicalArchiveIdCards({
         playSound("polaroid.shuffle", { volume: 0.14, pan: 0 });
       }
       setAvoidOffsets({});
+      scene?.tabletopLighting?.repaintForMs?.(480);
       return;
     }
 
@@ -165,6 +168,7 @@ export function PhysicalArchiveIdCards({
       }
       hadAvoidanceRef.current = anyMoved;
       setAvoidOffsets(next);
+      scene?.tabletopLighting?.repaintForMs?.(480);
     };
 
     compute(true);

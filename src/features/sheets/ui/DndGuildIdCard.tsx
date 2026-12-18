@@ -15,6 +15,7 @@ import {
   type ResolvedDndIdCard,
 } from "../domain/dndIdCard";
 import { DND_2024_ASSETS } from "./trpgCardAssets";
+import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
 import "./trpgIdCards.css";
 
 export interface DndCardTiltHandle {
@@ -416,6 +417,7 @@ export const DndGuildIdCard = forwardRef<
           </div>
 
           <div className="dnd-obs-film" aria-hidden="true" />
+          <TabletopCardLightLayer surface="obsidian" />
         </article>
       </div>
     );
@@ -640,6 +642,7 @@ export const DndGuildIdCard = forwardRef<
 
         <span className="trpg-card-scuff" aria-hidden="true" />
         <span className="trpg-card-glare" aria-hidden="true" />
+        <TabletopCardLightLayer />
       </article>
     </div>
   );

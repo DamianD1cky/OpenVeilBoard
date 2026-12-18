@@ -13,6 +13,8 @@ import {
 } from "./CainExorcistIdCard";
 import { CocInvestigatorIdCard } from "./CocInvestigatorIdCard";
 import { DndGuildIdCard, type DndCardTiltHandle } from "./DndGuildIdCard";
+import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
+import { useTabletopLighting } from "./tabletopLightingContext";
 import "./idCards.css";
 import "./physicalSheets.css";
 
@@ -68,6 +70,7 @@ export function PhysicalPvcIdCard({
   detailTrigger?: boolean;
 }) {
   const card = getIdCardIdentity(sheet);
+  const { scene } = useTabletopLighting();
   const hitboxRef = useRef<HTMLDivElement>(null);
   const tiltBodyRef = useRef<HTMLDivElement>(null);
   const cainBurstRef = useRef<CainBurstHandle>(null);
@@ -88,6 +91,8 @@ export function PhysicalPvcIdCard({
     }
     pendingCoordsRef.current = null;
     pointerInsideRef.current = false;
+    cainBurstRef.current?.setTilt?.(-0.18, 0);
+    dndTiltRef.current?.setTilt(-0.18, 0);
     const body = tiltBodyRef.current;
     if (!body) return;
     body.removeAttribute("data-tilting");
@@ -100,10 +105,9 @@ export function PhysicalPvcIdCard({
     body.style.setProperty("--phys-foil-shift", "50%");
     body.style.setProperty("--phys-foil-hue", "0deg");
     body.style.setProperty("--phys-portrait-glare", "18%");
-    body.style.setProperty("--phys-shadow-x", "3px");
-    body.style.setProperty("--phys-shadow-y", "11px");
-    cainBurstRef.current?.setTilt?.(-0.18, 0);
-    dndTiltRef.current?.setTilt(-0.18, 0);
+    body.style.setProperty("--phys-tilt-shadow-dx", "0px");
+    body.style.setProperty("--phys-tilt-shadow-dy", "0px");
+    scene?.tabletopLighting?.repaintForMs?.(360);
   };
 
   useEffect(() => {
@@ -132,8 +136,8 @@ export function PhysicalPvcIdCard({
     const foilShift = (50 + nx * 42 - ny * 18).toFixed(1);
     const foilHue = (nx * 24 + ny * 10).toFixed(1);
     const portraitGlare = (46 + nx * 34).toFixed(1);
-    const shadowX = (3 - nx * 5).toFixed(1);
-    const shadowY = (17 - ny * 3.5).toFixed(1);
+    const shadowDx = (-nx * 5).toFixed(1);
+    const shadowDy = (-ny * 3.5).toFixed(1);
 
     body.setAttribute("data-tilting", "true");
     body.style.setProperty("--phys-tilt-rx", `${rotateX}deg`);
@@ -145,10 +149,11 @@ export function PhysicalPvcIdCard({
     body.style.setProperty("--phys-foil-shift", `${foilShift}%`);
     body.style.setProperty("--phys-foil-hue", `${foilHue}deg`);
     body.style.setProperty("--phys-portrait-glare", `${portraitGlare}%`);
-    body.style.setProperty("--phys-shadow-x", `${shadowX}px`);
-    body.style.setProperty("--phys-shadow-y", `${shadowY}px`);
+    body.style.setProperty("--phys-tilt-shadow-dx", `${shadowDx}px`);
+    body.style.setProperty("--phys-tilt-shadow-dy", `${shadowDy}px`);
     cainBurstRef.current?.setTilt?.(nx, ny);
     dndTiltRef.current?.setTilt(nx, ny);
+    scene?.tabletopLighting?.repaintCards?.();
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -403,6 +408,7 @@ export function PhysicalPvcIdCard({
 
       <span className="phys-id-scuffs" aria-hidden="true" />
       <span className="phys-id-laminate" aria-hidden="true" />
+      <TabletopCardLightLayer />
     </article>
   );
 

@@ -5,6 +5,7 @@ import {
   type ResolvedCocIdCard,
 } from "../domain/cocIdCard";
 import { COC_7E_ASSETS } from "./trpgCardAssets";
+import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
 import "./trpgIdCards.css";
 
 interface BarcodeRect {
@@ -386,6 +387,7 @@ export function CocInvestigatorIdCard({
 
         <span className="trpg-card-scuff" aria-hidden="true" />
         <span className="trpg-card-glare" aria-hidden="true" />
+        <TabletopCardLightLayer />
       </article>
     </div>
   );

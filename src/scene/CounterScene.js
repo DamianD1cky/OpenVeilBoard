@@ -53,6 +53,10 @@ import {
 } from "./MapProjection3D.js";
 import { Opening } from "./Opening.js";
 import { DustField } from "./DustField.js";
+import {
+  TabletopLightingController,
+  applyTabletopLightingTokens,
+} from "./tabletopLighting.js";
 import { ensureWenKaiLoaded } from "../shared/fonts.js";
 export class CounterScene {
   static async create(root, callbacks) {
@@ -81,6 +85,7 @@ export class CounterScene {
     this.surfaceExposure = { scale: 1 };
     this.surfaceSwitchToken = 0;
     this.baseLightingRig = null;
+    this.tabletopLighting = new TabletopLightingController(this);
     this.mapProjectionState = {
       active: false,
       peek: false,
@@ -297,6 +302,7 @@ export class CounterScene {
           allowAmbient: this.canCacheAmbient(),
           allowInteraction: this.canRedrawInteraction(),
         });
+        this.tabletopLighting?.onFrameRendered();
       }, 1),
     );
     await Promise.all([
@@ -732,6 +738,7 @@ export class CounterScene {
     this.dust?.setOptions(isTerminal ? { ...rig.dust, enabled: false } : rig.dust);
     if (!isTerminal) {
       this.clockAtmosphere?.applyLightingToScene?.();
+      applyTabletopLightingTokens(rig);
     }
     app.invalidate();
   }
@@ -1272,6 +1279,10 @@ export class CounterScene {
     this.field?.setArchiveView(active, visibleIds, options);
     this.app.invalidate();
   }
+  setArchivePileTargets(cards) {
+    this.field?.setArchivePileTargets?.(cards);
+    this.app.invalidate();
+  }
   setUI(active, inspect = false, blur = inspect) {
     this.uiActive = Boolean(active);
     this.uiInspect = Boolean(inspect);
@@ -1317,6 +1328,9 @@ export class CounterScene {
       if (card.hasMotion) return true;
     }
     for (const card of this.field.archiveCards.values()) {
+      if (card.hasMotion) return true;
+    }
+    for (const card of this.field.exitingArchiveCards) {
       if (card.hasMotion) return true;
     }
     return gsap.globalTimeline.getChildren(false, true, true).some((animation) =>
@@ -1477,6 +1491,7 @@ export class CounterScene {
     this.clockAtmosphere?.dispose();
     this.opening?.dispose();
     this.dust?.dispose();
+    this.tabletopLighting?.dispose();
     this.counter?.dispose();
     this.ctx.post?.dispose?.();
     this.app.scene.environment?.dispose();

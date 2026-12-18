@@ -698,3 +698,92 @@ test("Inspector 新建便签不提供证件卡纸张选项，旧证件卡编辑�
   assert.match(legacyIdCardHtml, /<option[^>]*value="id_card"[^>]*disabled/);
   assert.match(legacyIdCardHtml, /证件卡（旧版）/);
 });
+
+test("NoteField 3D 便签堆复用已挂载纸卡、仅压制被覆盖图钉且重复关闭不误杀离场卡", () => {
+  const { well } = createWellStub({ count: 3 });
+  const field = Object.create(NoteField.prototype);
+  field.archiveMode = true;
+  field.archiveLayout = "grid";
+  field.archivePileCards = null;
+  field.archiveVisibleIds = ["n1", "n2", "n3"];
+  field.hovered = null;
+  field.callbacks = {};
+  field.cards = new Map();
+  field.linkStartId = null;
+  field.exitingArchiveCards = new Set();
+  field.object = { add() {}, remove() {} };
+  field.notes = [
+    { id: "n1", cardStyle: "note", archivedAt: "2026-01-01T00:00:00Z" },
+    { id: "n2", cardStyle: "note", archivedAt: "2026-01-02T00:00:00Z" },
+    { id: "n3", cardStyle: "note", archivedAt: "2026-01-03T00:00:00Z" },
+  ];
+  field.ctx = {
+    app: { invalidate() {} },
+    counter: {
+      get: () => ({
+        layout: { indentWidth: 4, indentHeight: 3 },
+        zone: { x: 1.2, z: 0.8, width: 0.7, height: 0.5 },
+        floorY: 0,
+      }),
+    },
+    counterObject: { well },
+  };
+  field.cardWidth = () => 0.5;
+  field.pointAtY = (cx, cy) => ({ x: (cx - 500) * 0.004, z: (cy - 300) * 0.004 });
+
+  const makeCard = (id) => {
+    const card = {
+      note: field.notes.find((n) => n.id === id),
+      width: 0.42,
+      height: 0.42,
+      pinSuppressed: false,
+      glides: 0,
+      disposed: false,
+      overridePose: null,
+      object: {
+        position: { x: 0, y: 0.012, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+        rotation: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+        scale: { x: 1, setScalar(s) { this.x = s; } },
+      },
+      update(note, w) { this.note = note; this.width = w; },
+      setOverridePose(pose) { this.overridePose = pose; },
+      setPinSuppressed(flag) { this.pinSuppressed = Boolean(flag); },
+      glideToOverride() { this.glides += 1; },
+      exitToWell(_x, _z, _d, done) { this._done = done; },
+      dispose() { this.disposed = true; },
+    };
+    return card;
+  };
+
+  const c1 = makeCard("n1");
+  const c2 = makeCard("n2");
+  const c3 = makeCard("n3");
+  field.archiveCards = new Map([["n1", c1], ["n2", c2], ["n3", c3]]);
+
+  field.setArchiveView(true, ["n1", "n2"], {
+    layout: "pile",
+    enterFrom: "grid",
+    cards: {
+      n1: { noteId: "n1", clientX: 300, clientY: 300, width: 100, height: 100, rotDeg: 0, depthIndex: 0 },
+      n2: { noteId: "n2", clientX: 300, clientY: 300, width: 100, height: 100, rotDeg: 0, depthIndex: 1 },
+    },
+  });
+
+  assert.equal(field.archiveLayout, "pile");
+  assert.equal(field.archiveCards.get("n1"), c1);
+  assert.equal(field.archiveCards.get("n2"), c2);
+  assert.equal(c1.glides, 1);
+  assert.equal(c2.glides, 1);
+  assert.equal(c1.pinSuppressed, true);
+  assert.equal(c2.pinSuppressed, false);
+  assert.equal(field.exitingArchiveCards.has(c3), true);
+  assert.equal(field.at({ x: 0, z: 0 }), null);
+
+  field.setArchiveView(false);
+  assert.equal(field.exitingArchiveCards.has(c1), true);
+  assert.equal(c1.disposed, false);
+  field.setArchiveView(false);
+  assert.equal(c1.disposed, false);
+  assert.equal(field.exitingArchiveCards.has(c1), true);
+  well.dispose();
+});

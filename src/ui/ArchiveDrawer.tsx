@@ -32,6 +32,7 @@ import { PhysicalArchiveIdCards } from "../features/sheets/ui/PhysicalArchiveIdC
 import { PhysicalPvcIdCard } from "../features/sheets/ui/PhysicalPvcIdCard";
 import { PhysicalSheetDetailPanel } from "../features/sheets/ui/PhysicalSheetDetailPanel";
 import { PhysicalSheetProvider } from "../features/sheets/ui/physicalSheetContext";
+import { TabletopLightingProvider } from "../features/sheets/ui/tabletopLightingContext";
 import type { IndentRect } from "./PaperDialog";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import type { Note } from "../domain/types";
@@ -363,6 +364,7 @@ export function ArchiveDrawer({
   sheetStore,
   notes,
   scene = null,
+  lighting = null,
   shellKind = "counter3d",
   terminalMode = null,
   terminalPalette = null,
@@ -382,6 +384,7 @@ export function ArchiveDrawer({
   sheetStore: SheetStore;
   notes: Note[];
   scene?: any;
+  lighting?: any;
   shellKind?: "counter3d" | "terminal2d";
   terminalMode?: "green" | "amber" | "ice" | null;
   terminalPalette?: Record<string, string> | null;
@@ -398,6 +401,11 @@ export function ArchiveDrawer({
   exiting?: boolean;
 }) {
   const isTerminalShell = shellKind === "terminal2d";
+  const use3dNotePile = Boolean(scene?.setArchiveView) && !isTerminalShell;
+  const tabletopLightingValue = useMemo(
+    () => ({ scene: isTerminalShell ? null : scene, lighting }),
+    [isTerminalShell, scene, lighting],
+  );
   const activeTerminalMode =
     terminalMode ?? scene?.ctx?.surfaceInk?.terminalMode ?? null;
   const activeTerminalPalette =
@@ -438,6 +446,7 @@ export function ArchiveDrawer({
   const [page, setPage] = useState(0);
   const [error, setError] = useState("");
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [notePileHovered, setNotePileHovered] = useState(false);
   const pilesStageRef = useRef<HTMLDivElement | null>(null);
   const idPanelRef = useRef<HTMLDivElement | null>(null);
   const notesGrid2dRef = useRef<HTMLDivElement | null>(null);
@@ -449,6 +458,7 @@ export function ArchiveDrawer({
   const idPileOriginRef = useRef<PileScreenOrigin | null>(null);
   const shouldFlyIdsRef = useRef(false);
   const shouldFlyNotesRef = useRef(false);
+  const lastArchiveSyncSeqRef = useRef(-1);
   const gatheringSeqRef = useRef(-1);
   const landedSeqRef = useRef(-1);
   const revealNotePileRef = useRef<(() => void) | null>(null);
@@ -464,9 +474,11 @@ export function ArchiveDrawer({
     const stackEl = pilesStageRef.current?.querySelector(
       ".archive-pile-stack--notes",
     );
-    const hovered = Boolean(
-      stackEl?.closest(".archive-pile-zone")?.matches(":hover, :focus-visible"),
-    );
+    const hovered =
+      notePileHovered ||
+      Boolean(
+        stackEl?.closest(".archive-pile-zone")?.matches(":hover, :focus-visible"),
+      );
     notePileOriginRef.current = measurePileScreenOrigin(
       stackEl,
       "notes",
@@ -475,6 +487,7 @@ export function ArchiveDrawer({
     notePileCardTargetsRef.current = measureNotePileCardTargets(stackEl, {
       useHover: hovered,
     });
+    setNotePileHovered(false);
     shouldFlyNotesRef.current = true;
     setView("notes", "piles");
   };
@@ -582,6 +595,15 @@ export function ArchiveDrawer({
 
   const allArchived = useMemo(() => sortArchivedNotes(notes), [notes]);
   const totalArchived = allArchived.length;
+  const notePileItems = useMemo(
+    () => allArchived.slice(0, NOTE_PILE_POSES.length).reverse(),
+    [allArchived],
+  );
+  const notePileIds = useMemo(
+    () => notePileItems.map((note) => note.id),
+    [notePileItems],
+  );
+  const notePileIdsKey = notePileIds.join(",");
   const archiveIndexMap = useMemo(
     () => new Map(allArchived.map((note, idx) => [note.id, idx + 1])),
     [allArchived],
@@ -617,26 +639,38 @@ export function ArchiveDrawer({
     if (page !== safePage) setPage(safePage);
   }, [page, safePage]);
 
-  // Sync visible archived note IDs directly to the 3D WebGPU tabletop grid
   useEffect(() => {
+    if (view !== "piles" || exiting) setNotePileHovered(false);
+  }, [view, exiting]);
+
+  // Sync visible archived note IDs directly to the 3D WebGPU tabletop pile & grid
+  useLayoutEffect(() => {
     if (!scene?.setArchiveView) return;
     if (exiting) {
+      lastArchiveSyncSeqRef.current = -1;
       const shouldDelayPreview =
         !prefersReducedMotion() &&
         !isTerminalShell &&
-        (view === "piles" || (view === "ids" && !activeSheet));
+        ((view === "piles" && (!use3dNotePile || notePileIds.length === 0)) ||
+          (view === "ids" && !activeSheet));
       scene.setArchiveView(false, null, {
         delayPreviewMs: shouldDelayPreview ? 230 : 0,
       });
       return;
     }
+    if (isTerminalShell) {
+      scene.setArchiveView(true, []);
+      return;
+    }
     if (view === "notes") {
+      lastArchiveSyncSeqRef.current = viewState.seq;
       const origin = notePileOriginRef.current;
       const originCards = notePileCardTargetsRef.current;
       scene.setArchiveView(
         true,
         pageItems.map((note) => note.id),
         {
+          layout: "grid",
           origin: origin
             ? {
                 clientX: origin.x,
@@ -647,6 +681,52 @@ export function ArchiveDrawer({
             : { fromPile: true, cards: originCards ?? undefined },
         },
       );
+      return;
+    }
+    if (view === "piles" && use3dNotePile) {
+      const noteStackEl = pilesStageRef.current?.querySelector<HTMLElement>(
+        ".archive-pile-stack--notes",
+      );
+      if (noteStackEl) {
+        notePileOriginRef.current = measurePileScreenOrigin(
+          noteStackEl,
+          "notes",
+          indentRect,
+        );
+        notePileCardTargetsRef.current = measureNotePileCardTargets(noteStackEl, {
+          useHover: false,
+        });
+      }
+      if (notePileIds.length === 0) {
+        lastArchiveSyncSeqRef.current = viewState.seq;
+        scene.setArchiveView(true, [], { layout: "pile", immediate: true });
+        return;
+      }
+      const isTransition = lastArchiveSyncSeqRef.current !== viewState.seq;
+      lastArchiveSyncSeqRef.current = viewState.seq;
+      const enterFrom = isTransition
+        ? viewState.from === "notes"
+          ? "grid"
+          : viewState.from === "ids"
+            ? "left"
+            : "well"
+        : "pile";
+      scene.setArchiveView(true, notePileIds, {
+        layout: "pile",
+        cards: notePileCardTargetsRef.current ?? undefined,
+        enterFrom,
+        animate: !prefersReducedMotion(),
+      });
+      return;
+    }
+    if (view === "ids" && use3dNotePile) {
+      if (lastArchiveSyncSeqRef.current !== viewState.seq) {
+        lastArchiveSyncSeqRef.current = viewState.seq;
+        scene.setArchiveView(true, [], {
+          exitTo: "left",
+          animate: !prefersReducedMotion(),
+        });
+      }
       return;
     }
     const isReturningFromNotes =
@@ -675,7 +755,50 @@ export function ArchiveDrawer({
       return;
     }
     scene.setArchiveView(true, []);
-  }, [scene, visibleIdsKey, exiting, view, viewState.from, viewState.seq, isTerminalShell, activeSheet]);
+  }, [
+    scene,
+    use3dNotePile,
+    visibleIdsKey,
+    notePileIdsKey,
+    exiting,
+    view,
+    viewState.from,
+    viewState.seq,
+    isTerminalShell,
+    activeSheet,
+  ]);
+
+  useLayoutEffect(() => {
+    if (
+      !use3dNotePile ||
+      view !== "piles" ||
+      exiting ||
+      notePileIds.length === 0
+    ) {
+      return;
+    }
+    const noteStackEl = pilesStageRef.current?.querySelector<HTMLElement>(
+      ".archive-pile-stack--notes",
+    );
+    if (!noteStackEl) return;
+    const targets = measureNotePileCardTargets(noteStackEl, {
+      useHover: notePileHovered,
+    });
+    if (targets) {
+      scene?.setArchivePileTargets?.(targets);
+    }
+  }, [
+    use3dNotePile,
+    scene,
+    view,
+    exiting,
+    notePileHovered,
+    notePileIdsKey,
+    indentRect?.left,
+    indentRect?.top,
+    indentRect?.width,
+    indentRect?.height,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -741,6 +864,7 @@ export function ArchiveDrawer({
     if (returningFrom === "notes" || returningFrom === "ids") {
       if (returningFrom === "notes") {
         const waitingFor3d =
+          !use3dNotePile &&
           Boolean(scene?.setArchiveView) &&
           noteCards.length > 0 &&
           landedSeqRef.current !== viewState.seq;
@@ -854,7 +978,7 @@ export function ArchiveDrawer({
               opacity: 1,
               y: 0,
               duration: 0.24,
-              delay: waitingFor3d ? 0.14 : 0.04,
+              delay: waitingFor3d || use3dNotePile ? 0.1 : 0.04,
               ease: "power2.out",
               clearProps: "transform,opacity",
             },
@@ -912,7 +1036,9 @@ export function ArchiveDrawer({
                 delay: idx * 0.02,
                 ease: "power3.inOut",
                 clearProps: "transform,opacity",
+                onUpdate: () => scene?.tabletopLighting?.repaintCards?.(),
                 onComplete: () => {
+                  scene?.tabletopLighting?.repaintCards?.(true);
                   remaining -= 1;
                   if (remaining <= 0) {
                     container.classList.remove("is-flying");
@@ -940,7 +1066,9 @@ export function ArchiveDrawer({
                 delay: idx * 0.02,
                 ease: "power2.out",
                 clearProps: "transform,opacity",
+                onUpdate: () => scene?.tabletopLighting?.repaintCards?.(),
                 onComplete: () => {
+                  scene?.tabletopLighting?.repaintCards?.(true);
                   remaining -= 1;
                   if (remaining <= 0) {
                     container.classList.remove("is-flying");
@@ -951,7 +1079,7 @@ export function ArchiveDrawer({
           }
         });
       }
-      if (noteCards.length) {
+      if (!use3dNotePile && noteCards.length) {
         tweenEngine.fromTo(
           noteCards,
           { opacity: 0 },
@@ -985,51 +1113,59 @@ export function ArchiveDrawer({
     }
 
     if (cards.length) {
-      const noteMetrics = noteCards.map((card, idx) => ({
-        ...measureCardWellFlight(card, well, 0.44),
-        delay: (noteCards.length - 1 - idx) * 0.036,
-        startOpacity: idx === noteCards.length - 1 ? 0.94 : 0.8,
-      }));
+      const noteMetrics = use3dNotePile
+        ? []
+        : noteCards.map((card, idx) => ({
+            ...measureCardWellFlight(card, well, 0.44),
+            delay: (noteCards.length - 1 - idx) * 0.036,
+            startOpacity: idx === noteCards.length - 1 ? 0.94 : 0.8,
+          }));
       const idMetrics = idCardEls.map((card, idx) => ({
         ...measureCardWellFlight(card, well, 0.42),
         delay: 0.02 + (idCardEls.length - 1 - idx) * 0.036,
         startOpacity: idx === idCardEls.length - 1 ? 0.92 : 0.78,
       }));
       const metrics = [...noteMetrics, ...idMetrics];
-      container.classList.add("is-flying");
-      playSound("polaroid.shuffle", { pan: 0.25 });
-      let remaining = metrics.length;
-      metrics.forEach(
-        ({ card, pose, wellX, wellY, scaleFromWell, delay, startOpacity }) => {
-          tweenEngine.fromTo(
-            card,
-            {
-              x: wellX,
-              y: wellY,
-              scale: scaleFromWell,
-              rotation: 0,
-              opacity: startOpacity,
-            },
-            {
-              x: pose.x,
-              y: pose.y,
-              scale: 1,
-              rotation: pose.rot,
-              opacity: 1,
-              duration: 0.5,
-              delay,
-              ease: "power3.out",
-              clearProps: "transform,opacity",
-              onComplete: () => {
-                remaining -= 1;
-                if (remaining <= 0) {
-                  container.classList.remove("is-flying");
-                }
+      if (metrics.length || (use3dNotePile && notePileIds.length > 0)) {
+        playSound("polaroid.shuffle", { pan: 0.25 });
+      }
+      if (metrics.length) {
+        container.classList.add("is-flying");
+        let remaining = metrics.length;
+        metrics.forEach(
+          ({ card, pose, wellX, wellY, scaleFromWell, delay, startOpacity }) => {
+            tweenEngine.fromTo(
+              card,
+              {
+                x: wellX,
+                y: wellY,
+                scale: scaleFromWell,
+                rotation: 0,
+                opacity: startOpacity,
               },
-            },
-          );
-        },
-      );
+              {
+                x: pose.x,
+                y: pose.y,
+                scale: 1,
+                rotation: pose.rot,
+                opacity: 1,
+                duration: 0.5,
+                delay,
+                ease: "power3.out",
+                clearProps: "transform,opacity",
+                onUpdate: () => scene?.tabletopLighting?.repaintCards?.(),
+                onComplete: () => {
+                  scene?.tabletopLighting?.repaintCards?.(true);
+                  remaining -= 1;
+                  if (remaining <= 0) {
+                    container.classList.remove("is-flying");
+                  }
+                },
+              },
+            );
+          },
+        );
+      }
     }
     if (labels.length) {
       tweenEngine.fromTo(
@@ -1095,7 +1231,9 @@ export function ArchiveDrawer({
             delay: Math.min(index, 7) * 0.034,
             ease: "power3.out",
             clearProps: "transform,opacity",
+            onUpdate: () => scene?.tabletopLighting?.repaintCards?.(),
             onComplete: () => {
+              scene?.tabletopLighting?.repaintCards?.(true);
               remaining -= 1;
               if (remaining <= 0) {
                 container.classList.remove("is-flying");
@@ -1184,7 +1322,11 @@ export function ArchiveDrawer({
           : null;
     if (!container) return;
     const selector =
-      view === "piles" ? ".archive-pile-card" : ".archive-id-card-button";
+      view === "piles"
+        ? use3dNotePile
+          ? ".archive-pile-stack--ids .archive-pile-card"
+          : ".archive-pile-card"
+        : ".archive-id-card-button";
     const cards = Array.from(container.querySelectorAll<HTMLElement>(selector));
     const labels = Array.from(
       container.querySelectorAll<HTMLElement>(
@@ -1200,7 +1342,9 @@ export function ArchiveDrawer({
         .sort((itemA, itemB) => itemB.distance - itemA.distance);
       tweenEngine.killTweensOf(cards);
       container.classList.add("is-flying");
-      playSound("polaroid.shuffle", { volume: 0.22, pan: 0.25 });
+      if (!(use3dNotePile && view === "piles" && notePileIds.length > 0)) {
+        playSound("polaroid.shuffle", { volume: 0.22, pan: 0.25 });
+      }
       measured.forEach(({ card, wellX, wellY, scaleFromWell }, index) => {
         const delay = Math.min(index, 7) * 0.011;
         tweenEngine.to(card, {
@@ -1211,6 +1355,7 @@ export function ArchiveDrawer({
           duration: 0.23,
           delay,
           ease: "power3.in",
+          onUpdate: () => scene?.tabletopLighting?.repaintCards?.(),
         });
         tweenEngine.to(card, {
           opacity: 0,
@@ -1393,11 +1538,6 @@ export function ArchiveDrawer({
       }
     : undefined;
 
-  const notePileItems = useMemo(
-    () => allArchived.slice(0, NOTE_PILE_POSES.length).reverse(),
-    [allArchived],
-  );
-
   const idPileItems = useMemo(() => {
     if (!idCards.length) return [];
     return idCards.slice(0, ID_PILE_POSES.length).reverse();
@@ -1410,8 +1550,15 @@ export function ArchiveDrawer({
         className="archive-pile-zone archive-pile-zone--notes"
         aria-label={`查看归档便签（${totalArchived} 枚）`}
         onClick={openNotesFromPile}
+        onPointerEnter={use3dNotePile ? () => setNotePileHovered(true) : undefined}
+        onPointerLeave={use3dNotePile ? () => setNotePileHovered(false) : undefined}
+        onFocus={use3dNotePile ? () => setNotePileHovered(true) : undefined}
+        onBlur={use3dNotePile ? () => setNotePileHovered(false) : undefined}
       >
-        <div className="archive-pile-stack archive-pile-stack--notes" aria-hidden="true">
+        <div
+          className={`archive-pile-stack archive-pile-stack--notes${use3dNotePile && notePileItems.length > 0 ? " archive-pile-stack--3d-proxy" : ""}`}
+          aria-hidden="true"
+        >
           {notePileItems.length > 0 ? (
             notePileItems.map((note, idx) => {
               const poseIndex =
@@ -1438,12 +1585,14 @@ export function ArchiveDrawer({
                     ...realNoteCardSizeStyle(note, readable),
                   }}
                 >
-                  <RealNoteCardSurface
-                    note={note}
-                    readable={readable}
-                    terminalMode={activeTerminalMode}
-                    terminalPalette={activeTerminalPalette}
-                  />
+                  {!use3dNotePile && (
+                    <RealNoteCardSurface
+                      note={note}
+                      readable={readable}
+                      terminalMode={activeTerminalMode}
+                      terminalPalette={activeTerminalPalette}
+                    />
+                  )}
                 </div>
               );
             })
@@ -1465,6 +1614,26 @@ export function ArchiveDrawer({
         className="archive-pile-zone archive-pile-zone--ids"
         aria-label={`查看角色证件（${idCards.length} 张）`}
         onClick={openIdsFromPile}
+        onPointerEnter={
+          !isTerminalShell
+            ? () => scene?.tabletopLighting?.repaintForMs?.(320)
+            : undefined
+        }
+        onPointerLeave={
+          !isTerminalShell
+            ? () => scene?.tabletopLighting?.repaintForMs?.(320)
+            : undefined
+        }
+        onFocus={
+          !isTerminalShell
+            ? () => scene?.tabletopLighting?.repaintForMs?.(320)
+            : undefined
+        }
+        onBlur={
+          !isTerminalShell
+            ? () => scene?.tabletopLighting?.repaintForMs?.(320)
+            : undefined
+        }
       >
         <div className="archive-pile-stack archive-pile-stack--ids" aria-hidden="true">
           {idPileItems.length > 0 ? (
@@ -1754,13 +1923,15 @@ export function ArchiveDrawer({
           </div>
         </header>
 
-        <div
-          ref={pilesStageRef}
-          className="archive-piles-stage archive-tabletop-piles"
-          style={tabletopPilesStyle}
-        >
-          {renderPileButtons(true)}
-        </div>
+        <TabletopLightingProvider value={tabletopLightingValue}>
+          <div
+            ref={pilesStageRef}
+            className="archive-piles-stage archive-tabletop-piles"
+            style={tabletopPilesStyle}
+          >
+            {renderPileButtons(true)}
+          </div>
+        </TabletopLightingProvider>
       </div>
     );
   }
@@ -2158,7 +2329,8 @@ export function ArchiveDrawer({
                 onWheel={(event) => event.stopPropagation()}
               >
                 <PhysicalSheetProvider value={true}>
-                  {activeSheet ? (
+                  <TabletopLightingProvider value={tabletopLightingValue}>
+                    {activeSheet ? (
                     <PhysicalSheetDetailPanel
                       store={sheetStore}
                       sheet={activeSheet}
@@ -2186,6 +2358,7 @@ export function ArchiveDrawer({
                       }}
                     />
                   )}
+                  </TabletopLightingProvider>
                 </PhysicalSheetProvider>
               </div>
 

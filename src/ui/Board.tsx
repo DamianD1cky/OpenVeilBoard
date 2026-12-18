@@ -2276,6 +2276,7 @@ function BoardInner({
           store={store}
           sheetStore={sheetStore}
           scene={shellKind === "terminal2d" ? null : scene}
+          lighting={lighting}
           shellKind={shellKind}
           terminalMode={terminalMode}
           terminalPalette={resolvedSurface.tray.terminalPalette ?? null}
