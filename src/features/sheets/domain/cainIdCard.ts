@@ -119,12 +119,13 @@ export const CAIN_OBSIDIAN_SUBSTRATE_LAYOUT = {
   frameBottom: 595,
   dividerX: 462,
   zhCenterX: 500,
-  zhY: 402,
-  zhFontSize: 284,
-  zhLetterSpacing: 132,
+  zhY: 480,
+  zhFontSize: 540,
+  zhLetterSpacing: -20,
+  zhScaleY: 1.16,
   wordCenterX: 500,
-  wordY: 572,
-  wordFontSize: 42,
+  wordY: 590,
+  wordFontSize: 34,
 } as const;
 
 export const CAIN_OBSIDIAN_PLATES: Readonly<

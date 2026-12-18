@@ -486,12 +486,13 @@ test("CAIN 黑卡基底采用通栏中文主基底与底边英文带，并含右
     frameBottom: 595,
     dividerX: 462,
     zhCenterX: 500,
-    zhY: 402,
-    zhFontSize: 284,
-    zhLetterSpacing: 132,
+    zhY: 480,
+    zhFontSize: 540,
+    zhLetterSpacing: -20,
+    zhScaleY: 1.16,
     wordCenterX: 500,
-    wordY: 572,
-    wordFontSize: 42,
+    wordY: 590,
+    wordFontSize: 34,
   });
   assert.equal(layout.zhCenterX, 500);
   assert.ok(layout.wordY < layout.frameBottom);

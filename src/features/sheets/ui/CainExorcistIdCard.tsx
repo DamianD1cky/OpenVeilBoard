@@ -345,6 +345,7 @@ export const CainExorcistIdCard = forwardRef<
       zhY,
       zhFontSize,
       zhLetterSpacing,
+      zhScaleY,
       wordCenterX,
       wordY,
       wordFontSize,
@@ -416,9 +417,9 @@ export const CainExorcistIdCard = forwardRef<
                 x2="100%"
                 y2="100%"
               >
-                <stop offset="0%" stopColor="#2b313e" stopOpacity="0.92" />
-                <stop offset="50%" stopColor="#1b1f29" stopOpacity="0.88" />
-                <stop offset="100%" stopColor="#262c38" stopOpacity="0.92" />
+                <stop offset="0%" stopColor="#363e4f" stopOpacity="0.95" />
+                <stop offset="50%" stopColor="#232936" stopOpacity="0.92" />
+                <stop offset="100%" stopColor="#313949" stopOpacity="0.95" />
               </linearGradient>
               <linearGradient
                 ref={subShineRef}
@@ -429,13 +430,13 @@ export const CainExorcistIdCard = forwardRef<
                 y2="100%"
                 gradientUnits="userSpaceOnUse"
               >
-                <stop offset="0%" stopColor="#c4cddc" stopOpacity="0.22" />
-                <stop offset="38%" stopColor="#cbd4e2" stopOpacity="0.3" />
-                <stop offset="48%" stopColor="#e3e8f2" stopOpacity="0.48" />
-                <stop offset="50%" stopColor="#f5f8fc" stopOpacity="0.6" />
-                <stop offset="54%" stopColor="#cdd6e4" stopOpacity="0.34" />
-                <stop offset="64%" stopColor="#c4cddc" stopOpacity="0.24" />
-                <stop offset="100%" stopColor="#c4cddc" stopOpacity="0.22" />
+                <stop offset="0%" stopColor="#c8d2e2" stopOpacity="0.28" />
+                <stop offset="38%" stopColor="#d0d9e8" stopOpacity="0.36" />
+                <stop offset="48%" stopColor="#e6ebf5" stopOpacity="0.54" />
+                <stop offset="50%" stopColor="#f7fafe" stopOpacity="0.68" />
+                <stop offset="54%" stopColor="#d2dbe9" stopOpacity="0.4" />
+                <stop offset="64%" stopColor="#c8d2e2" stopOpacity="0.3" />
+                <stop offset="100%" stopColor="#c8d2e2" stopOpacity="0.28" />
               </linearGradient>
               <linearGradient
                 ref={subVarnishRef}
@@ -461,8 +462,8 @@ export const CainExorcistIdCard = forwardRef<
                 x2="100%"
                 y2="0%"
               >
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.52" />
-                <stop offset="34%" stopColor="#ffffff" stopOpacity="0.58" />
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.88" />
+                <stop offset="34%" stopColor="#ffffff" stopOpacity="0.92" />
                 <stop offset="46%" stopColor="#ffffff" stopOpacity="1" />
                 <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
               </linearGradient>
@@ -497,6 +498,7 @@ export const CainExorcistIdCard = forwardRef<
             <g mask={`url(#${wordMaskId})`}>
               <g
                 data-obs-substrate-zh="true"
+                transform={`translate(0 315.5) scale(1 ${zhScaleY}) translate(0 -315.5)`}
                 fontFamily="'Noto Serif CJK SC','Songti SC','SimSun',serif"
                 fontWeight="700"
                 fontSize={zhFontSize}
@@ -508,7 +510,7 @@ export const CainExorcistIdCard = forwardRef<
                   y={zhY}
                   fill={`url(#${subFillId})`}
                   stroke={`url(#${subShineId})`}
-                  strokeWidth="1.65"
+                  strokeWidth="2.1"
                 >
                   {blasphemy.zh}
                 </text>
@@ -520,15 +522,6 @@ export const CainExorcistIdCard = forwardRef<
                   {blasphemy.zh}
                 </text>
               </g>
-              <line
-                x1={frameLeft + 18}
-                y1={wordY - wordFontSize - 10}
-                x2={frameRight - 18}
-                y2={wordY - wordFontSize - 10}
-                stroke="#cbd4e2"
-                strokeWidth="0.7"
-                opacity="0.16"
-              />
               <g
                 data-obs-substrate-en="true"
                 textAnchor="middle"
@@ -755,15 +748,17 @@ export const CainExorcistIdCard = forwardRef<
             width="380"
             height="390"
           />
-          <text
-            className="cain-spiro-zh"
-            x={500 + 110 * 0.5}
-            y="430"
-            textAnchor="middle"
-            letterSpacing="110"
-          >
-            {blasphemy.zh}
-          </text>
+          <g transform="translate(0 315.5) scale(1 1.16) translate(0 -315.5)">
+            <text
+              className="cain-spiro-zh"
+              x={500 - 20 * 0.5}
+              y="482"
+              textAnchor="middle"
+              letterSpacing="-20"
+            >
+              {blasphemy.zh}
+            </text>
+          </g>
         </svg>
 
         <header className="cain-cap">
