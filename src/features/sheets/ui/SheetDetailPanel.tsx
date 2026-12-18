@@ -24,7 +24,6 @@ import type {
 } from "../domain/types";
 import "../plugins/genericPlugin";
 import { PvcIdCard } from "./PvcIdCard";
-import { useViewportStage } from "../../../ui/ViewportStageProvider";
 
 export interface SheetMemberOption {
   userId: string;
@@ -435,20 +434,11 @@ export function SheetDetailPanel({
   terminal?: boolean;
 }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const { isMobileUi } = useViewportStage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
   const [savingCore, setSavingCore] = useState(false);
   const [savingGmNotes, setSavingGmNotes] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
-  const [mobileCardExpanded, setMobileCardExpanded] = useState(false);
-  const [mobileCoreExpanded, setMobileCoreExpanded] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      void store.flushPendingWrites();
-    };
-  }, [store]);
 
   const initialFields = displayCoreFields(sheet);
   const [draftName, setDraftName] = useState(initialFields.name);
@@ -685,19 +675,6 @@ export function SheetDetailPanel({
 
       <div className="archive-sheet-detail-grid">
         <div className="archive-sheet-detail-card-col">
-          {isMobileUi && (
-            <button
-              type="button"
-              className="mobile-sheet-collapse-toggle"
-              aria-expanded={mobileCardExpanded}
-              onClick={() => setMobileCardExpanded((prev) => !prev)}
-            >
-              <span>{displayNameForSheet(sheet)} · 证件卡预览</span>
-              <span>{mobileCardExpanded ? "收起 ▲" : "展开 ▼"}</span>
-            </button>
-          )}
-          {(!isMobileUi || mobileCardExpanded) && (
-            <>
           <PvcIdCard sheet={sheet} terminal={terminal} />
           {canEditActive && (
             <div className="sheet-id-actions">
@@ -780,25 +757,10 @@ export function SheetDetailPanel({
               )}
             </section>
           )}
-            </>
-          )}
         </div>
 
         <div className="archive-sheet-detail-form-col">
           <section className="sheet-core-section">
-            {isMobileUi && (
-              <button
-                type="button"
-                className="mobile-sheet-collapse-toggle"
-                aria-expanded={mobileCoreExpanded}
-                onClick={() => setMobileCoreExpanded((prev) => !prev)}
-              >
-                <span>基础档案与介绍</span>
-                <span>{mobileCoreExpanded ? "收起 ▲" : "展开 ▼"}</span>
-              </button>
-            )}
-            {(!isMobileUi || mobileCoreExpanded) && (
-              <>
             {canEditActive ? (
               <div className="sheet-core-form">
                 <div className="sheet-core-row">
@@ -861,8 +823,6 @@ export function SheetDetailPanel({
               <div className="sheet-core-readonly">
                 <p>{displayCoreFields(sheet).intro || "暂无角色介绍。"}</p>
               </div>
-            )}
-              </>
             )}
           </section>
 

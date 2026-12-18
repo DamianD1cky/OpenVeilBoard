@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   getActiveCampaigns,
   getGmAccess,
@@ -18,8 +18,6 @@ import type {
 import { getAccessErrorMessage } from "../features/access/domain/account";
 import type { RoomSurfaceMode } from "../domain/types";
 import type { IndentRect } from "./PaperDialog";
-import { useViewportStage } from "./ViewportStageProvider";
-import { probeWebGpuAdapter } from "../scene/webgpuLifecycle";
 
 export function RoomLobby({
   session,
@@ -38,7 +36,6 @@ export function RoomLobby({
   onOpenStagingCodes?: () => void;
   indentRect?: IndentRect | null;
 }) {
-  const { isMobileUi } = useViewportStage();
   const [rooms, setRooms] = useState<ActiveCampaignAccess[]>([]),
     [gm, setGm] = useState<GmAccess | null>(null),
     [pending, setPending] = useState<CampaignJoinRequest | null>(null);
@@ -46,9 +43,7 @@ export function RoomLobby({
     [surfaceMode, setSurfaceMode] = useState<RoomSurfaceMode>("physical"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [loaded, setLoaded] = useState(false),
-    [webgpuSupported, setWebgpuSupported] = useState<boolean | null>(null);
-  const probedWebGpuRef = useRef<boolean | null>(null);
+    [loaded, setLoaded] = useState(false);
 
   async function load(auto = false) {
     try {
@@ -60,31 +55,12 @@ export function RoomLobby({
       setRooms(list);
       setGm(access);
       setPending(request);
-      let supportedForPhysical = probedWebGpuRef.current;
-      if (
-        isMobileUi &&
-        list.some((r) => r.surfaceMode === "physical") &&
-        supportedForPhysical === null
-      ) {
-        const probe = await probeWebGpuAdapter();
-        supportedForPhysical = probe.supported;
-        probedWebGpuRef.current = probe.supported;
-        setWebgpuSupported(probe.supported);
-      }
       setLoaded(true);
       if (auto && list.length) {
         const recent = localStorage.getItem(
           `veilboard:last-room:${session.user.id}`,
         );
-        const target = list.find((r) => r.campaignId === recent) ?? list[0];
-        if (
-          isMobileUi &&
-          target.surfaceMode === "physical" &&
-          supportedForPhysical === false
-        ) {
-          return;
-        }
-        onEnter(target);
+        onEnter(list.find((r) => r.campaignId === recent) ?? list[0]);
       }
     } catch (cause) {
       setError(getAccessErrorMessage(cause));
@@ -96,13 +72,7 @@ export function RoomLobby({
     let alive = true;
     void load(allowAuto);
     const timer = setInterval(() => {
-      if (
-        alive &&
-        (typeof document === "undefined" ||
-          document.visibilityState === "visible")
-      ) {
-        void load(false);
-      }
+      if (alive) void load(false);
     }, 15_000);
     return () => {
       alive = false;
@@ -212,13 +182,6 @@ export function RoomLobby({
                     <span className={`tray-surface-badge mode-${room.surfaceMode}`}>
                       {room.surfaceMode === "terminal" ? "2D 终端" : "3D 台面"}
                     </span>
-                    {isMobileUi &&
-                      room.surfaceMode === "physical" &&
-                      webgpuSupported === false && (
-                        <span className="tray-webgpu-compat-badge">
-                          需支持 WebGPU 的浏览器
-                        </span>
-                      )}
                     <span>{room.role.toUpperCase()} →</span>
                   </small>
                 </button>
