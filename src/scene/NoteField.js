@@ -10,6 +10,14 @@ import { computeAvoidanceOffsets } from "../domain/avoidance.ts";
 import { cardAspect } from "../features/polaroids/noteTexture.js";
 import { playSound, panForClientX } from "../features/audio/audioEngine.js";
 
+const FALLBACK_NOTE_PILE_POSES = [
+  { dx: -0.05, dz: 0.025, rotDeg: -14.2 },
+  { dx: 0.048, dz: -0.02, rotDeg: 11.6 },
+  { dx: -0.028, dz: -0.028, rotDeg: 5.3 },
+  { dx: 0.032, dz: 0.022, rotDeg: -8.1 },
+  { dx: -0.008, dz: -0.004, rotDeg: 2.6 },
+];
+
 export function archiveItemWidthFor(note, baseWidth, maxColW = Infinity) {
   if (note?.cardStyle === "polaroid") return baseWidth * 0.72;
   if (note?.cardStyle === "id_card") {
@@ -251,6 +259,92 @@ export class NoteField {
           fromPile: true,
         };
   }
+  pointAtY(clientX, clientY, planeY = null) {
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+    if (
+      typeof this.canvas?.getBoundingClientRect === "function" &&
+      this.ctx?.app?.camera &&
+      this.pointer &&
+      this.raycaster &&
+      this.plane &&
+      this.hitPoint
+    ) {
+      const rect = this.canvas.getBoundingClientRect();
+      if (!(rect.width > 0 && rect.height > 0)) return null;
+      const targetY = Number.isFinite(planeY)
+        ? planeY
+        : this.ctx.counter.get().floorY ?? 0;
+      this.pointer.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        (-(clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      this.raycaster.setFromCamera(this.pointer, this.ctx.app.camera);
+      this.plane.constant = -targetY;
+      const hit = this.raycaster.ray.intersectPlane(this.plane, this.hitPoint);
+      if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)) {
+        return { x: hit.x, z: hit.z };
+      }
+      return null;
+    }
+    if (typeof this.point === "function") {
+      const hit = this.point({ clientX, clientY });
+      if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)) {
+        return { x: hit.x, z: hit.z };
+      }
+    }
+    return null;
+  }
+  projectPileCardPose(card, cardTarget, planeY, fallbackScale = 0.88) {
+    if (!cardTarget) return null;
+    const center = this.pointAtY(cardTarget.clientX, cardTarget.clientY, planeY);
+    if (!center) return null;
+    const rotDeg = Number.isFinite(cardTarget.rotDeg) ? cardTarget.rotDeg : 0;
+    let scale = fallbackScale;
+    const cardWidth = Number(card?.width);
+    if (
+      Number.isFinite(cardTarget.width) &&
+      cardTarget.width > 0 &&
+      Number.isFinite(cardWidth) &&
+      cardWidth > 0
+    ) {
+      const rad = (rotDeg * Math.PI) / 180;
+      const halfW = cardTarget.width * 0.5;
+      const dxPx = Math.cos(rad) * halfW;
+      const dyPx = Math.sin(rad) * halfW;
+      const leftHit = this.pointAtY(
+        cardTarget.clientX - dxPx,
+        cardTarget.clientY - dyPx,
+        planeY,
+      );
+      const rightHit = this.pointAtY(
+        cardTarget.clientX + dxPx,
+        cardTarget.clientY + dyPx,
+        planeY,
+      );
+      if (leftHit && rightHit) {
+        const worldWidth = Math.hypot(
+          rightHit.x - leftHit.x,
+          rightHit.z - leftHit.z,
+        );
+        if (Number.isFinite(worldWidth) && worldWidth > 0) {
+          scale = Math.max(0.25, Math.min(1.5, worldWidth / cardWidth));
+        }
+      }
+    }
+    return {
+      x: center.x,
+      y: planeY,
+      z: center.z,
+      scale,
+      yaw: (-rotDeg * Math.PI) / 180,
+    };
+  }
+  clearExitingArchiveCards() {
+    if (!this.exitingArchiveCards?.size) return;
+    for (const card of this.exitingArchiveCards) card.dispose();
+    this.exitingArchiveCards.clear();
+    this.ctx?.app?.invalidate?.();
+  }
   tuckArchiveCardsToWell(onAllLanded, targetAnchor = null) {
     if (this.hovered && this.archiveCards.has(this.hovered.note?.id)) {
       this.hovered.setHover(false);
@@ -258,6 +352,7 @@ export class NoteField {
       this.callbacks.onHover?.(null);
     }
     this.callbacks.onArchivePull?.(null);
+    this.clearExitingArchiveCards();
     const closing = [...this.archiveCards.values()];
     this.archiveCards.clear();
     if (!closing.length) {
@@ -268,48 +363,162 @@ export class NoteField {
     const wellX = target.x;
     const wellZ = target.z;
     const isPileGather = Boolean(target.fromPile);
-    closing.sort(
-      (cardA, cardB) =>
-        Math.hypot(cardB.object.position.x - wellX, cardB.object.position.z - wellZ) -
-        Math.hypot(cardA.object.position.x - wellX, cardA.object.position.z - wellZ),
-    );
+    if (!isPileGather) {
+      closing.sort(
+        (cardA, cardB) =>
+          Math.hypot(cardB.object.position.x - wellX, cardB.object.position.z - wellZ) -
+          Math.hypot(cardA.object.position.x - wellX, cardA.object.position.z - wellZ),
+      );
+    }
     playSound("polaroid.shuffle", {
       volume: 0.22,
       pan: isPileGather ? -0.25 : 0.25,
     });
     let remaining = closing.length;
-    const pileExitPoses = [
-      { dx: -0.05, dz: 0.025, yaw: -0.24 },
-      { dx: 0.048, dz: -0.02, yaw: 0.2 },
-      { dx: -0.028, dz: -0.028, yaw: 0.09 },
-      { dx: 0.032, dz: 0.022, yaw: -0.14 },
-      { dx: -0.008, dz: -0.004, yaw: 0.04 },
-    ];
+    const baseFloorY = this.ctx?.counter?.get?.()?.floorY ?? 0;
+    const cardTargets =
+      isPileGather && targetAnchor?.cards && typeof targetAnchor.cards === "object"
+        ? targetAnchor.cards
+        : null;
+    const hasExplicitTargets = Boolean(
+      cardTargets && Object.keys(cardTargets).length > 0,
+    );
+    let bottomCardTarget = null;
+    if (hasExplicitTargets) {
+      for (const entry of Object.values(cardTargets)) {
+        if (
+          entry &&
+          (!bottomCardTarget ||
+            (entry.depthIndex ?? 0) < (bottomCardTarget.depthIndex ?? 0))
+        ) {
+          bottomCardTarget = entry;
+        }
+      }
+    }
+    const fallbackPileCount = Math.min(
+      closing.length,
+      FALLBACK_NOTE_PILE_POSES.length,
+    );
+    let overflowRank = 0;
     closing.forEach((card, index) => {
       this.exitingArchiveCards.add(card);
-      const pilePose = pileExitPoses[index % pileExitPoses.length];
-      const destX = isPileGather ? wellX + pilePose.dx : wellX;
-      const destZ = isPileGather ? wellZ + pilePose.dz : wellZ;
-      const exitOpts = isPileGather
-        ? {
-            endScale: 0.88,
-            endYaw: pilePose.yaw,
-            duration: 0.32,
-            arcHeight: 0.036,
-            ease: "power3.inOut",
-            targetYOffset: 0.012 + Math.min(index, 5) * 0.004,
+      let destX = wellX;
+      let destZ = wellZ;
+      let delaySec = Math.min(index, 7) * 0.03;
+      let exitOpts;
+      if (isPileGather) {
+        const noteId = card.note?.id;
+        const explicit =
+          hasExplicitTargets && noteId ? cardTargets[noteId] ?? null : null;
+        if (explicit) {
+          const depthIndex = Math.max(0, Number(explicit.depthIndex) || 0);
+          const targetY = baseFloorY + 0.012 + depthIndex * 0.0025;
+          const projected = this.projectPileCardPose(card, explicit, targetY, 0.88);
+          if (projected) {
+            destX = projected.x;
+            destZ = projected.z;
+            exitOpts = {
+              endScale: projected.scale,
+              endYaw: projected.yaw,
+              duration: 0.32,
+              arcHeight: 0.026 + depthIndex * 0.006,
+              ease: "power3.inOut",
+              targetY,
+            };
+          } else {
+            const fallbackPose =
+              FALLBACK_NOTE_PILE_POSES[
+                Math.min(FALLBACK_NOTE_PILE_POSES.length - 1, depthIndex)
+              ];
+            destX = wellX + fallbackPose.dx;
+            destZ = wellZ + fallbackPose.dz;
+            exitOpts = {
+              endScale: 0.88,
+              endYaw: (-((explicit.rotDeg ?? fallbackPose.rotDeg) * Math.PI)) / 180,
+              duration: 0.32,
+              arcHeight: 0.026 + depthIndex * 0.006,
+              ease: "power3.inOut",
+              targetY,
+            };
           }
-        : undefined;
+          delaySec = depthIndex * 0.014;
+        } else if (hasExplicitTargets) {
+          const targetY = baseFloorY + 0.004 + Math.min(overflowRank, 10) * 0.0004;
+          overflowRank += 1;
+          const underPose = bottomCardTarget
+            ? this.projectPileCardPose(card, bottomCardTarget, targetY, 0.78)
+            : null;
+          destX = underPose ? underPose.x : wellX;
+          destZ = underPose ? underPose.z : wellZ;
+          exitOpts = {
+            endScale: underPose ? underPose.scale * 0.9 : 0.78,
+            endYaw: underPose ? underPose.yaw : 0,
+            duration: 0.3,
+            arcHeight: 0.018,
+            ease: "power3.inOut",
+            targetY,
+          };
+          delaySec = 0;
+        } else if (index < fallbackPileCount) {
+          const depthIndex = fallbackPileCount - 1 - index;
+          const poseIndex =
+            FALLBACK_NOTE_PILE_POSES.length - fallbackPileCount + depthIndex;
+          const fallbackPose =
+            FALLBACK_NOTE_PILE_POSES[Math.max(0, poseIndex)] ??
+            FALLBACK_NOTE_PILE_POSES[0];
+          const targetY = baseFloorY + 0.012 + depthIndex * 0.0025;
+          destX = wellX + fallbackPose.dx;
+          destZ = wellZ + fallbackPose.dz;
+          exitOpts = {
+            endScale: 0.88,
+            endYaw: (-fallbackPose.rotDeg * Math.PI) / 180,
+            duration: 0.32,
+            arcHeight: 0.026 + depthIndex * 0.006,
+            ease: "power3.inOut",
+            targetY,
+          };
+          delaySec = depthIndex * 0.014;
+        } else {
+          const targetY = baseFloorY + 0.004 + Math.min(overflowRank, 10) * 0.0004;
+          overflowRank += 1;
+          const bottomPose = FALLBACK_NOTE_PILE_POSES[0];
+          destX = wellX + bottomPose.dx;
+          destZ = wellZ + bottomPose.dz;
+          exitOpts = {
+            endScale: 0.78,
+            endYaw: (-bottomPose.rotDeg * Math.PI) / 180,
+            duration: 0.3,
+            arcHeight: 0.018,
+            ease: "power3.inOut",
+            targetY,
+          };
+          delaySec = 0;
+        }
+      }
       card.exitToWell(
         destX,
         destZ,
-        Math.min(index, 7) * (isPileGather ? 0.018 : 0.03),
+        delaySec,
         () => {
-          this.exitingArchiveCards.delete(card);
-          card.dispose();
-          remaining -= 1;
-          if (remaining <= 0) {
-            onAllLanded?.();
+          if (isPileGather) {
+            remaining -= 1;
+            if (remaining <= 0) {
+              onAllLanded?.();
+              for (const item of closing) {
+                if (this.exitingArchiveCards.delete(item)) {
+                  item.dispose();
+                }
+              }
+              this.ctx?.app?.invalidate?.();
+            }
+          } else {
+            if (this.exitingArchiveCards.delete(card)) {
+              card.dispose();
+            }
+            remaining -= 1;
+            if (remaining <= 0) {
+              onAllLanded?.();
+            }
           }
         },
         exitOpts,
@@ -324,7 +533,7 @@ export class NoteField {
     this.archiveVisibleIds = Array.isArray(visibleIds) ? visibleIds : null;
     const well = this.ctx.counterObject.well;
     if (!next) {
-      if (!wasActive && !hadVisibleCards) return;
+      if (!wasActive && !hadVisibleCards && !this.exitingArchiveCards.size) return;
       if (hadVisibleCards) {
         well?.setArchiveMode?.(false, { waitForLanding: true });
         this.tuckArchiveCardsToWell(() => {
@@ -333,6 +542,7 @@ export class NoteField {
           }
         });
       } else {
+        this.clearExitingArchiveCards();
         well?.setArchiveMode?.(false, {
           delayPreviewMs: Math.max(0, Number(options?.delayPreviewMs) || 0),
         });
@@ -344,10 +554,7 @@ export class NoteField {
       this.tuckArchiveCardsToWell(options?.onLanded, options?.target ?? null);
       return;
     }
-    if (this.exitingArchiveCards.size) {
-      for (const card of this.exitingArchiveCards) card.dispose();
-      this.exitingArchiveCards.clear();
-    }
+    this.clearExitingArchiveCards();
     this.setHoveredPin(null);
     this.setLinkStart(null);
     this.syncArchiveCards(!wasActive || !hadVisibleCards, options?.origin ?? null);
@@ -443,20 +650,100 @@ export class NoteField {
       if (animateFromOrigin) {
         playSound("polaroid.shuffle", { pan: fromPile ? -0.25 : 0.25 });
       }
-      const pileStartYaws = [0.04, -0.14, 0.09, 0.2, -0.24];
+      const baseFloorY = this.ctx?.counter?.get?.()?.floorY ?? 0;
+      const originCards =
+        fromPile && originAnchor?.cards && typeof originAnchor.cards === "object"
+          ? originAnchor.cards
+          : null;
+      let maxDepth = 0;
+      let bottomOriginTarget = null;
+      if (originCards) {
+        for (const entry of Object.values(originCards)) {
+          if (!entry) continue;
+          maxDepth = Math.max(maxDepth, Number(entry.depthIndex) || 0);
+          if (
+            !bottomOriginTarget ||
+            (entry.depthIndex ?? 0) < (bottomOriginTarget.depthIndex ?? 0)
+          ) {
+            bottomOriginTarget = entry;
+          }
+        }
+      }
       added.forEach((card, i) => {
-        const enterOpts = fromPile
-          ? {
-              startScale: 0.86,
-              startYOffset: 0.012 + Math.min(i, 5) * 0.005,
-              startYaw: pileStartYaws[i % pileStartYaws.length],
-              duration: 0.48,
+        let startX = origin.x;
+        let startZ = origin.z;
+        let delaySec = animateFromOrigin
+          ? Math.min(i, 7) * (fromPile ? 0.032 : 0.045)
+          : 0;
+        let enterOpts;
+        if (fromPile) {
+          const noteId = card.note?.id;
+          const explicit = originCards && noteId ? originCards[noteId] ?? null : null;
+          if (explicit) {
+            const depthIndex = Math.max(0, Number(explicit.depthIndex) || 0);
+            const startY = baseFloorY + 0.012 + depthIndex * 0.0025;
+            const projected = this.projectPileCardPose(card, explicit, startY, 0.86);
+            if (projected) {
+              startX = projected.x;
+              startZ = projected.z;
+              enterOpts = {
+                startScale: projected.scale,
+                startY,
+                startYaw: projected.yaw,
+                duration: 0.46,
+              };
+            } else {
+              enterOpts = {
+                startScale: 0.86,
+                startY,
+                startYaw: (-((explicit.rotDeg ?? 0) * Math.PI)) / 180,
+                duration: 0.46,
+              };
             }
-          : undefined;
+            delaySec = animateFromOrigin
+              ? Math.max(0, maxDepth - depthIndex) * 0.028
+              : 0;
+          } else if (bottomOriginTarget) {
+            const startY = baseFloorY + 0.006;
+            const underPose = this.projectPileCardPose(
+              card,
+              bottomOriginTarget,
+              startY,
+              0.8,
+            );
+            if (underPose) {
+              startX = underPose.x;
+              startZ = underPose.z;
+            }
+            enterOpts = {
+              startScale: underPose ? underPose.scale * 0.92 : 0.8,
+              startY,
+              startYaw: underPose ? underPose.yaw : 0,
+              duration: 0.46,
+            };
+            delaySec = animateFromOrigin ? (maxDepth + 1) * 0.028 : 0;
+          } else {
+            const fallbackPose =
+              FALLBACK_NOTE_PILE_POSES[
+                Math.max(
+                  0,
+                  FALLBACK_NOTE_PILE_POSES.length -
+                    1 -
+                    (i % FALLBACK_NOTE_PILE_POSES.length),
+                )
+              ];
+            enterOpts = {
+              startScale: 0.86,
+              startYOffset: 0.012 + Math.min(i, 5) * 0.004,
+              startYaw: (-fallbackPose.rotDeg * Math.PI) / 180,
+              duration: 0.46,
+            };
+          }
+        }
         card.enterFromWell(
-          origin.x,
-          origin.z,
-          animateFromOrigin ? Math.min(i, 7) * (fromPile ? 0.036 : 0.045) : 0,
+          startX,
+          startZ,
+          delaySec,
           enterOpts,
         );
       });

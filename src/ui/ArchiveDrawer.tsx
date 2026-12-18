@@ -107,6 +107,58 @@ interface PileScreenOrigin {
   cardHeight: number | null;
 }
 
+interface PileCardScreenTarget {
+  noteId: string;
+  clientX: number;
+  clientY: number;
+  width: number;
+  height: number;
+  rotDeg: number;
+  depthIndex: number;
+}
+
+function measureNotePileCardTargets(
+  stackElement: Element | null | undefined,
+  { useHover = false }: { useHover?: boolean } = {},
+): Record<string, PileCardScreenTarget> | null {
+  if (!(stackElement instanceof HTMLElement)) return null;
+  const stackRect = stackElement.getBoundingClientRect();
+  if (!(stackRect.width > 0 && stackRect.height > 0)) return null;
+  const cards = stackElement.querySelectorAll<HTMLElement>(".archive-pile-card");
+  if (!cards.length) return null;
+  const stackCenterX = stackRect.left + stackRect.width * 0.5;
+  const stackCenterY = stackRect.top + stackRect.height * 0.5;
+  const targets: Record<string, PileCardScreenTarget> = {};
+  cards.forEach((card, depthIndex) => {
+    const noteId = card.dataset.noteId;
+    if (!noteId) return;
+    const offsetX = Number(
+      useHover ? (card.dataset.pileHx ?? card.dataset.pileX ?? 0) : (card.dataset.pileX ?? 0),
+    );
+    const offsetY = Number(
+      useHover ? (card.dataset.pileHy ?? card.dataset.pileY ?? 0) : (card.dataset.pileY ?? 0),
+    );
+    const rotDeg = Number(
+      useHover
+        ? (card.dataset.pileHrot ?? card.dataset.pileRot ?? 0)
+        : (card.dataset.pileRot ?? 0),
+    );
+    const fallbackRect = card.getBoundingClientRect();
+    const width = card.offsetWidth > 0 ? card.offsetWidth : fallbackRect.width;
+    const height = card.offsetHeight > 0 ? card.offsetHeight : fallbackRect.height;
+    targets[noteId] = {
+      noteId,
+      clientX: stackCenterX + (Number.isFinite(offsetX) ? offsetX : 0),
+      clientY: stackCenterY + (Number.isFinite(offsetY) ? offsetY : 0),
+      width: Number.isFinite(width) && width > 0 ? width : 214,
+      height: Number.isFinite(height) && height > 0 ? height : 140,
+      rotDeg: Number.isFinite(rotDeg) ? rotDeg : 0,
+      depthIndex,
+    };
+  });
+  return Object.keys(targets).length ? targets : null;
+}
+
 function measurePileScreenOrigin(
   stackElement: Element | null | undefined,
   kind: "notes" | "ids",
@@ -391,6 +443,9 @@ export function ArchiveDrawer({
   const notesGrid2dRef = useRef<HTMLDivElement | null>(null);
   const wellOriginRef = useRef<ArchiveWellMetrics | null>(null);
   const notePileOriginRef = useRef<PileScreenOrigin | null>(null);
+  const notePileCardTargetsRef = useRef<Record<string, PileCardScreenTarget> | null>(
+    null,
+  );
   const idPileOriginRef = useRef<PileScreenOrigin | null>(null);
   const shouldFlyIdsRef = useRef(false);
   const shouldFlyNotesRef = useRef(false);
@@ -400,16 +455,26 @@ export function ArchiveDrawer({
   const returningIdRectsRef = useRef<
     Map<string, { x: number; y: number; width: number; rot: number }> | null
   >(null);
+  const returningNoteRectsRef = useRef<
+    Map<string, { x: number; y: number; width: number; rot: number }> | null
+  >(null);
+  const returningVisibleNoteIdsRef = useRef<Set<string> | null>(null);
 
   const openNotesFromPile = () => {
     const stackEl = pilesStageRef.current?.querySelector(
       ".archive-pile-stack--notes",
+    );
+    const hovered = Boolean(
+      stackEl?.closest(".archive-pile-zone")?.matches(":hover, :focus-visible"),
     );
     notePileOriginRef.current = measurePileScreenOrigin(
       stackEl,
       "notes",
       indentRect,
     );
+    notePileCardTargetsRef.current = measureNotePileCardTargets(stackEl, {
+      useHover: hovered,
+    });
     shouldFlyNotesRef.current = true;
     setView("notes", "piles");
   };
@@ -428,6 +493,36 @@ export function ArchiveDrawer({
   };
 
   const returnToPiles = (from: "notes" | "ids") => {
+    if (from === "notes" && !isTerminalShell) {
+      returningVisibleNoteIdsRef.current = new Set(pageItems.map((note) => note.id));
+      if (!scene && notesGrid2dRef.current) {
+        const rectMap = new Map<
+          string,
+          { x: number; y: number; width: number; rot: number }
+        >();
+        const cardEls = notesGrid2dRef.current.querySelectorAll<HTMLElement>(
+          ".archive-physical-card",
+        );
+        cardEls.forEach((el) => {
+          const noteId = el.dataset.noteId;
+          if (!noteId) return;
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          rectMap.set(noteId, {
+            x: rect.left + rect.width * 0.5,
+            y: rect.top + rect.height * 0.5,
+            width: el.offsetWidth || rect.width,
+            rot: Number(el.dataset.cardRot ?? 0) || 0,
+          });
+        });
+        returningNoteRectsRef.current = rectMap.size ? rectMap : null;
+      } else {
+        returningNoteRectsRef.current = null;
+      }
+    } else {
+      returningVisibleNoteIdsRef.current = null;
+      returningNoteRectsRef.current = null;
+    }
     if (from === "ids" && idPanelRef.current && !isTerminalShell) {
       const rectMap = new Map<
         string,
@@ -537,13 +632,19 @@ export function ArchiveDrawer({
     }
     if (view === "notes") {
       const origin = notePileOriginRef.current;
+      const originCards = notePileCardTargetsRef.current;
       scene.setArchiveView(
         true,
         pageItems.map((note) => note.id),
         {
           origin: origin
-            ? { clientX: origin.x, clientY: origin.y, fromPile: true }
-            : { fromPile: true },
+            ? {
+                clientX: origin.x,
+                clientY: origin.y,
+                fromPile: true,
+                cards: originCards ?? undefined,
+              }
+            : { fromPile: true, cards: originCards ?? undefined },
         },
       );
       return;
@@ -557,10 +658,16 @@ export function ArchiveDrawer({
       if (gatheringSeqRef.current === viewState.seq) return;
       gatheringSeqRef.current = viewState.seq;
       const target = notePileOriginRef.current;
+      const targetCards = notePileCardTargetsRef.current;
       scene.setArchiveView(true, [], {
         target: target
-          ? { clientX: target.x, clientY: target.y, fromPile: true }
-          : { fromPile: true },
+          ? {
+              clientX: target.x,
+              clientY: target.y,
+              fromPile: true,
+              cards: targetCards ?? undefined,
+            }
+          : { fromPile: true, cards: targetCards ?? undefined },
         onLanded: () => {
           revealNotePileRef.current?.();
         },
@@ -606,6 +713,9 @@ export function ArchiveDrawer({
     const noteStackEl = container.querySelector<HTMLElement>(
       ".archive-pile-stack--notes",
     );
+    const noteZoneEl = container.querySelector<HTMLElement>(
+      ".archive-pile-zone--notes",
+    );
     const idStackEl = container.querySelector<HTMLElement>(
       ".archive-pile-stack--ids",
     );
@@ -615,6 +725,9 @@ export function ArchiveDrawer({
         "notes",
         indentRect,
       );
+      notePileCardTargetsRef.current = measureNotePileCardTargets(noteStackEl, {
+        useHover: false,
+      });
     }
     if (idStackEl) {
       idPileOriginRef.current = measurePileScreenOrigin(
@@ -633,8 +746,16 @@ export function ArchiveDrawer({
           landedSeqRef.current !== viewState.seq;
         let fallbackTimer: number | null = null;
         if (waitingFor3d && noteStackEl) {
+          const visibleSet = returningVisibleNoteIdsRef.current;
+          const allPileCardsMatched =
+            Boolean(visibleSet) &&
+            noteCards.every((card) => {
+              const noteId = card.dataset.noteId;
+              return Boolean(noteId && visibleSet?.has(noteId));
+            });
           // Keep the DOM note pile invisible until the 3D note cards finish gathering onto it
           noteStackEl.style.opacity = "0";
+          if (noteZoneEl) noteZoneEl.style.pointerEvents = "none";
           const reveal = () => {
             if (fallbackTimer !== null) {
               window.clearTimeout(fallbackTimer);
@@ -642,10 +763,76 @@ export function ArchiveDrawer({
             }
             landedSeqRef.current = viewState.seq;
             revealNotePileRef.current = null;
-            noteStackEl.style.opacity = "";
+            if (noteZoneEl) noteZoneEl.style.pointerEvents = "";
+            if (allPileCardsMatched) {
+              noteStackEl.style.opacity = "";
+            } else {
+              tweenEngine.fromTo(
+                noteStackEl,
+                { opacity: 0 },
+                {
+                  opacity: 1,
+                  duration: 0.16,
+                  ease: "power2.out",
+                  clearProps: "opacity",
+                },
+              );
+            }
           };
           revealNotePileRef.current = reveal;
-          fallbackTimer = window.setTimeout(reveal, 520);
+          fallbackTimer = window.setTimeout(reveal, 900);
+        } else if (!scene && noteCards.length > 0) {
+          const prevRects = returningNoteRectsRef.current;
+          container.classList.add("is-flying");
+          let remaining = noteCards.length;
+          noteCards.forEach((card, idx) => {
+            const pose = readElementRestingPose(card);
+            const noteId = card.dataset.noteId;
+            const prev = noteId ? prevRects?.get(noteId) : undefined;
+            if (prev) {
+              const rect = card.getBoundingClientRect();
+              const current = readCurrentTranslation(card);
+              const startX = current.x + (prev.x - (rect.left + rect.width * 0.5));
+              const startY = current.y + (prev.y - (rect.top + rect.height * 0.5));
+              const baseW = card.offsetWidth || rect.width || 180;
+              const startScale = Math.max(
+                0.75,
+                Math.min(1.4, prev.width / baseW),
+              );
+              tweenEngine.fromTo(
+                card,
+                {
+                  x: startX,
+                  y: startY,
+                  scale: startScale,
+                  rotation: prev.rot,
+                  opacity: 1,
+                },
+                {
+                  x: pose.x,
+                  y: pose.y,
+                  scale: 1,
+                  rotation: pose.rot,
+                  opacity: 1,
+                  duration: 0.34,
+                  delay: idx * 0.016,
+                  ease: "power3.inOut",
+                  clearProps: "transform,opacity",
+                  onComplete: () => {
+                    remaining -= 1;
+                    if (remaining <= 0) {
+                      container.classList.remove("is-flying");
+                    }
+                  },
+                },
+              );
+            } else {
+              remaining -= 1;
+              if (remaining <= 0) {
+                container.classList.remove("is-flying");
+              }
+            }
+          });
         }
         if (idCardEls.length) {
           tweenEngine.fromTo(
@@ -676,7 +863,11 @@ export function ArchiveDrawer({
         return () => {
           if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
           revealNotePileRef.current = null;
-          if (noteStackEl) noteStackEl.style.opacity = "";
+          if (noteStackEl) {
+            tweenEngine.killTweensOf(noteStackEl);
+            noteStackEl.style.opacity = "";
+          }
+          if (noteZoneEl) noteZoneEl.style.pointerEvents = "";
           tweenEngine.killTweensOf(cards);
           tweenEngine.killTweensOf(labels);
           container.classList.remove("is-flying");
@@ -1235,9 +1426,13 @@ export function ArchiveDrawer({
                 <div
                   key={note.id}
                   className={`archive-pile-card archive-pile-note ${displayNote.cardStyle}${isBurned ? " is-burned" : ""}`}
+                  data-note-id={note.id}
                   data-pile-x={pose.x}
                   data-pile-y={pose.y}
                   data-pile-rot={pose.rot}
+                  data-pile-hx={pose.hoverX}
+                  data-pile-hy={pose.hoverY}
+                  data-pile-hrot={pose.hoverRot}
                   style={{
                     ...pileStyleFromPose(pose, idx),
                     ...realNoteCardSizeStyle(note, readable),
@@ -2453,6 +2648,7 @@ export function ArchiveDrawer({
                 key={note.id}
                 role="button"
                 tabIndex={0}
+                data-note-id={note.id}
                 data-card-rot={String(rot)}
                 className={`fallback-card archive-physical-card ${displayNote.cardStyle}${isBurned ? " is-burned" : ""}`}
                 style={{

@@ -528,6 +528,137 @@ test("NoteField.resolveArchiveAnchor 支持从便签堆当前位置展开与收�
   well.dispose();
 });
 
+test("NoteField 返回便签堆时按 noteId 精准对齐槽位/旋转/高度且全部落齐后再统一销毁", () => {
+  const field = Object.create(NoteField.prototype);
+  let invalidated = 0;
+  const { well } = createWellStub({ count: 3 });
+  field.canvas = {};
+  field.ctx = {
+    app: {
+      camera: {},
+      invalidate() {
+        invalidated += 1;
+      },
+    },
+    counter: {
+      get: () => ({
+        layout: { indentWidth: 4, indentHeight: 3 },
+        zone: { x: 1.4, z: 0.9, width: 0.7, height: 0.5 },
+        floorY: -0.02,
+      }),
+    },
+    counterObject: { well },
+  };
+  field.point = ({ clientX, clientY }) => ({
+    x: (clientX - 600) * 0.004,
+    z: (clientY - 400) * 0.004,
+  });
+  field.archiveMode = true;
+  field.hovered = null;
+  field.callbacks = {};
+  field.exitingArchiveCards = new Set();
+
+  const events = [];
+  const exitById = new Map();
+  const makeCard = (id, width, posX, posZ, layer) => {
+    const card = {
+      note: { id, layer },
+      width,
+      object: { position: { x: posX, z: posZ } },
+      disposed: false,
+      exitToWell(destX, destZ, delay, done, opts) {
+        exitById.set(id, { destX, destZ, delay, done, opts, card });
+      },
+      dispose() {
+        card.disposed = true;
+        events.push(`dispose:${id}`);
+      },
+    };
+    return card;
+  };
+
+  // Intentionally put the top card farther from the left pile and give the bottom card a higher note.layer
+  const topCard = makeCard("note-top", 1.0, 1.5, 0.2, 2);
+  const bottomCard = makeCard("note-bottom", 0.8, -0.2, 0.0, 95);
+  const overflowCard = makeCard("note-overflow", 1.0, 0.9, 0.4, 80);
+  field.archiveCards = new Map([
+    [topCard.note.id, topCard],
+    [bottomCard.note.id, bottomCard],
+    [overflowCard.note.id, overflowCard],
+  ]);
+
+  field.setArchiveView(true, [], {
+    target: {
+      clientX: 360,
+      clientY: 400,
+      fromPile: true,
+      cards: {
+        "note-bottom": {
+          noteId: "note-bottom",
+          clientX: 389,
+          clientY: 419,
+          width: 160,
+          height: 120,
+          rotDeg: -8.1,
+          depthIndex: 0,
+        },
+        "note-top": {
+          noteId: "note-top",
+          clientX: 354,
+          clientY: 396,
+          width: 200,
+          height: 120,
+          rotDeg: 2.6,
+          depthIndex: 1,
+        },
+      },
+    },
+    onLanded: () => {
+      events.push("landed");
+    },
+  });
+
+  const bottomExit = exitById.get("note-bottom");
+  const topExit = exitById.get("note-top");
+  const overflowExit = exitById.get("note-overflow");
+  assert.ok(bottomExit && topExit && overflowExit);
+
+  // Coordinates match exact projected noteId slots instead of distance-reordered offsets
+  assert.ok(Math.abs(bottomExit.destX - (389 - 600) * 0.004) < 1e-6);
+  assert.ok(Math.abs(bottomExit.destZ - (419 - 400) * 0.004) < 1e-6);
+  assert.ok(Math.abs(topExit.destX - (354 - 600) * 0.004) < 1e-6);
+  assert.ok(Math.abs(topExit.destZ - (396 - 400) * 0.004) < 1e-6);
+
+  // Rotation sign matches CSS clockwise rotation (-rotDeg * PI / 180)
+  assert.ok(Math.abs(bottomExit.opts.endYaw - (8.1 * Math.PI) / 180) < 1e-6);
+  assert.ok(Math.abs(topExit.opts.endYaw - (-2.6 * Math.PI) / 180) < 1e-6);
+
+  // Exact scale projected from pixel width / world card width (200 * 0.004 / 1.0 = 0.8; 160 * 0.004 / 0.8 = 0.8)
+  assert.ok(Math.abs(topExit.opts.endScale - 0.8) < 1e-6);
+  assert.ok(Math.abs(bottomExit.opts.endScale - 0.8) < 1e-6);
+
+  // Unified floorY layering ignores note.layer and keeps top > bottom > overflow
+  assert.ok(topExit.opts.targetY > bottomExit.opts.targetY);
+  assert.ok(bottomExit.opts.targetY > overflowExit.opts.targetY);
+  assert.ok(topExit.delay > bottomExit.delay);
+
+  // Early arriving cards stay visible until all cards land; then onLanded runs before batch dispose
+  overflowExit.done();
+  bottomExit.done();
+  assert.equal(overflowCard.disposed, false);
+  assert.equal(bottomCard.disposed, false);
+  assert.deepEqual(events, []);
+
+  topExit.done();
+  assert.equal(events[0], "landed");
+  assert.equal(topCard.disposed, true);
+  assert.equal(bottomCard.disposed, true);
+  assert.equal(overflowCard.disposed, true);
+  assert.equal(field.exitingArchiveCards.size, 0);
+  assert.ok(invalidated >= 1);
+  well.dispose();
+});
+
 test("Inspector 新建便签不提供证件卡纸张选项，旧证件卡编辑仅保留禁用回退项", () => {
   assert.deepEqual(
     CREATABLE_NOTE_STYLES.map((item) => item.value),
