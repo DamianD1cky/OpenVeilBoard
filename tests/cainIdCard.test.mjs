@@ -5,6 +5,7 @@ import {
   CAIN_AGENDA_MAX_LENGTH,
   CAIN_BLASPHEMIES,
   CAIN_CATEGORIES,
+  CAIN_CATEGORY_TITLES,
   CAIN_LATIN_NAME_MAX_LENGTH,
   CAIN_OBSIDIAN_PLATES,
   CAIN_OBSIDIAN_SUBSTRATE_LAYOUT,
@@ -13,6 +14,7 @@ import {
   extractSavedCainIdCard,
   getCainBlasphemy,
   getCainCategoryLevel,
+  getCainCategoryTitle,
   getCainMarkBackgroundPosition,
   mergeCainIdCardIntoCoreData,
   normalizeCainIdCard,
@@ -477,7 +479,7 @@ test("十六亵渎目录顺序、编号、译名、出处、说明与原印鉴 s
   assert.equal(getCainBlasphemy("unknown-id").id, DEFAULT_CAIN_ID_CARD.blasphemy);
 });
 
-test("CAIN 黑卡基底采用通栏中文主基底与底边英文带，并含右上白色 CASTLE 与 CAT 1-7 能级条", () => {
+test("CAIN 黑卡采用满版中文主基底、中文下方超长出血英文底纹，并含右上白色 CASTLE 与单色正三角 CAT 1-7 徽章", () => {
   const layout = CAIN_OBSIDIAN_SUBSTRATE_LAYOUT;
   assert.deepEqual(layout, {
     frameLeft: 36,
@@ -490,16 +492,21 @@ test("CAIN 黑卡基底采用通栏中文主基底与底边英文带，并含右
     zhFontSize: 540,
     zhLetterSpacing: -20,
     zhScaleY: 1.16,
-    wordCenterX: 500,
-    wordY: 590,
-    wordFontSize: 34,
+    wordX: -24,
+    wordY: 634,
+    wordFontSize: 224,
   });
   assert.equal(layout.zhCenterX, 500);
-  assert.ok(layout.wordY < layout.frameBottom);
+  assert.ok(layout.wordX < 0 && layout.wordY > layout.frameBottom);
   assert.deepEqual(
     CAIN_CATEGORIES.map((category) => getCainCategoryLevel(category)),
     [1, 2, 3, 4, 5, 6, 7],
   );
+  assert.deepEqual(
+    CAIN_CATEGORIES.map((category) => getCainCategoryTitle(category)),
+    ["IMP", "GEIST", "REVENANT", "WRAITH", "DEMON", "GOD", "DEMON GOD"],
+  );
+  assert.equal(CAIN_CATEGORY_TITLES.VII, "DEMON GOD");
 
   const cardTsx = readFileSync(
     new URL(
@@ -511,10 +518,17 @@ test("CAIN 黑卡基底采用通栏中文主基底与底边英文带，并含右
   assert.match(cardTsx, /CAIN_OBSIDIAN_SUBSTRATE_LAYOUT/);
   assert.match(cardTsx, /data-obs-substrate-zh="true"/);
   assert.match(cardTsx, /data-obs-substrate-en="true"/);
+  assert.ok(
+    cardTsx.indexOf('data-obs-substrate-en="true"') <
+      cardTsx.indexOf('data-obs-substrate-zh="true"'),
+    "英文超长基底应排布在满版中文主基底之下",
+  );
   assert.match(cardTsx, /className="cain-obs-castle"/);
-  assert.match(cardTsx, /className="cain-obs-cat-meter"/);
+  assert.match(cardTsx, /className="cain-obs-cat-tri"/);
+  assert.match(cardTsx, /className="cain-obs-cat-rank"/);
   assert.match(cardTsx, /className="cain-spiro-zh"/);
   assert.doesNotMatch(cardTsx, /cain-obs-micro-footer/);
+  assert.doesNotMatch(cardTsx, /cain-obs-cat-meter/);
   assert.doesNotMatch(cardTsx, />AGND</);
   assert.doesNotMatch(
     cardTsx,

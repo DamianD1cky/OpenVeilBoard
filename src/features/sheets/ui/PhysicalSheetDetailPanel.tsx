@@ -15,6 +15,7 @@ import {
   CAIN_LATIN_NAME_MAX_LENGTH,
   extractSavedCainIdCard,
   getCainBlasphemy,
+  getCainCategoryTitle,
   mergeCainIdCardIntoCoreData,
   type CainCategory,
   type CainIdCardDraft,
@@ -825,7 +826,7 @@ export function PhysicalSheetDetailPanel({
                               >
                                 {CAIN_CATEGORIES.map((category) => (
                                   <option key={category} value={category}>
-                                    CAT {category}
+                                    CAT {category} · {getCainCategoryTitle(category)}
                                   </option>
                                 ))}
                               </select>
@@ -1676,8 +1677,8 @@ export function PhysicalSheetDetailPanel({
                         <span className="phys-readonly-label">证件卡样</span>
                         <strong className="phys-readonly-val">
                           {identity.cainCard.variant === "obsidian"
-                            ? `CAIN 黑卡 · CAT ${identity.cainCard.category}`
-                            : `CAIN 白卡 · CAT ${identity.cainCard.category}`}
+                            ? `CAIN 黑卡 · CAT ${identity.cainCard.category} ${getCainCategoryTitle(identity.cainCard.category)}`
+                            : `CAIN 白卡 · CAT ${identity.cainCard.category} ${getCainCategoryTitle(identity.cainCard.category)}`}
                         </strong>
                       </div>
                       <div className="phys-readonly-item">

@@ -11,8 +11,7 @@ import {
 } from "react";
 import {
   CAIN_OBSIDIAN_SUBSTRATE_LAYOUT,
-  CAIN_CATEGORIES,
-  getCainCategoryLevel,
+  getCainCategoryTitle,
   type ResolvedCainIdCard,
 } from "../domain/cainIdCard";
 import {
@@ -44,11 +43,21 @@ interface CainVerticalBarcodeRect {
 }
 
 const OBSIDIAN_WORD_SPACING: Record<number, number> = {
-  4: 74,
-  5: 58,
-  6: 44,
+  4: 156,
+  5: 104,
+  6: 64,
   7: 34,
-  8: 26,
+  8: 24,
+};
+
+const OBSIDIAN_CAT_ROMAN_FONT_SIZE: Record<string, number> = {
+  I: 19,
+  II: 17,
+  III: 15.5,
+  IV: 16,
+  V: 18,
+  VI: 16,
+  VII: 14,
 };
 
 function buildCainBarcode(serial: string): CainBarcodeRect[] {
@@ -332,7 +341,7 @@ export const CainExorcistIdCard = forwardRef<
   );
 
   const obsidianWord = blasphemy.en;
-  const categoryLevel = getCainCategoryLevel(cain.category);
+  const categoryTitle = getCainCategoryTitle(cain.category);
 
   if (isObsidian) {
     const {
@@ -346,7 +355,7 @@ export const CainExorcistIdCard = forwardRef<
       zhFontSize,
       zhLetterSpacing,
       zhScaleY,
-      wordCenterX,
+      wordX,
       wordY,
       wordFontSize,
     } = CAIN_OBSIDIAN_SUBSTRATE_LAYOUT;
@@ -497,6 +506,32 @@ export const CainExorcistIdCard = forwardRef<
             </g>
             <g mask={`url(#${wordMaskId})`}>
               <g
+                data-obs-substrate-en="true"
+                textAnchor="start"
+                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
+                fontSize={wordFontSize}
+                fontWeight="700"
+                letterSpacing={OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 28}
+                opacity="0.74"
+              >
+                <text
+                  x={wordX}
+                  y={wordY}
+                  fill="rgba(22, 26, 35, 0.34)"
+                  stroke={`url(#${subShineId})`}
+                  strokeWidth="2.35"
+                >
+                  {obsidianWord}
+                </text>
+                <text
+                  x={wordX}
+                  y={wordY}
+                  fill={`url(#${subVarnishId})`}
+                >
+                  {obsidianWord}
+                </text>
+              </g>
+              <g
                 data-obs-substrate-zh="true"
                 transform={`translate(0 315.5) scale(1 ${zhScaleY}) translate(0 -315.5)`}
                 fontFamily="'Noto Serif CJK SC','Songti SC','SimSun',serif"
@@ -520,31 +555,6 @@ export const CainExorcistIdCard = forwardRef<
                   fill={`url(#${subVarnishId})`}
                 >
                   {blasphemy.zh}
-                </text>
-              </g>
-              <g
-                data-obs-substrate-en="true"
-                textAnchor="middle"
-                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
-                fontSize={wordFontSize}
-                fontWeight="700"
-                letterSpacing={OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 16}
-              >
-                <text
-                  x={wordCenterX + (OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 16) * 0.5}
-                  y={wordY}
-                  fill={`url(#${subFillId})`}
-                  stroke={`url(#${subShineId})`}
-                  strokeWidth="0.95"
-                >
-                  {obsidianWord}
-                </text>
-                <text
-                  x={wordCenterX + (OBSIDIAN_WORD_SPACING[obsidianWord.length] ?? 16) * 0.5}
-                  y={wordY}
-                  fill={`url(#${subVarnishId})`}
-                >
-                  {obsidianWord}
                 </text>
               </g>
             </g>
@@ -583,21 +593,34 @@ export const CainExorcistIdCard = forwardRef<
 
           <div className="cain-obs-top-right">
             <div
-              className="cain-obs-cat"
-              aria-label={`能级 CAT ${cain.category}（${categoryLevel}/7）`}
+              className="cain-obs-cat-badge"
+              aria-label={`能级 CAT ${cain.category} ${categoryTitle}`}
             >
-              <div className="cain-obs-cat-head">
-                <span>CAT</span>
-                <b>{cain.category}</b>
-              </div>
-              <div className="cain-obs-cat-meter" aria-hidden="true">
-                {CAIN_CATEGORIES.map((tier, index) => (
-                  <span
-                    key={tier}
-                    className={index < categoryLevel ? "is-active" : undefined}
-                  />
-                ))}
-              </div>
+              <svg
+                className="cain-obs-cat-tri"
+                viewBox="0 0 64 56"
+                aria-hidden="true"
+              >
+                <polygon
+                  points="32,4 60,52 4,52"
+                  fill="rgba(10, 12, 17, 0.86)"
+                  stroke="#ffffff"
+                  strokeWidth="3.4"
+                  strokeLinejoin="miter"
+                />
+                <text
+                  x="32"
+                  y="43"
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
+                  fontWeight="700"
+                  fontSize={OBSIDIAN_CAT_ROMAN_FONT_SIZE[cain.category] ?? 16}
+                >
+                  {cain.category}
+                </text>
+              </svg>
+              <span className="cain-obs-cat-rank">{categoryTitle}</span>
             </div>
             <b className="cain-obs-castle">
               <i>c</i> CASTLE
