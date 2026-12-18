@@ -1705,49 +1705,49 @@
 :root:not([data-terminal-mode]) .phys-trpg-fields {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px 12px;
-  background: rgba(27, 29, 27, 0.035);
-  border: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.2));
-  border-left: 3px solid var(--trpg-form-accent, #5b482e);
-  border-radius: 2px;
+  gap: 4px;
+  padding: 3px 0 1px 10px;
+  background: transparent;
+  border: 0;
+  border-left: 2px solid var(--tray-line-strong);
+  border-radius: 0;
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-head-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-head-bar span {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.06em;
-  color: var(--phys-paper-ink-muted, #5c5b53);
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-trpg-chip-btn {
-  border: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.26));
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.42);
-  color: var(--phys-paper-ink, #2d2c27);
-  font-size: 11px;
+  border: 1px solid var(--tray-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tray-ink);
+  text-shadow: var(--tray-halo);
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 3px 8px;
+  padding: 1.5px 6px;
   cursor: pointer;
   box-shadow: none;
-  text-shadow: none;
   transition: background-color 0.15s ease, color 0.15s ease,
     border-color 0.15s ease;
 }
@@ -1756,54 +1756,70 @@
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-trpg-chip-btn:hover {
-  background: rgba(27, 29, 27, 0.08);
+  background: var(--tray-wash);
+  border-color: var(--tray-line-strong);
+  color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
   .phys-trpg-chip-btn[aria-pressed="true"] {
-  background: var(--trpg-form-accent, #5b482e);
-  border-color: var(--trpg-form-accent, #5b482e);
-  color: #f8f5ec;
+  background: var(--tray-wash-active);
+  border-color: var(--tray-line-strong);
+  color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 10px;
+  gap: 6px 10px;
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 10px;
+  gap: 6px 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 10px;
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-stats-4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px 8px;
+  gap: 4px 8px;
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-stats-6 {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-trpg-stats-8 {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px 6px;
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-num-field {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  font-size: 10.5px;
-  color: var(--phys-paper-ink-muted, #5c5b53);
+  gap: 1px;
+  font-size: 9.5px;
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-num-field span {
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.04em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 :root:not([data-terminal-mode])
@@ -1819,14 +1835,14 @@
   width: 100%;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.3));
+  border-bottom: 1px solid var(--tray-line);
   border-radius: 0;
-  color: var(--phys-paper-ink-strong, #1b1d1b);
-  font-size: 12.5px;
-  font-weight: 700;
-  padding: 4px 2px 5px;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1.5px 2px 2px;
   box-sizing: border-box;
-  text-shadow: none;
 }
 
 :root:not([data-terminal-mode])
@@ -1835,14 +1851,14 @@
   .phys-trpg-fields
   select
   option {
-  background: #f5f1e6;
-  color: #1b1d1b;
+  background: var(--tray-select-bg);
+  color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode]) .phys-dnd-class-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
 }
 
 :root:not([data-terminal-mode])
@@ -1850,13 +1866,14 @@
   .phys-sheet-detail
   .phys-dnd-class-btn {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 3px;
-  padding: 5px 4px;
-  border: 1px solid rgba(35, 36, 33, 0.24);
-  border-radius: 2px;
-  background: #171614;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 2px 6px;
+  border: 1px solid var(--tray-line);
+  border-radius: 0;
+  background: rgba(18, 17, 15, 0.82);
   color: #f3eee2;
   cursor: pointer;
   box-shadow: none;
@@ -1875,47 +1892,49 @@
 
 :root:not([data-terminal-mode]) .phys-dnd-class-thumb {
   display: block;
-  width: 28px;
-  height: 34px;
+  width: 16px;
+  height: 20px;
   object-fit: contain;
   pointer-events: none;
+  flex-shrink: 0;
 }
 
 :root:not([data-terminal-mode]) .phys-dnd-class-zh {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   line-height: 1.1;
+  white-space: nowrap;
 }
 
 :root:not([data-terminal-mode]) .phys-dnd-class-en {
-  font: 600 8px "SFMono-Regular", Consolas, monospace;
-  opacity: 0.72;
-  letter-spacing: 0.04em;
+  display: none;
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-derived-note {
   margin: 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--phys-paper-ink-muted, #55544d);
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-trpg-readonly-band {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px 12px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--phys-paper-rule, rgba(35, 36, 33, 0.22));
+  padding-top: 6px;
+  border-top: 1px dashed var(--tray-line);
 }
 
 @media (max-width: 720px) {
   :root:not([data-terminal-mode]) .phys-trpg-grid-2,
   :root:not([data-terminal-mode]) .phys-trpg-grid-3,
+  :root:not([data-terminal-mode]) .phys-trpg-grid-4,
   :root:not([data-terminal-mode]) .phys-trpg-readonly-band {
     grid-template-columns: 1fr;
   }
   :root:not([data-terminal-mode]) .phys-trpg-stats-4,
-  :root:not([data-terminal-mode]) .phys-trpg-stats-6 {
+  :root:not([data-terminal-mode]) .phys-trpg-stats-6,
+  :root:not([data-terminal-mode]) .phys-trpg-stats-8 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   :root:not([data-terminal-mode]) .phys-dnd-class-grid {

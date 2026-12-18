@@ -131,6 +131,11 @@ test("physicalSheets.css 严格限定非终端模式并消费 cain_hunt 物理�
   assert.equal(css.includes(':root[data-terminal-mode]'), false);
   assert.match(css, /\.phys-desk-controls\s*\{[\s\S]*mix-blend-mode:\s*var\(--tray-blend\)/);
   assert.match(css, /\.phys-desk-btn\s*\{[\s\S]*background:\s*transparent;[\s\S]*backdrop-filter:\s*none;/);
+  assert.match(
+    css,
+    /\.phys-dossier-paper\s*\{[\s\S]*background:\s*transparent;[\s\S]*background-image:\s*none;[\s\S]*box-shadow:\s*none;[\s\S]*mix-blend-mode:\s*var\(--tray-blend\)/,
+  );
+  assert.match(css, /\.phys-ledger-grid\s*\{[\s\S]*grid-template-columns:/);
 });
 
 test("归档盒证件页移除底部自动收录说明，且居中丝印菜单对称挤开周围卡片", async () => {
@@ -239,6 +244,16 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       detailHtml.includes('aria-label="选择角色证件卡样"'),
       false,
       "详情编辑区不应再保留卡片类型切换器",
+    );
+    assert.equal(
+      detailHtml.includes("phys-paperclip"),
+      false,
+      "丝印角色登记单不应保留旧回形针装饰",
+    );
+    assert.equal(
+      detailHtml.includes("phys-sealed-tape"),
+      false,
+      "丝印角色登记单不应保留旧牛皮纸封条装饰",
     );
 
     const { buildCoreDataForCardStyle, PC_CARD_STYLE_OPTIONS } =

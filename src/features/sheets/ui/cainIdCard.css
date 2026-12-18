@@ -1205,7 +1205,7 @@
 
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
   overflow-x: hidden;
-  padding: 24px 16px 28px;
+  padding: 4px 4px 6px;
 }
 
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-detail-layout {
@@ -1253,15 +1253,15 @@
 }
 
 /* ==========================================================================
-   Paper Registration Form — Restrained Generic / CAIN Exorcist Controls
+   Silkscreen Registration Form — Restrained Generic / CAIN Exorcist Controls
    ========================================================================== */
 
 :root:not([data-terminal-mode]) .phys-card-style-block {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--phys-paper-rule, rgba(35, 36, 33, 0.22));
+  gap: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--tray-line);
 }
 
 :root:not([data-terminal-mode]) .phys-card-style-head {
@@ -1270,13 +1270,17 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-card-style-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--phys-paper-ink-muted, #5c5b53);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--tray-ink-strong);
 }
 
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-style-seg {
@@ -1318,48 +1322,49 @@
 :root:not([data-terminal-mode]) .phys-cain-fields {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px 12px;
-  background: rgba(27, 29, 27, 0.035);
-  border: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.2));
-  border-left: 3px solid var(--cain-form-print, #aa231c);
-  border-radius: 2px;
+  gap: 5px;
+  padding: 3px 0 1px 10px;
+  background: transparent;
+  border: 0;
+  border-left: 2px solid var(--cain-form-print, var(--tray-line-strong));
+  border-radius: 0;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-meta-row {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(88px, 0.55fr) minmax(0, 1.15fr);
-  gap: 10px;
+  gap: 12px;
 }
 
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select {
   width: 100%;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--phys-paper-rule, rgba(35, 36, 33, 0.3));
+  border-bottom: 1px solid var(--tray-line);
   border-radius: 0;
-  color: var(--phys-paper-ink-strong, #1b1d1b);
-  font-size: 13px;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 5px 2px 6px;
-  text-shadow: none;
+  padding: 3px 2px 3px;
   cursor: pointer;
 }
 
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select:focus {
   outline: none;
-  border-bottom-color: var(--cain-form-print, #aa231c);
+  border-bottom-color: var(--tray-line-strong);
 }
 
 :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select option {
-  background: #f5f1e6;
-  color: #1b1d1b;
+  background: var(--tray-select-bg);
+  color: var(--tray-ink-strong);
 }
 
-:root:not([data-terminal-mode]) .phys-cain-blsph-field {
+:root:not([data-terminal-mode]) .phys-cain-blsph-field,
+:root:not([data-terminal-mode]) .phys-cain-blsph-picker {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-blsph-head {
@@ -1371,24 +1376,33 @@
 }
 
 :root:not([data-terminal-mode]) .phys-cain-blsph-head span {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.06em;
-  color: var(--phys-paper-ink-muted, #5c5b53);
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-cain-blsph-head em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-family: var(--font-mono, "SFMono-Regular", Consolas, monospace);
+  color: var(--tray-ink-strong);
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-blsph-head small {
-  font-size: 11px;
+  font-size: 10.5px;
   font-family: "SFMono-Regular", Consolas, monospace;
-  color: var(--cain-form-print, #aa231c);
+  color: var(--tray-ink-strong);
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-mark-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-mark-btn {
@@ -1397,11 +1411,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 6px 3px 5px;
-  border: 1px solid rgba(25, 26, 24, 0.24);
-  border-radius: 2px;
-  background: #141514;
+  gap: 2px;
+  padding: 4px 2px 3px;
+  border: 1px solid var(--tray-line);
+  border-radius: 0;
+  background: rgba(16, 17, 16, 0.86);
   color: #dcd8cd;
   cursor: pointer;
   transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
@@ -1435,55 +1449,49 @@
 
 :root:not([data-terminal-mode]) .phys-cain-classic-thumb {
   display: block;
-  width: 34px;
-  height: 38px;
+  width: 24px;
+  height: 26px;
   object-fit: contain;
   background: #040507;
   border-radius: 1px;
-  padding: 2px;
+  padding: 1px;
   box-sizing: border-box;
   pointer-events: none;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-mark-zh {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   line-height: 1.1;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-mark-en {
-  font: 600 8px "SFMono-Regular", Consolas, monospace;
-  letter-spacing: 0.04em;
-  opacity: 0.72;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: none;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-blsph-note {
   margin: 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--phys-paper-ink-muted, #55544d);
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-cain-obsidian-hint {
   margin: 0;
-  padding: 6px 8px;
-  font-size: 11.5px;
-  line-height: 1.48;
-  color: var(--phys-paper-ink-muted, #55544d);
-  background: rgba(20, 22, 26, 0.055);
-  border-left: 2px solid var(--cain-form-print, #3d424d);
+  padding: 2px 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--tray-ink-muted);
+  background: transparent;
+  border: 0;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-mark-btn--obsidian {
-  background: linear-gradient(150deg, #14161a, #090a0d);
-  border-color: rgba(230, 235, 245, 0.16);
-  padding: 6px 3px 5px;
-  gap: 4px;
+  background: rgba(12, 14, 18, 0.88);
+  border-color: var(--tray-line);
+  padding: 4px 2px 3px;
+  gap: 2px;
 }
 
 :root:not([data-terminal-mode]) .phys-cain-mark-btn--obsidian[aria-pressed="true"] {
@@ -1495,8 +1503,8 @@
 
 :root:not([data-terminal-mode]) .phys-cain-obs-thumb {
   display: block;
-  width: 34px;
-  height: 38px;
+  width: 24px;
+  height: 26px;
   object-fit: contain;
   pointer-events: none;
 }
@@ -1505,8 +1513,8 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px 12px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--phys-paper-rule, rgba(35, 36, 33, 0.22));
+  padding-top: 6px;
+  border-top: 1px dashed var(--tray-line);
 }
 
 :root:not([data-terminal-mode]) .phys-cain-readonly-band--obsidian {
@@ -1515,7 +1523,7 @@
 
 @media (max-width: 720px) {
   :root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail {
-    padding: 20px 10px 24px;
+    padding: 4px 4px 12px;
   }
   :root:not([data-terminal-mode]) .phys-cain-meta-row {
     grid-template-columns: 1fr;
