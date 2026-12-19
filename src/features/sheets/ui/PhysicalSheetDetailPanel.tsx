@@ -79,6 +79,7 @@ import {
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import { DND_2024_ASSETS } from "./trpgCardAssets";
+import { downloadIdCardPng } from "./exportIdCardImage";
 import "./physicalSheets.css";
 
 function isOwnPc(sheet: SheetEnvelope, userId: string, demo: boolean): boolean {
@@ -150,7 +151,9 @@ export function PhysicalSheetDetailPanel({
     store.getSnapshot,
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cardStageRef = useRef<HTMLDivElement>(null);
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
+  const [downloadingCard, setDownloadingCard] = useState(false);
   const [savingCore, setSavingCore] = useState(false);
   const [justSavedCore, setJustSavedCore] = useState(false);
   const [savingGmNotes, setSavingGmNotes] = useState(false);
@@ -442,6 +445,18 @@ export function PhysicalSheetDetailPanel({
     onDeleted();
   }
 
+  async function handleDownloadCard() {
+    if (downloadingCard || !cardStageRef.current) return;
+    setDownloadingCard(true);
+    try {
+      await downloadIdCardPng(cardStageRef.current, previewSheet);
+    } catch {
+      setLocalNotice("证件导出失败，请稍后重试。");
+    } finally {
+      setDownloadingCard(false);
+    }
+  }
+
   return (
     <div
       className={`archive-sheet-detail phys-sheet-detail${menuParted ? " is-menu-parted" : ""}`}
@@ -511,12 +526,14 @@ export function PhysicalSheetDetailPanel({
       <div className="archive-sheet-detail-grid phys-detail-layout">
         <aside className="archive-sheet-detail-card-col phys-card-stage">
           <div className="phys-card-float-wrap">
-            <PhysicalPvcIdCard
-              sheet={previewSheet}
-              interactive
-              previewDraft={coreDirty}
-              detailTrigger
-            />
+            <div ref={cardStageRef} className="phys-card-export-target">
+              <PhysicalPvcIdCard
+                sheet={previewSheet}
+                interactive
+                previewDraft={coreDirty}
+                detailTrigger
+              />
+            </div>
             {coreDirty && (
               <p className="phys-card-preview-note" role="status">
                 未保存预览
@@ -524,10 +541,10 @@ export function PhysicalSheetDetailPanel({
             )}
           </div>
 
-          {(canEditActive || (effectiveRole === "gm" && !readOnly)) && (
-            <div className="phys-desk-controls">
+          <div className="phys-desk-controls">
+            <div className="sheet-id-actions phys-id-actions">
               {canEditActive && (
-                <div className="sheet-id-actions phys-id-actions">
+                <>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -543,11 +560,21 @@ export function PhysicalSheetDetailPanel({
                   >
                     {uploadingPortrait ? "上传中…" : "更换立绘"}
                   </button>
-                </div>
+                </>
               )}
+              <button
+                type="button"
+                className="sheet-portrait-upload-btn sheet-card-download-btn phys-desk-btn"
+                disabled={downloadingCard}
+                aria-label={`下载${previewSheet.name}证件图片`}
+                onClick={() => void handleDownloadCard()}
+              >
+                {downloadingCard ? "导出中…" : "下载证件"}
+              </button>
+            </div>
 
-              {effectiveRole === "gm" && !readOnly && (
-                <section className="sheet-gm-controls phys-gm-desk-controls">
+            {effectiveRole === "gm" && !readOnly && (
+              <section className="sheet-gm-controls phys-gm-desk-controls">
                   {(sheet.kind === "npc" || sheet.kind === "danger") && (
                     <div className="sheet-gm-row phys-desk-row">
                       <button
@@ -607,10 +634,9 @@ export function PhysicalSheetDetailPanel({
                       )}
                     </div>
                   )}
-                </section>
-              )}
-            </div>
-          )}
+              </section>
+            )}
+          </div>
 
           {effectiveRole === "gm" && !readOnly && sheet.kind !== "crew" && (
             <section

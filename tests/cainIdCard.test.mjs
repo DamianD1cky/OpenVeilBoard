@@ -1200,8 +1200,35 @@ test("切换主显亵渎时不污染解码缓存、不沿用旧图并预加载�
   );
   assert.match(cardCss, /\.cain-spiro-zh\s*\{[\s\S]*vector-effect:\s*non-scaling-stroke;/);
   assert.match(cardCss, /\.cain-obs-substrate-en-fill[\s\S]*color-mix/);
-  assert.match(cardCss, /\.cain-photo\s*\{[\s\S]*border:\s*0;[\s\S]*padding:\s*0;/);
-  assert.match(cardCss, /\.cain-obs-photo\s*\{[\s\S]*padding:\s*0;[\s\S]*border:\s*0;/);
+  assert.match(
+    cardCss,
+    /\.cain-photo\s*\{[\s\S]*border:\s*0\.16cqw solid[\s\S]*background:\s*transparent;/,
+  );
+  assert.match(
+    cardCss,
+    /\.cain-obs-photo\s*\{[\s\S]*background:\s*transparent;[\s\S]*border:\s*0\.14cqw solid/,
+  );
+  assert.match(
+    cardCss,
+    /\[data-classic-substrate-zh="true"\][\s\S]*\[data-obs-substrate-zh="true"\]\s*\{[\s\S]*opacity:\s*0;/,
+  );
+  assert.match(
+    cardCss,
+    /\.cain-id-shell:hover[\s\S]*\[data-obs-substrate-zh="true"\][\s\S]*opacity:\s*1;/,
+  );
+  assert.match(cardTsx, /className="cain-obs-blsph-vertical"/);
+  assert.match(
+    cardTsx,
+    /data-obs-blsph-vertical="true"[\s\S]*Array\.from\(blasphemy\.zh\)/,
+  );
+  assert.match(
+    cardCss,
+    /@font-face\s*\{[\s\S]*font-family:\s*"CAIN Blasphemy Serif";[\s\S]*NotoSerifSC-Black-Blasphemy\.woff2/,
+  );
+  assert.match(
+    cardCss,
+    /\.cain-obs-blsph-vertical\s*\{[\s\S]*top:\s*15\.05%;[\s\S]*height:\s*34\.8%;[\s\S]*flex-direction:\s*column;[\s\S]*justify-content:\s*space-between;[\s\S]*var\(--cain-obs-blsph-font\)[\s\S]*scaleX\(0\.84\)/,
+  );
 });
 
 test("白卡右上角改用正三角 CAT 能级徽章，且黑白卡立绘槽位与占位均透明无底框以适配人物切片", () => {

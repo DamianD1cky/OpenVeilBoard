@@ -214,6 +214,12 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       "D&amp;D 黑金",
       "范海辛 · CAIN 白卡",
       "范海辛 · CAIN 黑卡",
+      "忒修斯 · CAIN 白卡",
+      "忒修斯 · CAIN 黑卡",
+      "吉姆 · CAIN 白卡",
+      "吉姆 · CAIN 黑卡",
+      "拉克隆 · CAIN 白卡",
+      "拉克隆 · CAIN 黑卡",
     ]) {
       assert.equal(createHtml.includes(label), true, `新建面板应包含卡片类型：${label}`);
     }
@@ -256,6 +262,96 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       detailHtml.includes("phys-sealed-tape"),
       false,
       "丝印角色登记单不应保留旧牛皮纸封条装饰",
+    );
+    assert.equal(
+      detailHtml.includes("下载证件"),
+      true,
+      "GM 视图下证件详情应提供下载证件按钮",
+    );
+
+    const playerReadonlyHtml = renderToStaticMarkup(
+      createElement(PhysicalSheetDetailPanel, {
+        store: {
+          ...storeStub,
+          getSnapshot: () => ({
+            ruleSystem: "generic",
+            previewRole: null,
+            conflictsBySheetId: {},
+            coercionWarningsBySheetId: {},
+          }),
+        },
+        sheet: makeSheet({ ownerUserId: "other-player", name: "拉克隆" }),
+        effectiveRole: "player",
+        userId: "u-pl",
+        members: [],
+        demo: false,
+        readOnly: true,
+        onRoll() {},
+        onDeleted() {},
+      }),
+    );
+    assert.equal(
+      playerReadonlyHtml.includes("下载证件"),
+      true,
+      "PL 只读视图下证件详情也应提供下载证件按钮",
+    );
+    assert.equal(
+      playerReadonlyHtml.includes("更换立绘"),
+      false,
+      "PL 只读视图不应显示更换立绘按钮",
+    );
+
+    const { SheetDetailPanel } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/SheetDetailPanel.tsx",
+    );
+    const terminalPlayerHtml = renderToStaticMarkup(
+      createElement(SheetDetailPanel, {
+        store: {
+          ...storeStub,
+          getSnapshot: () => ({
+            ruleSystem: "generic",
+            previewRole: null,
+            conflictsBySheetId: {},
+            coercionWarningsBySheetId: {},
+          }),
+        },
+        sheet: makeSheet({ ownerUserId: "other-player", name: "拉克隆" }),
+        effectiveRole: "player",
+        userId: "u-pl",
+        members: [],
+        demo: false,
+        readOnly: true,
+        terminal: true,
+        onRoll() {},
+        onDeleted() {},
+      }),
+    );
+    assert.equal(
+      terminalPlayerHtml.includes("下载证件"),
+      true,
+      "终端模式下 PL 也应可下载证件",
+    );
+
+    const { buildIdCardDownloadFilename } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/exportIdCardImage.ts",
+    );
+    const { buildLakelongDemoSheets } = await server.ssrLoadModule(
+      "/src/features/sheets/domain/characterPresets.ts",
+    );
+    const [lakelongClassic, lakelongObsidian] = buildLakelongDemoSheets("demo");
+    assert.equal(
+      buildIdCardDownloadFilename(lakelongClassic),
+      "拉克隆-X-7777-CAIN白卡.png",
+    );
+    assert.equal(
+      buildIdCardDownloadFilename(lakelongObsidian),
+      "拉克隆-X-7777-CAIN黑卡.png",
+    );
+    assert.equal(
+      buildIdCardDownloadFilename(
+        makeSheet({ name: "艾拉/测:试", coreData: { xid: "X-0042" } }),
+      ),
+      "艾拉-测-试-X-0042-证件.png",
     );
 
     const { buildCoreDataForCardStyle, PC_CARD_STYLE_OPTIONS } =

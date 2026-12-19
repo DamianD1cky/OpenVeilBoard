@@ -39,6 +39,15 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "CAIN Blasphemy Serif";
+  src: url("../assets/cain-obsidian/fonts/NotoSerifSC-Black-Blasphemy.woff2")
+    format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root:not([data-terminal-mode]) .cain-id-shell {
   --cain-accent: #ff5945;
   --cain-print: #aa231c;
@@ -177,6 +186,33 @@
   stroke-opacity: 0.085;
 }
 
+:root:not([data-terminal-mode]) [data-classic-substrate-zh="true"],
+:root:not([data-terminal-mode]) [data-obs-substrate-zh="true"] {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+:root:not([data-terminal-mode])
+  .cain-id-shell:hover
+  [data-classic-substrate-zh="true"],
+:root:not([data-terminal-mode])
+  .cain-id-shell:hover
+  [data-obs-substrate-zh="true"],
+:root:not([data-terminal-mode])
+  .phys-id-hitbox:hover
+  [data-classic-substrate-zh="true"],
+:root:not([data-terminal-mode])
+  .phys-id-hitbox:hover
+  [data-obs-substrate-zh="true"],
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  [data-classic-substrate-zh="true"],
+:root:not([data-terminal-mode])
+  .phys-id-tilt-body[data-tilting="true"]
+  [data-obs-substrate-zh="true"] {
+  opacity: 1;
+}
+
 :root:not([data-terminal-mode]) .cain-scuff {
   opacity: 0.22;
   background:
@@ -309,10 +345,11 @@
   top: 26.2%;
   width: 27.6%;
   height: 56.8%;
-  border: 0;
-  padding: 0;
+  border: 0.16cqw solid rgba(25, 26, 25, 0.72);
+  padding: 0.45cqw 0.45cqw 0;
   background: transparent;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 0.24cqw rgba(25, 26, 25, 0.08);
+  overflow: hidden;
   box-sizing: border-box;
 }
 
@@ -683,6 +720,8 @@
     serif;
   --cain-obs-engraved: "CAIN Serif", "Noto Serif", "Times New Roman", serif;
   --cain-obs-serif: "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
+  --cain-obs-blsph-font: "CAIN Blasphemy Serif", "Noto Serif CJK SC",
+    "Songti SC", "SimSun", serif;
   --cain-uv-shine: 34%;
   --cain-uv-shine-y: 50%;
 }
@@ -1010,7 +1049,7 @@
 
 :root:not([data-terminal-mode]) .cain-obs-top-right {
   position: absolute;
-  left: 48.8%;
+  left: 53.6%;
   right: 5.4%;
   top: 4.1%;
   display: flex;
@@ -1089,10 +1128,11 @@
   inset: 15% auto auto 5.4%;
   width: 31.2%;
   height: 59.6%;
-  padding: 0;
+  padding: 0.45cqw 0.45cqw 0;
   background: transparent;
-  border: 0;
-  box-shadow: none;
+  border: 0.14cqw solid rgba(223, 228, 236, 0.36);
+  box-shadow: inset 0 0 0 0.24cqw rgba(223, 228, 236, 0.08);
+  overflow: hidden;
   box-sizing: border-box;
   z-index: 3;
 }
@@ -1138,12 +1178,38 @@
 :root:not([data-terminal-mode]) .cain-obs-serialbars {
   position: absolute;
   top: 15.2%;
-  left: 39.4%;
-  width: 4.1%;
+  left: 37.6%;
+  width: 2.5%;
   height: 36.2%;
   fill: #d5dbe4;
   opacity: 0.82;
   z-index: 3;
+}
+
+:root:not([data-terminal-mode]) .cain-obs-blsph-vertical {
+  position: absolute;
+  top: 15.05%;
+  left: 41.1%;
+  height: 34.8%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  font: 900 10.9cqw/0.86 var(--cain-obs-blsph-font);
+  color: #edf1f7;
+  text-shadow:
+    0 1px 0 #000000,
+    0 3px 14px rgba(0, 0, 0, 0.62);
+  transform: scaleX(0.84);
+  transform-origin: left center;
+  white-space: nowrap;
+  z-index: 3;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .cain-obs-blsph-vertical span {
+  display: block;
 }
 
 :root:not([data-terminal-mode]) .cain-obs-emboss {
@@ -1599,7 +1665,9 @@
   :root:not([data-terminal-mode]) .cain-obs-substrate,
   :root:not([data-terminal-mode]) .cain-obs-uv-ink,
   :root:not([data-terminal-mode]) .cain-obs-uv-spot,
-  :root:not([data-terminal-mode]) .cain-obs-film {
+  :root:not([data-terminal-mode]) .cain-obs-film,
+  :root:not([data-terminal-mode]) [data-classic-substrate-zh="true"],
+  :root:not([data-terminal-mode]) [data-obs-substrate-zh="true"] {
     transition: none;
   }
 }

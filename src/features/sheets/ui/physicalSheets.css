@@ -708,6 +708,7 @@
   .phys-id-actions {
   margin-top: 0;
   justify-content: flex-start;
+  gap: 16px;
 }
 
 :root:not([data-terminal-mode])
@@ -765,6 +766,14 @@
   .phys-sheet-detail
   .phys-desk-btn:active:not(:disabled) {
   transform: none;
+}
+
+:root:not([data-terminal-mode])
+  .archive-tabletop-ids
+  .phys-sheet-detail
+  .phys-desk-btn:disabled {
+  opacity: 0.52;
+  cursor: progress;
 }
 
 :root:not([data-terminal-mode])

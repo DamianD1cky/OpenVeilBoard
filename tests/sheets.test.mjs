@@ -358,6 +358,12 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
       `demo-pc-${campaignId}`,
       `demo-pc-van-helsing-classic-${campaignId}`,
       `demo-pc-van-helsing-obsidian-${campaignId}`,
+      `demo-pc-theseus-classic-${campaignId}`,
+      `demo-pc-theseus-obsidian-${campaignId}`,
+      `demo-pc-jim-classic-${campaignId}`,
+      `demo-pc-jim-obsidian-${campaignId}`,
+      `demo-pc-lakelong-classic-${campaignId}`,
+      `demo-pc-lakelong-obsidian-${campaignId}`,
       `demo-npc-${campaignId}`,
       `demo-danger-${campaignId}`,
     ],
@@ -368,7 +374,7 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
 
   repo.setPreviewRole("player");
   const playerLoaded = await repo.load();
-  assert.equal(playerLoaded.sheets.length, 5);
+  assert.equal(playerLoaded.sheets.length, 11);
   assert.ok(playerLoaded.sheets.every((s) => s.visibility !== "gm_only"));
   assert.ok(playerLoaded.sheets.every((s) => s.secretOverlay === undefined));
   await assert.rejects(
@@ -426,6 +432,49 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
   assert.equal(obsidianVh.coreData.cainIdCard.variant, "obsidian");
   assert.equal(classicVh.modules.generic_attributes.items.stress.max, 6);
 
+  const classicTheseus = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-theseus-classic-${campaignId}`,
+  );
+  const obsidianTheseus = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-theseus-obsidian-${campaignId}`,
+  );
+  assert.equal(classicTheseus.name, "忒修斯");
+  assert.equal(classicTheseus.coreData.xid, "X-1754");
+  assert.equal(classicTheseus.coreData.builtinPortraitUrl, "/portraits/theseus.webp");
+  assert.equal(classicTheseus.coreData.cainIdCard.category, "III");
+  assert.equal(classicTheseus.coreData.cainIdCard.blasphemy, "vector");
+  assert.equal(obsidianTheseus.coreData.cainIdCard.variant, "obsidian");
+  assert.equal(classicTheseus.modules.generic_attributes.items.stress.max, 6);
+
+  const classicJim = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-jim-classic-${campaignId}`,
+  );
+  const obsidianJim = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-jim-obsidian-${campaignId}`,
+  );
+  assert.equal(classicJim.name, "吉姆");
+  assert.equal(classicJim.coreData.xid, "X-0916");
+  assert.equal(classicJim.coreData.builtinPortraitUrl, "/portraits/jim.webp");
+  assert.equal(classicJim.coreData.cainIdCard.category, "III");
+  assert.equal(classicJim.coreData.cainIdCard.blasphemy, "whisper");
+  assert.equal(obsidianJim.coreData.cainIdCard.variant, "obsidian");
+  assert.equal(classicJim.modules.generic_attributes.items.stress.max, 7);
+
+  const classicLakelong = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-lakelong-classic-${campaignId}`,
+  );
+  const obsidianLakelong = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-lakelong-obsidian-${campaignId}`,
+  );
+  assert.equal(classicLakelong.name, "拉克隆");
+  assert.equal(classicLakelong.coreData.xid, "X-7777");
+  assert.equal(classicLakelong.coreData.builtinPortraitUrl, undefined);
+  assert.equal(classicLakelong.coreData.cainIdCard.category, "III");
+  assert.equal(classicLakelong.coreData.cainIdCard.blasphemy, "gate");
+  assert.equal(classicLakelong.coreData.cainIdCard.latinName, "");
+  assert.equal(obsidianLakelong.coreData.cainIdCard.variant, "obsidian");
+  assert.equal(classicLakelong.modules.generic_attributes.items.stress.max, 6);
+
   const legacyStorage = makeMemoryStorage();
   legacyStorage.setItem(
     `veilboard:demo:sheets:${campaignId}`,
@@ -464,6 +513,12 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
       `demo-crew-${campaignId}`,
       `demo-pc-van-helsing-classic-${campaignId}`,
       `demo-pc-van-helsing-obsidian-${campaignId}`,
+      `demo-pc-theseus-classic-${campaignId}`,
+      `demo-pc-theseus-obsidian-${campaignId}`,
+      `demo-pc-jim-classic-${campaignId}`,
+      `demo-pc-jim-obsidian-${campaignId}`,
+      `demo-pc-lakelong-classic-${campaignId}`,
+      `demo-pc-lakelong-obsidian-${campaignId}`,
     ],
   );
   await legacyRepo.deleteSheet(`demo-pc-van-helsing-classic-${campaignId}`);
@@ -473,6 +528,12 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
     [
       `demo-crew-${campaignId}`,
       `demo-pc-van-helsing-obsidian-${campaignId}`,
+      `demo-pc-theseus-classic-${campaignId}`,
+      `demo-pc-theseus-obsidian-${campaignId}`,
+      `demo-pc-jim-classic-${campaignId}`,
+      `demo-pc-jim-obsidian-${campaignId}`,
+      `demo-pc-lakelong-classic-${campaignId}`,
+      `demo-pc-lakelong-obsidian-${campaignId}`,
     ],
   );
 
