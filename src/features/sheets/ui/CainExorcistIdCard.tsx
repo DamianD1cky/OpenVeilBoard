@@ -917,6 +917,16 @@ export const CainExorcistIdCard = forwardRef<
             ))}
           </svg>
 
+          <div
+            className="cain-obs-blsph-vertical"
+            data-obs-blsph-vertical="true"
+            aria-hidden="true"
+          >
+            {Array.from(blasphemy.zh).map((char, index) => (
+              <span key={index}>{char}</span>
+            ))}
+          </div>
+
           <div className="cain-obs-emboss" aria-hidden="true">
             <svg viewBox="0 0 110 110">
               <g fill="none" stroke="currentColor">

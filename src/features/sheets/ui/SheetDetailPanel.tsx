@@ -33,6 +33,7 @@ import type {
 } from "../domain/types";
 import "../plugins/genericPlugin";
 import { PvcIdCard } from "./PvcIdCard";
+import { downloadIdCardPng } from "./exportIdCardImage";
 
 export interface SheetMemberOption {
   userId: string;
@@ -526,9 +527,15 @@ export function SheetDetailPanel({
   onDeleted: () => void;
   terminal?: boolean;
 }) {
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cardStageRef = useRef<HTMLDivElement>(null);
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
+  const [downloadingCard, setDownloadingCard] = useState(false);
   const [savingCore, setSavingCore] = useState(false);
   const [savingGmNotes, setSavingGmNotes] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
@@ -707,6 +714,18 @@ export function SheetDetailPanel({
     onDeleted();
   }
 
+  async function handleDownloadCard() {
+    if (downloadingCard || !cardStageRef.current) return;
+    setDownloadingCard(true);
+    try {
+      await downloadIdCardPng(cardStageRef.current, sheet);
+    } catch {
+      setLocalNotice("证件导出失败，请稍后重试。");
+    } finally {
+      setDownloadingCard(false);
+    }
+  }
+
   return (
     <div
       className={`archive-sheet-detail${terminal ? " archive-sheet-detail--terminal" : ""}`}
@@ -768,26 +787,39 @@ export function SheetDetailPanel({
 
       <div className="archive-sheet-detail-grid">
         <div className="archive-sheet-detail-card-col">
-          <PvcIdCard sheet={sheet} terminal={terminal} />
-          {canEditActive && (
-            <div className="sheet-id-actions">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="sheet-file-input"
-                onChange={(event) => void handlePortraitPick(event)}
-              />
-              <button
-                type="button"
-                className="sheet-portrait-upload-btn"
-                disabled={uploadingPortrait}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {uploadingPortrait ? "上传中…" : "更换立绘"}
-              </button>
-            </div>
-          )}
+          <div ref={cardStageRef} className="sheet-card-export-target">
+            <PvcIdCard sheet={sheet} terminal={terminal} />
+          </div>
+          <div className="sheet-id-actions">
+            {canEditActive && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="sheet-file-input"
+                  onChange={(event) => void handlePortraitPick(event)}
+                />
+                <button
+                  type="button"
+                  className="sheet-portrait-upload-btn"
+                  disabled={uploadingPortrait}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploadingPortrait ? "上传中…" : "更换立绘"}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="sheet-portrait-upload-btn sheet-card-download-btn"
+              disabled={downloadingCard}
+              aria-label={`下载${sheet.name}证件图片`}
+              onClick={() => void handleDownloadCard()}
+            >
+              {downloadingCard ? "导出中…" : "下载证件"}
+            </button>
+          </div>
 
           {effectiveRole === "gm" && !readOnly && (
             <section className="sheet-gm-controls">

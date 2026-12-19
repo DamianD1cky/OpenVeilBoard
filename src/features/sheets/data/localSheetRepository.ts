@@ -5,8 +5,7 @@ import {
 } from "../../../data/localBlobStore.ts";
 import { createDefaultGenericModules } from "../plugins/genericPluginCore.ts";
 import {
-  VAN_HELSING_PRESET_KEY,
-  buildVanHelsingDemoSheets,
+  DEMO_PRESET_SEEDS,
 } from "../domain/characterPresets.ts";
 import type {
   CreateSheetInput,
@@ -91,7 +90,7 @@ function seedDemoSheets(campaignId: string): SheetEnvelope[] {
       createdAt: now,
       updatedAt: now,
     },
-    ...buildVanHelsingDemoSheets(campaignId, now),
+    ...DEMO_PRESET_SEEDS.flatMap((seed) => seed.buildSheets(campaignId, now)),
     {
       id: `demo-npc-${campaignId}`,
       campaignId,
@@ -190,16 +189,24 @@ export function createLocalSheetRepository(
             sheets: [...parsed.sheets],
             seededPresets: [...seededPresets],
           };
-          if (!seededPresets.includes(VAN_HELSING_PRESET_KEY)) {
-            const existingIds = new Set(nextState.sheets.map((item) => item.id));
-            const missing = buildVanHelsingDemoSheets(campaignId).filter(
-              (item) => !existingIds.has(item.id),
-            );
-            nextState.sheets.push(...missing);
+          let presetsChanged = false;
+          const existingIds = new Set(nextState.sheets.map((item) => item.id));
+          for (const seed of DEMO_PRESET_SEEDS) {
+            if (nextState.seededPresets?.includes(seed.key)) continue;
+            const missing = seed
+              .buildSheets(campaignId)
+              .filter((item) => !existingIds.has(item.id));
+            for (const item of missing) {
+              existingIds.add(item.id);
+              nextState.sheets.push(item);
+            }
             nextState.seededPresets = [
-              ...seededPresets,
-              VAN_HELSING_PRESET_KEY,
+              ...(nextState.seededPresets ?? []),
+              seed.key,
             ];
+            presetsChanged = true;
+          }
+          if (presetsChanged) {
             writeState(nextState);
           }
           return nextState;
@@ -212,7 +219,7 @@ export function createLocalSheetRepository(
       schemaVersion: 1,
       ruleSystem: "generic",
       sheets: seedDemoSheets(campaignId),
-      seededPresets: [VAN_HELSING_PRESET_KEY],
+      seededPresets: DEMO_PRESET_SEEDS.map((seed) => seed.key),
     };
     writeState(seeded);
     return seeded;
