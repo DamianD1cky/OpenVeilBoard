@@ -110,6 +110,7 @@ export function createSheetStore(repository: SheetRepository) {
   let disposed = false;
   let drawerOpen = false;
   let loadTicket = 0;
+  let mutationEpoch = 0;
   let conflictCount = 0;
   let coercionCount = 0;
   let unsubscribeRepo: (() => void) | null = null;
@@ -197,9 +198,14 @@ export function createSheetStore(repository: SheetRepository) {
   async function refresh() {
     if (disposed) return;
     const ticket = ++loadTicket;
+    const startedMutationEpoch = mutationEpoch;
     try {
       const loaded = await repository.load();
       if (disposed || ticket !== loadTicket) return;
+      if (mutationEpoch !== startedMutationEpoch) {
+        void refresh();
+        return;
+      }
       const sorted = sortSheets(loaded.sheets);
       const selectedStillExists =
         state.selectedSheetId &&
@@ -266,6 +272,7 @@ export function createSheetStore(repository: SheetRepository) {
           },
           secretModules: prevSecretModules,
         });
+        mutationEpoch++;
         upsertLocalSheet({ ...current, secretOverlay });
         emit({ error: "" });
         return { ok: true as const };
@@ -317,6 +324,7 @@ export function createSheetStore(repository: SheetRepository) {
         });
         return res;
       }
+      mutationEpoch++;
       const nextConflicts = { ...state.conflictsBySheetId };
       delete nextConflicts[sheetId];
       upsertLocalSheet(res.sheet);
@@ -375,6 +383,7 @@ export function createSheetStore(repository: SheetRepository) {
         });
         return res;
       }
+      mutationEpoch++;
       const nextConflicts = { ...state.conflictsBySheetId };
       delete nextConflicts[sheetId];
       upsertLocalSheet(res.sheet);
@@ -458,6 +467,7 @@ export function createSheetStore(repository: SheetRepository) {
     async setRuleSystem(ruleSystem: SheetRuleSystemId) {
       try {
         const saved = await repository.setRuleSystem(ruleSystem);
+        mutationEpoch++;
         emit({
           ruleSystem: saved,
           error: "",
@@ -472,6 +482,7 @@ export function createSheetStore(repository: SheetRepository) {
     async createSheet(input: CreateSheetInput) {
       try {
         const sheet = await repository.createSheet(input);
+        mutationEpoch++;
         upsertLocalSheet(sheet);
         emit({ selectedSheetId: sheet.id, error: "" });
         return sheet;
@@ -486,6 +497,7 @@ export function createSheetStore(repository: SheetRepository) {
           sheetId,
           ownerUserId,
         );
+        mutationEpoch++;
         const updatedSheets = state.sheets.map((item) => {
           if (item.id === sheet.id) return sheet;
           if (clearedSheetId && item.id === clearedSheetId) {
@@ -517,6 +529,7 @@ export function createSheetStore(repository: SheetRepository) {
       if (!current) throw new Error("角色卡已不存在。");
       try {
         const { secretOverlay } = await repository.saveSecret(sheetId, input);
+        mutationEpoch++;
         upsertLocalSheet({ ...current, secretOverlay });
         emit({ error: "" });
         return secretOverlay;
@@ -539,6 +552,7 @@ export function createSheetStore(repository: SheetRepository) {
           visibility,
           promoteFields,
         );
+        mutationEpoch++;
         upsertLocalSheet({ ...sheet, secretOverlay });
         emit({ error: "" });
         return sheet;
@@ -550,6 +564,7 @@ export function createSheetStore(repository: SheetRepository) {
     async deleteSheet(sheetId: string) {
       try {
         await repository.deleteSheet(sheetId);
+        mutationEpoch++;
         removeLocalSheet(sheetId);
         emit({ error: "" });
       } catch (cause) {

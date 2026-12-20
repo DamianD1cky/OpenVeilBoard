@@ -23,7 +23,7 @@ import {
   CHARACTER_CARD_PRESETS,
   type CharacterCardPresetOption,
 } from "../domain/characterPresets";
-import type { SheetStore } from "../domain/sheetStore";
+import { sheetErrorText, type SheetStore } from "../domain/sheetStore";
 import type {
   ModulePatchOp,
   SheetEnvelope,
@@ -237,6 +237,7 @@ export function SheetCreatePopover({
     useState<SheetVisibility>("gm_only");
   const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState(false);
+  const [creatingPresetId, setCreatingPresetId] = useState<string | null>(null);
 
   async function handleCreate() {
     if (creating) return;
@@ -258,8 +259,9 @@ export function SheetCreatePopover({
       setNewName("");
       store.selectSheet(created.id);
       onCreated(created.id);
-    } catch {
-      setNotice("创建档案失败，请稍后重试。");
+    } catch (cause) {
+      const detail = sheetErrorText(cause);
+      setNotice(detail || "创建档案失败，请稍后重试。");
     } finally {
       setCreating(false);
     }
@@ -269,15 +271,18 @@ export function SheetCreatePopover({
     if (creating) return;
     setNotice("");
     setCreating(true);
+    setCreatingPresetId(preset.id);
     try {
       const created = await store.createSheet(preset.buildInput());
       setNewName("");
       store.selectSheet(created.id);
       onCreated(created.id);
-    } catch {
-      setNotice("导入预设档案失败，请稍后重试。");
+    } catch (cause) {
+      const detail = sheetErrorText(cause);
+      setNotice(detail || "导入预设档案失败，请稍后重试。");
     } finally {
       setCreating(false);
+      setCreatingPresetId(null);
     }
   }
 
@@ -308,6 +313,11 @@ export function SheetCreatePopover({
           void handleCreate();
         }}
       >
+        {notice && (
+          <p className="tray-inline-error" role="alert">
+            {notice}
+          </p>
+        )}
         <div className="tray-form-field">
           <span>档案类型</span>
           <div className="tray-pill-row" role="group" aria-label="档案类型">
@@ -349,17 +359,22 @@ export function SheetCreatePopover({
           <div className="tray-form-field">
             <span>预设导入</span>
             <div className="tray-pill-row" role="group" aria-label="预设角色卡">
-              {CHARACTER_CARD_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className="tray-chip"
-                  disabled={creating}
-                  onClick={() => void handleCreatePreset(preset)}
-                >
-                  {preset.label}
-                </button>
-              ))}
+              {CHARACTER_CARD_PRESETS.map((preset) => {
+                const busy = creatingPresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="tray-chip"
+                    aria-busy={busy || undefined}
+                    aria-pressed={busy || undefined}
+                    disabled={creating}
+                    onClick={() => void handleCreatePreset(preset)}
+                  >
+                    {busy ? `导入中：${preset.label}` : preset.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -395,11 +410,6 @@ export function SheetCreatePopover({
             }}
           />
         </label>
-        {notice && (
-          <p className="tray-inline-error" role="status">
-            {notice}
-          </p>
-        )}
         <div className="tray-overlay-footer tray-overlay-divider">
           <button
             type="submit"
@@ -487,17 +497,21 @@ export function SheetCreatePopover({
       </div>
       {newKind === "pc" && (
         <div className="sheet-popover-row" role="group" aria-label="预设角色卡">
-          {CHARACTER_CARD_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className="sheet-secondary-btn"
-              disabled={creating}
-              onClick={() => void handleCreatePreset(preset)}
-            >
-              导入：{preset.label}
-            </button>
-          ))}
+          {CHARACTER_CARD_PRESETS.map((preset) => {
+            const busy = creatingPresetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className="sheet-secondary-btn"
+                aria-busy={busy || undefined}
+                disabled={creating}
+                onClick={() => void handleCreatePreset(preset)}
+              >
+                {busy ? `导入中：${preset.label}` : `导入：${preset.label}`}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

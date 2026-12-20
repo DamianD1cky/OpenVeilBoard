@@ -137,10 +137,10 @@ export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
     preferDir: "left",
   },
   sheetCreate: {
-    left: -0.18,
-    right: 0.18,
-    top: -0.3,
-    bottom: 0.3,
+    left: -0.2,
+    right: 0.2,
+    top: -0.37,
+    bottom: 0.37,
   },
   sheetSettings: {
     left: -0.17,
