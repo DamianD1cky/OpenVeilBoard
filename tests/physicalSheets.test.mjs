@@ -442,6 +442,34 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       assert.ok(nx - hw >= -0.475, `宽卡 ${card.id} 左缘不得嵌入台面外框`);
       assert.ok(nx + hw <= 0.475, `宽卡 ${card.id} 右缘不得嵌入台面外框`);
     }
+
+    const manySheets = Array.from({ length: 12 }, (_, idx) => ({
+      id: `sheet-${idx + 1}`,
+      campaignId: "camp-pager",
+      kind: idx === 0 ? "crew" : "pc",
+      ownerUserId: null,
+      visibility: "revealed",
+      schemaVersion: 1,
+      name: `角色${idx + 1}`,
+      portraitPath: null,
+      portraitUrl: null,
+      coreData: { intro: "" },
+      modules: {},
+      version: 1,
+      createdAt: `2026-12-19T08:${String(idx).padStart(2, "0")}:00.000Z`,
+      updatedAt: `2026-12-19T08:${String(idx).padStart(2, "0")}:00.000Z`,
+    }));
+    const page2Html = renderToStaticMarkup(
+      createElement(PhysicalArchiveIdCards, {
+        sheets: manySheets,
+        loading: false,
+        error: "",
+        focusSheetId: "sheet-12",
+        onOpen: () => {},
+      }),
+    );
+    assert.match(page2Html, /角色12/, "新建或刚返回的卡片应自动定位到所在页");
+    assert.match(page2Html, /2 \/ 2/);
   } finally {
     await server.close();
   }

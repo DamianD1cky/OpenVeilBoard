@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -17,7 +18,7 @@ import type { SheetEnvelope, SheetKind } from "../domain/types";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import { useTabletopLighting } from "./tabletopLightingContext";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 
 interface CardAvoidanceOffset {
   dxPx: number;
@@ -31,6 +32,7 @@ export function PhysicalArchiveIdCards({
   loading,
   error,
   onOpen,
+  focusSheetId = null,
   avoidanceZone = null,
   avoidanceStageRect = null,
 }: {
@@ -38,16 +40,22 @@ export function PhysicalArchiveIdCards({
   loading: boolean;
   error: string;
   onOpen: (sheetId: string) => void;
+  focusSheetId?: string | null;
   avoidanceZone?: NormalizedRect | null;
   avoidanceStageRect?: IndentRect | null;
 }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SheetKind | "">("");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(() => {
+    if (!focusSheetId) return 0;
+    const idx = sheets.findIndex((sheet) => sheet.id === focusSheetId);
+    return idx >= 0 ? Math.floor(idx / PAGE_SIZE) : 0;
+  });
   const { scene } = useTabletopLighting();
   const gridRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const hadAvoidanceRef = useRef(false);
+  const lastFocusedIdRef = useRef<string | null>(focusSheetId);
   const [avoidOffsets, setAvoidOffsets] = useState<
     Record<string, CardAvoidanceOffset>
   >({});
@@ -80,6 +88,15 @@ export function PhysicalArchiveIdCards({
     (currentPage + 1) * PAGE_SIZE,
   );
   const pageIdsKey = pageItems.map((sheet) => sheet.id).join(",");
+
+  useEffect(() => {
+    if (!focusSheetId || focusSheetId === lastFocusedIdRef.current) return;
+    lastFocusedIdRef.current = focusSheetId;
+    const idx = filtered.findIndex((sheet) => sheet.id === focusSheetId);
+    if (idx >= 0) {
+      setPage(Math.floor(idx / PAGE_SIZE));
+    }
+  }, [focusSheetId, filtered]);
 
   useLayoutEffect(() => {
     if (!avoidanceZone) {

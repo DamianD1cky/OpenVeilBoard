@@ -458,15 +458,16 @@
 .archive-tabletop-ids .archive-id-bottom {
   justify-content: flex-end;
   border-top-color: var(--tray-line);
-  color: var(--tray-ink-muted);
+  color: var(--tray-ink-strong);
+  font-size: 12px;
   transition: opacity 0.24s ease;
 }
 .archive-tabletop-ids .archive-id-pager button {
   border-radius: 0;
   border: 0;
-  border-bottom: 1px solid var(--tray-line);
+  border-bottom: 1px solid var(--tray-line-strong);
   background: transparent;
-  color: var(--tray-ink);
+  color: var(--tray-ink-strong);
   padding: 2px 8px;
 }
 .archive-tabletop-ids .archive-id-pager button:hover:not(:disabled) {

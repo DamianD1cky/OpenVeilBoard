@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getIdCardIdentity, ID_CARD_KINDS } from "../domain/idCard";
 import type { SheetEnvelope, SheetKind } from "../domain/types";
 import { PvcIdCard } from "./PvcIdCard";
@@ -10,6 +10,7 @@ export function ArchiveIdCards({
   loading,
   error,
   onOpen,
+  focusSheetId = null,
   terminal = false,
   leadingAction = null,
   trailingAction = null,
@@ -18,13 +19,19 @@ export function ArchiveIdCards({
   loading: boolean;
   error: string;
   onOpen: (sheetId: string) => void;
+  focusSheetId?: string | null;
   terminal?: boolean;
   leadingAction?: ReactNode;
   trailingAction?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SheetKind | "">("");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(() => {
+    if (!focusSheetId) return 0;
+    const idx = sheets.findIndex((sheet) => sheet.id === focusSheetId);
+    return idx >= 0 ? Math.floor(idx / PAGE_SIZE) : 0;
+  });
+  const lastFocusedIdRef = useRef<string | null>(focusSheetId);
   const filtered = useMemo(
     () =>
       sheets.filter((sheet) => {
@@ -42,6 +49,15 @@ export function ArchiveIdCards({
     currentPage * PAGE_SIZE,
     (currentPage + 1) * PAGE_SIZE,
   );
+
+  useEffect(() => {
+    if (!focusSheetId || focusSheetId === lastFocusedIdRef.current) return;
+    lastFocusedIdRef.current = focusSheetId;
+    const idx = filtered.findIndex((sheet) => sheet.id === focusSheetId);
+    if (idx >= 0) {
+      setPage(Math.floor(idx / PAGE_SIZE));
+    }
+  }, [focusSheetId, filtered]);
 
   if (terminal) {
     return (

@@ -441,6 +441,7 @@ export function ArchiveDrawer({
     }));
   };
   const [selectedSheetId, setSelectedSheetId] = useState<string | null>(null);
+  const [focusSheetId, setFocusSheetId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [hasFocusedInput, setHasFocusedInput] = useState(false);
@@ -1218,6 +1219,7 @@ export function ArchiveDrawer({
     const metrics = cards.map((card) =>
       measureCardPileFlight(card, origin, 0.86),
     );
+    shouldFlyIdsRef.current = false;
     container.classList.add("is-flying");
     playSound("polaroid.shuffle", { pan: 0.2 });
     let remaining = metrics.length;
@@ -1250,7 +1252,6 @@ export function ArchiveDrawer({
               remaining -= 1;
               if (remaining <= 0) {
                 container.classList.remove("is-flying");
-                shouldFlyIdsRef.current = false;
               }
             },
           },
@@ -1994,6 +1995,7 @@ export function ArchiveDrawer({
             store={sheetStore}
             onCreated={(createdId) => {
               setCreateOpen(false);
+              setFocusSheetId(createdId);
               setSelectedSheetId(createdId);
             }}
           />
@@ -2016,9 +2018,11 @@ export function ArchiveDrawer({
             sheets={idCards}
             loading={sheetSnapshot.loading}
             error={sheetSnapshot.error}
+            focusSheetId={focusSheetId}
             onOpen={(sheetId) => {
               setSettingsOpen(false);
               setCreateOpen(false);
+              setFocusSheetId(sheetId);
               sheetStore.selectSheet(sheetId);
               setSelectedSheetId(sheetId);
             }}
@@ -2163,6 +2167,7 @@ export function ArchiveDrawer({
                 store={sheetStore}
                 onCreated={(createdId) => {
                   setCreateOpen(false);
+                  setFocusSheetId(createdId);
                   setSelectedSheetId(createdId);
                 }}
               />
@@ -2229,6 +2234,7 @@ export function ArchiveDrawer({
                 sheets={idCards}
                 loading={sheetSnapshot.loading}
                 error={sheetSnapshot.error}
+                focusSheetId={focusSheetId}
                 terminal
                 leadingAction={
                   <button
@@ -2255,6 +2261,7 @@ export function ArchiveDrawer({
                 onOpen={(sheetId) => {
                   setSettingsOpen(false);
                   setCreateOpen(false);
+                  setFocusSheetId(sheetId);
                   sheetStore.selectSheet(sheetId);
                   setSelectedSheetId(sheetId);
                 }}
@@ -2351,11 +2358,13 @@ export function ArchiveDrawer({
                       sheets={idCards}
                       loading={sheetSnapshot.loading}
                       error={sheetSnapshot.error}
+                      focusSheetId={focusSheetId}
                       avoidanceZone={activeIdMenuZone}
                       avoidanceStageRect={indentRect}
                       onOpen={(sheetId) => {
                         setSettingsOpen(false);
                         setCreateOpen(false);
+                        setFocusSheetId(sheetId);
                         sheetStore.selectSheet(sheetId);
                         setSelectedSheetId(sheetId);
                       }}
@@ -2381,6 +2390,7 @@ export function ArchiveDrawer({
                       surface="tabletop"
                       onCreated={(createdId) => {
                         setCreateOpen(false);
+                        setFocusSheetId(createdId);
                         setSelectedSheetId(createdId);
                       }}
                     />

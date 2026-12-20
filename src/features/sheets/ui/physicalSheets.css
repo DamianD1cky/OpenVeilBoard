@@ -129,6 +129,17 @@
   overflow: visible;
 }
 
+@media (max-width: 760px) {
+  :root:not([data-terminal-mode])
+    .archive-tabletop-ids
+    .phys-id-scroll.is-avoiding
+    .phys-id-grid {
+    opacity: 0.14;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+}
+
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .archive-id-card-button.phys-id-card-btn {

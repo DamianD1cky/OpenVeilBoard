@@ -192,7 +192,7 @@ export function createSupabaseSheetRepository(
     },
 
     async createSheet(input: CreateSheetInput): Promise<SheetEnvelope> {
-      const res = await rpc<{ ok: true; sheet: Record<string, unknown> }>(
+      const res = await rpc<{ ok: true; sheet?: Record<string, unknown> }>(
         "create_campaign_sheet",
         {
           p_campaign_id: campaignId,
@@ -205,6 +205,9 @@ export function createSupabaseSheetRepository(
           p_secret_modules: input.secretModules ?? {},
         },
       );
+      if (!res?.sheet || typeof res.sheet !== "object") {
+        throw new Error("创建角色卡未返回有效数据，请稍后重试。");
+      }
       return hydrateOne(res.sheet);
     },
 

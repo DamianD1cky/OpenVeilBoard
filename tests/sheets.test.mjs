@@ -815,3 +815,117 @@ test("computeAvoidanceOffsets handles multiple simultaneous exclusion zones in [
     `expected right-zone card to slide left of drawer, got x=${movedRightX}`,
   );
 });
+
+test("sheetStore: stale in-flight refresh does not wipe a newly created preset sheet", async () => {
+  const baseSheet = {
+    id: "sheet-existing",
+    campaignId: "camp-race",
+    kind: "crew",
+    ownerUserId: null,
+    visibility: "revealed",
+    schemaVersion: 1,
+    name: "团队档案",
+    portraitPath: null,
+    portraitUrl: null,
+    coreData: { intro: "" },
+    modules: {},
+    version: 1,
+    createdAt: "2026-12-18T00:00:00.000Z",
+    updatedAt: "2026-12-18T00:00:00.000Z",
+  };
+  const createdSheet = {
+    id: "sheet-lakelong",
+    campaignId: "camp-race",
+    kind: "pc",
+    ownerUserId: null,
+    visibility: "revealed",
+    schemaVersion: 1,
+    name: "拉克隆",
+    portraitPath: null,
+    portraitUrl: null,
+    coreData: { intro: "", xid: "X-7777" },
+    modules: {},
+    version: 1,
+    createdAt: "2026-12-19T08:57:21.000Z",
+    updatedAt: "2026-12-19T08:57:21.000Z",
+  };
+
+  let loadCalls = 0;
+  let resolveFirstLoad;
+  const repo = {
+    isDemo: false,
+    async load() {
+      loadCalls += 1;
+      if (loadCalls === 1) {
+        return await new Promise((resolve) => {
+          resolveFirstLoad = resolve;
+        });
+      }
+      return { ruleSystem: "generic", sheets: [baseSheet, createdSheet] };
+    },
+    async createSheet() {
+      return createdSheet;
+    },
+    async assignOwner() {
+      throw new Error("not used");
+    },
+    async saveCore() {
+      throw new Error("not used");
+    },
+    async patchModule() {
+      throw new Error("not used");
+    },
+    async saveSecret() {
+      throw new Error("not used");
+    },
+    async revealSheet() {
+      throw new Error("not used");
+    },
+    async deleteSheet() {
+      throw new Error("not used");
+    },
+    async setRuleSystem(ruleSystem) {
+      return ruleSystem;
+    },
+    async uploadPortrait() {
+      throw new Error("not used");
+    },
+    async removePortrait() {},
+    subscribe() {
+      return () => {};
+    },
+    getDiagnostics() {
+      return {};
+    },
+  };
+
+  const store = createSheetStore(repo);
+  const firstRefresh = store.refresh();
+
+  const created = await store.createSheet({
+    kind: "pc",
+    name: "拉克隆",
+    visibility: "revealed",
+    coreData: { intro: "", xid: "X-7777" },
+    modules: {},
+  });
+  assert.equal(created.id, "sheet-lakelong");
+  assert.equal(store.getSnapshot().selectedSheetId, "sheet-lakelong");
+  assert.equal(
+    store.getSnapshot().sheets.some((s) => s.id === "sheet-lakelong"),
+    true,
+  );
+
+  resolveFirstLoad({ ruleSystem: "generic", sheets: [baseSheet] });
+  await firstRefresh;
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(loadCalls, 2);
+  assert.equal(store.getSnapshot().selectedSheetId, "sheet-lakelong");
+  assert.equal(
+    store.getSnapshot().sheets.some((s) => s.id === "sheet-lakelong"),
+    true,
+  );
+  assert.equal(store.getSnapshot().sheets.length, 2);
+  store.dispose();
+});
