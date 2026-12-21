@@ -110,6 +110,7 @@ interface TerminalDesktopProps {
   roomMenuOpen: boolean;
   accountOpen: boolean;
   activeModal: boolean;
+  noteScale?: number;
   cadMapOpen?: boolean;
   blueprintStore?: BlueprintStore;
   members?: Member[];
@@ -201,6 +202,7 @@ export function TerminalDesktop({
   roomMenuOpen,
   accountOpen,
   activeModal,
+  noteScale = 1,
   cadMapOpen = false,
   blueprintStore,
   members = [],
@@ -594,10 +596,11 @@ export function TerminalDesktop({
             : note.cardStyle === "polaroid"
               ? 196
               : 136;
-      const py = (p.y + 0.5) * viewportSize.height - cardH / 2 + 12;
+      const scaledH = cardH * noteScale;
+      const py = (p.y + 0.5) * viewportSize.height - scaledH / 2 + 12 * noteScale;
       return { x: px, y: py };
     },
-    [getNoteCoord, viewportSize, collapsedIds, cardHeights],
+    [getNoteCoord, viewportSize, collapsedIds, cardHeights, noteScale],
   );
 
   const handleCardPointerDown = (e: ReactPointerEvent, note: Note) => {
@@ -1464,6 +1467,7 @@ export function TerminalDesktop({
               className="term-os-world"
               style={{
                 transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                ["--term-note-scale" as string]: String(noteScale),
               }}
             >
               {/* Glowing Vector Data Link Layer */}

@@ -60,6 +60,7 @@ export function FallbackBoard2D({
   disabled,
   avoidZone = null,
   archiveOpen = false,
+  noteScale = 1,
 }: {
   notes: Note[];
   edges: NoteEdge[];
@@ -70,6 +71,7 @@ export function FallbackBoard2D({
   disabled: boolean;
   avoidZone?: NormalizedRect | readonly NormalizedRect[] | null;
   archiveOpen?: boolean;
+  noteScale?: number;
 }) {
   const table = useRef<HTMLDivElement>(null);
   const [moving, setMoving] = useState<{
@@ -89,9 +91,9 @@ export function FallbackBoard2D({
   } | null>(null);
   const paperSize = (note: Note) => {
     const base =
-      innerWidth <= 700
+      (innerWidth <= 700
         ? innerWidth * 0.3
-        : Math.max(100, Math.min(190, innerWidth * 0.14));
+        : Math.max(100, Math.min(190, innerWidth * 0.14))) * noteScale;
     const width =
       note.cardStyle === "polaroid"
         ? base * 0.76
@@ -157,7 +159,7 @@ export function FallbackBoard2D({
       }),
       avoidZone,
     );
-  }, [notes, avoidZone]);
+  }, [notes, avoidZone, noteScale]);
   const point = (note: Note) => {
     const p = moving?.id === note.id ? moving : note,
       b = bounds(note),
@@ -341,7 +343,7 @@ export function FallbackBoard2D({
               style={{
                 left: `${(p.x + 0.5) * 100}%`,
                 top: `${(p.y + 0.5) * 100}%`,
-                transform: `translate(-50%, -50%) rotate(${note.rotation + p.yaw}deg)`,
+                transform: `translate(-50%, -50%) rotate(${note.rotation + p.yaw}deg) scale(${noteScale})`,
                 zIndex: note.layer,
                 backgroundColor: /^#[\da-f]{6}$/i.test(note.color)
                   ? note.color

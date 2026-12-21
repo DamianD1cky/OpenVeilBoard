@@ -1357,3 +1357,27 @@ test("物理与终端证件编辑页均提供 CAT I-VII 能级按钮组，支持
   assert.match(cainCss, /\.phys-cain-cat-grid\s*\{[^}]*repeat\(7,/);
   assert.match(cainCss, /\.phys-cain-cat-btn\s*\{/);
 });
+
+test("CAIN 黑卡能级徽章下移至中下方空位并放大，保持原有黑白配色", () => {
+  const cardCss = readFileSync(
+    new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
+    "utf8",
+  );
+  const cardTsx = readFileSync(
+    new URL("../src/features/sheets/ui/CainExorcistIdCard.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    cardCss,
+    /\.cain-obs-cat-badge\s*\{[^}]*position:\s*absolute;[^}]*left:\s*54\.4%;[^}]*bottom:\s*6\.2%;/s,
+  );
+  assert.match(
+    cardCss,
+    /\.cain-obs-cat-tri\s*\{[^}]*width:\s*12\.6cqw;[^}]*height:\s*11\.05cqw;/s,
+  );
+  assert.match(
+    cardCss,
+    /\.cain-obs-top-right\s*\{[^}]*justify-content:\s*flex-end;/s,
+  );
+  assert.match(cardTsx, /fill="rgba\(10, 12, 17, 0\.86\)"\s*\n\s*stroke="#ffffff"/);
+});

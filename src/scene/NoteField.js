@@ -9,6 +9,11 @@ import { settlePosition, findFreePosition } from "../domain/geometry.js";
 import { computeAvoidanceOffsets } from "../domain/avoidance.ts";
 import { cardAspect } from "../features/polaroids/noteTexture.js";
 import { playSound, panForClientX } from "../features/audio/audioEngine.js";
+import {
+  DEFAULT_NOTE_SCALE,
+  loadLastNoteScale,
+  normalizeNoteScale,
+} from "./noteScalePrefs.js";
 
 const FALLBACK_NOTE_PILE_POSES = [
   { dx: -0.05, dz: 0.025, rotDeg: -14.2 },
@@ -52,6 +57,7 @@ export class NoteField {
     this.hitPoint = new Vector3();
     this.pointer = new Vector2();
     this.enabled = false;
+    this.noteScale = normalizeNoteScale(loadLastNoteScale());
     this.avoidZone = null;
     this.diceHovered = false;
     this.linkStartId = null;
@@ -115,9 +121,22 @@ export class NoteField {
       }
     });
   }
-  cardWidth() {
+  baseCardWidth() {
     const { layout } = this.ctx.counter.get();
     return Math.min(0.94, layout.indentWidth * 0.3, layout.indentHeight * 0.3);
+  }
+  cardWidth() {
+    return this.baseCardWidth() * (this.noteScale || DEFAULT_NOTE_SCALE);
+  }
+  setNoteScale(scale) {
+    const next = normalizeNoteScale(scale);
+    if (Math.abs(next - this.noteScale) < 0.001) return;
+    this.noteScale = next;
+    for (const card of this.cards.values()) {
+      card.update(card.note, this.cardWidthFor(card.note));
+    }
+    if (this.avoidZone) this.applyAvoidance(false);
+    this.ctx.app?.invalidate?.();
   }
   cardWidthFor(styleOrNote) {
     const base = this.cardWidth();
@@ -409,7 +428,7 @@ export class NoteField {
     const maxRowW = (availH / rows) * 0.84 * minAspect;
     const width = Math.max(
       0.16,
-      Math.min(this.cardWidth() * 0.88, maxColW, maxRowW),
+      Math.min(this.baseCardWidth() * 0.88, maxColW, maxRowW),
     );
     return {
       layout,

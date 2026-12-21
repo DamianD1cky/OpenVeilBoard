@@ -831,6 +831,9 @@ export class CounterScene {
     const changed = this.field?.setAvoidanceZone(zones);
     if (changed !== false) this.app.invalidate();
   }
+  setNoteScale(scale) {
+    this.field?.setNoteScale?.(scale);
+  }
   setSurfaceMenu(config) {
     this.surfaceMenu?.setConfig(config);
     ensureWenKaiLoaded(

@@ -3773,6 +3773,46 @@ body:has(.note-lightbox-overlay) .corner-bar,
   color: var(--tray-ink-muted);
   text-shadow: var(--tray-halo);
 }
+.surface-note-scale-row {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--tray-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.surface-note-scale-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.surface-note-scale-head span {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-muted);
+  text-shadow: var(--tray-halo);
+}
+.surface-note-scale-head em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--tray-ink-subtle, var(--tray-ink-muted));
+  text-shadow: var(--tray-halo);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.surface-note-scale-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.surface-note-scale-presets .tray-chip {
+  padding: 5px 4px;
+  text-align: center;
+  white-space: nowrap;
+}
 
 /* Two-tab header inside TrayOverlay */
 .tray-tabs {
@@ -7366,7 +7406,7 @@ body:has(.note-lightbox-overlay) .corner-bar,
 /* Electronic File Windows */
 .term-os-file {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(var(--term-note-scale, 1));
   width: clamp(182px, 16vw, 238px);
   background: var(--term-bg, #030a05);
   border: 1.5px solid var(--term-ink, #3dff7f);
