@@ -20,12 +20,24 @@ import {
   type PcCardStyleKey,
 } from "../domain/cardStyle";
 import {
+  CAIN_CATEGORIES,
+  extractSavedCainIdCard,
+  getCainCategoryTitle,
+  mergeCainIdCardIntoCoreData,
+  type CainIdCardDraft,
+} from "../domain/cainIdCard";
+import {
   CHARACTER_CARD_PRESETS,
   type CharacterCardPresetOption,
 } from "../domain/characterPresets";
+import {
+  buildPhysicalPreviewSheet,
+  hasCoreDraftChanges,
+} from "../domain/physicalPreview";
 import { sheetErrorText, type SheetStore } from "../domain/sheetStore";
 import type {
   ModulePatchOp,
+  SheetCoreData,
   SheetEnvelope,
   SheetRole,
   SheetRuleSystemId,
@@ -559,6 +571,9 @@ export function SheetDetailPanel({
   const [draftSubtitle, setDraftSubtitle] = useState(initialFields.subtitle);
   const [draftThreatTag, setDraftThreatTag] = useState(initialFields.threatTag);
   const [draftIntro, setDraftIntro] = useState(initialFields.intro);
+  const [draftCain, setDraftCain] = useState<CainIdCardDraft>(() =>
+    extractSavedCainIdCard(sheet),
+  );
   const [draftGmNotes, setDraftGmNotes] = useState(initialFields.gmNotes);
 
   useEffect(() => {
@@ -567,6 +582,7 @@ export function SheetDetailPanel({
     setDraftSubtitle(fields.subtitle);
     setDraftThreatTag(fields.threatTag);
     setDraftIntro(fields.intro);
+    setDraftCain(extractSavedCainIdCard(sheet));
     setDraftGmNotes(fields.gmNotes);
   }, [
     sheet.id,
@@ -600,6 +616,39 @@ export function SheetDetailPanel({
   const activeConflict = snapshot.conflictsBySheetId[sheet.id];
   const activeCoercion = snapshot.coercionWarningsBySheetId[sheet.id];
 
+  const draftCore = useMemo(
+    () => ({
+      name: draftName,
+      subtitle: draftSubtitle,
+      threatTag: draftThreatTag,
+      intro: draftIntro,
+      ...(sheet.kind === "pc" && draftCain.enabled
+        ? { cainIdCard: draftCain }
+        : {}),
+    }),
+    [
+      draftName,
+      draftSubtitle,
+      draftThreatTag,
+      draftIntro,
+      sheet.kind,
+      draftCain,
+    ],
+  );
+
+  const coreDirty = useMemo(
+    () => (canEditActive ? hasCoreDraftChanges(sheet, draftCore) : false),
+    [canEditActive, sheet, draftCore],
+  );
+
+  const previewSheet = useMemo(
+    () =>
+      canEditActive && coreDirty
+        ? buildPhysicalPreviewSheet(sheet, draftCore)
+        : sheet,
+    [canEditActive, coreDirty, sheet, draftCore],
+  );
+
   async function handleSaveCore() {
     if (!canEditActive || savingCore) return;
     const trimmed = draftName.trim();
@@ -610,25 +659,31 @@ export function SheetDetailPanel({
     setSavingCore(true);
     setLocalNotice("");
     try {
-      const coreData: Record<string, unknown> = {
-        ...sheet.coreData,
+      const sourceCoreData = (
+        activeIsSecretMode
+          ? { ...(sheet.secretOverlay?.secretCore ?? {}) }
+          : { ...sheet.coreData }
+      ) as SheetCoreData;
+      const baseCoreData: SheetCoreData = {
+        ...sourceCoreData,
         intro: draftIntro,
         subtitle: draftSubtitle.trim(),
+        ...(sheet.kind === "danger" || draftThreatTag.trim()
+          ? { threatTag: draftThreatTag.trim() }
+          : {}),
       };
-      if (sheet.kind === "danger" || draftThreatTag.trim()) {
-        coreData.threatTag = draftThreatTag.trim();
-      }
+      const coreData = mergeCainIdCardIntoCoreData(
+        baseCoreData,
+        sheet.kind,
+        sheet.kind === "pc" && draftCain.enabled ? draftCain : undefined,
+      );
       const portraitPath = activeIsSecretMode
         ? (sheet.secretOverlay?.secretPortraitPath ?? null)
         : sheet.portraitPath;
       await store.saveCore(sheet.id, {
         name: trimmed,
         portraitPath,
-        coreData: coreData as {
-          intro: string;
-          subtitle?: string;
-          threatTag?: string;
-        },
+        coreData,
         expectedVersion: sheet.version,
       });
     } catch {
@@ -732,7 +787,7 @@ export function SheetDetailPanel({
     if (downloadingCard || !cardStageRef.current) return;
     setDownloadingCard(true);
     try {
-      await downloadIdCardPng(cardStageRef.current, sheet);
+      await downloadIdCardPng(cardStageRef.current, previewSheet);
     } catch {
       setLocalNotice("证件导出失败，请稍后重试。");
     } finally {
@@ -802,7 +857,7 @@ export function SheetDetailPanel({
       <div className="archive-sheet-detail-grid">
         <div className="archive-sheet-detail-card-col">
           <div ref={cardStageRef} className="sheet-card-export-target">
-            <PvcIdCard sheet={sheet} terminal={terminal} />
+            <PvcIdCard sheet={previewSheet} terminal={terminal} />
           </div>
           <div className="sheet-id-actions">
             {canEditActive && (
@@ -947,6 +1002,42 @@ export function SheetDetailPanel({
                     onChange={(event) => setDraftIntro(event.target.value)}
                   />
                 </label>
+                {sheet.kind === "pc" && draftCain.enabled && (
+                  <div className="sheet-field">
+                    <span>
+                      能级（CAT {draftCain.category} ·{" "}
+                      {getCainCategoryTitle(draftCain.category)}）
+                    </span>
+                    <div
+                      className="sheet-seg-row"
+                      role="group"
+                      aria-label="CAT 能级"
+                    >
+                      {CAIN_CATEGORIES.map((category) => {
+                        const active = draftCain.category === category;
+                        const title = getCainCategoryTitle(category);
+                        return (
+                          <button
+                            key={category}
+                            type="button"
+                            className={`sheet-seg-btn${active ? " is-active" : ""}`}
+                            aria-pressed={active}
+                            aria-label={`能级 CAT ${category} ${title}`}
+                            title={`CAT ${category} · ${title}`}
+                            onClick={() =>
+                              setDraftCain((prev) => ({
+                                ...prev,
+                                category,
+                              }))
+                            }
+                          >
+                            {category}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div className="sheet-core-actions">
                   <button
                     type="button"

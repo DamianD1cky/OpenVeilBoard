@@ -17,7 +17,6 @@ import {
   getCainBlasphemy,
   getCainCategoryTitle,
   mergeCainIdCardIntoCoreData,
-  type CainCategory,
   type CainIdCardDraft,
 } from "../domain/cainIdCard";
 import {
@@ -806,28 +805,45 @@ export function PhysicalSheetDetailPanel({
                                 />
                               </label>
                             )}
-                            <label className="sheet-field phys-ruled-field">
-                              <span>能级</span>
-                              <select
+                            <div className="sheet-field phys-ruled-field phys-cain-cat-field">
+                              <div className="phys-cain-cat-head">
+                                <span>能级</span>
+                                <em>
+                                  CAT {draftCain.category} ·{" "}
+                                  {getCainCategoryTitle(draftCain.category)}
+                                </em>
+                              </div>
+                              <div
+                                className="phys-cain-cat-grid"
+                                role="group"
                                 aria-label="CAT 能级"
-                                value={draftCain.category}
-                                onChange={(event) => {
-                                  const nextCategory = event.target
-                                    .value as CainCategory;
-                                  setDraftCain((prev) => ({
-                                    ...prev,
-                                    category: nextCategory,
-                                  }));
-                                  setJustSavedCore(false);
-                                }}
                               >
-                                {CAIN_CATEGORIES.map((category) => (
-                                  <option key={category} value={category}>
-                                    CAT {category} · {getCainCategoryTitle(category)}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
+                                {CAIN_CATEGORIES.map((category) => {
+                                  const active =
+                                    draftCain.category === category;
+                                  const title = getCainCategoryTitle(category);
+                                  return (
+                                    <button
+                                      key={category}
+                                      type="button"
+                                      className={`phys-cain-cat-btn${active ? " is-active" : ""}`}
+                                      aria-pressed={active}
+                                      aria-label={`能级 CAT ${category} ${title}`}
+                                      title={`CAT ${category} · ${title}`}
+                                      onClick={() => {
+                                        setDraftCain((prev) => ({
+                                          ...prev,
+                                          category,
+                                        }));
+                                        setJustSavedCore(false);
+                                      }}
+                                    >
+                                      {category}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           </div>
 
                           <div className="phys-cain-blsph-picker">
