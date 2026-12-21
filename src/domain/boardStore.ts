@@ -3,6 +3,10 @@ import {
   defaultRoomMusic,
   normalizeRoomMusic,
 } from "../features/audio/roomMusic.ts";
+import {
+  DEFAULT_NOTE_SCALE,
+  normalizeNoteScale,
+} from "../scene/noteScalePrefs.js";
 import type {
   CardStyle,
   BoardRepository,
@@ -28,6 +32,7 @@ export function createBoardStore(
     clock: defaultCampaignClock(),
     music: defaultRoomMusic(),
     members: [],
+    noteScale: DEFAULT_NOTE_SCALE,
     roll: null,
     loading: true,
     error: "",
@@ -74,6 +79,7 @@ export function createBoardStore(
       emit({
         ...next,
         music: normalizeRoomMusic(next.music),
+        noteScale: normalizeNoteScale(next.noteScale),
         notes,
         edges,
         loading: false,
@@ -284,6 +290,15 @@ export function createBoardStore(
           emit({ surfaceMode });
         }
       },
+      onNoteScaleChange(noteScale) {
+        const normalized = normalizeNoteScale(noteScale);
+        if (
+          Math.abs((state.noteScale ?? DEFAULT_NOTE_SCALE) - normalized) >=
+          0.001
+        ) {
+          emit({ noteScale: normalized });
+        }
+      },
       onNoteUpsert(note) {
         const exists = state.notes.some((entry) => entry.id === note.id);
         const nextNotes = exists
@@ -374,6 +389,29 @@ export function createBoardStore(
         throw cause;
       }
     },
+    async setNoteScale(scale: number) {
+      const callerRole =
+        state.members.find((m) => m.userId === actor.id)?.role ?? actor.role;
+      if (callerRole !== "gm") {
+        const err = new Error("CAMPAIGN_ROLE_REQUIRED");
+        emit({ error: errorText(err) });
+        throw err;
+      }
+      const normalized = normalizeNoteScale(scale);
+      const previous = normalizeNoteScale(state.noteScale);
+      emit({ noteScale: normalized, error: "" });
+      try {
+        const saved = repository.setNoteScale
+          ? normalizeNoteScale(await repository.setNoteScale(normalized))
+          : normalized;
+        savedVersion++;
+        emit({ noteScale: saved, error: "" });
+        return saved;
+      } catch (cause) {
+        emit({ noteScale: previous, error: errorText(cause) });
+        throw cause;
+      }
+    },
     async roll(notation: string, label = "") {
       const roll = await repository.roll(notation, label);
       emit({ roll });
@@ -398,6 +436,8 @@ export function errorText(cause: unknown) {
     return "你没有修改这项内容的权限。";
   if (/INVALID_SURFACE_MODE/.test(text))
     return "无效的房间台面模式。";
+  if (/INVALID_NOTE_SCALE/.test(text))
+    return "无效的台面便签缩放比例。";
   if (/notes_card_style_check/.test(text))
     return "远端数据库尚未执行证件卡样式迁移（20261130000000_notes_id_card_style.sql）。";
   return text;

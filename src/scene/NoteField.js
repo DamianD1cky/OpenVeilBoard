@@ -11,7 +11,6 @@ import { cardAspect } from "../features/polaroids/noteTexture.js";
 import { playSound, panForClientX } from "../features/audio/audioEngine.js";
 import {
   DEFAULT_NOTE_SCALE,
-  loadLastNoteScale,
   normalizeNoteScale,
 } from "./noteScalePrefs.js";
 
@@ -57,7 +56,7 @@ export class NoteField {
     this.hitPoint = new Vector3();
     this.pointer = new Vector2();
     this.enabled = false;
-    this.noteScale = normalizeNoteScale(loadLastNoteScale());
+    this.noteScale = DEFAULT_NOTE_SCALE;
     this.avoidZone = null;
     this.diceHovered = false;
     this.linkStartId = null;
