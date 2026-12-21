@@ -841,39 +841,40 @@ export const CainExorcistIdCard = forwardRef<
           </header>
 
           <div className="cain-obs-top-right">
-            <div
-              className="cain-obs-cat-badge"
-              aria-label={`能级 CAT ${cain.category} ${categoryTitle}`}
-            >
-              <svg
-                className="cain-obs-cat-tri"
-                viewBox="0 0 64 56"
-                aria-hidden="true"
-              >
-                <polygon
-                  points="32,4 60,52 4,52"
-                  fill="rgba(10, 12, 17, 0.86)"
-                  stroke="#ffffff"
-                  strokeWidth="3.4"
-                  strokeLinejoin="miter"
-                />
-                <text
-                  x="32"
-                  y="43"
-                  textAnchor="middle"
-                  fill="#ffffff"
-                  fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
-                  fontWeight="700"
-                  fontSize={OBSIDIAN_CAT_ROMAN_FONT_SIZE[cain.category] ?? 16}
-                >
-                  {cain.category}
-                </text>
-              </svg>
-              <span className="cain-obs-cat-rank">{categoryTitle}</span>
-            </div>
             <b className="cain-obs-castle">
               <i>c</i> CASTLE
             </b>
+          </div>
+
+          <div
+            className="cain-obs-cat-badge"
+            aria-label={`能级 CAT ${cain.category} ${categoryTitle}`}
+          >
+            <svg
+              className="cain-obs-cat-tri"
+              viewBox="0 0 64 56"
+              aria-hidden="true"
+            >
+              <polygon
+                points="32,4 60,52 4,52"
+                fill="rgba(10, 12, 17, 0.86)"
+                stroke="#ffffff"
+                strokeWidth="3.4"
+                strokeLinejoin="miter"
+              />
+              <text
+                x="32"
+                y="43"
+                textAnchor="middle"
+                fill="#ffffff"
+                fontFamily="'CAIN Display','Noto Serif Display','Times New Roman',serif"
+                fontWeight="700"
+                fontSize={OBSIDIAN_CAT_ROMAN_FONT_SIZE[cain.category] ?? 16}
+              >
+                {cain.category}
+              </text>
+            </svg>
+            <span className="cain-obs-cat-rank">{categoryTitle}</span>
           </div>
 
           <div className="cain-obs-accent-bar" aria-hidden="true" />

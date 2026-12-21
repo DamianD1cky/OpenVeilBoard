@@ -84,6 +84,10 @@ import {
   loadSavedLighting,
   saveLighting,
 } from "../scene/lightingPresets.js";
+import {
+  loadSavedNoteScale,
+  saveNoteScale,
+} from "../scene/noteScalePrefs.js";
 import { boardPlacement } from "./boardPlacement";
 import {
   getBoardRoute,
@@ -239,6 +243,9 @@ function BoardInner({
   const [lighting, setLighting] = useState<LightingState>(
     () => loadSavedLighting(room.campaignId) as LightingState,
   );
+  const [noteScale, setNoteScale] = useState<number>(() =>
+    loadSavedNoteScale(room.campaignId),
+  );
   const lightingImmediateRef = useRef(true);
   const prevCampaignIdRef = useRef(room.campaignId);
   const prevSurfaceModeRef = useRef<RoomSurfaceMode>(effectiveSurfaceMode);
@@ -248,6 +255,7 @@ function BoardInner({
     );
     lightingImmediateRef.current = true;
     setLighting(loadSavedLighting(room.campaignId) as LightingState);
+    setNoteScale(loadSavedNoteScale(room.campaignId));
   }, [room.campaignId]);
   useEffect(() => {
     const campaignChanged = prevCampaignIdRef.current !== room.campaignId;
@@ -280,6 +288,9 @@ function BoardInner({
     lightingImmediateRef.current = false;
     scene?.setLighting?.(lighting, { immediate });
   }, [scene, lighting]);
+  useEffect(() => {
+    scene?.setNoteScale?.(noteScale);
+  }, [scene, noteScale]);
   const [indentRect, setIndentRect] = useState<IndentRect | null>(null);
   const [terminalViewportRect, setTerminalViewportRect] =
     useState<IndentRect | null>(null);
@@ -1864,6 +1875,7 @@ function BoardInner({
           roomMenuOpen={roomMenu}
           accountOpen={accountOpen}
           activeModal={activeModal}
+          noteScale={noteScale}
           cadMapOpen={cadMapOpen}
           blueprintStore={blueprintStore}
           members={state.members}
@@ -1906,6 +1918,7 @@ function BoardInner({
           disabled={activeModal}
           avoidZone={activeAvoidZones}
           archiveOpen={isArchiveView}
+          noteScale={noteScale}
         />
       )}
       {shellKind === "counter3d" && (
@@ -2429,6 +2442,7 @@ function BoardInner({
           campaignId={room.campaignId}
           theme={surfaceTheme}
           lighting={lighting}
+          noteScale={noteScale}
           initialTab={surfaceTab}
           onTabChange={setSurfaceTab}
           indentRect={activeIndentRect}
@@ -2451,6 +2465,10 @@ function BoardInner({
             lightingImmediateRef.current = immediate;
             setLighting(next);
             saveLighting(room.campaignId, next);
+          }}
+          onChangeNoteScale={(next) => {
+            const saved = saveNoteScale(room.campaignId, next);
+            setNoteScale(saved);
           }}
           onClose={() => setOverlay(null)}
         />

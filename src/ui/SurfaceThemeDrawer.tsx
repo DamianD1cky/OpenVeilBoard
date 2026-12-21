@@ -27,6 +27,12 @@ import {
   PHYSICAL_CLOCK_PRESETS,
   normalizePhysicalOverridePreset,
 } from "../scene/physicalClockFx";
+import {
+  DEFAULT_NOTE_SCALE,
+  NOTE_SCALE_PRESETS,
+  matchNoteScalePreset,
+  normalizeNoteScale,
+} from "../scene/noteScalePrefs.js";
 import type {
   GoboPattern,
   LightingState,
@@ -180,10 +186,12 @@ export function SurfaceThemeDrawer({
   campaignId,
   theme,
   lighting,
+  noteScale = DEFAULT_NOTE_SCALE,
   initialTab = "surface",
   onTabChange,
   onChange,
   onChangeLighting,
+  onChangeNoteScale,
   onClose,
   indentRect = null,
   exiting = false,
@@ -194,10 +202,12 @@ export function SurfaceThemeDrawer({
   campaignId?: string;
   theme: SurfaceTheme;
   lighting: LightingState;
+  noteScale?: number;
   initialTab?: SurfaceDrawerTab;
   onTabChange?: (next: SurfaceDrawerTab) => void;
   onChange: (next: SurfaceTheme) => void;
   onChangeLighting: (next: LightingState, immediate?: boolean) => void;
+  onChangeNoteScale?: (next: number) => void;
   onClose: () => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
@@ -340,6 +350,8 @@ export function SurfaceThemeDrawer({
   const activePhysicalCrisisPreset = normalizePhysicalOverridePreset(
     crtPrefs.physicalPreset,
   );
+  const normalizedNoteScale = normalizeNoteScale(noteScale);
+  const activeNoteScalePreset = matchNoteScalePreset(normalizedNoteScale);
 
   const headerTabs = isTerminalShell ? undefined : (
     <div className="tray-tabs" role="tablist" aria-label="台面与光影">
@@ -532,6 +544,39 @@ export function SurfaceThemeDrawer({
               </select>
             </label>
           </div>
+
+          {onChangeNoteScale && (
+            <div className="surface-note-scale-row">
+              <div className="surface-note-scale-head">
+                <span>便签缩放</span>
+                <em>
+                  {Math.round(normalizedNoteScale * 100)}%
+                  {activeNoteScalePreset ? ` · ${activeNoteScalePreset.hint}` : ""}
+                </em>
+              </div>
+              <div
+                className="surface-note-scale-presets"
+                role="group"
+                aria-label="台面便签缩放"
+              >
+                {NOTE_SCALE_PRESETS.map((preset) => {
+                  const active = activeNoteScalePreset?.id === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className="tray-chip"
+                      aria-pressed={active}
+                      title={preset.hint}
+                      onClick={() => onChangeNoteScale(preset.scale)}
+                    >
+                      {preset.label} {Math.round(preset.scale * 100)}%
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {isTerminalShell && (
             <div className="crt-prefs-row" role="group" aria-label="终端界面显示">
