@@ -98,6 +98,7 @@ export interface BoardSubscribeHooks {
   onMemberEvent?: (member: BoardMemberRealtimeEvent) => void;
   onRuleSystemChange?: (ruleSystem: RuleSystemId) => void;
   onSurfaceModeChange?: (surfaceMode: RoomSurfaceMode) => void;
+  onNoteScaleChange?: (noteScale: number) => void;
   onNoteUpsert?: (note: Note) => void;
 }
 export interface BoardSnapshot {
@@ -108,6 +109,7 @@ export interface BoardSnapshot {
   members: Member[];
   ruleSystem?: RuleSystemId;
   surfaceMode?: RoomSurfaceMode;
+  noteScale?: number;
   roll: DiceRoll | null;
   loading: boolean;
   error: string;
@@ -140,6 +142,7 @@ export interface BoardRepository {
   saveClock(clock: CampaignClockConfig): Promise<CampaignClockConfig>;
   saveMusic?(music: RoomMusicConfig): Promise<RoomMusicConfig>;
   setSurfaceMode?(mode: RoomSurfaceMode): Promise<RoomSurfaceMode>;
+  setNoteScale?(scale: number): Promise<number>;
   uploadAudio?(file: File): Promise<{ path: string; url: string; mimeType: string; sizeBytes: number }>;
   removeAudio?(path: string): Promise<void>;
   roll(notation: string, label: string): Promise<DiceRoll>;

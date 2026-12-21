@@ -28,6 +28,7 @@ import {
 } from "../features/audio/roomMusic";
 import { validateDiceNotation } from "../features/dice/engine";
 import { legacyToNormalized } from "../domain/geometry.js";
+import { normalizeNoteScale } from "../scene/noteScalePrefs.js";
 export function createSupabaseRepository(campaignId: string): BoardRepository {
   const client = requireSupabase();
   const sharedMediaCache = getSharedMediaCache();
@@ -449,6 +450,7 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         music: hydratedMusic,
         surfaceMode:
           data.surfaceMode === "terminal" ? "terminal" : "physical",
+        noteScale: normalizeNoteScale(data.noteScale),
         members: (data.members ?? []).map((m: any) => ({
           userId: m.user_id,
           name: m.character_name,
@@ -462,6 +464,14 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
         p_surface_mode: mode,
       });
       return saved === "terminal" ? "terminal" : "physical";
+    },
+    async setNoteScale(scale: number) {
+      const normalized = normalizeNoteScale(scale);
+      const saved = await rpc<number | string>("set_campaign_note_scale", {
+        p_campaign_id: campaignId,
+        p_note_scale: normalized,
+      });
+      return normalizeNoteScale(saved);
     },
     async create(note) {
       if (!supportsExtendedFields) {
@@ -729,6 +739,10 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
           if (rawSurface === "physical" || rawSurface === "terminal") {
             hooks?.onSurfaceModeChange?.(rawSurface);
           }
+          const rawNoteScale = row?.note_scale;
+          if (rawNoteScale != null && Number.isFinite(Number(rawNoteScale))) {
+            hooks?.onNoteScaleChange?.(normalizeNoteScale(rawNoteScale));
+          }
           onChange();
         },
       );
@@ -749,6 +763,10 @@ export function createSupabaseRepository(campaignId: string): BoardRepository {
           const rawSurface = row?.surface_mode;
           if (rawSurface === "physical" || rawSurface === "terminal") {
             hooks?.onSurfaceModeChange?.(rawSurface);
+          }
+          const rawNoteScale = row?.note_scale;
+          if (rawNoteScale != null && Number.isFinite(Number(rawNoteScale))) {
+            hooks?.onNoteScaleChange?.(normalizeNoteScale(rawNoteScale));
           }
           onChange();
         },

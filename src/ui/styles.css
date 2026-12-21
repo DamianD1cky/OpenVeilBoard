@@ -3813,6 +3813,20 @@ body:has(.note-lightbox-overlay) .corner-bar,
   text-align: center;
   white-space: nowrap;
 }
+.surface-note-scale-presets .tray-chip:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+.surface-note-scale-presets .tray-chip:disabled[aria-pressed="true"] {
+  opacity: 1;
+}
+.surface-note-scale-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--tray-ink-muted);
+  text-shadow: var(--tray-halo);
+}
 
 /* Two-tab header inside TrayOverlay */
 .tray-tabs {

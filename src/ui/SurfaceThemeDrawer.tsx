@@ -207,7 +207,7 @@ export function SurfaceThemeDrawer({
   onTabChange?: (next: SurfaceDrawerTab) => void;
   onChange: (next: SurfaceTheme) => void;
   onChangeLighting: (next: LightingState, immediate?: boolean) => void;
-  onChangeNoteScale?: (next: number) => void;
+  onChangeNoteScale?: (next: number) => Promise<void> | void;
   onClose: () => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
@@ -225,6 +225,8 @@ export function SurfaceThemeDrawer({
   } | null>(null);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [switchError, setSwitchError] = useState("");
+  const [savingNoteScale, setSavingNoteScale] = useState(false);
+  const [noteScaleError, setNoteScaleError] = useState("");
   const crtPrefs = useSyncExternalStore(
     subscribeCrtPrefs,
     loadCrtPrefs,
@@ -234,6 +236,7 @@ export function SurfaceThemeDrawer({
   const worldId = resolvedTheme.worldId as "physical" | "terminal";
   const isTerminalShell = resolvedTheme.shellKind === "terminal2d";
   const canSwitchRoomSurfaceMode = !roomSurfaceMode || role === "gm";
+  const canChangeNoteScale = role === "gm" && Boolean(onChangeNoteScale);
   const visibleWorlds: Array<"physical" | "terminal"> =
     !roomSurfaceMode || canSwitchRoomSurfaceMode
       ? ["physical", "terminal"]
@@ -352,6 +355,20 @@ export function SurfaceThemeDrawer({
   );
   const normalizedNoteScale = normalizeNoteScale(noteScale);
   const activeNoteScalePreset = matchNoteScalePreset(normalizedNoteScale);
+  const handleSelectNoteScale = async (nextScale: number) => {
+    if (!canChangeNoteScale || !onChangeNoteScale || savingNoteScale) return;
+    const normalized = normalizeNoteScale(nextScale);
+    if (Math.abs(normalized - normalizedNoteScale) < 0.005) return;
+    setSavingNoteScale(true);
+    setNoteScaleError("");
+    try {
+      await onChangeNoteScale(normalized);
+    } catch (cause) {
+      setNoteScaleError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSavingNoteScale(false);
+    }
+  };
 
   const headerTabs = isTerminalShell ? undefined : (
     <div className="tray-tabs" role="tablist" aria-label="台面与光影">
@@ -548,7 +565,7 @@ export function SurfaceThemeDrawer({
           {onChangeNoteScale && (
             <div className="surface-note-scale-row">
               <div className="surface-note-scale-head">
-                <span>便签缩放</span>
+                <span>全房便签缩放</span>
                 <em>
                   {Math.round(normalizedNoteScale * 100)}%
                   {activeNoteScalePreset ? ` · ${activeNoteScalePreset.hint}` : ""}
@@ -557,7 +574,7 @@ export function SurfaceThemeDrawer({
               <div
                 className="surface-note-scale-presets"
                 role="group"
-                aria-label="台面便签缩放"
+                aria-label="全房台面便签缩放"
               >
                 {NOTE_SCALE_PRESETS.map((preset) => {
                   const active = activeNoteScalePreset?.id === preset.id;
@@ -567,14 +584,27 @@ export function SurfaceThemeDrawer({
                       type="button"
                       className="tray-chip"
                       aria-pressed={active}
-                      title={preset.hint}
-                      onClick={() => onChangeNoteScale(preset.scale)}
+                      disabled={!canChangeNoteScale || savingNoteScale}
+                      title={
+                        canChangeNoteScale
+                          ? preset.hint
+                          : "仅 GM 可统一调整全房便签缩放"
+                      }
+                      onClick={() => void handleSelectNoteScale(preset.scale)}
                     >
                       {preset.label} {Math.round(preset.scale * 100)}%
                     </button>
                   );
                 })}
               </div>
+              {!canChangeNoteScale && (
+                <p className="surface-note-scale-note">
+                  仅 GM 可统一调整，调整后全房成员同步生效。
+                </p>
+              )}
+              {noteScaleError && (
+                <p className="tray-auth-error">{noteScaleError}</p>
+              )}
             </div>
           )}
 

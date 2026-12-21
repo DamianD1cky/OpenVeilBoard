@@ -224,3 +224,98 @@ test("saveScopedSurfaceTheme isolates per-room preferences without polluting LAS
     "crt_phosphor_amber",
   );
 });
+
+test("boardStore.setNoteScale enforces GM role, rolls back on error, and applies realtime onNoteScaleChange", async () => {
+  let subscribedHooks = null;
+  const savedScales = [];
+  let failNext = false;
+  const repo = {
+    async load() {
+      return {
+        notes: [],
+        edges: [],
+        clock: defaultCampaignClock(),
+        music: defaultRoomMusic(),
+        surfaceMode: "physical",
+        noteScale: 1,
+        members: [
+          { userId: "gm-1", name: "GM", role: "gm" },
+          { userId: "pl-1", name: "PL", role: "player" },
+        ],
+      };
+    },
+    async create(note) {
+      return note;
+    },
+    async save(note) {
+      return note;
+    },
+    async remove() {},
+    async saveEdge(edge) {
+      return edge;
+    },
+    async removeEdge() {},
+    async saveClock(clock) {
+      return clock;
+    },
+    async setNoteScale(scale) {
+      if (failNext) {
+        failNext = false;
+        throw new Error("INVALID_NOTE_SCALE");
+      }
+      savedScales.push(scale);
+      return scale;
+    },
+    async roll() {
+      throw new Error("unused");
+    },
+    subscribe(_onChange, _onRoll, hooks) {
+      subscribedHooks = hooks;
+      return () => {};
+    },
+    async imageUrl(path) {
+      return path;
+    },
+    async comment() {
+      throw new Error("unused");
+    },
+    async upload() {
+      return "";
+    },
+  };
+
+  const playerStore = createBoardStore(repo, "room-1", {
+    id: "pl-1",
+    name: "PL",
+    role: "player",
+  });
+  await playerStore.refresh();
+  assert.equal(playerStore.getSnapshot().noteScale, 1);
+  await assert.rejects(
+    playerStore.setNoteScale(0.62),
+    /CAMPAIGN_ROLE_REQUIRED/,
+  );
+  assert.deepEqual(savedScales, []);
+  assert.equal(playerStore.getSnapshot().noteScale, 1);
+
+  subscribedHooks?.onNoteScaleChange?.(0.78);
+  assert.equal(playerStore.getSnapshot().noteScale, 0.78);
+  playerStore.dispose();
+
+  const gmStore = createBoardStore(repo, "room-1", {
+    id: "gm-1",
+    name: "GM",
+    role: "gm",
+  });
+  await gmStore.refresh();
+  const next = await gmStore.setNoteScale(0.62);
+  assert.equal(next, 0.62);
+  assert.equal(gmStore.getSnapshot().noteScale, 0.62);
+  assert.deepEqual(savedScales, [0.62]);
+
+  failNext = true;
+  await assert.rejects(gmStore.setNoteScale(1.15), /INVALID_NOTE_SCALE/);
+  assert.equal(gmStore.getSnapshot().noteScale, 0.62);
+  assert.match(gmStore.getSnapshot().error, /无效的台面便签缩放比例/);
+  gmStore.dispose();
+});

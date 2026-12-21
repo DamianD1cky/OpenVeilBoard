@@ -84,10 +84,7 @@ import {
   loadSavedLighting,
   saveLighting,
 } from "../scene/lightingPresets.js";
-import {
-  loadSavedNoteScale,
-  saveNoteScale,
-} from "../scene/noteScalePrefs.js";
+import { normalizeNoteScale } from "../scene/noteScalePrefs.js";
 import { boardPlacement } from "./boardPlacement";
 import {
   getBoardRoute,
@@ -243,9 +240,7 @@ function BoardInner({
   const [lighting, setLighting] = useState<LightingState>(
     () => loadSavedLighting(room.campaignId) as LightingState,
   );
-  const [noteScale, setNoteScale] = useState<number>(() =>
-    loadSavedNoteScale(room.campaignId),
-  );
+  const noteScale = normalizeNoteScale(state.noteScale);
   const lightingImmediateRef = useRef(true);
   const prevCampaignIdRef = useRef(room.campaignId);
   const prevSurfaceModeRef = useRef<RoomSurfaceMode>(effectiveSurfaceMode);
@@ -255,7 +250,6 @@ function BoardInner({
     );
     lightingImmediateRef.current = true;
     setLighting(loadSavedLighting(room.campaignId) as LightingState);
-    setNoteScale(loadSavedNoteScale(room.campaignId));
   }, [room.campaignId]);
   useEffect(() => {
     const campaignChanged = prevCampaignIdRef.current !== room.campaignId;
@@ -1666,6 +1660,9 @@ function BoardInner({
       setSurfaceTheme(preferredTheme);
     }
   };
+  const handleChangeRoomNoteScale = async (nextScale: number) => {
+    await store.setNoteScale(nextScale);
+  };
   const handleExitTerminal = () => {
     if (effectiveRole !== "gm") return;
     const confirmed =
@@ -2479,10 +2476,7 @@ function BoardInner({
             setLighting(next);
             saveLighting(room.campaignId, next);
           }}
-          onChangeNoteScale={(next) => {
-            const saved = saveNoteScale(room.campaignId, next);
-            setNoteScale(saved);
-          }}
+          onChangeNoteScale={handleChangeRoomNoteScale}
           onClose={() => setOverlay(null)}
         />
       )}

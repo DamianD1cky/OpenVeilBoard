@@ -10,6 +10,10 @@ import {
 import { evaluateDice } from "../features/dice/engine";
 import { errorText } from "../domain/boardStore";
 import { createLocalBlobStore } from "./localBlobStore";
+import {
+  DEFAULT_NOTE_SCALE,
+  normalizeNoteScale,
+} from "../scene/noteScalePrefs.js";
 
 const localAudioBlobs = createLocalBlobStore("veilboard-local-audio", "tracks");
 
@@ -84,6 +88,7 @@ export function createLocalRepository(campaignId: string): BoardRepository {
         },
         music: defaultRoomMusic(),
         surfaceMode: "physical" as RoomSurfaceMode,
+        noteScale: DEFAULT_NOTE_SCALE,
         members: [{ userId: "demo", name: "守秘人", role: "gm" }],
       };
   };
@@ -113,6 +118,7 @@ export function createLocalRepository(campaignId: string): BoardRepository {
           state.surfaceMode === "terminal"
             ? ("terminal" as const)
             : ("physical" as const),
+        noteScale: normalizeNoteScale(state.noteScale),
         ruleSystem: "generic" as const,
       };
     },
@@ -120,6 +126,13 @@ export function createLocalRepository(campaignId: string): BoardRepository {
       const s = read();
       const next: RoomSurfaceMode = mode === "terminal" ? "terminal" : "physical";
       s.surfaceMode = next;
+      write(s);
+      return next;
+    },
+    async setNoteScale(scale: number) {
+      const s = read();
+      const next = normalizeNoteScale(scale);
+      s.noteScale = next;
       write(s);
       return next;
     },

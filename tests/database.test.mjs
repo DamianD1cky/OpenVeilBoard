@@ -1974,3 +1974,99 @@ test("上线前存储与性能迁移：索引 RLS、单次 INSERT、窄列拖拽
     await db.close();
   }
 });
+
+test("全房便签缩放：GM 权限写入、边界校验与 get_veilboard 同步返回 noteScale", async () => {
+  const { db, uuid, user, first } = await createMigratedDb();
+  try {
+    await db.exec("update private.runtime set business_writes=true");
+    for (const n of [1, 2, 3]) {
+      await db.query("insert into auth.users(id,email) values($1,$2)", [
+        uuid(n),
+        `scale-${n}@gm.local`,
+      ]);
+      await user(n, () => db.query("select public.ensure_actor()"));
+    }
+    const gm = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(1),
+      ])
+    ).id;
+    const player = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(2),
+      ])
+    ).id;
+    const observer = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(3),
+      ])
+    ).id;
+    await user(1, () => db.query("select public.request_gm_access()"));
+    await db.query(
+      "update public.gm_access set status='approved' where user_id=$1",
+      [gm],
+    );
+
+    const room = await user(1, () =>
+      first("select (public.create_campaign('缩放同步桌','GM','主持人')).id id"),
+    );
+    await db.query(
+      "insert into public.campaign_members(campaign_id,user_id,role,character_name,job_title) values($1,$2,'player','调查员','PL'),($1,$3,'observer','记录员','旁观')",
+      [room.id, player, observer],
+    );
+
+    const initialBoard = (
+      await user(2, () =>
+        first("select public.get_veilboard($1) data", [room.id]),
+      )
+    ).data;
+    assert.equal(Number(initialBoard.noteScale), 1);
+
+    await assert.rejects(
+      user(2, () =>
+        first("select public.set_campaign_note_scale($1, 0.62)", [room.id]),
+      ),
+      /CAMPAIGN_ROLE_REQUIRED/,
+    );
+    await assert.rejects(
+      user(3, () =>
+        first("select public.set_campaign_note_scale($1, 0.62)", [room.id]),
+      ),
+      /CAMPAIGN_ROLE_REQUIRED/,
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.set_campaign_note_scale($1, 0.40)", [room.id]),
+      ),
+      /INVALID_NOTE_SCALE/,
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.set_campaign_note_scale($1, 1.50)", [room.id]),
+      ),
+      /INVALID_NOTE_SCALE/,
+    );
+    await assert.rejects(
+      user(1, () =>
+        first("select public.set_campaign_note_scale($1, null)", [room.id]),
+      ),
+      /INVALID_NOTE_SCALE/,
+    );
+
+    const updated = await user(1, () =>
+      first("select public.set_campaign_note_scale($1, 0.62) scale", [room.id]),
+    );
+    assert.equal(Number(updated.scale), 0.62);
+
+    const syncedBoard = (
+      await user(2, () =>
+        first("select public.get_veilboard($1) data", [room.id]),
+      )
+    ).data;
+    assert.equal(Number(syncedBoard.noteScale), 0.62);
+    assert.equal(syncedBoard.surfaceMode, "physical");
+    assert.ok(Object.hasOwn(syncedBoard, "music"));
+  } finally {
+    await db.close();
+  }
+});
