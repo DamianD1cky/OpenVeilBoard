@@ -1332,3 +1332,28 @@ test("所有实体证件卡壳层与悬浮热区显式重置 text-shadow，避�
   assert.match(trpgCss, /\.trpg-id-shell\s*\{[^}]*text-shadow:\s*none;/);
   assert.match(physCss, /\.phys-id-hitbox\s*\{[^}]*text-shadow:\s*none;/);
 });
+
+test("物理与终端证件编辑页均提供 CAT I-VII 能级按钮组，支持黑白卡一键调整与持久化", () => {
+  const physDetailTsx = readFileSync(
+    new URL(
+      "../src/features/sheets/ui/PhysicalSheetDetailPanel.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const detailTsx = readFileSync(
+    new URL("../src/features/sheets/ui/SheetDetailPanel.tsx", import.meta.url),
+    "utf8",
+  );
+  const cainCss = readFileSync(
+    new URL("../src/features/sheets/ui/cainIdCard.css", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(physDetailTsx, /role="group"\s*\n\s*aria-label="CAT 能级"/);
+  assert.match(physDetailTsx, /className=\{`phys-cain-cat-btn/);
+  assert.match(detailTsx, /role="group"\s*\n\s*aria-label="CAT 能级"/);
+  assert.match(detailTsx, /mergeCainIdCardIntoCoreData/);
+  assert.match(cainCss, /\.phys-cain-cat-grid\s*\{[^}]*repeat\(7,/);
+  assert.match(cainCss, /\.phys-cain-cat-btn\s*\{/);
+});
