@@ -268,6 +268,36 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       true,
       "GM 视图下证件详情应提供下载证件按钮",
     );
+    assert.equal(
+      detailHtml.includes("phys-note-stage"),
+      true,
+      "真实模式证件编辑页应采用便签式双栏丝印舞台布局",
+    );
+    assert.equal(
+      detailHtml.includes("id3d-viewport") && detailHtml.includes("id3d-face--back"),
+      true,
+      "真实模式证件编辑页应渲染双面 3D 可旋转证件舞台",
+    );
+    assert.equal(
+      detailHtml.includes("phys-hero-title"),
+      true,
+      "真实模式证件编辑页左侧底部应展示大字角色名",
+    );
+    assert.equal(
+      detailHtml.includes("翻至背面") && detailHtml.includes("全屏端详"),
+      true,
+      "3D 舞台控制条应包含翻面与全屏端详按钮",
+    );
+    assert.equal(
+      detailHtml.includes('aria-expanded="false"'),
+      true,
+      "卡样与管理参数抽屉默认应处于收起状态",
+    );
+    assert.equal(
+      detailHtml.includes("phys-tools-drawer"),
+      false,
+      "抽屉收起时不应在初始 DOM 中展开卡样与管理参数区",
+    );
 
     const playerReadonlyHtml = renderToStaticMarkup(
       createElement(PhysicalSheetDetailPanel, {
@@ -470,6 +500,97 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     );
     assert.match(page2Html, /角色12/, "新建或刚返回的卡片应自动定位到所在页");
     assert.match(page2Html, /2 \/ 2/);
+
+    const {
+      ID_CARD_3D_MAX_PITCH,
+      clampPitch,
+      normalizeYawDeg,
+      isCardShowingBack,
+      nearestFrontYaw,
+      nearestBackYaw,
+      computeFlipTargetYaw,
+      computeCard3dOpticalState,
+    } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/idCard3dPhysics.ts",
+    );
+    assert.equal(clampPitch(120), ID_CARD_3D_MAX_PITCH);
+    assert.equal(clampPitch(-120), -ID_CARD_3D_MAX_PITCH);
+    assert.equal(clampPitch(Number.NaN), 0);
+    assert.equal(normalizeYawDeg(540), 180);
+    assert.equal(normalizeYawDeg(-270), 90);
+    assert.equal(isCardShowingBack(0), false);
+    assert.equal(isCardShowingBack(89), false);
+    assert.equal(isCardShowingBack(91), true);
+    assert.equal(isCardShowingBack(180), true);
+    assert.equal(isCardShowingBack(-140), true);
+    assert.equal(nearestFrontYaw(350), 360);
+    assert.equal(nearestBackYaw(10), 180);
+    assert.equal(computeFlipTargetYaw(15), 180);
+    assert.equal(computeFlipTargetYaw(195), 360);
+    const frontOptics = computeCard3dOpticalState(10, 30);
+    const backOptics = computeCard3dOpticalState(10, 150);
+    const edgeOptics = computeCard3dOpticalState(0, 90);
+    assert.equal(frontOptics.showingBack, false);
+    assert.equal(backOptics.showingBack, true);
+    assert.ok(edgeOptics.edgeFactor <= 0.15, "垂直侧视时边缘缩放系数应贴近下限");
+
+    const { PhysicalIdCardBack, resolveCardBackTheme } =
+      await server.ssrLoadModule(
+        "/src/features/sheets/ui/PhysicalIdCardBack.tsx",
+      );
+    const backCases = [
+      ["cain-obsidian", "cain-obsidian", "C.A.I.N."],
+      ["cain-classic", "cain-classic", "C.A.I.N."],
+      ["coc-1920s", "coc-1920s", "ARKHAM"],
+      ["coc-modern", "coc-modern", "FEDERAL BUREAU"],
+      ["dnd-classic", "dnd-classic", "ADVENTURERS"],
+      ["dnd-obsidian", "dnd-obsidian", "ADVENTURERS"],
+      ["generic", "generic", "VEILBOARD"],
+    ];
+    for (const [styleKey, expectedTheme, expectedHeader] of backCases) {
+      const backSheet = makeSheet({
+        name: `测试卡-${styleKey}`,
+        coreData: {
+          ...buildCoreDataForCardStyle("pc", styleKey),
+          intro: "公开档案摘要文本",
+        },
+        secret: {
+          gmNotes: "绝密GM黑幕不可印在卡背",
+          secretOverlay: {},
+          version: 1,
+          updatedAt: "2026-12-22T00:00:00.000Z",
+        },
+      });
+      assert.equal(resolveCardBackTheme(backSheet), expectedTheme);
+      const backHtml = renderToStaticMarkup(
+        createElement(PhysicalIdCardBack, { sheet: backSheet }),
+      );
+      assert.equal(
+        backHtml.includes(`phys-id-back--${expectedTheme}`),
+        true,
+        `卡背应匹配主题类 phys-id-back--${expectedTheme}`,
+      );
+      assert.equal(backHtml.includes(expectedHeader), true);
+      assert.equal(backHtml.includes("公开档案摘要文本"), true);
+      assert.equal(
+        backHtml.includes("绝密GM黑幕不可印在卡背"),
+        false,
+        `卡背 ${expectedTheme} 不得泄露 GM 机密备注`,
+      );
+    }
+
+    const { resolveCardExportDimensions } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/exportIdCardImage.ts",
+    );
+    const fakeRotatedCard = {
+      classList: { contains: () => false },
+      offsetWidth: 428,
+      offsetHeight: 270,
+      getBoundingClientRect: () => ({ width: 180, height: 240 }),
+    };
+    const dims = resolveCardExportDimensions(fakeRotatedCard);
+    assert.equal(dims.layoutWidth, 428);
+    assert.equal(dims.layoutHeight, 270);
   } finally {
     await server.close();
   }

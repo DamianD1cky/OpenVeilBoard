@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -76,9 +77,13 @@ import {
   preloadCainBlasphemyArt,
 } from "./cainAssetPreload";
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
-import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
+import { IdCard3DViewer } from "./IdCard3DViewer";
 import { DND_2024_ASSETS } from "./trpgCardAssets";
 import { downloadIdCardPng } from "./exportIdCardImage";
+import {
+  useDismissStackEntry,
+  useHasDismissStackProvider,
+} from "../../../ui/dismissStack";
 import "./physicalSheets.css";
 
 function isOwnPc(sheet: SheetEnvelope, userId: string, demo: boolean): boolean {
@@ -151,12 +156,23 @@ export function PhysicalSheetDetailPanel({
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cardStageRef = useRef<HTMLDivElement>(null);
+  const heroTitleRef = useRef<HTMLTextAreaElement>(null);
+  const flipCardRef = useRef<(() => void) | null>(null);
+  const resetCardRef = useRef<(() => void) | null>(null);
+  const lightboxFlipRef = useRef<(() => void) | null>(null);
+  const lightboxResetRef = useRef<(() => void) | null>(null);
+  const lightboxId = useId();
+  const hasDismissStack = useHasDismissStackProvider();
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
   const [downloadingCard, setDownloadingCard] = useState(false);
   const [savingCore, setSavingCore] = useState(false);
   const [justSavedCore, setJustSavedCore] = useState(false);
   const [savingGmNotes, setSavingGmNotes] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
+  const [showDrawer, setShowDrawer] = useState(false);
+  const [cardShowingBack, setCardShowingBack] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxShowingBack, setLightboxShowingBack] = useState(false);
 
   const initialFields = extractSavedCoreFields(sheet);
   const [draftName, setDraftName] = useState(initialFields.name);
@@ -191,6 +207,39 @@ export function PhysicalSheetDetailPanel({
     sheet.visibility,
     sheet.secretOverlay?.updatedAt,
   ]);
+
+  useEffect(() => {
+    setShowDrawer(false);
+    setCardShowingBack(false);
+    setLightboxOpen(false);
+    setLightboxShowingBack(false);
+  }, [sheet.id]);
+
+  useDismissStackEntry(
+    `id-card-lightbox-${lightboxId}`,
+    960,
+    hasDismissStack && lightboxOpen,
+    () => setLightboxOpen(false),
+  );
+
+  useEffect(() => {
+    if (!lightboxOpen || hasDismissStack) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setLightboxOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxOpen, hasDismissStack]);
+
+  useEffect(() => {
+    const el = heroTitleRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draftName]);
 
   const pluginCore = getSheetPluginCore(snapshot.ruleSystem);
   const plugin = getSheetPlugin(snapshot.ruleSystem);
@@ -456,6 +505,71 @@ export function PhysicalSheetDetailPanel({
     }
   }
 
+  const titleText = canEditActive ? draftName : savedCore.name;
+  const titleLen = titleText.trim().length;
+  const heroSizeClass =
+    titleLen > 16 ? "hero-compact" : titleLen > 8 ? "hero-medium" : "hero-large";
+  const ownerName =
+    sheet.kind === "pc" && sheet.ownerUserId
+      ? members.find((m) => m.userId === sheet.ownerUserId)?.name ?? "已分配"
+      : "";
+  const hasCardStyleDetails =
+    sheet.kind === "pc" && activeCardStyle !== "generic";
+  const hasDrawerContent =
+    hasCardStyleDetails ||
+    (canEditActive && sheet.kind === "danger") ||
+    (effectiveRole === "gm" && !readOnly);
+
+  const summaryPills: Array<{ id: string; text: string }> = [
+    {
+      id: "style",
+      text:
+        sheet.kind === "pc"
+          ? getPcCardStyleLabel(activeCardStyle)
+          : `${identity.label}档案`,
+    },
+    ...(sheet.kind === "pc" &&
+    (activeCardStyle === "cain-classic" || activeCardStyle === "cain-obsidian")
+      ? [
+          {
+            id: "cain",
+            text: `CAT ${draftCain.category} · ${selectedDraftBlasphemy.roman} ${selectedDraftBlasphemy.zh}`,
+          },
+        ]
+      : []),
+    ...(sheet.kind === "pc" &&
+    (activeCardStyle === "coc-1920s" || activeCardStyle === "coc-modern")
+      ? [
+          {
+            id: "coc",
+            text: `${draftCoc.occupation || "调查员"} · HP ${cocDerived.hpCurrent}/${cocDerived.hpMax} · SAN ${cocDerived.sanCurrent}/${cocDerived.sanMax}`,
+          },
+        ]
+      : []),
+    ...(sheet.kind === "pc" &&
+    (activeCardStyle === "dnd-parchment" || activeCardStyle === "dnd-obsidian")
+      ? [
+          {
+            id: "dnd",
+            text: `LV ${dndDerived.level} ${dndDerived.cls.zh} · AC ${dndDerived.ac}`,
+          },
+        ]
+      : []),
+    ...(sheet.kind === "danger" && (draftThreatTag || savedCore.threatTag)
+      ? [
+          {
+            id: "threat",
+            text: `标记 · ${canEditActive ? draftThreatTag : savedCore.threatTag}`,
+          },
+        ]
+      : []),
+    {
+      id: "visibility",
+      text: identity.privateCard ? "仅 GM 可见" : "公开档案",
+    },
+    ...(ownerName ? [{ id: "owner", text: `归属 · ${ownerName}` }] : []),
+  ];
+
   return (
     <div
       className={`archive-sheet-detail phys-sheet-detail${menuParted ? " is-menu-parted" : ""}`}
@@ -522,26 +636,60 @@ export function PhysicalSheetDetailPanel({
         </div>
       )}
 
-      <div className="archive-sheet-detail-grid phys-detail-layout">
+      <div className="archive-sheet-detail-grid phys-detail-layout phys-note-stage">
         <aside className="archive-sheet-detail-card-col phys-card-stage">
-          <div className="phys-card-float-wrap">
-            <div ref={cardStageRef} className="phys-card-export-target">
-              <PhysicalPvcIdCard
-                sheet={previewSheet}
-                interactive
-                previewDraft={coreDirty}
-                detailTrigger
-              />
-            </div>
+          <div className="phys-stage-meta" aria-hidden="true">
+            <span className="phys-stage-side-pill">
+              {cardShowingBack ? "背面 · REVERSE" : "正面 · FRONT"}
+            </span>
+            <span className="phys-stage-hint">拖拽 360° 旋转 · 双击归位</span>
             {coreDirty && (
-              <p className="phys-card-preview-note" role="status">
+              <span className="phys-card-preview-note" role="status">
                 未保存预览
-              </p>
+              </span>
             )}
           </div>
 
-          <div className="phys-desk-controls">
-            <div className="sheet-id-actions phys-id-actions">
+          <div className="phys-card-float-wrap">
+            <IdCard3DViewer
+              sheet={previewSheet}
+              previewDraft={coreDirty}
+              exportRef={cardStageRef}
+              onSideChange={setCardShowingBack}
+              onRequestFlipRef={flipCardRef}
+              onRequestResetRef={resetCardRef}
+            />
+          </div>
+
+          <div className="phys-stage-bar">
+            <div className="phys-stage-bar-group">
+              <button
+                type="button"
+                className="phys-stage-btn"
+                onClick={() => flipCardRef.current?.()}
+              >
+                {cardShowingBack ? "翻回正面" : "翻至背面"}
+              </button>
+              <button
+                type="button"
+                className="phys-stage-btn"
+                onClick={() => resetCardRef.current?.()}
+              >
+                归位
+              </button>
+              <button
+                type="button"
+                className="phys-stage-btn"
+                onClick={() => {
+                  setLightboxShowingBack(false);
+                  setLightboxOpen(true);
+                }}
+              >
+                全屏端详
+              </button>
+            </div>
+
+            <div className="phys-stage-bar-group">
               {canEditActive && (
                 <>
                   <input
@@ -553,7 +701,7 @@ export function PhysicalSheetDetailPanel({
                   />
                   <button
                     type="button"
-                    className="sheet-portrait-upload-btn phys-desk-btn"
+                    className="sheet-portrait-upload-btn phys-stage-btn"
                     disabled={uploadingPortrait}
                     onClick={() => fileInputRef.current?.click()}
                   >
@@ -563,7 +711,7 @@ export function PhysicalSheetDetailPanel({
               )}
               <button
                 type="button"
-                className="sheet-portrait-upload-btn sheet-card-download-btn phys-desk-btn"
+                className="sheet-portrait-upload-btn sheet-card-download-btn phys-stage-btn"
                 disabled={downloadingCard}
                 aria-label={`下载${previewSheet.name}证件图片`}
                 onClick={() => void handleDownloadCard()}
@@ -571,192 +719,163 @@ export function PhysicalSheetDetailPanel({
                 {downloadingCard ? "导出中…" : "下载证件"}
               </button>
             </div>
-
-            {effectiveRole === "gm" && !readOnly && (
-              <section className="sheet-gm-controls phys-gm-desk-controls">
-                  {(sheet.kind === "npc" || sheet.kind === "danger") && (
-                    <div className="sheet-gm-row phys-desk-row">
-                      <button
-                        type="button"
-                        className="sheet-secondary-btn phys-desk-btn"
-                        onClick={() =>
-                          void store.revealSheet(
-                            sheet.id,
-                            sheet.visibility === "gm_only"
-                              ? "revealed"
-                              : "gm_only",
-                          )
-                        }
-                      >
-                        {sheet.visibility === "gm_only"
-                          ? "公开给全队"
-                          : "收回为 GM 机密"}
-                      </button>
-                      <button
-                        type="button"
-                        className="sheet-danger-btn phys-desk-btn phys-desk-btn--danger"
-                        onClick={() => void handleDelete()}
-                      >
-                        删除档案
-                      </button>
-                    </div>
-                  )}
-                  {sheet.kind === "pc" && (
-                    <div className="sheet-gm-row phys-desk-row phys-desk-row--owner">
-                      <label className="sheet-owner-select phys-desk-select">
-                        <span>归属玩家</span>
-                        <select
-                          value={sheet.ownerUserId ?? ""}
-                          onChange={(event) =>
-                            void store.assignOwner(
-                              sheet.id,
-                              event.target.value || null,
-                            )
-                          }
-                        >
-                          <option value="">未分配</option>
-                          {members.map((member) => (
-                            <option key={member.userId} value={member.userId}>
-                              {member.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {!sheet.ownerUserId && (
-                        <button
-                          type="button"
-                          className="sheet-danger-btn phys-desk-btn phys-desk-btn--danger"
-                          onClick={() => void handleDelete()}
-                        >
-                          删除
-                        </button>
-                      )}
-                    </div>
-                  )}
-              </section>
-            )}
           </div>
-
-          {effectiveRole === "gm" && !readOnly && sheet.kind !== "crew" && (
-            <section
-              className="sheet-gm-secret-section phys-gm-sealed-slip"
-              aria-label="GM 机密备注附页"
-            >
-              <div className="sheet-section-head phys-sealed-head">
-                <span className="phys-sealed-title">
-                  GM 机密备注
-                  {gmNotesDirty && (
-                    <span className="sheet-secret-pill phys-sealed-pill">
-                      未保存
-                    </span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className={`sheet-secondary-btn phys-sealed-save-btn ${gmNotesDirty ? "is-dirty" : ""}`}
-                  disabled={savingGmNotes}
-                  onClick={() => void handleSaveGmNotes()}
-                >
-                  {savingGmNotes ? "保存中…" : "保存"}
-                </button>
-              </div>
-              <textarea
-                aria-label="GM 机密备注"
-                rows={2}
-                value={draftGmNotes}
-                maxLength={800}
-                placeholder="暗线弱点、幕后动机或未公开提示（玩家不可见）…"
-                onChange={(event) => setDraftGmNotes(event.target.value)}
-              />
-            </section>
-          )}
         </aside>
+
+        <div className="phys-hero-zone">
+          {canEditActive ? (
+            <textarea
+              ref={heroTitleRef}
+              className={`phys-hero-title ${heroSizeClass}`}
+              aria-label={primaryNameLabel}
+              rows={1}
+              maxLength={sheet.kind === "pc" ? 40 : 80}
+              placeholder={`写下${primaryNameLabel}`}
+              value={draftName}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+              }}
+              onChange={(event) => {
+                setDraftName(event.target.value.replace(/\n/g, ""));
+                setJustSavedCore(false);
+              }}
+            />
+          ) : (
+            <h1 className={`phys-hero-title ${heroSizeClass}`}>{savedCore.name}</h1>
+          )}
+          <div className="phys-hero-sub-row">
+            {canEditActive ? (
+              <input
+                type="text"
+                className="phys-hero-subtitle-input"
+                aria-label="身份"
+                value={draftSubtitle}
+                maxLength={40}
+                placeholder={subtitlePlaceholder}
+                onChange={(event) => {
+                  setDraftSubtitle(event.target.value);
+                  setJustSavedCore(false);
+                }}
+              />
+            ) : (
+              <span className="phys-hero-subtitle-text">
+                {savedCore.subtitle || "身份未登记"}
+              </span>
+            )}
+            <span className="phys-hero-serial" title={sheet.id}>
+              XID // {identity.serial}
+            </span>
+          </div>
+        </div>
 
         <div className="archive-sheet-detail-form-col phys-dossier-col">
           <article className="phys-dossier-paper">
-            <header className="phys-dossier-head">
-              <div className="phys-dossier-title-group">
-                <h2>证件编辑</h2>
-              </div>
-              <div className="phys-dossier-meta">
-                {canEditActive && (
-                  <button
-                    type="button"
-                    className={`sheet-primary-btn phys-stamp-save-btn ${coreDirty ? "is-dirty" : ""}`}
-                    disabled={savingCore}
-                    onClick={() => void handleSaveCore()}
-                  >
-                    {savingCore
-                      ? "保存中…"
-                      : justSavedCore && !coreDirty
-                        ? "已保存"
-                        : "保存"}
-                  </button>
-                )}
-              </div>
-            </header>
-
-            <section className="sheet-core-section phys-core-section">
+            <section className="phys-intro-wrap" aria-label="角色简介">
               {canEditActive ? (
-                <div className="sheet-core-form phys-core-form">
-                  <div
-                    className={`sheet-core-row phys-ruled-row${sheet.kind === "danger" ? " phys-ruled-row--3" : ""}`}
-                  >
-                    <label className="sheet-field phys-ruled-field">
-                      <span>{primaryNameLabel}</span>
-                      <input
-                        type="text"
-                        value={draftName}
-                        maxLength={sheet.kind === "pc" ? 40 : 80}
-                        onChange={(event) => {
-                          setDraftName(event.target.value);
-                          setJustSavedCore(false);
-                        }}
-                      />
-                    </label>
-                    <label className="sheet-field phys-ruled-field">
-                      <span>身份</span>
-                      <input
-                        type="text"
-                        value={draftSubtitle}
-                        maxLength={40}
-                        placeholder={subtitlePlaceholder}
-                        onChange={(event) => {
-                          setDraftSubtitle(event.target.value);
-                          setJustSavedCore(false);
-                        }}
-                      />
-                    </label>
-                    {sheet.kind === "danger" && (
-                      <label className="sheet-field phys-ruled-field phys-ruled-field--danger">
-                        <span>标记</span>
-                        <input
-                          type="text"
-                          value={draftThreatTag}
-                          maxLength={24}
-                          placeholder="例如：高危 / 仪式体"
-                          onChange={(event) => {
-                            setDraftThreatTag(event.target.value);
-                            setJustSavedCore(false);
-                          }}
-                        />
-                      </label>
-                    )}
-                  </div>
-                  <label className="sheet-field phys-ruled-field phys-ruled-field--memo">
-                    <span>简介</span>
-                    <textarea
-                      aria-label="简介"
-                      rows={2}
-                      value={draftIntro}
-                      maxLength={800}
-                      placeholder="背景、外貌特征或备注…"
-                      onChange={(event) => {
-                        setDraftIntro(event.target.value);
-                        setJustSavedCore(false);
-                      }}
+                <textarea
+                  className="phys-intro-textarea"
+                  aria-label="简介"
+                  rows={3}
+                  value={draftIntro}
+                  maxLength={800}
+                  placeholder="写下背景、外貌特征或档案备注（同步印于证件背面）…"
+                  onChange={(event) => {
+                    setDraftIntro(event.target.value);
+                    setJustSavedCore(false);
+                  }}
+                />
+              ) : (
+                <p className="phys-intro-readonly">
+                  {savedCore.intro || "暂无简介。"}
+                </p>
+              )}
+            </section>
+
+            <section className="sheet-module-section phys-module-section">
+              <div className="sheet-section-head phys-section-head">
+                <span>属性与掷骰</span>
+              </div>
+              {plugin &&
+                (() => {
+                  const PluginView =
+                    plugin.FullView as ComponentType<SheetPluginViewProps>;
+                  return (
+                    <PluginView
+                      key={sheet.id}
+                      sheet={sheet}
+                      normalized={normalized}
+                      canEdit={canEditActive}
+                      isSecretMode={activeIsSecretMode}
+                      onPatchModule={handlePatchModule}
+                      onSaveSecretModules={handleSaveSecretModules}
+                      onRoll={onRoll}
                     />
-                  </label>
+                  );
+                })()}
+            </section>
+
+            <div className="note-pills-row phys-pills-row">
+              {summaryPills.map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  className="about-pill"
+                  onClick={() => {
+                    if (hasDrawerContent) setShowDrawer(true);
+                  }}
+                >
+                  {pill.text}
+                </button>
+              ))}
+            </div>
+
+            <nav className="note-links-row phys-links-row" aria-label="证件操作">
+              {hasDrawerContent && (
+                <button
+                  type="button"
+                  className="about-link"
+                  aria-expanded={showDrawer}
+                  onClick={() => setShowDrawer((v) => !v)}
+                >
+                  {showDrawer ? "收起属性" : "卡面与属性"}
+                </button>
+              )}
+              {canEditActive && (
+                <button
+                  type="button"
+                  className={`about-link about-link-primary phys-stamp-save-btn${coreDirty ? " is-dirty" : ""}`}
+                  disabled={savingCore}
+                  onClick={() => void handleSaveCore()}
+                >
+                  {savingCore
+                    ? "保存中…"
+                    : justSavedCore && !coreDirty
+                      ? "已保存"
+                      : "保存"}
+                </button>
+              )}
+            </nav>
+
+            {showDrawer && hasDrawerContent && (
+              <div className="about-drawer phys-tools-drawer">
+                <section className="sheet-core-section phys-core-section">
+                  {canEditActive ? (
+                    <div className="sheet-core-form phys-core-form">
+                      {sheet.kind === "danger" && (
+                        <label className="sheet-field phys-ruled-field phys-ruled-field--danger">
+                          <span>风险标记</span>
+                          <input
+                            type="text"
+                            value={draftThreatTag}
+                            maxLength={24}
+                            placeholder="例如：高危 / 仪式体"
+                            onChange={(event) => {
+                              setDraftThreatTag(event.target.value);
+                              setJustSavedCore(false);
+                            }}
+                          />
+                        </label>
+                      )}
                   {sheet.kind === "pc" && activeCardStyle !== "generic" && (
                     <div
                       className="phys-card-style-block"
@@ -1660,32 +1779,6 @@ export function PhysicalSheetDetailPanel({
                 </div>
               ) : (
                 <div className="sheet-core-readonly phys-core-readonly">
-                  <div className="phys-readonly-grid">
-                    <div className="phys-readonly-item">
-                      <span className="phys-readonly-label">
-                        {primaryNameLabel}
-                      </span>
-                      <strong className="phys-readonly-val">{savedCore.name}</strong>
-                    </div>
-                    <div className="phys-readonly-item">
-                      <span className="phys-readonly-label">身份</span>
-                      <span className="phys-readonly-val">
-                        {savedCore.subtitle || "待填写"}
-                      </span>
-                    </div>
-                    {sheet.kind === "danger" && savedCore.threatTag && (
-                      <div className="phys-readonly-item phys-readonly-item--full">
-                        <span className="phys-readonly-label">标记</span>
-                        <span className="phys-readonly-val phys-readonly-val--threat">
-                          {savedCore.threatTag}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="phys-readonly-memo">
-                    <span className="phys-readonly-label">简介</span>
-                    <p>{savedCore.intro || "暂无简介。"}</p>
-                  </div>
                   {identity.cainCard && (
                     <div
                       className={`phys-cain-readonly-band${
@@ -1775,31 +1868,167 @@ export function PhysicalSheetDetailPanel({
               )}
             </section>
 
-            <section className="sheet-module-section phys-module-section">
-              <div className="sheet-section-head phys-section-head">
-                <span>属性与掷骰</span>
+                {effectiveRole === "gm" && !readOnly && (
+                  <div className="phys-desk-controls">
+                    <section className="sheet-gm-controls phys-gm-desk-controls">
+                      {(sheet.kind === "npc" || sheet.kind === "danger") && (
+                        <div className="sheet-gm-row phys-desk-row">
+                          <button
+                            type="button"
+                            className="sheet-secondary-btn phys-desk-btn"
+                            onClick={() =>
+                              void store.revealSheet(
+                                sheet.id,
+                                sheet.visibility === "gm_only"
+                                  ? "revealed"
+                                  : "gm_only",
+                              )
+                            }
+                          >
+                            {sheet.visibility === "gm_only"
+                              ? "公开给全队"
+                              : "收回为 GM 机密"}
+                          </button>
+                          <button
+                            type="button"
+                            className="sheet-danger-btn phys-desk-btn phys-desk-btn--danger"
+                            onClick={() => void handleDelete()}
+                          >
+                            删除档案
+                          </button>
+                        </div>
+                      )}
+                      {sheet.kind === "pc" && (
+                        <div className="sheet-gm-row phys-desk-row phys-desk-row--owner">
+                          <label className="sheet-owner-select phys-desk-select">
+                            <span>归属玩家</span>
+                            <select
+                              value={sheet.ownerUserId ?? ""}
+                              onChange={(event) =>
+                                void store.assignOwner(
+                                  sheet.id,
+                                  event.target.value || null,
+                                )
+                              }
+                            >
+                              <option value="">未分配</option>
+                              {members.map((member) => (
+                                <option key={member.userId} value={member.userId}>
+                                  {member.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {!sheet.ownerUserId && (
+                            <button
+                              type="button"
+                              className="sheet-danger-btn phys-desk-btn phys-desk-btn--danger"
+                              onClick={() => void handleDelete()}
+                            >
+                              删除
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </section>
+
+                    {sheet.kind !== "crew" && (
+                      <section
+                        className="sheet-gm-secret-section phys-gm-sealed-slip"
+                        aria-label="GM 机密备注附页"
+                      >
+                        <div className="sheet-section-head phys-sealed-head">
+                          <span className="phys-sealed-title">
+                            GM 机密备注
+                            {gmNotesDirty && (
+                              <span className="sheet-secret-pill phys-sealed-pill">
+                                未保存
+                              </span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            className={`sheet-secondary-btn phys-sealed-save-btn ${gmNotesDirty ? "is-dirty" : ""}`}
+                            disabled={savingGmNotes}
+                            onClick={() => void handleSaveGmNotes()}
+                          >
+                            {savingGmNotes ? "保存中…" : "保存"}
+                          </button>
+                        </div>
+                        <textarea
+                          aria-label="GM 机密备注"
+                          rows={2}
+                          value={draftGmNotes}
+                          maxLength={800}
+                          placeholder="暗线弱点、幕后动机或未公开提示（玩家不可见）…"
+                          onChange={(event) => setDraftGmNotes(event.target.value)}
+                        />
+                      </section>
+                    )}
+                  </div>
+                )}
               </div>
-              {plugin &&
-                (() => {
-                  const PluginView =
-                    plugin.FullView as ComponentType<SheetPluginViewProps>;
-                  return (
-                    <PluginView
-                      key={sheet.id}
-                      sheet={sheet}
-                      normalized={normalized}
-                      canEdit={canEditActive}
-                      isSecretMode={activeIsSecretMode}
-                      onPatchModule={handlePatchModule}
-                      onSaveSecretModules={handleSaveSecretModules}
-                      onRoll={onRoll}
-                    />
-                  );
-                })()}
-            </section>
+            )}
           </article>
         </div>
       </div>
+
+      {lightboxOpen && (
+        <div
+          className="id3d-lightbox-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${previewSheet.name} 3D 证件全屏端详`}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setLightboxOpen(false);
+          }}
+        >
+          <div className="id3d-lightbox-stage">
+            <IdCard3DViewer
+              sheet={previewSheet}
+              previewDraft={coreDirty}
+              large
+              onSideChange={setLightboxShowingBack}
+              onRequestFlipRef={lightboxFlipRef}
+              onRequestResetRef={lightboxResetRef}
+            />
+            <div className="id3d-lightbox-bar">
+              <span className="id3d-lightbox-side">
+                {lightboxShowingBack ? "背面 · REVERSE" : "正面 · FRONT"}
+              </span>
+              <button
+                type="button"
+                className="id3d-lightbox-btn"
+                onClick={() => lightboxFlipRef.current?.()}
+              >
+                {lightboxShowingBack ? "翻回正面" : "翻至背面"}
+              </button>
+              <button
+                type="button"
+                className="id3d-lightbox-btn"
+                onClick={() => lightboxResetRef.current?.()}
+              >
+                归位
+              </button>
+              <button
+                type="button"
+                className="id3d-lightbox-btn"
+                disabled={downloadingCard}
+                onClick={() => void handleDownloadCard()}
+              >
+                {downloadingCard ? "导出中…" : "下载证件"}
+              </button>
+              <button
+                type="button"
+                className="id3d-lightbox-btn id3d-lightbox-close"
+                onClick={() => setLightboxOpen(false)}
+              >
+                关闭 (Esc)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

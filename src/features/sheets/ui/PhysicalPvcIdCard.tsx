@@ -1,5 +1,8 @@
 import {
+  forwardRef,
+  useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   type KeyboardEvent,
@@ -58,17 +61,32 @@ function canUseFinePointerTilt(): boolean {
   return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 }
 
-export function PhysicalPvcIdCard({
-  sheet,
-  interactive = false,
-  previewDraft = false,
-  detailTrigger = false,
-}: {
-  sheet: SheetEnvelope;
-  interactive?: boolean;
-  previewDraft?: boolean;
-  detailTrigger?: boolean;
-}) {
+export interface PhysicalPvcIdCardHandle {
+  setExternalTilt: (nx: number, ny: number, active: boolean) => void;
+  triggerHover: () => void;
+  stopHover: () => void;
+  triggerManual: () => void;
+}
+
+export const PhysicalPvcIdCard = forwardRef<
+  PhysicalPvcIdCardHandle,
+  {
+    sheet: SheetEnvelope;
+    interactive?: boolean;
+    previewDraft?: boolean;
+    detailTrigger?: boolean;
+    managed3d?: boolean;
+  }
+>(function PhysicalPvcIdCard(
+  {
+    sheet,
+    interactive = false,
+    previewDraft = false,
+    detailTrigger = false,
+    managed3d = false,
+  },
+  ref,
+) {
   const card = getIdCardIdentity(sheet);
   const { scene } = useTabletopLighting();
   const hitboxRef = useRef<HTMLDivElement>(null);
@@ -84,6 +102,67 @@ export function PhysicalPvcIdCard({
     [card.serial],
   );
 
+  const applyOpticalVars = useCallback(
+    (nx: number, ny: number, active: boolean) => {
+      const body = tiltBodyRef.current;
+      if (!body) return;
+      if (!active) {
+        body.removeAttribute("data-tilting");
+        body.style.setProperty("--phys-glare-pos", "22%");
+        body.style.setProperty("--phys-glare-y", "50%");
+        body.style.setProperty("--phys-glare-opacity", "0");
+        body.style.setProperty("--phys-foil-shift", "50%");
+        body.style.setProperty("--phys-foil-hue", "0deg");
+        body.style.setProperty("--phys-portrait-glare", "18%");
+        body.style.setProperty("--phys-tilt-shadow-dx", "0px");
+        body.style.setProperty("--phys-tilt-shadow-dy", "0px");
+        cainBurstRef.current?.setTilt?.(-0.18, 0);
+        dndTiltRef.current?.setTilt(-0.18, 0);
+        return;
+      }
+      const glarePos = (50 + nx * 36 + ny * 12).toFixed(1);
+      const glareY = (50 - ny * 24).toFixed(1);
+      const foilShift = (50 + nx * 42 - ny * 18).toFixed(1);
+      const foilHue = (nx * 24 + ny * 10).toFixed(1);
+      const portraitGlare = (46 + nx * 34).toFixed(1);
+      const shadowDx = (-nx * 5).toFixed(1);
+      const shadowDy = (-ny * 3.5).toFixed(1);
+      body.setAttribute("data-tilting", "true");
+      body.style.setProperty("--phys-glare-pos", `${glarePos}%`);
+      body.style.setProperty("--phys-glare-y", `${glareY}%`);
+      body.style.setProperty("--phys-glare-opacity", "1");
+      body.style.setProperty("--phys-foil-shift", `${foilShift}%`);
+      body.style.setProperty("--phys-foil-hue", `${foilHue}deg`);
+      body.style.setProperty("--phys-portrait-glare", `${portraitGlare}%`);
+      body.style.setProperty("--phys-tilt-shadow-dx", `${shadowDx}px`);
+      body.style.setProperty("--phys-tilt-shadow-dy", `${shadowDy}px`);
+      cainBurstRef.current?.setTilt?.(nx, ny);
+      dndTiltRef.current?.setTilt(nx, ny);
+    },
+    [],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      setExternalTilt(nx: number, ny: number, active: boolean) {
+        applyOpticalVars(nx, ny, active);
+      },
+      triggerHover() {
+        cainBurstRef.current?.triggerHover();
+      },
+      stopHover() {
+        cainBurstRef.current?.stopHover();
+      },
+      triggerManual() {
+        if (card.cainCard?.variant === "classic") {
+          cainBurstRef.current?.triggerManual();
+        }
+      },
+    }),
+    [applyOpticalVars, card.cainCard?.variant],
+  );
+
   const resetTilt = () => {
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
@@ -91,22 +170,12 @@ export function PhysicalPvcIdCard({
     }
     pendingCoordsRef.current = null;
     pointerInsideRef.current = false;
-    cainBurstRef.current?.setTilt?.(-0.18, 0);
-    dndTiltRef.current?.setTilt(-0.18, 0);
+    applyOpticalVars(0, 0, false);
     const body = tiltBodyRef.current;
     if (!body) return;
-    body.removeAttribute("data-tilting");
     body.style.setProperty("--phys-tilt-rx", "0deg");
     body.style.setProperty("--phys-tilt-ry", "0deg");
     body.style.setProperty("--phys-tilt-lift", "0px");
-    body.style.setProperty("--phys-glare-pos", "22%");
-    body.style.setProperty("--phys-glare-y", "50%");
-    body.style.setProperty("--phys-glare-opacity", "0");
-    body.style.setProperty("--phys-foil-shift", "50%");
-    body.style.setProperty("--phys-foil-hue", "0deg");
-    body.style.setProperty("--phys-portrait-glare", "18%");
-    body.style.setProperty("--phys-tilt-shadow-dx", "0px");
-    body.style.setProperty("--phys-tilt-shadow-dy", "0px");
     scene?.tabletopLighting?.repaintForMs?.(360);
   };
 
@@ -131,28 +200,10 @@ export function PhysicalPvcIdCard({
     const { nx, ny } = coords;
     const rotateX = (-ny * 3).toFixed(2);
     const rotateY = (nx * 3).toFixed(2);
-    const glarePos = (50 + nx * 36 + ny * 12).toFixed(1);
-    const glareY = (50 - ny * 24).toFixed(1);
-    const foilShift = (50 + nx * 42 - ny * 18).toFixed(1);
-    const foilHue = (nx * 24 + ny * 10).toFixed(1);
-    const portraitGlare = (46 + nx * 34).toFixed(1);
-    const shadowDx = (-nx * 5).toFixed(1);
-    const shadowDy = (-ny * 3.5).toFixed(1);
-
-    body.setAttribute("data-tilting", "true");
     body.style.setProperty("--phys-tilt-rx", `${rotateX}deg`);
     body.style.setProperty("--phys-tilt-ry", `${rotateY}deg`);
     body.style.setProperty("--phys-tilt-lift", "-5px");
-    body.style.setProperty("--phys-glare-pos", `${glarePos}%`);
-    body.style.setProperty("--phys-glare-y", `${glareY}%`);
-    body.style.setProperty("--phys-glare-opacity", "1");
-    body.style.setProperty("--phys-foil-shift", `${foilShift}%`);
-    body.style.setProperty("--phys-foil-hue", `${foilHue}deg`);
-    body.style.setProperty("--phys-portrait-glare", `${portraitGlare}%`);
-    body.style.setProperty("--phys-tilt-shadow-dx", `${shadowDx}px`);
-    body.style.setProperty("--phys-tilt-shadow-dy", `${shadowDy}px`);
-    cainBurstRef.current?.setTilt?.(nx, ny);
-    dndTiltRef.current?.setTilt(nx, ny);
+    applyOpticalVars(nx, ny, true);
     scene?.tabletopLighting?.repaintCards?.();
   };
 
@@ -412,6 +463,17 @@ export function PhysicalPvcIdCard({
     </article>
   );
 
+  if (managed3d) {
+    return (
+      <div
+        ref={tiltBodyRef}
+        className="phys-id-tilt-body phys-id-tilt-body--managed"
+      >
+        {articleNode}
+      </div>
+    );
+  }
+
   if (!interactive) {
     return articleNode;
   }
@@ -440,4 +502,4 @@ export function PhysicalPvcIdCard({
       </div>
     </div>
   );
-}
+});

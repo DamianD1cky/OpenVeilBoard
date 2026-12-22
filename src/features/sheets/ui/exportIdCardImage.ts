@@ -56,7 +56,12 @@ export function resolveCardExportDimensions(
       outputHeight: PURE_CQW_EXPORT_HEIGHT,
     };
   }
-  const rect = cardElement.getBoundingClientRect();
+  const offsetW = cardElement.offsetWidth;
+  const offsetH = cardElement.offsetHeight;
+  const rect =
+    offsetW > 0 && offsetH > 0
+      ? { width: offsetW, height: offsetH }
+      : cardElement.getBoundingClientRect();
   const aspect =
     rect.width > 0 && rect.height > 0
       ? rect.height / rect.width
