@@ -159,6 +159,8 @@ export function TrayOverlay({
   headerContent,
   exiting = false,
   overMap = false,
+  overMapVariant = "card",
+  overMapFallback2d = false,
   dismissPriority,
   children,
 }: {
@@ -170,6 +172,8 @@ export function TrayOverlay({
   headerContent?: ReactNode;
   exiting?: boolean;
   overMap?: boolean;
+  overMapVariant?: "card" | "ink-bloom";
+  overMapFallback2d?: boolean;
   dismissPriority?: number;
   children: ReactNode;
 }) {
@@ -316,10 +320,16 @@ export function TrayOverlay({
       ? `${TERMINAL_MENU_TAG[menu]} // ${title}`
       : title;
 
+  const overMapClass = !overMap
+    ? ""
+    : overMapVariant === "ink-bloom"
+      ? `over-map-bloom${overMapFallback2d ? " over-map-bloom-2d" : ""}`
+      : "over-map";
+
   return (
     <div
       ref={stageRef}
-      className={`tray-overlay-stage ${overMap ? "over-map" : ""} ${exiting ? "exiting" : ""}`}
+      className={`tray-overlay-stage ${overMapClass} ${exiting ? "exiting" : ""}`}
       data-state={exiting ? "exiting" : "open"}
       data-term-kind={termKind}
       data-term-anchor={pulldownAnchor}

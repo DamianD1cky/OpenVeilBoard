@@ -577,6 +577,9 @@ export class CounterScene {
   setMapHudMargins(margins) {
     this.mapProjection?.setHudMargins?.(margins);
   }
+  setMapCenterClearing(options) {
+    this.mapProjection?.setCenterClearing?.(options);
+  }
   setMapProjection({
     active = false,
     peek = false,
