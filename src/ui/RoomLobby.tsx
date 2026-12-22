@@ -27,6 +27,7 @@ export function RoomLobby({
   canManageStagingCodes = false,
   onOpenStagingCodes,
   indentRect = null,
+  obscured = false,
 }: {
   session: AppSession;
   onEnter: (room: ActiveCampaignAccess) => void;
@@ -35,6 +36,7 @@ export function RoomLobby({
   canManageStagingCodes?: boolean;
   onOpenStagingCodes?: () => void;
   indentRect?: IndentRect | null;
+  obscured?: boolean;
 }) {
   const [rooms, setRooms] = useState<ActiveCampaignAccess[]>([]),
     [gm, setGm] = useState<GmAccess | null>(null),
@@ -124,7 +126,7 @@ export function RoomLobby({
 
   return (
     <section
-      className={`tray-auth-stage tray-lobby-stage ${indentRect ? "projected" : ""}`}
+      className={`tray-auth-stage tray-lobby-stage ${indentRect ? "projected" : ""} ${obscured ? "modal-obscured" : ""}`}
       style={stageStyle}
       aria-label="选择房间"
     >
@@ -158,7 +160,7 @@ export function RoomLobby({
         </div>
       </div>
 
-      <div className="tray-lobby-scroll">
+      <div className="tray-lobby-scroll" aria-hidden={obscured || undefined}>
         <div className="tray-auth-inner tray-lobby-inner">
           <header className="tray-brand tray-brand-compact">
             <h1 className="tray-brand-title">选择台面</h1>

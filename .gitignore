@@ -10,6 +10,7 @@ dist
 *.tsbuildinfo
 coverage
 .screenshots/
+/book_analysis/
 .nhost
 .secrets
 

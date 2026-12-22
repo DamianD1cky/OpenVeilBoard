@@ -279,6 +279,7 @@ function Application({
           onEnter={enter}
           allowAuto={auto}
           canManageStagingCodes={canManageStagingCodes}
+          obscured={Boolean(accountPresence.mounted || stagingCodesOpen)}
           onOpenStagingCodes={() => {
             setAccount(false);
             setStagingCodesOpen(true);

@@ -3005,6 +3005,14 @@ body:has(.note-lightbox-overlay) .corner-bar,
   align-items: center;
   padding: clamp(18px, 4vh, 44px) clamp(20px, 4vw, 44px) 48px;
   scrollbar-width: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s;
+}
+.tray-lobby-stage.modal-obscured .tray-lobby-scroll {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
 }
 .tray-lobby-scroll::-webkit-scrollbar {
   display: none;
