@@ -1,6 +1,21 @@
 import { getIdCardIdentity } from "../domain/idCard";
 import type { SheetEnvelope } from "../domain/types";
-import { CAIN_GRAPHITE_URL, CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
+import {
+  CAIN_GRAPHITE_URL,
+  CAIN_OBSIDIAN_ASSETS,
+  CAIN_OBSIDIAN_BACK_BASE_URL,
+  CAIN_OBSIDIAN_BACK_CORNEA_GLINT_URL,
+  CAIN_OBSIDIAN_BACK_EYE_APERTURE_URL,
+  CAIN_OBSIDIAN_BACK_FLARE_MASK_URL,
+  CAIN_OBSIDIAN_BACK_IRIS_INNER_URL,
+  CAIN_OBSIDIAN_BACK_IRIS_MASK_URL,
+  CAIN_OBSIDIAN_BACK_IRIS_RING_URL,
+  CAIN_OBSIDIAN_BACK_PUPIL_CORE_URL,
+  CAIN_OBSIDIAN_BACK_TENDRILS_FG_URL,
+  CAIN_OBSIDIAN_BACK_TENDRILS_MASK_URL,
+  CAIN_OBSIDIAN_BACK_URL,
+  CAIN_OBSIDIAN_BACK_UV_SEAL_MASK_URL,
+} from "./cainObsidianAssets";
 
 const decodedImageCache = new Map<string, HTMLImageElement>();
 const inflightPreloads = new Map<string, Promise<HTMLImageElement | null>>();
@@ -88,6 +103,18 @@ export function collectSheetCardAssetUrls(
   }
   if (hasObsidian) {
     urls.add(CAIN_GRAPHITE_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_BASE_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_IRIS_RING_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_IRIS_INNER_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_PUPIL_CORE_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_CORNEA_GLINT_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_EYE_APERTURE_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_TENDRILS_FG_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_TENDRILS_MASK_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_IRIS_MASK_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_FLARE_MASK_URL);
+    urls.add(CAIN_OBSIDIAN_BACK_UV_SEAL_MASK_URL);
   }
   return [...urls];
 }

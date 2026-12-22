@@ -1,5 +1,17 @@
 import type { CainBlasphemyId } from "../domain/cainIdCard";
 import graphiteTexture from "../assets/cain-obsidian/graphite.webp";
+import obsidianBackArt from "../assets/cain-obsidian/back.webp";
+import obsidianBackBaseArt from "../assets/cain-obsidian/back-base.webp";
+import obsidianBackIrisRingArt from "../assets/cain-obsidian/back-iris-ring.webp";
+import obsidianBackIrisInnerArt from "../assets/cain-obsidian/back-iris-inner.webp";
+import obsidianBackPupilCoreArt from "../assets/cain-obsidian/back-pupil-core.webp";
+import obsidianBackCorneaGlintArt from "../assets/cain-obsidian/back-cornea-glint.webp";
+import obsidianBackEyeApertureMask from "../assets/cain-obsidian/back-eye-aperture.webp";
+import obsidianBackTendrilsFgArt from "../assets/cain-obsidian/back-tendrils-fg.webp";
+import obsidianBackTendrilsMask from "../assets/cain-obsidian/back-tendrils-mask.webp";
+import obsidianBackIrisMask from "../assets/cain-obsidian/back-iris-mask.webp";
+import obsidianBackFlareMask from "../assets/cain-obsidian/back-flare-mask.webp";
+import obsidianBackUvSealMask from "../assets/cain-obsidian/back-uv-seal-mask.webp";
 import art01 from "../assets/cain-obsidian/art/01-tension.webp";
 import art02 from "../assets/cain-obsidian/art/02-ardence.webp";
 import art03 from "../assets/cain-obsidian/art/03-flux.webp";
@@ -50,6 +62,18 @@ import thumb15 from "../assets/cain-obsidian/thumb/15-wire.webp";
 import thumb16 from "../assets/cain-obsidian/thumb/16-mother.webp";
 
 export const CAIN_GRAPHITE_URL = graphiteTexture;
+export const CAIN_OBSIDIAN_BACK_URL = obsidianBackArt;
+export const CAIN_OBSIDIAN_BACK_BASE_URL = obsidianBackBaseArt;
+export const CAIN_OBSIDIAN_BACK_IRIS_RING_URL = obsidianBackIrisRingArt;
+export const CAIN_OBSIDIAN_BACK_IRIS_INNER_URL = obsidianBackIrisInnerArt;
+export const CAIN_OBSIDIAN_BACK_PUPIL_CORE_URL = obsidianBackPupilCoreArt;
+export const CAIN_OBSIDIAN_BACK_CORNEA_GLINT_URL = obsidianBackCorneaGlintArt;
+export const CAIN_OBSIDIAN_BACK_EYE_APERTURE_URL = obsidianBackEyeApertureMask;
+export const CAIN_OBSIDIAN_BACK_TENDRILS_FG_URL = obsidianBackTendrilsFgArt;
+export const CAIN_OBSIDIAN_BACK_TENDRILS_MASK_URL = obsidianBackTendrilsMask;
+export const CAIN_OBSIDIAN_BACK_IRIS_MASK_URL = obsidianBackIrisMask;
+export const CAIN_OBSIDIAN_BACK_FLARE_MASK_URL = obsidianBackFlareMask;
+export const CAIN_OBSIDIAN_BACK_UV_SEAL_MASK_URL = obsidianBackUvSealMask;
 
 export interface CainObsidianAssetPair {
   art: string;

@@ -1,6 +1,20 @@
 import { useMemo, type CSSProperties } from "react";
 import { getIdCardIdentity } from "../domain/idCard";
 import type { SheetEnvelope } from "../domain/types";
+import {
+  CAIN_GRAPHITE_URL,
+  CAIN_OBSIDIAN_BACK_BASE_URL,
+  CAIN_OBSIDIAN_BACK_CORNEA_GLINT_URL,
+  CAIN_OBSIDIAN_BACK_EYE_APERTURE_URL,
+  CAIN_OBSIDIAN_BACK_FLARE_MASK_URL,
+  CAIN_OBSIDIAN_BACK_IRIS_INNER_URL,
+  CAIN_OBSIDIAN_BACK_IRIS_MASK_URL,
+  CAIN_OBSIDIAN_BACK_IRIS_RING_URL,
+  CAIN_OBSIDIAN_BACK_PUPIL_CORE_URL,
+  CAIN_OBSIDIAN_BACK_TENDRILS_FG_URL,
+  CAIN_OBSIDIAN_BACK_TENDRILS_MASK_URL,
+  CAIN_OBSIDIAN_BACK_UV_SEAL_MASK_URL,
+} from "./cainObsidianAssets";
 import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
 
 export type CardBackThemeKey =
@@ -48,7 +62,13 @@ function buildBackBarcodeBars(serial: string): Array<{ x: number; w: number }> {
   return bars;
 }
 
-export function PhysicalIdCardBack({ sheet }: { sheet: SheetEnvelope }) {
+export function PhysicalIdCardBack({
+  sheet,
+  scanEnabled = false,
+}: {
+  sheet: SheetEnvelope;
+  scanEnabled?: boolean;
+}) {
   const card = getIdCardIdentity(sheet);
   const theme = resolveCardBackTheme(sheet);
   const bars = useMemo(() => buildBackBarcodeBars(card.serial), [card.serial]);
@@ -128,6 +148,93 @@ export function PhysicalIdCardBack({ sheet }: { sheet: SheetEnvelope }) {
   const showMagstripe =
     theme !== "coc-1920s" && theme !== "dnd-classic" && theme !== "dnd-obsidian";
 
+  if (theme === "cain-obsidian") {
+    const obsidianBackStyle = {
+      ...accentStyle,
+      "--cain-back-aperture-mask": `url("${CAIN_OBSIDIAN_BACK_EYE_APERTURE_URL}")`,
+      "--cain-back-tendril-mask": `url("${CAIN_OBSIDIAN_BACK_TENDRILS_MASK_URL}")`,
+      "--cain-back-iris-mask": `url("${CAIN_OBSIDIAN_BACK_IRIS_MASK_URL}")`,
+      "--cain-back-flare-mask": `url("${CAIN_OBSIDIAN_BACK_FLARE_MASK_URL}")`,
+      "--cain-back-uv-seal-mask": `url("${CAIN_OBSIDIAN_BACK_UV_SEAL_MASK_URL}")`,
+      "--cain-back-graphite": `url("${CAIN_GRAPHITE_URL}")`,
+    } as CSSProperties;
+
+    return (
+      <article
+        className={`phys-id-back phys-id-back--cain-obsidian phys-id-back--artwork${card.privateCard ? " phys-id-back--classified" : ""}`}
+        style={obsidianBackStyle}
+        data-card-back-theme={theme}
+        data-card-back-art="cain-obsidian"
+        data-card-back-fx="obsidian-eye"
+        aria-label={`${card.name}黑卡背面`}
+      >
+        <img
+          className="phys-id-back-art-img"
+          src={CAIN_OBSIDIAN_BACK_BASE_URL}
+          alt=""
+          decoding="async"
+          draggable={false}
+        />
+        <span className="phys-id-back-obsidian-grain" aria-hidden="true" />
+        <div className="phys-id-back-eye-aperture" aria-hidden="true">
+          <div className="phys-id-back-iris-outer">
+            <img
+              className="phys-id-back-eyeball-img"
+              src={CAIN_OBSIDIAN_BACK_IRIS_RING_URL}
+              alt=""
+              decoding="async"
+              draggable={false}
+            />
+            <span className="phys-id-back-iris-holo" />
+          </div>
+          <div className="phys-id-back-iris-inner">
+            <img
+              className="phys-id-back-eyeball-img"
+              src={CAIN_OBSIDIAN_BACK_IRIS_INNER_URL}
+              alt=""
+              decoding="async"
+              draggable={false}
+            />
+          </div>
+          <div className="phys-id-back-pupil-core">
+            <img
+              className="phys-id-back-eyeball-img"
+              src={CAIN_OBSIDIAN_BACK_PUPIL_CORE_URL}
+              alt=""
+              decoding="async"
+              draggable={false}
+            />
+          </div>
+          <div className="phys-id-back-cornea-glint">
+            <img
+              className="phys-id-back-eyeball-img"
+              src={CAIN_OBSIDIAN_BACK_CORNEA_GLINT_URL}
+              alt=""
+              decoding="async"
+              draggable={false}
+            />
+            <span className="phys-id-back-cornea-sheen" />
+          </div>
+          <span className="phys-id-back-eye-lid-shadow" />
+        </div>
+        <img
+          className="phys-id-back-tendrils-fg"
+          src={CAIN_OBSIDIAN_BACK_TENDRILS_FG_URL}
+          alt=""
+          decoding="async"
+          draggable={false}
+        />
+        <span className="phys-id-back-tendril-fx" aria-hidden="true" />
+        <span className="phys-id-back-uv-seal" aria-hidden="true" />
+        <span className="phys-id-back-flare-fx" aria-hidden="true" />
+        <span className="phys-id-back-star-core" aria-hidden="true" />
+        <span className="phys-id-back-bevel" aria-hidden="true" />
+        <span className="phys-id-back-glare" aria-hidden="true" />
+        <TabletopCardLightLayer surface="obsidian" />
+      </article>
+    );
+  }
+
   return (
     <article
       className={`phys-id-back phys-id-back--${theme}${card.privateCard ? " phys-id-back--classified" : ""}`}
@@ -139,7 +246,12 @@ export function PhysicalIdCardBack({ sheet }: { sheet: SheetEnvelope }) {
       <span className="phys-id-back-frame" aria-hidden="true" />
 
       {showMagstripe ? (
-        <div className="phys-id-back-magstripe" aria-hidden="true">
+        <div
+          className={`phys-id-back-magstripe${scanEnabled ? " is-scannable" : ""}`}
+          data-card-scan-zone={scanEnabled ? "true" : undefined}
+          title={scanEnabled ? "点击磁条扫描调取角色档案" : undefined}
+          aria-hidden="true"
+        >
           <span className="phys-id-back-mag-sheen" />
         </div>
       ) : (
@@ -181,23 +293,34 @@ export function PhysicalIdCardBack({ sheet }: { sheet: SheetEnvelope }) {
             <span className="phys-id-back-serial">XID // {card.serial}</span>
             <span className="phys-id-back-clause">{legalClause}</span>
           </div>
-          <svg
-            className="phys-id-back-barcode"
-            viewBox="0 0 112 18"
-            preserveAspectRatio="none"
-            aria-hidden="true"
+          <div
+            className={`phys-id-back-barcode-wrap${scanEnabled ? " is-scannable" : ""}`}
+            data-card-scan-zone={scanEnabled ? "true" : undefined}
+            title={scanEnabled ? "点击条形码扫描调取角色档案" : undefined}
           >
-            {bars.map((bar, index) => (
-              <rect
-                key={index}
-                x={bar.x}
-                y={0}
-                width={bar.w}
-                height={18}
-                fill="currentColor"
-              />
-            ))}
-          </svg>
+            <svg
+              className="phys-id-back-barcode"
+              viewBox="0 0 112 18"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              {bars.map((bar, index) => (
+                <rect
+                  key={index}
+                  x={bar.x}
+                  y={0}
+                  width={bar.w}
+                  height={18}
+                  fill="currentColor"
+                />
+              ))}
+            </svg>
+            {scanEnabled && (
+              <span className="phys-id-back-scan-tag" aria-hidden="true">
+                SCAN
+              </span>
+            )}
+          </div>
         </footer>
       </div>
 

@@ -14,6 +14,7 @@ import {
   ID_CARD_3D_HOVER_YAW,
   clampPitch,
   computeCard3dOpticalState,
+  computeEyeGazeVector,
   computeFlipTargetYaw,
   isCardShowingBack,
   nearestFrontYaw,
@@ -27,11 +28,18 @@ import {
   resolveCardBackTheme,
 } from "./PhysicalIdCardBack";
 import { useTabletopLighting } from "./tabletopLightingContext";
+import { getIdCardIdentity } from "../domain/idCard";
 
 const CORE_SLICE_OFFSETS = [-1.15, -0.55, 0, 0.55, 1.15] as const;
 const DRAG_TAP_THRESHOLD_PX = 6;
 const SPRING_STIFFNESS = 0.16;
 const INERTIA_FRICTION = 0.91;
+const GAZE_LERP = 0.18;
+const LIGHT_LERP = 0.2;
+const DEFAULT_LIGHT_X = 36;
+const DEFAULT_LIGHT_Y = 44;
+const OBSIDIAN_PUPIL_RATIO_X = 0.6821;
+const OBSIDIAN_PUPIL_RATIO_Y = 0.4765;
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -45,6 +53,8 @@ export function IdCard3DViewer({
   previewDraft = false,
   exportRef,
   large = false,
+  scanning = false,
+  onScanDossier,
   onSideChange,
   onRequestFlipRef,
   onRequestResetRef,
@@ -53,6 +63,8 @@ export function IdCard3DViewer({
   previewDraft?: boolean;
   exportRef?: RefObject<HTMLDivElement | null>;
   large?: boolean;
+  scanning?: boolean;
+  onScanDossier?: () => void;
   onSideChange?: (showingBack: boolean) => void;
   onRequestFlipRef?: RefObject<(() => void) | null>;
   onRequestResetRef?: RefObject<(() => void) | null>;
@@ -67,6 +79,7 @@ export function IdCard3DViewer({
   const [showingBack, setShowingBack] = useState(false);
   const showingBackRef = useRef(false);
   const backTheme = resolveCardBackTheme(sheet);
+  const cardSerial = getIdCardIdentity(sheet).serial;
 
   const stateRef = useRef({
     rx: 0,
@@ -77,12 +90,23 @@ export function IdCard3DViewer({
     hoverRy: 0,
     targetRx: null as number | null,
     targetRy: null as number | null,
+    gazeX: 0,
+    gazeY: 0,
+    targetGazeX: 0,
+    targetGazeY: 0,
+    lightX: DEFAULT_LIGHT_X,
+    lightY: DEFAULT_LIGHT_Y,
+    targetLightX: DEFAULT_LIGHT_X,
+    targetLightY: DEFAULT_LIGHT_Y,
+    lightActive: 0,
+    targetLightActive: 0,
     dragging: false,
     pointerInside: false,
     pointerId: -1,
     lastX: 0,
     lastY: 0,
     travel: 0,
+    tapOnScanZone: false,
   });
 
   const applyDom = useCallback(() => {
@@ -93,15 +117,53 @@ export function IdCard3DViewer({
     const totalRy = s.ry + (s.dragging ? 0 : s.hoverRy);
     const lift = s.dragging ? -10 : s.pointerInside ? -5 : 0;
     const optical = computeCard3dOpticalState(totalRx, totalRy);
+    const tiltMag = Math.min(1, Math.hypot(optical.nx, optical.ny));
+    // Blend 3D tilt specular with live mouse light focus so highlights flow smoothly with the cursor
+    const lm = s.lightActive;
+    const lightNormX = (s.lightX - 50) / 50;
+    const lightNormY = (s.lightY - 50) / 50;
+    const blendedGlareX = Math.max(
+      0,
+      Math.min(100, optical.glarePos * (1 - lm * 0.68) + s.lightX * (lm * 0.68)),
+    );
+    const blendedGlareY = Math.max(
+      0,
+      Math.min(100, optical.glareY * (1 - lm * 0.68) + s.lightY * (lm * 0.68)),
+    );
+    const blendedFoil = Math.max(
+      0,
+      Math.min(100, optical.foilShift * (1 - lm * 0.52) + s.lightX * (lm * 0.52)),
+    );
+    const blendedFoilHue = optical.foilHue + lightNormX * 26 * lm - lightNormY * 14 * lm;
+    const blendedUvSweep = Math.max(
+      0,
+      Math.min(100, optical.uvSweepPos * (1 - lm * 0.45) + s.lightX * (lm * 0.45)),
+    );
 
     rig.style.setProperty("--id3d-rx", `${totalRx.toFixed(2)}deg`);
     rig.style.setProperty("--id3d-ry", `${totalRy.toFixed(2)}deg`);
     rig.style.setProperty("--id3d-lift", `${lift}px`);
-    rig.style.setProperty("--id3d-back-glare", `${optical.glarePos.toFixed(1)}%`);
-    rig.style.setProperty("--id3d-back-glare-y", `${optical.glareY.toFixed(1)}%`);
+    rig.style.setProperty("--id3d-nx", optical.nx.toFixed(3));
+    rig.style.setProperty("--id3d-ny", optical.ny.toFixed(3));
+    rig.style.setProperty("--id3d-foil", `${blendedFoil.toFixed(1)}%`);
+    rig.style.setProperty("--id3d-foil-hue", `${blendedFoilHue.toFixed(1)}deg`);
+    rig.style.setProperty("--id3d-tilt-mag", tiltMag.toFixed(3));
+    rig.style.setProperty("--id3d-uv-seal", optical.uvSealOpacity.toFixed(3));
+    rig.style.setProperty("--id3d-uv-sweep", `${blendedUvSweep.toFixed(1)}%`);
+    rig.style.setProperty("--id3d-eye-gx", s.gazeX.toFixed(3));
+    rig.style.setProperty("--id3d-eye-gy", s.gazeY.toFixed(3));
+    rig.style.setProperty("--id3d-light-x", `${s.lightX.toFixed(1)}%`);
+    rig.style.setProperty("--id3d-light-y", `${s.lightY.toFixed(1)}%`);
+    rig.style.setProperty("--id3d-light-mix", lm.toFixed(3));
+    rig.style.setProperty("--id3d-back-glare", `${blendedGlareX.toFixed(1)}%`);
+    rig.style.setProperty("--id3d-back-glare-y", `${blendedGlareY.toFixed(1)}%`);
     rig.style.setProperty(
       "--id3d-back-glare-opacity",
-      s.dragging || s.pointerInside || Math.abs(totalRx) > 1.5 || Math.abs(totalRy % 180) > 2
+      s.dragging ||
+        s.pointerInside ||
+        lm > 0.15 ||
+        Math.abs(totalRx) > 1.5 ||
+        Math.abs(totalRy % 180) > 2
         ? "1"
         : "0.25",
     );
@@ -184,6 +246,34 @@ export function IdCard3DViewer({
         keepRunning = true;
       }
 
+      const dgx = s.targetGazeX - s.gazeX;
+      const dgy = s.targetGazeY - s.gazeY;
+      if (prefersReducedMotion() || (Math.abs(dgx) < 0.004 && Math.abs(dgy) < 0.004)) {
+        s.gazeX = s.targetGazeX;
+        s.gazeY = s.targetGazeY;
+      } else {
+        s.gazeX += dgx * GAZE_LERP;
+        s.gazeY += dgy * GAZE_LERP;
+        keepRunning = true;
+      }
+
+      const dlx = s.targetLightX - s.lightX;
+      const dly = s.targetLightY - s.lightY;
+      const dla = s.targetLightActive - s.lightActive;
+      if (
+        prefersReducedMotion() ||
+        (Math.abs(dlx) < 0.12 && Math.abs(dly) < 0.12 && Math.abs(dla) < 0.006)
+      ) {
+        s.lightX = s.targetLightX;
+        s.lightY = s.targetLightY;
+        s.lightActive = s.targetLightActive;
+      } else {
+        s.lightX += dlx * LIGHT_LERP;
+        s.lightY += dly * LIGHT_LERP;
+        s.lightActive += dla * LIGHT_LERP;
+        keepRunning = true;
+      }
+
       applyDom();
       if (keepRunning) {
         rafRef.current = window.requestAnimationFrame(step);
@@ -233,10 +323,97 @@ export function IdCard3DViewer({
     s.hoverRy = 0;
     s.targetRx = null;
     s.targetRy = null;
+    s.gazeX = 0;
+    s.gazeY = 0;
+    s.targetGazeX = 0;
+    s.targetGazeY = 0;
+    s.lightX = DEFAULT_LIGHT_X;
+    s.lightY = DEFAULT_LIGHT_Y;
+    s.targetLightX = DEFAULT_LIGHT_X;
+    s.targetLightY = DEFAULT_LIGHT_Y;
+    s.lightActive = 0;
+    s.targetLightActive = 0;
     s.dragging = false;
     setIsDragging(false);
     applyDom();
   }, [sheet.id, applyDom]);
+
+  useEffect(() => {
+    if (backTheme !== "cain-obsidian" || !showingBack) {
+      const s = stateRef.current;
+      if (
+        s.targetGazeX !== 0 ||
+        s.targetGazeY !== 0 ||
+        s.gazeX !== 0 ||
+        s.gazeY !== 0 ||
+        s.targetLightActive !== 0 ||
+        s.lightActive !== 0
+      ) {
+        s.targetGazeX = 0;
+        s.targetGazeY = 0;
+        s.targetLightX = DEFAULT_LIGHT_X;
+        s.targetLightY = DEFAULT_LIGHT_Y;
+        s.targetLightActive = 0;
+        scheduleLoop();
+      }
+      return;
+    }
+    if (typeof window === "undefined" || prefersReducedMotion()) return;
+
+    const handleWindowPointerMove = (event: globalThis.PointerEvent) => {
+      const rig = rigRef.current;
+      if (!rig) return;
+      const rect = rig.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const eyeScreenX = rect.left + rect.width * OBSIDIAN_PUPIL_RATIO_X;
+      const eyeScreenY = rect.top + rect.height * OBSIDIAN_PUPIL_RATIO_Y;
+      const gaze = computeEyeGazeVector(
+        event.clientX - eyeScreenX,
+        event.clientY - eyeScreenY,
+        Math.max(170, rect.width * 0.48),
+        Math.max(140, rect.height * 0.56),
+      );
+      const rawLx = ((event.clientX - rect.left) / rect.width) * 100;
+      const rawLy = ((event.clientY - rect.top) / rect.height) * 100;
+      const clampedLx = Math.max(-10, Math.min(110, rawLx));
+      const clampedLy = Math.max(-10, Math.min(110, rawLy));
+      const s = stateRef.current;
+      s.targetGazeX = gaze.gx;
+      s.targetGazeY = gaze.gy;
+      s.targetLightX = Math.max(0, Math.min(100, clampedLx));
+      s.targetLightY = Math.max(0, Math.min(100, clampedLy));
+      s.targetLightActive = 1;
+      if (s.dragging) {
+        s.gazeX += (gaze.gx - s.gazeX) * GAZE_LERP;
+        s.gazeY += (gaze.gy - s.gazeY) * GAZE_LERP;
+        s.lightX += (s.targetLightX - s.lightX) * LIGHT_LERP;
+        s.lightY += (s.targetLightY - s.lightY) * LIGHT_LERP;
+        s.lightActive += (1 - s.lightActive) * LIGHT_LERP;
+        applyDom();
+      } else {
+        scheduleLoop();
+      }
+    };
+
+    const handleWindowPointerLeave = () => {
+      const s = stateRef.current;
+      s.targetGazeX = 0;
+      s.targetGazeY = 0;
+      s.targetLightX = DEFAULT_LIGHT_X;
+      s.targetLightY = DEFAULT_LIGHT_Y;
+      s.targetLightActive = 0;
+      scheduleLoop();
+    };
+
+    window.addEventListener("pointermove", handleWindowPointerMove, { passive: true });
+    window.addEventListener("pointerleave", handleWindowPointerLeave, { passive: true });
+    window.addEventListener("blur", handleWindowPointerLeave);
+    return () => {
+      window.removeEventListener("pointermove", handleWindowPointerMove);
+      window.removeEventListener("pointerleave", handleWindowPointerLeave);
+      window.removeEventListener("blur", handleWindowPointerLeave);
+    };
+  }, [backTheme, showingBack, applyDom, scheduleLoop]);
 
   useEffect(() => {
     return () => {
@@ -256,6 +433,8 @@ export function IdCard3DViewer({
     s.lastX = event.clientX;
     s.lastY = event.clientY;
     s.travel = 0;
+    const targetEl = event.target instanceof Element ? event.target : null;
+    s.tapOnScanZone = Boolean(targetEl?.closest("[data-card-scan-zone='true']"));
     s.vx = 0;
     s.vy = 0;
     s.targetRx = null;
@@ -318,8 +497,10 @@ export function IdCard3DViewer({
     const s = stateRef.current;
     if (!s.dragging || event.pointerId !== s.pointerId) return;
     const wasTap = !cancelled && s.travel < DRAG_TAP_THRESHOLD_PX;
+    const hitScanZone = s.tapOnScanZone;
     s.dragging = false;
     s.pointerId = -1;
+    s.tapOnScanZone = false;
     setIsDragging(false);
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -328,7 +509,11 @@ export function IdCard3DViewer({
     if (wasTap) {
       s.vx = 0;
       s.vy = 0;
-      if (!isCardShowingBack(s.ry)) {
+      if (isCardShowingBack(s.ry)) {
+        if (hitScanZone && onScanDossier) {
+          onScanDossier();
+        }
+      } else {
         frontCardRef.current?.triggerManual();
       }
       applyDom();
@@ -362,8 +547,9 @@ export function IdCard3DViewer({
   return (
     <div
       ref={stageRef}
-      className={`id3d-viewport${large ? " id3d-viewport--large" : ""}${isDragging ? " is-dragging" : ""}`}
+      className={`id3d-viewport${large ? " id3d-viewport--large" : ""}${isDragging ? " is-dragging" : ""}${scanning ? " is-scanning" : ""}`}
       data-card-side={showingBack ? "back" : "front"}
+      data-scanning={scanning ? "true" : undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={(e) => finishDrag(e, false)}
@@ -403,10 +589,29 @@ export function IdCard3DViewer({
               managed3d
             />
           </div>
+          {scanning && (
+            <div className="id3d-scan-overlay" aria-hidden="true">
+              <span className="id3d-scan-beam" />
+              <span className="id3d-scan-readout">
+                SCANNING // {cardSerial}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="id3d-face id3d-face--back">
-          <PhysicalIdCardBack sheet={sheet} />
+          <PhysicalIdCardBack
+            sheet={sheet}
+            scanEnabled={Boolean(onScanDossier)}
+          />
+          {scanning && (
+            <div className="id3d-scan-overlay" aria-hidden="true">
+              <span className="id3d-scan-beam" />
+              <span className="id3d-scan-readout">
+                SCANNING // {cardSerial}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </div>

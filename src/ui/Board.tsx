@@ -26,6 +26,7 @@ import {
   preloadCainBlasphemyThumbs,
   preloadSheetCardAssets,
 } from "../features/sheets/ui/cainAssetPreload";
+import { PhysicalDossierOverlay } from "../features/sheets/ui/PhysicalDossierOverlay";
 import { resolveCainIdCard } from "../features/sheets/domain/cainIdCard";
 import { DismissStackProvider, useDismissStackEntry } from "./dismissStack";
 import { FallbackBoard2D, type BoardCallbacks } from "./FallbackBoard2D";
@@ -231,7 +232,7 @@ function BoardInner({
   );
   const route = useSyncExternalStore(subscribeBoardRoute, getBoardRoute);
   const [overlay, setOverlay] = useState<
-    "clock" | "music" | "dice" | "surface" | "search" | null
+    "clock" | "music" | "dice" | "surface" | "search" | "dossier" | null
   >(null);
   const [surfaceTab, setSurfaceTab] = useState<SurfaceDrawerTab>("surface");
   const [surfaceTheme, setSurfaceTheme] = useState<SurfaceTheme>(() =>
@@ -633,6 +634,7 @@ function BoardInner({
     lastRollMeta = useRef<{ notation: string; label: string } | null>(null),
     rollFromCorner = useRef(false),
     isArchiveViewRef = useRef(false),
+    isDossierViewRef = useRef(false),
     archiveRollPendingRef = useRef(false),
     archiveDiceActiveRef = useRef(false),
     sourceNote = useRef<string | undefined>(undefined),
@@ -687,9 +689,10 @@ function BoardInner({
     options?: { closeOverlay?: boolean },
   ): Promise<DiceRoll | null> {
     const inArchive = getBoardRoute().kind === "archive";
+    const inSheetStage = inArchive || isDossierViewRef.current;
     sourceNote.current = noteId;
     rollFromCorner.current = fromCorner;
-    archiveRollPendingRef.current = inArchive;
+    archiveRollPendingRef.current = inSheetStage;
     lastRollMeta.current = { notation, label };
     setRolling(true);
     setHoveredDice(null);
@@ -1208,7 +1211,9 @@ function BoardInner({
     overlay,
   ]);
   const isArchiveView = route.kind === "archive";
+  const isDossierView = overlay === "dossier" && shellKind === "counter3d";
   isArchiveViewRef.current = isArchiveView;
+  isDossierViewRef.current = isDossierView;
   archiveDiceActiveRef.current = archiveDiceActive;
   const readerNote = readerNoteId
     ? (state.notes.find((n) => n.id === readerNoteId) ?? null)
@@ -1267,7 +1272,14 @@ function BoardInner({
   useDismissStackEntry(
     "archive-dice-overlay",
     880,
-    Boolean(isArchiveView && archiveDiceActive && result?.result && !activeModal),
+    Boolean(
+      (isArchiveView || isDossierView) &&
+        archiveDiceActive &&
+        result?.result &&
+        !readerOpen &&
+        (!activeModal ||
+          (isDossierView && !edge && !roomMenu && !accountOpen)),
+    ),
     () => {
       setResult(null);
       setArchiveDiceActive(false);
@@ -1284,10 +1296,10 @@ function BoardInner({
     scene?.setUI(true, activeModal, false);
   }, [scene, activeModal]);
   useEffect(() => {
-    scene?.setRouteView?.(route.kind !== "home");
-  }, [scene, route.kind]);
+    scene?.setRouteView?.(route.kind !== "home" || isDossierView);
+  }, [scene, route.kind, isDossierView]);
   useEffect(() => {
-    if (!isArchiveView) {
+    if (!isArchiveView && !isDossierView) {
       archiveRollPendingRef.current = false;
       if (archiveDiceActiveRef.current) {
         archiveDiceActiveRef.current = false;
@@ -1295,7 +1307,7 @@ function BoardInner({
         setResult(null);
       }
     }
-  }, [isArchiveView]);
+  }, [isArchiveView, isDossierView]);
   useEffect(() => {
     scene?.setLinkStart?.(linkStart);
     if (!linkStart) scene?.rope?.highlight?.(null);
@@ -1317,7 +1329,7 @@ function BoardInner({
     );
     const fromCorner = rollFromCorner.current;
     rollFromCorner.current = false;
-    if (isArchiveViewRef.current) {
+    if (isArchiveViewRef.current || isDossierViewRef.current) {
       const isOwnRoll = !incoming.actor_id || incoming.actor_id === session.user.id;
       if (archiveRollPendingRef.current && isOwnRoll) {
         archiveRollPendingRef.current = false;
@@ -1401,7 +1413,7 @@ function BoardInner({
       lighting.brightness < 0.86 ||
       (lighting.brightness < 0.94 && lighting.contrast > 1.25),
   );
-  const showCornerBar = route.kind === "home" && !mapOpen;
+  const showCornerBar = route.kind === "home" && !mapOpen && !isDossierView;
   const cadMapOpen =
     mapOpen && effectiveSurfaceMode === "terminal" && route.kind === "home";
   const roomMenuOpen =
@@ -1414,6 +1426,7 @@ function BoardInner({
   const musicPresence = usePresence(overlay === "music", 185);
   const dicePresence = usePresence(overlay === "dice", 185);
   const searchPresence = usePresence(overlay === "search", 185);
+  const dossierPresence = usePresence(isDossierView, 220);
   const edgePresence = usePresence(Boolean(edge), 185);
   const edgeShown = usePreservedValue(edge, Boolean(edge));
   const archivePresence = usePresence(
@@ -1433,10 +1446,12 @@ function BoardInner({
   const resultShown = usePreservedValue(result, resultOpen);
   const archivePhysicalDiceOpen = Boolean(
     shellKind === "counter3d" &&
-      isArchiveView &&
+      (isArchiveView || isDossierView) &&
       archiveDiceActive &&
       result?.result &&
-      !activeModal,
+      !readerOpen &&
+      (!activeModal ||
+        (isDossierView && !edge && !roomMenu && !accountOpen)),
   );
   const archivePhysicalDicePresence = usePresence(archivePhysicalDiceOpen, 155);
   const archivePhysicalDiceShown = usePreservedValue(result, archivePhysicalDiceOpen);
@@ -1455,6 +1470,7 @@ function BoardInner({
         overlay === "surface" ||
         overlay === "dice" ||
         overlay === "search" ||
+        overlay === "dossier" ||
         edge ||
         roomMenu ||
         accountOpen ||
@@ -1527,6 +1543,14 @@ function BoardInner({
       setOverlay(overlay === "search" ? null : "search");
       return;
     }
+    if (id === "dossier") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setEdge(null);
+      setReaderNoteId(null);
+      setOverlay(overlay === "dossier" ? null : "dossier");
+      return;
+    }
     if (id === "map") {
       onCloseAccount?.();
       setRoomMenu(false);
@@ -1568,6 +1592,9 @@ function BoardInner({
       list.push({ id: "dice", label: "骰录", active: overlay === "dice" });
     }
     list.push(
+      ...(shellKind === "counter3d"
+        ? [{ id: "dossier", label: "档案", active: overlay === "dossier" }]
+        : []),
       { id: "search", label: "检索", active: overlay === "search" },
       ...(shellKind === "terminal2d" ? [{ id: "map", label: "工程蓝图", active: cadMapOpen }] : []),
       { id: "surface", label: "台面", active: overlay === "surface" },
@@ -1881,7 +1908,7 @@ function BoardInner({
           frameId={resolvedSurface.frameId}
           terminalMode={terminalMode}
           indentRect={indentRect}
-          activeOverlay={overlay}
+          activeOverlay={overlay === "dossier" ? null : overlay}
           roomMenuOpen={roomMenu}
           accountOpen={accountOpen}
           activeModal={activeModal}
@@ -2006,6 +2033,13 @@ function BoardInner({
                 骰录
               </button>
             )}
+            <button
+              aria-pressed={overlay === "dossier"}
+              onClick={() => handleSurfaceMenu("dossier")}
+              title="刷卡调取角色档案"
+            >
+              档案
+            </button>
             <button
               aria-pressed={overlay === "search"}
               onClick={() => handleSurfaceMenu("search")}
@@ -2366,6 +2400,26 @@ function BoardInner({
           onInspect={openReader}
           indentRect={activeIndentRect}
           exiting={archivePresence.state === "exiting"}
+        />
+      )}
+      {dossierPresence.mounted && shellKind === "counter3d" && (
+        <PhysicalDossierOverlay
+          store={sheetStore}
+          scene={scene}
+          lighting={lighting}
+          userId={session.user.id}
+          role={room.role}
+          members={state.members}
+          demo={demo}
+          readOnly={room.status !== "active"}
+          onRoll={({ notation, label }) => {
+            void roll(notation, label, undefined, false, {
+              closeOverlay: false,
+            });
+          }}
+          onClose={() => setOverlay(null)}
+          indentRect={activeIndentRect}
+          exiting={dossierPresence.state === "exiting"}
         />
       )}
       {readerPresence.mounted && readerShown && (

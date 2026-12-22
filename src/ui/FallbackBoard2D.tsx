@@ -212,7 +212,9 @@ export function FallbackBoard2D({
     };
     if (e.shiftKey && (callbacks.canLink?.() ?? true))
       callbacks.onLinkStart(note.id);
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
   };
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
@@ -239,7 +241,11 @@ export function FallbackBoard2D({
     const d = drag.current;
     if (!d) return;
     drag.current = null;
-    e.currentTarget.releasePointerCapture(e.pointerId);
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
     if (d.shift && d.moved) {
       const target = document
         .elementsFromPoint(e.clientX, e.clientY)

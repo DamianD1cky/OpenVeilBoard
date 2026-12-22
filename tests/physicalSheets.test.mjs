@@ -227,6 +227,8 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     const { PhysicalSheetDetailPanel } = await server.ssrLoadModule(
       "/src/features/sheets/ui/PhysicalSheetDetailPanel.tsx",
     );
+    const { buildCoreDataForCardStyle, PC_CARD_STYLE_OPTIONS } =
+      await server.ssrLoadModule("/src/features/sheets/domain/cardStyle.ts");
     const detailHtml = renderToStaticMarkup(
       createElement(PhysicalSheetDetailPanel, {
         store: {
@@ -269,34 +271,83 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       "GM 视图下证件详情应提供下载证件按钮",
     );
     assert.equal(
-      detailHtml.includes("phys-note-stage"),
+      detailHtml.includes("phys-card-inspect-stage"),
       true,
-      "真实模式证件编辑页应采用便签式双栏丝印舞台布局",
+      "真实模式证件默认页应为纯 360° 3D 证件端详舞台",
     );
     assert.equal(
       detailHtml.includes("id3d-viewport") && detailHtml.includes("id3d-face--back"),
       true,
-      "真实模式证件编辑页应渲染双面 3D 可旋转证件舞台",
+      "真实模式证件默认页应渲染双面 3D 可旋转证件舞台",
     );
     assert.equal(
-      detailHtml.includes("phys-hero-title"),
+      detailHtml.includes("翻至背面") &&
+        detailHtml.includes("归位") &&
+        detailHtml.includes("编辑卡面"),
       true,
-      "真实模式证件编辑页左侧底部应展示大字角色名",
+      "3D 端详控制条应包含翻面、归位、下载与编辑卡面按钮",
     );
     assert.equal(
-      detailHtml.includes("翻至背面") && detailHtml.includes("全屏端详"),
-      true,
-      "3D 舞台控制条应包含翻面与全屏端详按钮",
-    );
-    assert.equal(
-      detailHtml.includes('aria-expanded="false"'),
-      true,
-      "卡样与管理参数抽屉默认应处于收起状态",
-    );
-    assert.equal(
-      detailHtml.includes("phys-tools-drawer"),
+      detailHtml.includes("phys-hero-title") ||
+        detailHtml.includes("phys-card-edit-stage"),
       false,
-      "抽屉收起时不应在初始 DOM 中展开卡样与管理参数区",
+      "证件默认查看页不应展示侧边大标题、简介框或编辑表单",
+    );
+    assert.equal(
+      detailHtml.includes("扫描调档") ||
+        detailHtml.includes('data-card-scan-zone="true"'),
+      false,
+      "扫描调档入口已迁移至主台面独立「档案」入口，不应出现在证件查看页",
+    );
+    assert.equal(
+      detailHtml.includes("属性与掷骰") || detailHtml.includes("GM 机密备注"),
+      false,
+      "证件查看页不应直接堆叠属性与掷骰或 GM 机密备注",
+    );
+
+    const cardEditHtml = renderToStaticMarkup(
+      createElement(PhysicalSheetDetailPanel, {
+        store: {
+          ...storeStub,
+          getSnapshot: () => ({
+            ruleSystem: "generic",
+            previewRole: null,
+            conflictsBySheetId: {},
+            coercionWarningsBySheetId: {},
+          }),
+        },
+        sheet: makeSheet({
+          name: "范海辛",
+          coreData: buildCoreDataForCardStyle("pc", "cain-obsidian"),
+        }),
+        effectiveRole: "gm",
+        userId: "u1",
+        members: [],
+        demo: true,
+        readOnly: false,
+        initialEditMode: true,
+        onRoll() {},
+        onDeleted() {},
+      }),
+    );
+    assert.equal(
+      cardEditHtml.includes("phys-card-edit-stage") &&
+        cardEditHtml.includes("更换立绘") &&
+        cardEditHtml.includes("CAT 能级"),
+      true,
+      "黑卡卡面编辑页应提供立绘、姓名、身份与卡面印刷元素编辑",
+    );
+    assert.equal(
+      cardEditHtml.includes("卡背备注"),
+      false,
+      "黑卡背面为满版专属原画，卡面编辑页不应展示无效的卡背备注输入框",
+    );
+    assert.equal(
+      cardEditHtml.includes("属性与掷骰") ||
+        cardEditHtml.includes("GM 机密备注") ||
+        cardEditHtml.includes("扫描调档"),
+      false,
+      "卡面编辑页不应混入属性与掷骰、GM 机密备注或扫描调档",
     );
 
     const playerReadonlyHtml = renderToStaticMarkup(
@@ -326,9 +377,10 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       "PL 只读视图下证件详情也应提供下载证件按钮",
     );
     assert.equal(
-      playerReadonlyHtml.includes("更换立绘"),
+      playerReadonlyHtml.includes("编辑卡面") ||
+        playerReadonlyHtml.includes("更换立绘"),
       false,
-      "PL 只读视图不应显示更换立绘按钮",
+      "PL 只读视图不应显示编辑卡面或更换立绘按钮",
     );
 
     const { SheetDetailPanel } = await server.ssrLoadModule(
@@ -384,8 +436,6 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       "艾拉-测-试-X-0042-证件.png",
     );
 
-    const { buildCoreDataForCardStyle, PC_CARD_STYLE_OPTIONS } =
-      await server.ssrLoadModule("/src/features/sheets/domain/cardStyle.ts");
     assert.equal(PC_CARD_STYLE_OPTIONS.length, 7);
     assert.deepEqual(buildCoreDataForCardStyle("pc", "generic"), { intro: "" });
     assert.deepEqual(buildCoreDataForCardStyle("npc", "cain-obsidian"), {
@@ -510,6 +560,8 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       nearestBackYaw,
       computeFlipTargetYaw,
       computeCard3dOpticalState,
+      computeObsidianUvSealVisibility,
+      computeEyeGazeVector,
     } = await server.ssrLoadModule(
       "/src/features/sheets/ui/idCard3dPhysics.ts",
     );
@@ -534,12 +586,74 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     assert.equal(backOptics.showingBack, true);
     assert.ok(edgeOptics.edgeFactor <= 0.15, "垂直侧视时边缘缩放系数应贴近下限");
 
+    const flatUv = computeObsidianUvSealVisibility(0, 0);
+    const tiltedUv = computeObsidianUvSealVisibility(0.52, -0.22);
+    assert.equal(flatUv.opacity, 0, "正视平放时隐形 UV 水印应完全不可见");
+    assert.ok(tiltedUv.opacity >= 0.7, "倾斜至特定防伪角度时隐形 UV 水印应明显浮现");
+    assert.equal(computeCard3dOpticalState(0, 180).uvSealOpacity, 0);
+    assert.ok(computeCard3dOpticalState(14, 152).uvSealOpacity > 0.65);
+
+    const centerGaze = computeEyeGazeVector(0, 0);
+    const rightDownGaze = computeEyeGazeVector(360, 220);
+    const leftUpGaze = computeEyeGazeVector(-400, -320);
+    assert.deepEqual(centerGaze, { gx: 0, gy: 0 });
+    assert.ok(rightDownGaze.gx > 0.5 && rightDownGaze.gy > 0.3);
+    assert.ok(leftUpGaze.gx < -0.5 && leftUpGaze.gy < -0.3);
+    assert.ok(
+      Math.hypot(leftUpGaze.gx, leftUpGaze.gy) <= 1.0001,
+      "视线向量应收敛于眼眶单位圆内",
+    );
+
     const { PhysicalIdCardBack, resolveCardBackTheme } =
       await server.ssrLoadModule(
         "/src/features/sheets/ui/PhysicalIdCardBack.tsx",
       );
+    const obsidianBackSheet = makeSheet({
+      name: "测试卡-cain-obsidian",
+      coreData: {
+        ...buildCoreDataForCardStyle("pc", "cain-obsidian"),
+        intro: "公开档案摘要文本",
+      },
+      secret: {
+        gmNotes: "绝密GM黑幕不可印在卡背",
+        secretOverlay: {},
+        version: 1,
+        updatedAt: "2026-12-22T00:00:00.000Z",
+      },
+    });
+    assert.equal(resolveCardBackTheme(obsidianBackSheet), "cain-obsidian");
+    const obsidianBackHtml = renderToStaticMarkup(
+      createElement(PhysicalIdCardBack, { sheet: obsidianBackSheet }),
+    );
+    assert.equal(
+      obsidianBackHtml.includes("phys-id-back--cain-obsidian") &&
+        obsidianBackHtml.includes("phys-id-back--artwork") &&
+        obsidianBackHtml.includes("phys-id-back-art-img") &&
+        obsidianBackHtml.includes("phys-id-back-eye-aperture") &&
+        obsidianBackHtml.includes("phys-id-back-iris-outer") &&
+        obsidianBackHtml.includes("phys-id-back-iris-inner") &&
+        obsidianBackHtml.includes("phys-id-back-pupil-core") &&
+        obsidianBackHtml.includes("phys-id-back-cornea-glint") &&
+        obsidianBackHtml.includes("phys-id-back-cornea-sheen") &&
+        obsidianBackHtml.includes("phys-id-back-eyeball-img") &&
+        obsidianBackHtml.includes("phys-id-back-tendrils-fg") &&
+        obsidianBackHtml.includes("phys-id-back-tendril-fx") &&
+        obsidianBackHtml.includes("phys-id-back-uv-seal") &&
+        obsidianBackHtml.includes("phys-id-back-iris-holo") &&
+        obsidianBackHtml.includes("phys-id-back-flare-fx") &&
+        obsidianBackHtml.includes("phys-id-back-star-core") &&
+        obsidianBackHtml.includes('data-card-back-fx="obsidian-eye"') &&
+        obsidianBackHtml.includes('data-card-back-art="cain-obsidian"'),
+      true,
+      "CAIN 黑卡背面应渲染四层球面眼球、角膜高光、前景触须、隐形 UV 水印与星芒动效层",
+    );
+    assert.equal(
+      obsidianBackHtml.includes("绝密GM黑幕不可印在卡背"),
+      false,
+      "CAIN 黑卡背面不得泄露 GM 机密备注",
+    );
+
     const backCases = [
-      ["cain-obsidian", "cain-obsidian", "C.A.I.N."],
       ["cain-classic", "cain-classic", "C.A.I.N."],
       ["coc-1920s", "coc-1920s", "ARKHAM"],
       ["coc-modern", "coc-modern", "FEDERAL BUREAU"],
@@ -591,6 +705,70 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     const dims = resolveCardExportDimensions(fakeRotatedCard);
     assert.equal(dims.layoutWidth, 428);
     assert.equal(dims.layoutHeight, 270);
+
+    const { PhysicalDossierOverlay } = await server.ssrLoadModule(
+      "/src/features/sheets/ui/PhysicalDossierOverlay.tsx",
+    );
+    const cainSheet = makeSheet({
+      id: "sheet-cain-vh",
+      name: "范海辛",
+      coreData: buildCoreDataForCardStyle("pc", "cain-obsidian"),
+    });
+    const dossierStoreStub = {
+      ...storeStub,
+      getSnapshot: () => ({
+        ruleSystem: "generic",
+        previewRole: null,
+        sheets: [cainSheet],
+        loading: false,
+        error: "",
+        conflictsBySheetId: {},
+        coercionWarningsBySheetId: {},
+      }),
+    };
+    const scannerHtml = renderToStaticMarkup(
+      createElement(PhysicalDossierOverlay, {
+        store: dossierStoreStub,
+        userId: "u1",
+        role: "gm",
+        members: [],
+        demo: true,
+        readOnly: false,
+        onRoll() {},
+        onClose() {},
+      }),
+    );
+    assert.equal(
+      scannerHtml.includes("phys-scanner-stage") &&
+        scannerHtml.includes('data-scanner-slot="true"') &&
+        scannerHtml.includes('data-scan-sheet-id="sheet-cain-vh"') &&
+        scannerHtml.includes("CREDENTIAL SCANNER // 刷卡调档"),
+      true,
+      "主台面独立档案入口默认应进入丝印读卡扫描台并列出可刷卡的 PVC 证件",
+    );
+
+    const dossierHtml = renderToStaticMarkup(
+      createElement(PhysicalDossierOverlay, {
+        store: dossierStoreStub,
+        userId: "u1",
+        role: "gm",
+        members: [],
+        demo: true,
+        readOnly: false,
+        initialSheetId: "sheet-cain-vh",
+        onRoll() {},
+        onClose() {},
+      }),
+    );
+    assert.equal(
+      dossierHtml.includes("phys-dossier-view") &&
+        dossierHtml.includes("属性与掷骰") &&
+        dossierHtml.includes("自动同步至证件卡面") &&
+        dossierHtml.includes("← 重新刷卡") &&
+        dossierHtml.includes("GM 机密备注"),
+      true,
+      "刷卡后的独立丝印角色档案页应承接属性与掷骰、规则参数自动同步卡面、同步小卡预览与 GM 机密附页",
+    );
   } finally {
     await server.close();
   }

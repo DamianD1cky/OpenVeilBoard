@@ -132,6 +132,14 @@ body {
 #scene-root {
   position: fixed;
   inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#scene-root canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 #ui-root {
   position: fixed;

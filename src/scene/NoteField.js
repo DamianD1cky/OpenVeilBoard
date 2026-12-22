@@ -69,6 +69,8 @@ export class NoteField {
     this.exitingArchiveCards = new Set();
     this.archiveVisibleIds = null;
     this.canvas = ctx.app.canvas;
+    this.pointerId = -1;
+    this.magnet = createDropMagnet(0, 0);
     this.handlers = {
       pointerdown: (e) => this.down(e),
       pointermove: (e) => this.move(e),
@@ -93,6 +95,25 @@ export class NoteField {
         key === "wheel" ? { passive: false } : undefined,
       ),
     );
+    this.windowHandlers = {
+      pointermove: (e) => {
+        if (!this.downState || e.target === this.canvas) return;
+        this.move(e);
+      },
+      pointerup: (e) => {
+        if (!this.downState || e.target === this.canvas) return;
+        this.up(e);
+      },
+      pointercancel: (e) => {
+        if (!this.downState || e.target === this.canvas) return;
+        this.cancel();
+      },
+    };
+    if (typeof window !== "undefined") {
+      Object.entries(this.windowHandlers).forEach(([key, handler]) =>
+        window.addEventListener(key, handler),
+      );
+    }
     this.off = ctx.counter.subscribe(() => {
       for (const card of this.cards.values())
         card.update(card.note, this.cardWidthFor(card.note));
@@ -1656,8 +1677,10 @@ export class NoteField {
         panning: true,
         wasDocked: false,
       };
-      this.canvas.setPointerCapture(e.pointerId);
       this.pointerId = e.pointerId;
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {}
       this.canvas.style.cursor = "grabbing";
       return;
     }
@@ -1667,6 +1690,9 @@ export class NoteField {
     const clockHit = !pinCard ? this.clockAt(point) : null;
     const diceCard = !pinCard && !clockHit && canRoll ? this.diceAt(point) : null;
     const card = pinCard ?? clockHit?.card ?? diceCard ?? this.at(point);
+    if (card || e.pointerType === "touch") {
+      e.preventDefault();
+    }
     this.setHoveredDiceBtn(null);
     this.setHoveredClockBtn(null);
     this.callbacks.onPointerDown?.();
@@ -1707,9 +1733,11 @@ export class NoteField {
       panning: false,
       wasDocked,
     };
-    this.canvas.setPointerCapture(e.pointerId);
     this.pointerId = e.pointerId;
     this.magnet = createDropMagnet(point.x, point.z);
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {}
   }
   move(e) {
     if (!this.enabled) return;
@@ -1892,6 +1920,7 @@ export class NoteField {
         });
         playSound("polaroid.drop", { pan: panForClientX(e.clientX) });
       }
+      this.canvas.style.cursor = "grab";
     } else if (!down.moved) {
       if (this.archiveMode) {
         if (card) this.callbacks.onSelect?.(card.note.id);
@@ -1970,13 +1999,22 @@ export class NoteField {
     }
   }
   releaseCapture() {
-    if (this.canvas.hasPointerCapture(this.pointerId))
-      this.canvas.releasePointerCapture(this.pointerId);
+    try {
+      if (
+        this.pointerId >= 0 &&
+        this.canvas.hasPointerCapture?.(this.pointerId)
+      ) {
+        this.canvas.releasePointerCapture(this.pointerId);
+      }
+    } catch {}
+    this.pointerId = -1;
   }
   cancel() {
     this.downState?.card?.release();
     this.downState?.card?.place();
     this.downState = null;
+    this.releaseCapture();
+    this.canvas.style.cursor = "default";
     this.setHoveredPin(null);
     this.setLinkStart(null);
     this.ctx.counterObject.well?.highlight(false);
@@ -1989,6 +2027,11 @@ export class NoteField {
     Object.entries(this.handlers).forEach(([key, handler]) =>
       this.canvas.removeEventListener(key, handler),
     );
+    if (typeof window !== "undefined") {
+      Object.entries(this.windowHandlers).forEach(([key, handler]) =>
+        window.removeEventListener(key, handler),
+      );
+    }
     this.cards.forEach((c) => c.dispose());
     this.archiveCards.forEach((c) => c.dispose());
     this.archiveCards.clear();
