@@ -1817,8 +1817,12 @@ export function TerminalDesktop({
                 role={room.role}
                 userId={session.user.id}
                 members={members}
+                notes={notes}
+                activeModal={activeModal}
                 terminalMode={terminalMode}
                 viewportRef={blueprintViewportRef}
+                onOpenNote={(noteId) => callbacks.onSelect(noteId)}
+                onQuickCreateNote={onQuickCreateNote}
                 onCollapse={() => onCloseMap?.()}
               />
             )}

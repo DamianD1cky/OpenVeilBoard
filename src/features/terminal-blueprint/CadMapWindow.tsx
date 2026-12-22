@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
   type MutableRefObject,
 } from "react";
-import type { Member } from "../../domain/types";
+import type { Member, Note } from "../../domain/types";
 import {
   BLUEPRINT_PALETTES,
   deriveBlueprintPalette,
@@ -22,7 +22,14 @@ import { CadMapGeneratorPanel } from "./CadMapGeneratorPanel.tsx";
 import { CadMapHolo3D } from "./CadMapHolo3D.tsx";
 import type { Solid3DStackMode } from "./solid3dScene.js";
 import { CadMapInspector } from "./CadMapInspector.tsx";
+import { CadMapNotePinPicker } from "./CadMapNotePinPicker.tsx";
+import { CadMapNotePinTooltip } from "./CadMapNotePinTooltip.tsx";
 import { CadMapToolbar } from "./CadMapToolbar.tsx";
+import {
+  buildVisibleNotePinMap,
+  isNotePinLabel,
+  type HoveredNotePinState,
+} from "./notePinUtils.ts";
 import type {
   BlueprintFloorSnapshot,
   BlueprintRotation,
@@ -36,8 +43,12 @@ export interface CadMapWindowProps {
   role: Member["role"];
   userId: string;
   members: Member[];
+  notes: Note[];
+  activeModal?: boolean;
   terminalMode: "green" | "amber" | "ice";
   viewportRef: MutableRefObject<BlueprintViewport | null>;
+  onOpenNote: (noteId: string) => void;
+  onQuickCreateNote?: (title: string, body: string) => Promise<Note | null>;
   onCollapse: () => void;
 }
 
@@ -53,8 +64,12 @@ export function CadMapWindow({
   role,
   userId,
   members,
+  notes,
+  activeModal = false,
   terminalMode,
   viewportRef,
+  onOpenNote,
+  onQuickCreateNote,
   onCollapse,
 }: CadMapWindowProps) {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -73,6 +88,14 @@ export function CadMapWindow({
   const [localToast, setLocalToast] = useState("");
   const [zoomSignal, setZoomSignal] = useState(0);
   const [fitSignal, setFitSignal] = useState(0);
+  const [hoveredPin, setHoveredPin] = useState<HoveredNotePinState | null>(null);
+  const [pendingPinTarget, setPendingPinTarget] = useState<{
+    x: number;
+    y: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const isGm = role === "gm";
@@ -81,6 +104,37 @@ export function CadMapWindow({
     () => deriveBlueprintPalette(terminalMode),
     [terminalMode],
   );
+  const noteMap = useMemo(() => {
+    const map = new Map<string, Note>();
+    for (const item of notes) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [notes]);
+  const visibleNotePins = useMemo(
+    () =>
+      state.floor
+        ? buildVisibleNotePinMap(
+            state.floor.labels,
+            noteMap,
+            userId,
+            role,
+            state.previewAsPlayer,
+          )
+        : new Map(),
+    [state.floor, noteMap, userId, role, state.previewAsPlayer],
+  );
+  const pinnedNoteIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!state.floor) return set;
+    for (const item of state.floor.labels) {
+      if (isNotePinLabel(item) && item.noteId) {
+        set.add(item.noteId);
+      }
+    }
+    return set;
+  }, [state.floor]);
+
   const activeMap = useMemo(
     () => state.maps.find((m) => m.id === state.activeMapId) ?? null,
     [state.maps, state.activeMapId],
@@ -119,6 +173,8 @@ export function CadMapWindow({
   // Clear selection when floor changes
   useEffect(() => {
     setSelection(null);
+    setHoveredPin(null);
+    setPendingPinTarget(null);
   }, [state.activeFloorId]);
 
   // Close generator panel if leaving GM editor mode
@@ -126,7 +182,39 @@ export function CadMapWindow({
     if (!isGmEditor && generatorOpen) {
       setGeneratorOpen(false);
     }
-  }, [isGmEditor, generatorOpen]);
+    if (!isGmEditor && pendingPinTarget) {
+      setPendingPinTarget(null);
+    }
+  }, [isGmEditor, generatorOpen, pendingPinTarget]);
+
+  useEffect(() => {
+    if (activeModal) {
+      setHoveredPin(null);
+    }
+  }, [activeModal]);
+
+  const commitNotePin = (note: Note, x: number, y: number) => {
+    const id = crypto.randomUUID().slice(0, 12);
+    const safeTitle = (note.title.trim() || "未命名便签").slice(0, 48);
+    void store.commitFloorBodyEdit((body) => ({
+      ...body,
+      labels: [
+        ...body.labels,
+        {
+          id,
+          text: safeTitle,
+          x: Math.round(x * 4) / 4,
+          y: Math.round(y * 4) / 4,
+          size: "sm",
+          noteId: note.id,
+        },
+      ],
+    }));
+    setPendingPinTarget(null);
+    setSelection({ kind: "label", id });
+    setTool("select");
+    showToast(`已将线索「${safeTitle}」钉在 (${Math.floor(x)}, ${Math.floor(y)})`);
+  };
 
   // Load all accessible floors of active map for 3D multi-floor X-ray stacking
   const activeMapFloorCount = useMemo(
@@ -168,6 +256,7 @@ export function CadMapWindow({
   // CAD single-key hotkeys (suppressed when typing in inputs)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (activeModal) return;
       if (isTextInputFocused(e.target)) return;
       const key = e.key.toLowerCase();
       if ((e.metaKey || e.ctrlKey) && key === "z") {
@@ -181,7 +270,9 @@ export function CadMapWindow({
 
       if (e.key === "Escape") {
         e.preventDefault();
-        if (exportMenuOpen) {
+        if (pendingPinTarget) {
+          setPendingPinTarget(null);
+        } else if (exportMenuOpen) {
           setExportMenuOpen(false);
         } else if (generatorOpen) {
           setGeneratorOpen(false);
@@ -220,6 +311,7 @@ export function CadMapWindow({
         d: "door",
         s: "stamp",
         t: "label",
+        n: "note_pin",
         f: "fog_reveal",
       };
       if (key in gmKeyMap) {
@@ -246,6 +338,8 @@ export function CadMapWindow({
     tool,
     exportMenuOpen,
     generatorOpen,
+    pendingPinTarget,
+    activeModal,
     state.floor,
     onCollapse,
     store,
@@ -434,7 +528,7 @@ export function CadMapWindow({
         </div>
       )}
 
-      <div className="cad-map-stage">
+      <div className="cad-map-stage" ref={stageRef}>
         {state.floor ? (
           <>
             {viewMode === "3d" ? (
@@ -464,6 +558,14 @@ export function CadMapWindow({
                 zoomSignal={zoomSignal}
                 fitSignal={fitSignal}
                 onStatusMessage={showToast}
+                visibleNotePins={visibleNotePins}
+                hoveredNotePinId={hoveredPin?.labelId ?? null}
+                onHoverNotePin={setHoveredPin}
+                onRequestPinNote={(pos) => setPendingPinTarget(pos)}
+                onOpenNote={(noteId) => {
+                  setHoveredPin(null);
+                  onOpenNote(noteId);
+                }}
               />
             ) : (
               <CadMapCanvas
@@ -487,8 +589,65 @@ export function CadMapWindow({
                 zoomSignal={zoomSignal}
                 fitSignal={fitSignal}
                 onStatusMessage={showToast}
+                visibleNotePins={visibleNotePins}
+                hoveredNotePinId={hoveredPin?.labelId ?? null}
+                onHoverNotePin={setHoveredPin}
+                onRequestPinNote={(pos) => setPendingPinTarget(pos)}
+                onOpenNote={(noteId) => {
+                  setHoveredPin(null);
+                  onOpenNote(noteId);
+                }}
               />
             )}
+            {hoveredPin && !pendingPinTarget && !activeModal && (() => {
+              const resolved = visibleNotePins.get(hoveredPin.labelId);
+              const stageRect = stageRef.current?.getBoundingClientRect();
+              if (!resolved || !stageRect) return null;
+              return (
+                <CadMapNotePinTooltip
+                  pin={resolved}
+                  anchorX={hoveredPin.clientX - stageRect.left}
+                  anchorY={hoveredPin.clientY - stageRect.top}
+                  stageWidth={stageRect.width}
+                  stageHeight={stageRect.height}
+                  isGmEditor={isGmEditor}
+                />
+              );
+            })()}
+            {pendingPinTarget && isGmEditor && (() => {
+              const stageRect = stageRef.current?.getBoundingClientRect();
+              if (!stageRect) return null;
+              return (
+                <CadMapNotePinPicker
+                  x={pendingPinTarget.x}
+                  y={pendingPinTarget.y}
+                  anchorX={pendingPinTarget.clientX - stageRect.left}
+                  anchorY={pendingPinTarget.clientY - stageRect.top}
+                  stageWidth={stageRect.width}
+                  stageHeight={stageRect.height}
+                  notes={notes}
+                  pinnedNoteIds={pinnedNoteIds}
+                  onPinNote={(note) =>
+                    commitNotePin(note, pendingPinTarget.x, pendingPinTarget.y)
+                  }
+                  onCreateAndPin={
+                    onQuickCreateNote
+                      ? async (title, body) => {
+                          const created = await onQuickCreateNote(title, body);
+                          if (created) {
+                            commitNotePin(
+                              created,
+                              pendingPinTarget.x,
+                              pendingPinTarget.y,
+                            );
+                          }
+                        }
+                      : undefined
+                  }
+                  onClose={() => setPendingPinTarget(null)}
+                />
+              );
+            })()}
             {generatorOpen && isGmEditor && (
               <CadMapGeneratorPanel
                 gridW={state.floor.header.gridW}
@@ -533,6 +692,12 @@ export function CadMapWindow({
               selection={selection}
               isGmEditor={isGmEditor}
               members={members}
+              notes={notes}
+              visibleNotePins={visibleNotePins}
+              onOpenNote={(noteId) => {
+                setHoveredPin(null);
+                onOpenNote(noteId);
+              }}
               onClose={() => setSelection(null)}
               onUpdateDoorState={(doorId, nextState) => {
                 void store.commitFloorBodyEdit((body) => ({
@@ -567,9 +732,17 @@ export function CadMapWindow({
               onUpdateLabel={(labelId, patch) => {
                 void store.commitFloorBodyEdit((body) => ({
                   ...body,
-                  labels: body.labels.map((l) =>
-                    l.id === labelId ? { ...l, ...patch } : l,
-                  ),
+                  labels: body.labels.map((l) => {
+                    if (l.id !== labelId) return l;
+                    const { noteId, ...restPatch } = patch;
+                    const next = { ...l, ...restPatch };
+                    if (noteId === null) {
+                      delete next.noteId;
+                    } else if (typeof noteId === "string") {
+                      next.noteId = noteId;
+                    }
+                    return next;
+                  }),
                 }));
               }}
               onDeleteLabel={(labelId) => {

@@ -39,6 +39,7 @@ const GM_TOOLS: Array<{ id: BlueprintTool; label: string; keyHint: string }> = [
   { id: "door", label: "防爆门", keyHint: "D" },
   { id: "stamp", label: "图章", keyHint: "S" },
   { id: "label", label: "标签", keyHint: "T" },
+  { id: "note_pin", label: "钉便签", keyHint: "N" },
   { id: "fog_reveal", label: "开雾", keyHint: "F" },
   { id: "fog_hide", label: "覆雾", keyHint: "" },
   { id: "token", label: "棋子", keyHint: "" },

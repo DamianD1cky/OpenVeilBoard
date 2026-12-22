@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -9,6 +10,11 @@ import {
 import type { Member } from "../../domain/types";
 import type { BlueprintPalette } from "./blueprintPalette.ts";
 import type { BlueprintStore } from "./blueprintStore.ts";
+import {
+  isNotePinLabel,
+  type HoveredNotePinState,
+  type ResolvedNotePin,
+} from "./notePinUtils.ts";
 import {
   clampHoloCamera,
   createDefaultHoloCamera,
@@ -59,6 +65,11 @@ export interface CadMapHolo3DProps {
   zoomSignal: number;
   fitSignal: number;
   onStatusMessage: (msg: string) => void;
+  visibleNotePins: ReadonlyMap<string, ResolvedNotePin>;
+  hoveredNotePinId: string | null;
+  onHoverNotePin: (hover: HoveredNotePinState | null) => void;
+  onRequestPinNote: (pos: { x: number; y: number; clientX: number; clientY: number }) => void;
+  onOpenNote: (noteId: string) => void;
 }
 
 const DOOR_CYCLE: Record<BlueprintDoorState, BlueprintDoorState> = {
@@ -132,6 +143,11 @@ export function CadMapHolo3D({
   zoomSignal,
   fitSignal,
   onStatusMessage,
+  visibleNotePins,
+  hoveredNotePinId,
+  onHoverNotePin,
+  onRequestPinNote,
+  onOpenNote,
 }: CadMapHolo3DProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -178,6 +194,26 @@ export function CadMapHolo3D({
   } | null>(null);
 
   const fogEnforced = role !== "gm" || previewAsPlayer;
+
+  const viewerFloor = useMemo(
+    () => ({
+      ...floor,
+      labels: floor.labels.filter(
+        (item) => !isNotePinLabel(item) || visibleNotePins.has(item.id),
+      ),
+    }),
+    [floor, visibleNotePins],
+  );
+
+  const alertNotePinIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const [id, meta] of visibleNotePins.entries()) {
+      if (meta.status === "secret" || meta.status === "missing") {
+        ids.push(id);
+      }
+    }
+    return ids;
+  }, [visibleNotePins]);
 
   const canMoveToken = useCallback(
     (tok: BlueprintToken): boolean => {
@@ -351,6 +387,20 @@ export function CadMapHolo3D({
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillText(caption, bx + 15, by + boxH * 0.5 + 0.5);
+      } else if (item.kind === "note_pin") {
+        const accent = item.color || pal.bright;
+        const r = 10;
+        ctx.save();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(item.sx, item.sy - r);
+        ctx.lineTo(item.sx + r, item.sy);
+        ctx.lineTo(item.sx, item.sy + r);
+        ctx.lineTo(item.sx - r, item.sy);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
       } else if (item.kind === "floor_tab") {
         const label = item.subtext
           ? `${item.text} · ${item.subtext}`
@@ -511,7 +561,7 @@ export function CadMapHolo3D({
     const ctrl = controllerRef.current;
     if (!ctrl) return;
     ctrl.syncScene({
-      activeFloor: floor,
+      activeFloor: viewerFloor,
       stackFloors,
       stackMode,
       fogEnforced,
@@ -521,12 +571,13 @@ export function CadMapHolo3D({
       selectedTokenId,
       dragPreviews,
       pings,
+      alertNotePinIds,
     });
     scheduleWebGpuFrame();
   }, [
     renderBackend,
     controllerReady,
-    floor,
+    viewerFloor,
     stackFloors,
     stackMode,
     fogEnforced,
@@ -536,6 +587,7 @@ export function CadMapHolo3D({
     selectedTokenId,
     dragPreviews,
     pings,
+    alertNotePinIds,
     scheduleWebGpuFrame,
   ]);
 
@@ -546,6 +598,7 @@ export function CadMapHolo3D({
     if (!ctrl) return;
     ctrl.setHoverState({
       hoveredDoorId,
+      hoveredNotePinId,
       hoveredCell,
       selectedTokenId,
       fogEnforced,
@@ -556,6 +609,7 @@ export function CadMapHolo3D({
     renderBackend,
     controllerReady,
     hoveredDoorId,
+    hoveredNotePinId,
     hoveredCell,
     selectedTokenId,
     fogEnforced,
@@ -583,7 +637,7 @@ export function CadMapHolo3D({
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       lastRenderRef.current = renderHolo3DScene(ctx, {
-        activeFloor: floor,
+        activeFloor: viewerFloor,
         stackFloors,
         multiFloorXray: stackMode !== "off",
         stackMode,
@@ -594,6 +648,7 @@ export function CadMapHolo3D({
         fogEnforced,
         selection,
         hoveredDoorId,
+        hoveredNotePinId,
         hoveredCell,
         selectedTokenId,
         dragPreviews,
@@ -606,7 +661,7 @@ export function CadMapHolo3D({
       renderBackend,
       size.width,
       size.height,
-      floor,
+      viewerFloor,
       stackFloors,
       stackMode,
       palette,
@@ -614,6 +669,7 @@ export function CadMapHolo3D({
       fogEnforced,
       selection,
       hoveredDoorId,
+      hoveredNotePinId,
       hoveredCell,
       selectedTokenId,
       dragPreviews,
@@ -689,6 +745,7 @@ export function CadMapHolo3D({
       drag.lastX = e.clientX;
       drag.lastY = e.clientY;
       if (drag.moved) {
+        onHoverNotePin(null);
         if (drag.mode === "orbit") {
           setCamera((c) =>
             clampHoloCamera(
@@ -726,6 +783,7 @@ export function CadMapHolo3D({
     const { x, y } = getLocalCoords(e);
     const hit = performHitTest(x, y);
     if (hit?.kind === "door") {
+      if (hoveredNotePinId) onHoverNotePin(null);
       setHoveredDoorId(hit.door.id);
       setHoveredCell(null);
       setHoverHint(
@@ -733,7 +791,25 @@ export function CadMapHolo3D({
           ? `防爆门 (${DOOR_LABELS[hit.door.state]}) · 点击切换状态`
           : `防爆门 (${DOOR_LABELS[hit.door.state]})`,
       );
+      if (canvasRef.current) canvasRef.current.style.cursor = "pointer";
+    } else if (hit?.kind === "note_pin" && hit.label.noteId) {
+      setHoveredDoorId(null);
+      setHoveredCell(null);
+      const resolved = visibleNotePins.get(hit.label.id);
+      onHoverNotePin({
+        labelId: hit.label.id,
+        noteId: hit.label.noteId,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
+      setHoverHint(
+        canAuthorMap
+          ? `线索便签 [${resolved?.title || hit.label.text}] · 点击选中 / 再次点击打开档案`
+          : `线索便签 [${resolved?.title || hit.label.text}] · 点击打开完整档案`,
+      );
+      if (canvasRef.current) canvasRef.current.style.cursor = "pointer";
     } else if (hit?.kind === "token") {
+      if (hoveredNotePinId) onHoverNotePin(null);
       setHoveredDoorId(null);
       setHoveredCell(null);
       setHoverHint(
@@ -741,26 +817,37 @@ export function CadMapHolo3D({
           ? `棋子 [${hit.token.label || hit.token.glyph}] · 点击选中后点地板移动`
           : `棋子 [${hit.token.label || hit.token.glyph}]`,
       );
+      if (canvasRef.current) canvasRef.current.style.cursor = "pointer";
     } else if (hit?.kind === "floor_tab") {
+      if (hoveredNotePinId) onHoverNotePin(null);
       setHoveredDoorId(null);
       setHoveredCell(null);
       setHoverHint("点击切换至该楼层");
+      if (canvasRef.current) canvasRef.current.style.cursor = "pointer";
     } else if (hit?.kind === "cell") {
+      if (hoveredNotePinId) onHoverNotePin(null);
       setHoveredDoorId(null);
       setHoveredCell({ x: hit.x, y: hit.y });
-      if (selectedTokenId) {
+      if (tool === "note_pin" && canAuthorMap) {
+        setHoverHint(`点击将便签钉在 (${hit.x}, ${hit.y})`);
+        if (canvasRef.current) canvasRef.current.style.cursor = "crosshair";
+      } else if (selectedTokenId) {
         setHoverHint(
           hit.walkable
             ? `点击移动棋子至 (${hit.x}, ${hit.y})`
             : `(${hit.x}, ${hit.y}) 不可通行`,
         );
+        if (canvasRef.current) canvasRef.current.style.cursor = "";
       } else {
         setHoverHint(`GRID (${hit.x}, ${hit.y})`);
+        if (canvasRef.current) canvasRef.current.style.cursor = "";
       }
     } else {
+      if (hoveredNotePinId) onHoverNotePin(null);
       setHoveredDoorId(null);
       setHoveredCell(null);
       setHoverHint("");
+      if (canvasRef.current) canvasRef.current.style.cursor = "";
     }
   };
 
@@ -815,6 +902,22 @@ export function CadMapHolo3D({
       return;
     }
 
+    if (hit.kind === "note_pin") {
+      const resolved = visibleNotePins.get(hit.label.id);
+      const alreadySelected =
+        selection?.kind === "label" && selection.id === hit.label.id;
+      onSelect({ kind: "label", id: hit.label.id });
+      setSelectedTokenId(null);
+      if (resolved?.note) {
+        if (!canAuthorMap || alreadySelected || e.detail >= 2) {
+          onOpenNote(resolved.noteId);
+        }
+      } else if (resolved?.status === "missing") {
+        onStatusMessage("该图钉关联的便签已被删除，可在右侧面板重绑或移除。");
+      }
+      return;
+    }
+
     if (hit.kind === "door") {
       onSelect({ kind: "door", id: hit.door.id });
       setSelectedTokenId(null);
@@ -832,6 +935,16 @@ export function CadMapHolo3D({
     }
 
     if (hit.kind === "cell") {
+      if (tool === "note_pin" && canAuthorMap && !disabled) {
+        onHoverNotePin(null);
+        onRequestPinNote({
+          x: hit.x + 0.5,
+          y: hit.y + 0.5,
+          clientX: e.clientX,
+          clientY: e.clientY,
+        });
+        return;
+      }
       if (selectedTokenId) {
         const tok = floor.tokens.find((t) => t.id === selectedTokenId);
         if (!tok || !canMoveToken(tok)) {
@@ -890,6 +1003,8 @@ export function CadMapHolo3D({
           setHoveredDoorId(null);
           setHoveredCell(null);
           setHoverHint("");
+          onHoverNotePin(null);
+          if (canvasRef.current) canvasRef.current.style.cursor = "";
         }}
         onWheel={handleWheel}
       />

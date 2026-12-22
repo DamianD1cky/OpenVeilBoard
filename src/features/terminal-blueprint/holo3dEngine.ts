@@ -3,6 +3,7 @@ import type { BlueprintPalette } from "./blueprintPalette.ts";
 import type {
   BlueprintDoor,
   BlueprintFloorSnapshot,
+  BlueprintLabel,
   BlueprintRadarPing,
   BlueprintSelection,
   BlueprintStamp,
@@ -49,6 +50,12 @@ export interface Holo3DHitFloorTab {
   floorId: string;
 }
 
+export interface Holo3DHitNotePin {
+  kind: "note_pin";
+  label: BlueprintLabel;
+  floorId: string;
+}
+
 export interface Holo3DHitCell {
   kind: "cell";
   x: number;
@@ -59,6 +66,7 @@ export interface Holo3DHitCell {
 
 export type Holo3DHitResult =
   | Holo3DHitToken
+  | Holo3DHitNotePin
   | Holo3DHitDoor
   | Holo3DHitFloorTab
   | Holo3DHitCell
@@ -66,6 +74,7 @@ export type Holo3DHitResult =
 
 export interface Holo3DHitZones {
   tokens: Array<{ token: BlueprintToken; floorId: string; sx: number; sy: number; radius: number }>;
+  notePins: Array<{ label: BlueprintLabel; floorId: string; sx: number; sy: number; radius: number }>;
   doors: Array<{ door: BlueprintDoor; floorId: string; sx: number; sy: number; radius: number }>;
   floorTabs: Array<{ floorId: string; x: number; y: number; w: number; h: number }>;
 }
@@ -82,6 +91,7 @@ export interface Holo3DRenderOptions {
   fogEnforced: boolean;
   selection: BlueprintSelection;
   hoveredDoorId: string | null;
+  hoveredNotePinId?: string | null;
   hoveredCell: { x: number; y: number } | null;
   selectedTokenId: string | null;
   dragPreviews: Record<string, BlueprintTokenDragPreview>;
@@ -951,8 +961,53 @@ function drawFloor3D(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const label of snapshot.labels) {
-      if (label.x < 0 || label.x >= gridW || label.y < 0 || label.y >= gridH) continue;
-      if (opts.fogEnforced && cellKind[label.y * gridW + label.x] !== 1) continue;
+      const lx = Math.floor(label.x);
+      const ly = Math.floor(label.y);
+      if (lx < 0 || lx >= gridW || ly < 0 || ly >= gridH) continue;
+      if (opts.fogEnforced && cellKind[ly * gridW + lx] !== 1) continue;
+      if (label.noteId) {
+        const isSelected =
+          opts.selection?.kind === "label" && opts.selection.id === label.id;
+        const isHovered = opts.hoveredNotePinId === label.id;
+        const wx = label.x;
+        const wz = label.y;
+        const bot = projectPoint3D({ x: wx, y: baseY + 0.08, z: wz }, m);
+        const top = projectPoint3D(
+          { x: wx, y: baseY + HOLO_WALL_HEIGHT * (isHovered || isSelected ? 1.05 : 0.9), z: wz },
+          m,
+        );
+        if (bot.visible && top.visible) {
+          const beaconColor = isHovered || isSelected ? palette.bright : palette.ink;
+          ctx.strokeStyle = hexToRgba(beaconColor, 0.9);
+          ctx.lineWidth = isHovered || isSelected ? 2 : 1.4;
+          ctx.beginPath();
+          ctx.moveTo(bot.x, bot.y);
+          ctx.lineTo(top.x, top.y);
+          ctx.stroke();
+
+          const r = isHovered || isSelected ? 9.5 : 7.5;
+          ctx.fillStyle = hexToRgba(palette.panel, 0.94);
+          ctx.strokeStyle = beaconColor;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(top.x, top.y - r);
+          ctx.lineTo(top.x + r, top.y);
+          ctx.lineTo(top.x, top.y + r);
+          ctx.lineTo(top.x - r, top.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          hitZones.notePins.push({
+            label,
+            floorId: snapshot.header.id,
+            sx: top.x,
+            sy: top.y,
+            radius: 16,
+          });
+        }
+        continue;
+      }
       const p = projectPoint3D(
         { x: label.x + 0.5, y: baseY + 0.14, z: label.y + 0.5 },
         m,
@@ -1155,7 +1210,7 @@ export function renderHolo3DScene(
   const { width, height, palette, activeFloor, stackFloors, multiFloorXray } = opts;
   const stackMode = opts.stackMode ?? (multiFloorXray ? "all" : "off");
   const matrices = computeCameraMatrices(opts.camera, width, height);
-  const hitZones: Holo3DHitZones = { tokens: [], doors: [], floorTabs: [] };
+  const hitZones: Holo3DHitZones = { tokens: [], notePins: [], doors: [], floorTabs: [] };
 
   ctx.save();
   ctx.fillStyle = palette.bg;
@@ -1297,6 +1352,17 @@ export function hitTestHolo3D(
   }
   if (bestToken) {
     return { kind: "token", token: bestToken.token, floorId: bestToken.floorId };
+  }
+
+  let bestPin: { label: BlueprintLabel; floorId: string; dist: number } | null = null;
+  for (const pItem of hitZones.notePins) {
+    const d = Math.hypot(sx - pItem.sx, sy - pItem.sy);
+    if (d <= pItem.radius && (!bestPin || d < bestPin.dist)) {
+      bestPin = { label: pItem.label, floorId: pItem.floorId, dist: d };
+    }
+  }
+  if (bestPin) {
+    return { kind: "note_pin", label: bestPin.label, floorId: bestPin.floorId };
   }
 
   let bestDoor: { door: BlueprintDoor; floorId: string; dist: number } | null = null;

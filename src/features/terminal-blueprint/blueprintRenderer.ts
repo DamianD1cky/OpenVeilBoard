@@ -4,6 +4,7 @@ import {
 } from "./autoTileKernel.ts";
 import { decodeBitsetBase64, getGridBit } from "./bitset.ts";
 import type { BlueprintPalette } from "./blueprintPalette.ts";
+import { isNotePinLabel, type ResolvedNotePin } from "./notePinUtils.ts";
 import type {
   BlueprintDoor,
   BlueprintFloorSnapshot,
@@ -31,6 +32,7 @@ export interface BlueprintPreviewOverlay {
   };
   corridor?: Array<{ x: number; y: number }>;
   hoverCell?: { x: number; y: number } | null;
+  hoveredNotePinId?: string | null;
   symX?: boolean;
   symY?: boolean;
 }
@@ -46,6 +48,7 @@ export interface BlueprintRenderScene {
   pings: BlueprintRadarPing[];
   nowMs: number;
   overlay?: BlueprintPreviewOverlay;
+  notePinMeta?: ReadonlyMap<string, ResolvedNotePin>;
 }
 
 export interface BlueprintRenderOptions {
@@ -73,6 +76,7 @@ export function buildRenderScene(
   nowMs: number,
   overlay?: BlueprintPreviewOverlay,
   cachedGeometry?: BlueprintGeometryCache | null,
+  notePinMeta?: ReadonlyMap<string, ResolvedNotePin>,
 ): {
   scene: BlueprintRenderScene;
   cache: BlueprintGeometryCache;
@@ -95,6 +99,7 @@ export function buildRenderScene(
         pings,
         nowMs,
         overlay,
+        notePinMeta,
       },
       cache: cachedGeometry,
     };
@@ -122,6 +127,7 @@ export function buildRenderScene(
       pings,
       nowMs,
       overlay,
+      notePinMeta,
     },
     cache,
   };
@@ -164,12 +170,31 @@ export function fitViewportToFloor(
   };
 }
 
+export function hitTestNotePin(
+  floor: BlueprintFloorSnapshot,
+  gx: number,
+  gy: number,
+  visibleNotePins?: ReadonlyMap<string, ResolvedNotePin>,
+): BlueprintLabel | null {
+  let best: { label: BlueprintLabel; dist: number } | null = null;
+  for (const label of floor.labels) {
+    if (!isNotePinLabel(label)) continue;
+    if (visibleNotePins && !visibleNotePins.has(label.id)) continue;
+    const dist = Math.hypot(gx - label.x, gy - label.y);
+    if (dist <= 0.6 && (!best || dist < best.dist)) {
+      best = { label, dist };
+    }
+  }
+  return best ? best.label : null;
+}
+
 export function hitTestBlueprintEntity(
   floor: BlueprintFloorSnapshot,
   dragPreviews: Record<string, BlueprintTokenDragPreview>,
   gx: number,
   gy: number,
   nowMs: number,
+  visibleNotePins?: ReadonlyMap<string, ResolvedNotePin>,
 ): BlueprintSelection {
   let bestToken: { id: string; dist: number } | null = null;
   for (const token of floor.tokens) {
@@ -189,6 +214,9 @@ export function hitTestBlueprintEntity(
   }
   if (bestToken) return { kind: "token", id: bestToken.id };
 
+  const notePin = hitTestNotePin(floor, gx, gy, visibleNotePins);
+  if (notePin) return { kind: "label", id: notePin.id };
+
   const cx = Math.floor(gx);
   const cy = Math.floor(gy);
 
@@ -199,6 +227,7 @@ export function hitTestBlueprintEntity(
   if (stamp) return { kind: "stamp", id: stamp.id };
 
   for (const label of floor.labels) {
+    if (isNotePinLabel(label)) continue;
     const widthCells = Math.max(1.8, Math.min(9, label.text.length * 0.52));
     const heightCells = label.size === "md" ? 0.95 : 0.72;
     if (
@@ -587,6 +616,91 @@ function drawLabelVector(
   ctx.restore();
 }
 
+function drawNotePinVector(
+  ctx: CanvasRenderingContext2D,
+  label: BlueprintLabel,
+  meta: ResolvedNotePin | undefined,
+  palette: BlueprintPalette,
+  cellSize: number,
+  selected: boolean,
+  hovered: boolean,
+) {
+  const px = label.x * cellSize;
+  const py = label.y * cellSize;
+  const radius = Math.max(7.5, Math.min(16, cellSize * 0.38));
+  const isAlert = meta?.status === "missing" || meta?.status === "secret";
+  const accent = isAlert ? palette.alert : palette.bright;
+  const ringColor = isAlert ? palette.alert : palette.ink;
+
+  ctx.save();
+
+  // Soft outer highlight ring so the clue pin reads immediately on the map
+  ctx.globalAlpha = hovered || selected ? 0.42 : 0.22;
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(px, py, radius * (hovered || selected ? 1.52 : 1.28), 0, Math.PI * 2);
+  ctx.fill();
+
+  // Concentric tactical crosshair halo
+  ctx.globalAlpha = hovered || selected ? 0.95 : 0.65;
+  ctx.strokeStyle = ringColor;
+  ctx.lineWidth = Math.max(1.1, cellSize * 0.055);
+  if (meta?.status === "secret" || meta?.status === "missing") {
+    ctx.setLineDash([3, 2]);
+  }
+  ctx.beginPath();
+  ctx.arc(px, py, radius * (hovered || selected ? 1.32 : 1.12), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Core glowing diamond body
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = palette.panel;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = Math.max(1.6, cellSize * 0.08);
+  ctx.beginPath();
+  ctx.moveTo(px, py - radius * 0.92);
+  ctx.lineTo(px + radius * 0.92, py);
+  ctx.lineTo(px, py + radius * 0.92);
+  ctx.lineTo(px - radius * 0.92, py);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Miniature document / clue bars inside the diamond
+  const barW = radius * 0.72;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = Math.max(1.2, radius * 0.14);
+  ctx.beginPath();
+  ctx.moveTo(px - barW * 0.45, py - radius * 0.2);
+  ctx.lineTo(px + barW * 0.45, py - radius * 0.2);
+  ctx.moveTo(px - barW * 0.35, py + radius * 0.16);
+  ctx.lineTo(px + barW * 0.35, py + radius * 0.16);
+  ctx.stroke();
+
+  // Corner reticle ticks on hover/selection
+  if (hovered || selected) {
+    const arm = radius * 1.48;
+    const tick = Math.max(3, radius * 0.42);
+    ctx.strokeStyle = palette.bright;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      ctx.moveTo(px + sx * arm, py + sy * (arm - tick));
+      ctx.lineTo(px + sx * arm, py + sy * arm);
+      ctx.lineTo(px + sx * (arm - tick), py + sy * arm);
+    }
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 export function renderBlueprint(
   ctx: CanvasRenderingContext2D,
   scene: BlueprintRenderScene,
@@ -736,11 +850,31 @@ export function renderBlueprint(
   }
 
   for (const label of scene.floor.labels) {
+    if (isNotePinLabel(label)) continue;
     const selected =
       !forExport &&
       scene.selection?.kind === "label" &&
       scene.selection.id === label.id;
     drawLabelVector(ctx, label, palette, cs, selected);
+  }
+
+  for (const label of scene.floor.labels) {
+    if (!isNotePinLabel(label)) continue;
+    if (scene.notePinMeta && !scene.notePinMeta.has(label.id)) continue;
+    const selected =
+      !forExport &&
+      scene.selection?.kind === "label" &&
+      scene.selection.id === label.id;
+    const hovered = !forExport && scene.overlay?.hoveredNotePinId === label.id;
+    drawNotePinVector(
+      ctx,
+      label,
+      scene.notePinMeta?.get(label.id),
+      palette,
+      cs,
+      selected,
+      hovered,
+    );
   }
 
   for (const token of scene.floor.tokens) {

@@ -24,6 +24,7 @@ import {
   buildRenderScene,
   fitViewportToFloor,
   hitTestBlueprintEntity,
+  hitTestNotePin,
   renderBlueprint,
   screenToGrid,
   type BlueprintGeometryCache,
@@ -31,6 +32,11 @@ import {
   type BlueprintViewport,
 } from "./blueprintRenderer.ts";
 import type { BlueprintStore } from "./blueprintStore.ts";
+import {
+  isNotePinLabel,
+  type HoveredNotePinState,
+  type ResolvedNotePin,
+} from "./notePinUtils.ts";
 import type {
   BlueprintDoorState,
   BlueprintFloorSnapshot,
@@ -63,6 +69,11 @@ export interface CadMapCanvasProps {
   zoomSignal: number;
   fitSignal: number;
   onStatusMessage: (msg: string) => void;
+  visibleNotePins: ReadonlyMap<string, ResolvedNotePin>;
+  hoveredNotePinId: string | null;
+  onHoverNotePin: (hover: HoveredNotePinState | null) => void;
+  onRequestPinNote: (pos: { x: number; y: number; clientX: number; clientY: number }) => void;
+  onOpenNote: (noteId: string) => void;
 }
 
 function bresenhamCells(
@@ -141,6 +152,11 @@ export function CadMapCanvas({
   zoomSignal,
   fitSignal,
   onStatusMessage,
+  visibleNotePins,
+  hoveredNotePinId,
+  onHoverNotePin,
+  onRequestPinNote,
+  onOpenNote,
 }: CadMapCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -169,6 +185,17 @@ export function CadMapCanvas({
     x: number;
     y: number;
   } | null>(null);
+  const notePinDragRef = useRef<{
+    labelId: string;
+    noteId: string;
+    startSx: number;
+    startSy: number;
+    x: number;
+    y: number;
+    moved: boolean;
+    alreadySelected: boolean;
+    clickCount: number;
+  } | null>(null);
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null);
   const propsRef = useRef({
     floor,
@@ -180,6 +207,8 @@ export function CadMapCanvas({
     pings,
     symX,
     symY,
+    visibleNotePins,
+    hoveredNotePinId,
   });
   propsRef.current = {
     floor,
@@ -191,6 +220,8 @@ export function CadMapCanvas({
     pings,
     symX,
     symY,
+    visibleNotePins,
+    hoveredNotePinId,
   };
 
   const isGmEditor = role === "gm" && !previewAsPlayer && !disabled;
@@ -226,6 +257,17 @@ export function CadMapCanvas({
           ? { ...cur.floor, walkableBitsB64: encoded }
           : { ...cur.floor, revealedBitsB64: encoded };
     }
+    if (notePinDragRef.current?.moved) {
+      const pinDrag = notePinDragRef.current;
+      renderFloor = {
+        ...renderFloor,
+        labels: renderFloor.labels.map((item) =>
+          item.id === pinDrag.labelId
+            ? { ...item, x: pinDrag.x, y: pinDrag.y }
+            : item,
+        ),
+      };
+    }
     const nowMs = Date.now();
     const { scene, cache } = buildRenderScene(
       renderFloor,
@@ -234,8 +276,14 @@ export function CadMapCanvas({
       cur.dragPreviews,
       cur.pings,
       nowMs,
-      { ...overlayRef.current, symX: cur.symX, symY: cur.symY },
+      {
+        ...overlayRef.current,
+        hoveredNotePinId: cur.hoveredNotePinId,
+        symX: cur.symX,
+        symY: cur.symY,
+      },
       geomCacheRef.current,
+      cur.visibleNotePins,
     );
     geomCacheRef.current = cache;
     ctx.save();
@@ -305,11 +353,24 @@ export function CadMapCanvas({
       strokeBitsRef.current = null;
       shapeStartRef.current = null;
       tokenDragRef.current = null;
+      notePinDragRef.current = null;
       overlayRef.current = { symX, symY };
     }
     lastFloorIdRef.current = floor.header.id;
     scheduleDraw();
-  }, [floor, palette, role, previewAsPlayer, selection, dragPreviews, pings, symX, symY]);
+  }, [
+    floor,
+    palette,
+    role,
+    previewAsPlayer,
+    selection,
+    dragPreviews,
+    pings,
+    symX,
+    symY,
+    visibleNotePins,
+    hoveredNotePinId,
+  ]);
 
   useEffect(() => {
     if (fitSignal === 0) return;
@@ -423,8 +484,34 @@ export function CadMapCanvas({
         gx,
         gy,
         Date.now(),
+        visibleNotePins,
       );
       onSelect(hit);
+      if (hit?.kind === "label") {
+        const hitLabel = floor.labels.find((l) => l.id === hit.id);
+        if (hitLabel && isNotePinLabel(hitLabel)) {
+          const resolved = visibleNotePins.get(hitLabel.id);
+          if (!isGmEditor) {
+            if (resolved?.note) {
+              onOpenNote(resolved.noteId);
+            }
+            return;
+          }
+          notePinDragRef.current = {
+            labelId: hitLabel.id,
+            noteId: hitLabel.noteId!,
+            startSx: sx,
+            startSy: sy,
+            x: hitLabel.x,
+            y: hitLabel.y,
+            moved: false,
+            alreadySelected:
+              selection?.kind === "label" && selection.id === hitLabel.id,
+            clickCount: e.detail,
+          };
+          return;
+        }
+      }
       if (hit?.kind === "token" && !disabled) {
         const tok = floor.tokens.find((t) => t.id === hit.id);
         const canDrag =
@@ -576,6 +663,17 @@ export function CadMapCanvas({
       return;
     }
 
+    if (tool === "note_pin") {
+      onHoverNotePin(null);
+      onRequestPinNote({
+        x: cx + 0.5,
+        y: cy + 0.5,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
+      return;
+    }
+
     if (tool === "token") {
       void store
         .saveToken({
@@ -598,6 +696,7 @@ export function CadMapCanvas({
     const { gx, gy, cx, cy } = screenToGrid(sx, sy, viewportRef.current);
 
     if (panDragRef.current) {
+      onHoverNotePin(null);
       const pan = panDragRef.current;
       viewportRef.current = {
         ...viewportRef.current,
@@ -609,6 +708,7 @@ export function CadMapCanvas({
     }
 
     if (tokenDragRef.current) {
+      onHoverNotePin(null);
       const { gridW, gridH } = floor.header;
       const clampedX = Math.max(0.2, Math.min(gridW - 0.2, gx));
       const clampedY = Math.max(0.2, Math.min(gridH - 0.2, gy));
@@ -616,6 +716,21 @@ export function CadMapCanvas({
       tokenDragRef.current.y = clampedY;
       store.broadcastTokenDrag(tokenDragRef.current.tokenId, clampedX, clampedY);
       scheduleDraw();
+      return;
+    }
+
+    if (notePinDragRef.current) {
+      const drag = notePinDragRef.current;
+      if (!drag.moved && Math.hypot(sx - drag.startSx, sy - drag.startSy) > 5) {
+        drag.moved = true;
+        onHoverNotePin(null);
+      }
+      if (drag.moved) {
+        const { gridW, gridH } = floor.header;
+        drag.x = Math.max(0.25, Math.min(gridW - 0.25, gx));
+        drag.y = Math.max(0.25, Math.min(gridH - 0.25, gy));
+        scheduleDraw();
+      }
       return;
     }
 
@@ -646,11 +761,55 @@ export function CadMapCanvas({
       overlayRef.current = { ...overlayRef.current, hoverCell: { x: cx, y: cy } };
       scheduleDraw();
     }
+
+    const hoveredPin = hitTestNotePin(floor, gx, gy, visibleNotePins);
+    if (hoveredPin?.noteId) {
+      onHoverNotePin({
+        labelId: hoveredPin.id,
+        noteId: hoveredPin.noteId,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
+      if (canvasRef.current && (tool === "select" || !isGmEditor)) {
+        canvasRef.current.style.cursor = "pointer";
+      }
+    } else {
+      if (hoveredNotePinId) onHoverNotePin(null);
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = "";
+      }
+    }
   };
 
   const handlePointerUp = () => {
     if (panDragRef.current) {
       panDragRef.current = null;
+      return;
+    }
+
+    if (notePinDragRef.current) {
+      const drag = notePinDragRef.current;
+      notePinDragRef.current = null;
+      if (drag.moved) {
+        const snappedX = Math.round(drag.x * 2) / 2;
+        const snappedY = Math.round(drag.y * 2) / 2;
+        void store.commitFloorBodyEdit((body) => ({
+          ...body,
+          labels: body.labels.map((item) =>
+            item.id === drag.labelId
+              ? { ...item, x: snappedX, y: snappedY }
+              : item,
+          ),
+        }));
+      } else {
+        const resolved = visibleNotePins.get(drag.labelId);
+        if (resolved?.note && (drag.alreadySelected || drag.clickCount >= 2)) {
+          onOpenNote(resolved.noteId);
+        } else if (resolved?.status === "missing") {
+          onStatusMessage("该图钉关联的便签已被删除，可在右侧面板重绑或移除。");
+        }
+      }
+      scheduleDraw();
       return;
     }
 
@@ -790,6 +949,14 @@ export function CadMapCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onPointerLeave={() => {
+          overlayRef.current = { ...overlayRef.current, hoverCell: null };
+          onHoverNotePin(null);
+          if (canvasRef.current) {
+            canvasRef.current.style.cursor = "";
+          }
+          scheduleDraw();
+        }}
         onContextMenu={(e) => e.preventDefault()}
       />
     </div>

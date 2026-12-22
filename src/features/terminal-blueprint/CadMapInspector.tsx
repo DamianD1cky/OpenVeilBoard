@@ -1,4 +1,5 @@
-import type { Member } from "../../domain/types";
+import type { Member, Note } from "../../domain/types";
+import { isNotePinLabel, type ResolvedNotePin } from "./notePinUtils.ts";
 import {
   BLUEPRINT_STAMP_KINDS,
   BLUEPRINT_STAMP_LABELS,
@@ -17,6 +18,9 @@ export interface CadMapInspectorProps {
   selection: BlueprintSelection;
   isGmEditor: boolean;
   members: Member[];
+  notes: Note[];
+  visibleNotePins: ReadonlyMap<string, ResolvedNotePin>;
+  onOpenNote: (noteId: string) => void;
   onClose: () => void;
   onUpdateDoorState: (doorId: string, state: BlueprintDoorState) => void;
   onDeleteDoor: (doorId: string) => void;
@@ -27,7 +31,7 @@ export interface CadMapInspectorProps {
   onDeleteStamp: (stampId: string) => void;
   onUpdateLabel: (
     labelId: string,
-    patch: { text?: string; size?: BlueprintLabelSize },
+    patch: { text?: string; size?: BlueprintLabelSize; noteId?: string | null },
   ) => void;
   onDeleteLabel: (labelId: string) => void;
   onUpdateToken: (
@@ -56,6 +60,9 @@ export function CadMapInspector({
   selection,
   isGmEditor,
   members,
+  notes,
+  visibleNotePins,
+  onOpenNote,
   onClose,
   onUpdateDoorState,
   onDeleteDoor,
@@ -176,6 +183,81 @@ export function CadMapInspector({
   if (selection.kind === "label") {
     const label = floor.labels.find((l) => l.id === selection.id);
     if (!label) return null;
+    if (isNotePinLabel(label)) {
+      const resolved = visibleNotePins.get(label.id);
+      if (!resolved) return null;
+      return (
+        <aside className="cad-map-inspector" aria-label="线索便签图钉属性">
+          <div className="cad-map-inspector-head">
+            <strong>◈ 线索便签图钉</strong>
+            <button type="button" className="cad-map-btn" onClick={onClose}>
+              ×
+            </button>
+          </div>
+          <p className="cad-map-inspector-meta">
+            坐标：({Math.floor(label.x)}, {Math.floor(label.y)}) ·{" "}
+            {resolved.status === "secret"
+              ? "仅 GM 可见（公开后 PL 自动可见）"
+              : resolved.status === "archived"
+                ? "已归档档案"
+                : resolved.status === "missing"
+                  ? "关联便签已失效"
+                  : "全员可见线索"}
+          </p>
+          <div className="cad-map-pin-inspector-preview">
+            <strong>{resolved.title}</strong>
+            <p>{resolved.snippet || "（该线索便签暂无文字正文）"}</p>
+          </div>
+          {resolved.note && (
+            <button
+              type="button"
+              className="cad-map-btn active"
+              onClick={() => onOpenNote(resolved.noteId)}
+            >
+              打开完整档案
+            </button>
+          )}
+          {isGmEditor && (
+            <>
+              <label className="cad-map-field">
+                <span>更换关联便签</span>
+                <select
+                  className="cad-map-select"
+                  value={resolved.note ? resolved.noteId : ""}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    if (!nextId) return;
+                    const picked = notes.find((n) => n.id === nextId);
+                    if (!picked) return;
+                    onUpdateLabel(label.id, {
+                      noteId: picked.id,
+                      text: (picked.title.trim() || "未命名便签").slice(0, 48),
+                    });
+                  }}
+                >
+                  {!resolved.note && (
+                    <option value="">（当前绑定已失效，请重选）</option>
+                  )}
+                  {notes.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.title || "未命名便签"}
+                      {n.archivedAt ? " [归档]" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="cad-map-btn danger"
+                onClick={() => onDeleteLabel(label.id)}
+              >
+                移除图钉（保留原便签）
+              </button>
+            </>
+          )}
+        </aside>
+      );
+    }
     return (
       <aside className="cad-map-inspector" aria-label="文字标签属性">
         <div className="cad-map-inspector-head">
@@ -222,6 +304,33 @@ export function CadMapInspector({
                 大字 MD
               </button>
             </div>
+            {notes.length > 0 && (
+              <label className="cad-map-field">
+                <span>转为线索便签图钉</span>
+                <select
+                  className="cad-map-select"
+                  value=""
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    if (!nextId) return;
+                    const picked = notes.find((n) => n.id === nextId);
+                    if (!picked) return;
+                    onUpdateLabel(label.id, {
+                      noteId: picked.id,
+                      text: (picked.title.trim() || label.text).slice(0, 48),
+                    });
+                  }}
+                >
+                  <option value="">选择便签绑定到此处…</option>
+                  {notes.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.title || "未命名便签"}
+                      {n.archivedAt ? " [归档]" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <button
               type="button"
               className="cad-map-btn danger"

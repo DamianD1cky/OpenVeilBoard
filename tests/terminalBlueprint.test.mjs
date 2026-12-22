@@ -39,6 +39,11 @@ import {
   computeVerticalShaftLinks,
   greedyMeshGrid,
 } from "../src/features/terminal-blueprint/solid3dMeshBuilder.ts";
+import {
+  buildVisibleNotePinMap,
+  canViewerSeeNotePin,
+  extractNotePreviewSnippet,
+} from "../src/features/terminal-blueprint/notePinUtils.ts";
 import { readRegisteredDiagnostics } from "../src/lib/diagnosticsRegistry.ts";
 
 function makeFloorSnapshot(overrides = {}) {
@@ -714,4 +719,73 @@ test("solid3dMeshBuilder greedy-meshes rectangles without overlap and enforces P
   for (const link of links) {
     assert.ok(link.upperY > link.lowerY, "shaft link upperY must be strictly above lowerY");
   }
+});
+
+test("note pin utils enforce secret/preview permissions, extract clean snippets, and split 3D pins under fog", () => {
+  const publicNote = {
+    id: "n-pub",
+    title: "气闸室日志",
+    body: "## 凌晨三点\n- [x] **门锁被撬**\n- [ ] 检查 ==备用电源== [记录](https://example.com)",
+    capabilities: [],
+    archivedAt: null,
+    imageUrl: null,
+  };
+  const secretNote = {
+    id: "n-sec",
+    title: "内鬼名单",
+    body: "仅守秘人可见的暗线情报",
+    capabilities: [{ id: "c1", type: "secret", enabled: true, data: { scope: "gm" } }],
+    archivedAt: null,
+    imageUrl: null,
+  };
+  const noteMap = new Map([
+    [publicNote.id, publicNote],
+    [secretNote.id, secretNote],
+  ]);
+
+  const pubPin = { id: "p1", text: "气闸室日志", x: 5.5, y: 5.5, size: "sm", noteId: "n-pub" };
+  const secPin = { id: "p2", text: "内鬼名单", x: 6.5, y: 5.5, size: "sm", noteId: "n-sec" };
+  const deadPin = { id: "p3", text: "已删档案", x: 7.5, y: 5.5, size: "sm", noteId: "n-missing" };
+
+  // GM sees all pins including secret & missing; PL & GM previewAsPlayer see only public
+  assert.equal(canViewerSeeNotePin(secPin, noteMap, "u-gm", "gm", false), true);
+  assert.equal(canViewerSeeNotePin(deadPin, noteMap, "u-gm", "gm", false), true);
+  assert.equal(canViewerSeeNotePin(secPin, noteMap, "u-gm", "gm", true), false);
+  assert.equal(canViewerSeeNotePin(secPin, noteMap, "u-pl", "player", false), false);
+  assert.equal(canViewerSeeNotePin(deadPin, noteMap, "u-pl", "player", false), false);
+  assert.equal(canViewerSeeNotePin(pubPin, noteMap, "u-pl", "player", false), true);
+
+  const gmPins = buildVisibleNotePinMap([pubPin, secPin, deadPin], noteMap, "u-gm", "gm", false);
+  assert.equal(gmPins.size, 3);
+  assert.equal(gmPins.get("p2")?.status, "secret");
+  assert.equal(gmPins.get("p3")?.status, "missing");
+
+  const plPins = buildVisibleNotePinMap([pubPin, secPin, deadPin], noteMap, "u-pl", "player", false);
+  assert.deepEqual(Array.from(plPins.keys()), ["p1"]);
+
+  const snippet = extractNotePreviewSnippet(publicNote.body, 80);
+  assert.ok(snippet.includes("☑ 门锁被撬"));
+  assert.ok(snippet.includes("☐ 检查 备用电源 记录"));
+  assert.ok(!snippet.includes("**") && !snippet.includes("=="));
+
+  // solid3dMeshBuilder separates notePins from plain labels and respects fog on fractional coordinates
+  const snap = makeFloorSnapshot({ gridW: 20, gridH: 14 });
+  const walk = createEmptyBitset(20, 14);
+  const rev = createEmptyBitset(20, 14);
+  fillRectBits(walk, 20, 14, 2, 2, 16, 10, 1);
+  fillRectBits(rev, 20, 14, 2, 2, 9, 10, 1);
+  snap.walkableBitsB64 = encodeBitsetBase64(walk, 20, 14);
+  snap.revealedBitsB64 = encodeBitsetBase64(rev, 20, 14);
+  snap.labels = [
+    { id: "lb-room", text: "大厅", x: 5, y: 5, size: "sm" },
+    pubPin,
+    { id: "p-fog", text: "暗区线索", x: 13.5, y: 5.5, size: "sm", noteId: "n-pub" },
+  ];
+
+  const plLayout = buildSolidFloorLayout(snap, true);
+  assert.deepEqual(plLayout.labels.map((l) => l.id), ["lb-room"]);
+  assert.deepEqual(plLayout.notePins.map((p) => p.id), ["p1"]);
+
+  const gmLayout = buildSolidFloorLayout(snap, false);
+  assert.deepEqual(gmLayout.notePins.map((p) => p.id), ["p1", "p-fog"]);
 });

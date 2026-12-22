@@ -760,6 +760,68 @@ function createMaterialSet(styleMode, palette, textures) {
           metalness: 0.58,
         }),
       ),
+      notePinCore: shared(
+        new MeshStandardMaterial({
+          color: bright,
+          emissive: ink,
+          emissiveIntensity: 1.55,
+          roughness: 0.22,
+          metalness: 0.35,
+        }),
+      ),
+      notePinCoreHover: shared(
+        new MeshStandardMaterial({
+          color: "#ffffff",
+          emissive: bright,
+          emissiveIntensity: 2.35,
+          roughness: 0.16,
+          metalness: 0.25,
+        }),
+      ),
+      notePinAlert: shared(
+        new MeshStandardMaterial({
+          color: alert,
+          emissive: alert,
+          emissiveIntensity: 1.7,
+          roughness: 0.25,
+          metalness: 0.3,
+        }),
+      ),
+      notePinRing: shared(
+        new MeshBasicMaterial({
+          color: ink,
+          transparent: true,
+          opacity: 0.72,
+          side: DoubleSide,
+          depthWrite: false,
+        }),
+      ),
+      notePinRingHover: shared(
+        new MeshBasicMaterial({
+          color: bright,
+          transparent: true,
+          opacity: 0.96,
+          side: DoubleSide,
+          depthWrite: false,
+        }),
+      ),
+      notePinRingAlert: shared(
+        new MeshBasicMaterial({
+          color: alert,
+          transparent: true,
+          opacity: 0.82,
+          side: DoubleSide,
+          depthWrite: false,
+        }),
+      ),
+      notePinHit: shared(
+        new MeshBasicMaterial({
+          color: ink,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+        }),
+      ),
       pingColor: ink,
     };
   }
@@ -1115,6 +1177,68 @@ function createMaterialSet(styleMode, palette, textures) {
         metalness: 0.6,
       }),
     ),
+    notePinCore: shared(
+      new MeshStandardMaterial({
+        color: bright,
+        emissive: ink,
+        emissiveIntensity: 1.75,
+        roughness: 0.2,
+        metalness: 0.32,
+      }),
+    ),
+    notePinCoreHover: shared(
+      new MeshStandardMaterial({
+        color: "#ffffff",
+        emissive: bright,
+        emissiveIntensity: 2.4,
+        roughness: 0.15,
+        metalness: 0.2,
+      }),
+    ),
+    notePinAlert: shared(
+      new MeshStandardMaterial({
+        color: alert,
+        emissive: alert,
+        emissiveIntensity: 1.85,
+        roughness: 0.24,
+        metalness: 0.28,
+      }),
+    ),
+    notePinRing: shared(
+      new MeshBasicMaterial({
+        color: bright,
+        transparent: true,
+        opacity: 0.72,
+        side: DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+    notePinRingHover: shared(
+      new MeshBasicMaterial({
+        color: "#ffffff",
+        transparent: true,
+        opacity: 0.96,
+        side: DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+    notePinRingAlert: shared(
+      new MeshBasicMaterial({
+        color: alert,
+        transparent: true,
+        opacity: 0.85,
+        side: DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+    notePinHit: shared(
+      new MeshBasicMaterial({
+        color: ink,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+      }),
+    ),
     pingColor: ink,
   };
 }
@@ -1395,6 +1519,72 @@ function buildTokenMeshGroup(token, mats, isSelected, isHiddenGhost) {
   }
 
   return { group, hitMeshes };
+}
+
+function buildNotePinEntry(pin, mats, isAlert, isSelected, isHovered) {
+  const group = new Group();
+  group.position.set(pin.x, 0, pin.y);
+  const hitMeshes = [];
+
+  const registerPart = (mesh, cast = true) => {
+    mesh.castShadow = cast;
+    mesh.receiveShadow = true;
+    mesh.userData.hitNotePin = pin;
+    group.add(mesh);
+    hitMeshes.push(mesh);
+    return mesh;
+  };
+
+  const base = new Mesh(new CylinderGeometry(0.17, 0.22, 0.055, 14), mats.tokenBase);
+  base.position.set(0, 0.028, 0);
+  registerPart(base, true);
+
+  const ringMat =
+    isHovered || isSelected
+      ? mats.notePinRingHover
+      : isAlert
+        ? mats.notePinRingAlert
+        : mats.notePinRing;
+  const ring = new Mesh(new RingGeometry(0.24, 0.34, 24), ringMat);
+  ring.rotation.x = -Math.PI * 0.5;
+  ring.position.set(0, 0.032, 0);
+  ring.userData.hitNotePin = pin;
+  group.add(ring);
+  hitMeshes.push(ring);
+
+  const stem = new Mesh(new CylinderGeometry(0.026, 0.034, 0.72, 8), mats.steelLight);
+  stem.position.set(0, 0.41, 0);
+  registerPart(stem, true);
+
+  const coreMat =
+    isHovered || isSelected
+      ? mats.notePinCoreHover
+      : isAlert
+        ? mats.notePinAlert
+        : mats.notePinCore;
+  const crystal = new Mesh(new BoxGeometry(0.24, 0.24, 0.24), coreMat);
+  crystal.position.set(0, 0.94, 0);
+  crystal.rotation.set(Math.PI * 0.25, Math.PI * 0.25, Math.PI * 0.25);
+  registerPart(crystal, true);
+
+  // Generous invisible collider for effortless hover & click picking
+  const collider = new Mesh(new CylinderGeometry(0.38, 0.38, 1.24, 10), mats.notePinHit);
+  collider.position.set(0, 0.62, 0);
+  collider.castShadow = false;
+  collider.receiveShadow = false;
+  collider.userData.hitNotePin = pin;
+  group.add(collider);
+  hitMeshes.push(collider);
+
+  return {
+    pin,
+    group,
+    crystal,
+    ring,
+    hitMeshes,
+    isAlert,
+    isSelected,
+  };
 }
 
 function buildDoorEntry(door, mats, isHovered, isSelected, initialProgress) {
@@ -1833,11 +2023,14 @@ export async function createSolid3DController(canvas) {
   let stackedFloorsMeta = [];
   let tokenOverlayEntries = [];
   let tokenHitMeshes = [];
+  let notePinHitMeshes = [];
+  let notePinEntries = new Map();
   let doorHitMeshes = [];
   let doorEntries = new Map();
   let doorProgressCache = new Map();
   let currentHoverState = {
     hoveredDoorId: null,
+    hoveredNotePinId: null,
     hoveredCell: null,
     selectedTokenId: null,
     fogEnforced: false,
@@ -1878,6 +2071,29 @@ export async function createSolid3DController(canvas) {
               : activeMats.ledAmber;
       if (entry.ledBar && entry.ledBar.material !== nextMat) {
         entry.ledBar.material = nextMat;
+      }
+    }
+  }
+
+  function applyNotePinMaterials(hoveredNotePinId) {
+    if (!activeMats) return;
+    for (const [pinId, entry] of notePinEntries.entries()) {
+      const active = hoveredNotePinId === pinId || entry.isSelected;
+      const nextCore = active
+        ? activeMats.notePinCoreHover
+        : entry.isAlert
+          ? activeMats.notePinAlert
+          : activeMats.notePinCore;
+      const nextRing = active
+        ? activeMats.notePinRingHover
+        : entry.isAlert
+          ? activeMats.notePinRingAlert
+          : activeMats.notePinRing;
+      if (entry.crystal && entry.crystal.material !== nextCore) {
+        entry.crystal.material = nextCore;
+      }
+      if (entry.ring && entry.ring.material !== nextRing) {
+        entry.ring.material = nextRing;
       }
     }
   }
@@ -2060,10 +2276,13 @@ export async function createSolid3DController(canvas) {
 
     disposeObjectTree(worldRoot);
     tokenHitMeshes = [];
+    notePinHitMeshes = [];
+    notePinEntries = new Map();
     doorHitMeshes = [];
     doorEntries = new Map();
     stackedFloorsMeta = [];
     tokenOverlayEntries = [];
+    const alertPinSet = new Set(input.alertNotePinIds || []);
 
     const stackMode = input.stackMode || "below";
     const hasStack = stackMode !== "off" && input.stackFloors.length > 1;
@@ -2162,6 +2381,17 @@ export async function createSolid3DController(canvas) {
           });
         }
 
+        for (const pin of layout.notePins) {
+          const isSelected =
+            input.selection?.kind === "label" && input.selection.id === pin.id;
+          const isHovered = currentHoverState.hoveredNotePinId === pin.id;
+          const isAlert = alertPinSet.has(pin.id);
+          const entry = buildNotePinEntry(pin, mats, isAlert, isSelected, isHovered);
+          floorGroup.add(entry.group);
+          notePinEntries.set(pin.id, entry);
+          notePinHitMeshes.push(...entry.hitMeshes);
+        }
+
         fitLightsToFloor(layout, input.styleMode, input.palette);
         currentHoverState = {
           ...currentHoverState,
@@ -2186,9 +2416,13 @@ export async function createSolid3DController(canvas) {
   function setHoverState(hover) {
     if (disposed) return;
     const prevDoorId = currentHoverState.hoveredDoorId;
+    const prevPinId = currentHoverState.hoveredNotePinId;
     currentHoverState = hover;
     if (prevDoorId !== hover.hoveredDoorId) {
       applyDoorLedMaterials(hover.hoveredDoorId);
+    }
+    if (prevPinId !== hover.hoveredNotePinId) {
+      applyNotePinMaterials(hover.hoveredNotePinId ?? null);
     }
     if (activeMats && activeLayout) {
       rebuildHoverAndTrajectory(hover, activeMats, activeLayout);
@@ -2346,6 +2580,17 @@ export async function createSolid3DController(canvas) {
       }
     }
 
+    if (notePinHitMeshes.length > 0) {
+      const pinHits = raycaster.intersectObjects(notePinHitMeshes, false);
+      if (pinHits.length > 0 && pinHits[0].object?.userData?.hitNotePin) {
+        return {
+          kind: "note_pin",
+          label: pinHits[0].object.userData.hitNotePin,
+          floorId: activeFloorId,
+        };
+      }
+    }
+
     if (doorHitMeshes.length > 0) {
       const doorHits = raycaster.intersectObjects(doorHitMeshes, false);
       if (doorHits.length > 0 && doorHits[0].object?.userData?.hitDoor) {
@@ -2408,6 +2653,23 @@ export async function createSolid3DController(canvas) {
         sx: pos.sx,
         sy: pos.sy,
         size: label.size,
+      });
+    }
+
+    for (const [pinId, entry] of notePinEntries.entries()) {
+      const active =
+        currentHoverState.hoveredNotePinId === pinId || entry.isSelected;
+      if (!active) continue;
+      const pos = projectWorld(entry.pin.x, 1.18, entry.pin.y);
+      if (!pos) continue;
+      items.push({
+        kind: "note_pin",
+        id: pinId,
+        text: entry.pin.text,
+        sx: pos.sx,
+        sy: pos.sy,
+        active: true,
+        color: entry.isAlert ? lastPalette?.alert : lastPalette?.bright,
       });
     }
 

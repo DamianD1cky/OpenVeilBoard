@@ -13420,6 +13420,211 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .cad-map-canvas.tool-ping {
   cursor: cell;
 }
+.cad-map-canvas.tool-note_pin {
+  cursor: crosshair;
+}
+.cad-map-pin-tooltip {
+  position: absolute;
+  z-index: 42;
+  width: 300px;
+  max-width: calc(100% - 24px);
+  padding: 9px 10px 8px;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  color: var(--term-ink, #3dff7f);
+  background: color-mix(in srgb, var(--term-bg, #030a05) 95%, var(--term-ink, #3dff7f) 5%);
+  border: 1.5px solid var(--term-ink, #3dff7f);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 18px var(--term-glow, rgba(61, 255, 127, 0.22));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cad-map-pin-tooltip.tone-alert {
+  border-color: var(--term-alert-accent, #ff5c54);
+}
+.cad-map-pin-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cad-map-pin-tooltip-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--term-bright, var(--term-ink, #d4ffe2));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cad-map-pin-tooltip-coord {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: color-mix(in srgb, var(--term-ink, #3dff7f) 66%, transparent);
+}
+.cad-map-pin-tooltip-media {
+  border: 1px solid var(--term-line, rgba(61, 255, 127, 0.35));
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  max-height: 88px;
+}
+.cad-map-pin-tooltip-media img {
+  display: block;
+  width: 100%;
+  height: 88px;
+  object-fit: cover;
+  filter: contrast(1.06) saturate(0.75);
+}
+.cad-map-pin-tooltip-body {
+  font-size: 11px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--term-ink, #3dff7f) 92%, #ffffff 8%);
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cad-map-pin-tooltip-foot {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--term-line, rgba(61, 255, 127, 0.35));
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--term-ink, #3dff7f) 68%, transparent);
+}
+.cad-map-pin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--term-line, rgba(61, 255, 127, 0.45));
+  color: var(--term-ink, #3dff7f);
+  flex-shrink: 0;
+}
+.cad-map-pin-badge.tone-alert {
+  border-color: var(--term-alert-accent, #ff5c54);
+  color: var(--term-alert-accent, #ff5c54);
+}
+.cad-map-pin-badge.tone-muted {
+  opacity: 0.72;
+}
+.cad-map-pin-picker {
+  position: absolute;
+  z-index: 48;
+  width: 320px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--font-mono);
+  color: var(--term-ink, #3dff7f);
+  background: var(--term-bg, #030a05);
+  border: 1.5px solid var(--term-ink, #3dff7f);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.78),
+    0 0 22px var(--term-glow, rgba(61, 255, 127, 0.24));
+}
+.cad-map-pin-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.cad-map-pin-picker-tabs {
+  display: flex;
+  gap: 5px;
+}
+.cad-map-pin-picker-tabs .cad-map-btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+.cad-map-pin-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.cad-map-pin-picker-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  font-family: var(--font-mono);
+  color: var(--term-ink, #3dff7f);
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 6%, var(--term-bg, #030a05));
+  border: 1px solid var(--term-line, rgba(61, 255, 127, 0.32));
+  cursor: pointer;
+}
+.cad-map-pin-picker-item:hover {
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 18%, var(--term-bg, #030a05));
+  border-color: var(--term-ink, #3dff7f);
+}
+.cad-map-pin-picker-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cad-map-pin-picker-item-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cad-map-pin-picker-tags {
+  display: inline-flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.cad-map-pin-picker-item-snippet {
+  font-size: 10px;
+  opacity: 0.76;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cad-map-pin-picker-create {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cad-map-textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.45;
+}
+.cad-map-pin-inspector-preview {
+  padding: 7px 8px;
+  border: 1px dashed var(--term-line, rgba(61, 255, 127, 0.4));
+  background: color-mix(in srgb, var(--term-ink, #3dff7f) 7%, var(--term-bg, #030a05));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cad-map-pin-inspector-preview strong {
+  font-size: 11.5px;
+}
+.cad-map-pin-inspector-preview p {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  opacity: 0.88;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .cad-map-holo3d-canvas {
   cursor: grab;
 }

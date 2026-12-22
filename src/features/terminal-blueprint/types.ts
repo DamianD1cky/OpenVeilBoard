@@ -123,6 +123,7 @@ export interface BlueprintLabel {
   x: number;
   y: number;
   size: BlueprintLabelSize;
+  noteId?: string;
 }
 
 export interface BlueprintToken {
@@ -188,6 +189,7 @@ export type BlueprintTool =
   | "door"
   | "stamp"
   | "label"
+  | "note_pin"
   | "fog_reveal"
   | "fog_hide"
   | "token"

@@ -34,6 +34,7 @@ export interface SolidFloorLayout {
   doors: BlueprintDoor[];
   stamps: BlueprintStamp[];
   labels: BlueprintLabel[];
+  notePins: BlueprintLabel[];
   tokens: BlueprintToken[];
   fogEdges: SolidFogEdge[];
   cellKind: Uint8Array;
@@ -123,14 +124,18 @@ export function buildSolidFloorLayout(
     return k === 1 || k === 2;
   });
 
-  const labels = snapshot.labels.filter((label) => {
-    if (label.x < 0 || label.x >= gridW || label.y < 0 || label.y >= gridH) {
+  const visibleLabels = snapshot.labels.filter((label) => {
+    const lx = Math.floor(label.x);
+    const ly = Math.floor(label.y);
+    if (lx < 0 || lx >= gridW || ly < 0 || ly >= gridH) {
       return false;
     }
-    const k = cellKind[label.y * gridW + label.x];
+    const k = cellKind[ly * gridW + lx];
     if (fogEnforced) return k === 1;
-    return k === 1 || k === 2;
+    return k === 1 || k === 2 || (Boolean(label.noteId) && k !== 0);
   });
+  const labels = visibleLabels.filter((label) => !label.noteId);
+  const notePins = visibleLabels.filter((label) => Boolean(label.noteId));
 
   const tokens = snapshot.tokens.filter((tok) => {
     if (fogEnforced && tok.isHidden) return false;
@@ -156,6 +161,7 @@ export function buildSolidFloorLayout(
     doors,
     stamps,
     labels,
+    notePins,
     tokens,
     fogEdges,
     cellKind,
