@@ -16,6 +16,14 @@ import {
   CAIN_OBSIDIAN_BACK_URL,
   CAIN_OBSIDIAN_BACK_UV_SEAL_MASK_URL,
 } from "./cainObsidianAssets";
+import {
+  CAIN_CLASSIC_BACK_CICADA_EYES_URL,
+  CAIN_CLASSIC_BACK_CICADA_INK_URL,
+  CAIN_CLASSIC_BACK_CICADA_WINGS_MASK_URL,
+  CAIN_CLASSIC_BACK_DEPT_CRESTS_URL,
+  CAIN_CLASSIC_BACK_RED_SEAL_URL,
+  CAIN_CLASSIC_BACK_UV_SEAL_MASK_URL,
+} from "./cainClassicAssets";
 
 const decodedImageCache = new Map<string, HTMLImageElement>();
 const inflightPreloads = new Map<string, Promise<HTMLImageElement | null>>();
@@ -87,6 +95,7 @@ export function collectSheetCardAssetUrls(
 ): string[] {
   const urls = new Set<string>();
   let hasObsidian = false;
+  let hasClassic = false;
   for (const sheet of sheets) {
     const card = getIdCardIdentity(sheet);
     if (card.portraitUrl) {
@@ -98,8 +107,18 @@ export function collectSheetCardAssetUrls(
       if (card.cainCard.variant === "obsidian") {
         urls.add(assets.uvMask);
         hasObsidian = true;
+      } else {
+        hasClassic = true;
       }
     }
+  }
+  if (hasClassic) {
+    urls.add(CAIN_CLASSIC_BACK_CICADA_INK_URL);
+    urls.add(CAIN_CLASSIC_BACK_CICADA_WINGS_MASK_URL);
+    urls.add(CAIN_CLASSIC_BACK_CICADA_EYES_URL);
+    urls.add(CAIN_CLASSIC_BACK_UV_SEAL_MASK_URL);
+    urls.add(CAIN_CLASSIC_BACK_DEPT_CRESTS_URL);
+    urls.add(CAIN_CLASSIC_BACK_RED_SEAL_URL);
   }
   if (hasObsidian) {
     urls.add(CAIN_GRAPHITE_URL);

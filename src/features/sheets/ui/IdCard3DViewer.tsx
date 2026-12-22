@@ -40,6 +40,8 @@ const DEFAULT_LIGHT_X = 36;
 const DEFAULT_LIGHT_Y = 44;
 const OBSIDIAN_PUPIL_RATIO_X = 0.6821;
 const OBSIDIAN_PUPIL_RATIO_Y = 0.4765;
+const CLASSIC_CICADA_RATIO_X = 0.5;
+const CLASSIC_CICADA_RATIO_Y = 0.42;
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -339,7 +341,9 @@ export function IdCard3DViewer({
   }, [sheet.id, applyDom]);
 
   useEffect(() => {
-    if (backTheme !== "cain-obsidian" || !showingBack) {
+    const tracksInteractiveBack =
+      backTheme === "cain-obsidian" || backTheme === "cain-classic";
+    if (!tracksInteractiveBack || !showingBack) {
       const s = stateRef.current;
       if (
         s.targetGazeX !== 0 ||
@@ -365,8 +369,16 @@ export function IdCard3DViewer({
       if (!rig) return;
       const rect = rig.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const eyeScreenX = rect.left + rect.width * OBSIDIAN_PUPIL_RATIO_X;
-      const eyeScreenY = rect.top + rect.height * OBSIDIAN_PUPIL_RATIO_Y;
+      const anchorRatioX =
+        backTheme === "cain-obsidian"
+          ? OBSIDIAN_PUPIL_RATIO_X
+          : CLASSIC_CICADA_RATIO_X;
+      const anchorRatioY =
+        backTheme === "cain-obsidian"
+          ? OBSIDIAN_PUPIL_RATIO_Y
+          : CLASSIC_CICADA_RATIO_Y;
+      const eyeScreenX = rect.left + rect.width * anchorRatioX;
+      const eyeScreenY = rect.top + rect.height * anchorRatioY;
       const gaze = computeEyeGazeVector(
         event.clientX - eyeScreenX,
         event.clientY - eyeScreenY,

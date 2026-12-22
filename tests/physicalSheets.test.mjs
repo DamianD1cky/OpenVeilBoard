@@ -652,9 +652,40 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       false,
       "CAIN 黑卡背面不得泄露 GM 机密备注",
     );
+    const classicBackSheet = makeSheet({
+      id: "sheet-cain-classic-back",
+      name: "范海辛",
+      coreData: buildCoreDataForCardStyle("pc", "cain-classic"),
+      secretOverlay: { gmNotes: "绝密GM黑幕不可印在白卡背" },
+    });
+    const classicBackHtml = renderToStaticMarkup(
+      createElement(PhysicalIdCardBack, { sheet: classicBackSheet }),
+    );
+    assert.equal(
+      classicBackHtml.includes('data-card-back-theme="cain-classic"') &&
+        classicBackHtml.includes('data-card-back-art="cain-classic-cicada"') &&
+        classicBackHtml.includes('data-card-back-fx="classic-cicada"') &&
+        classicBackHtml.includes("phys-id-back--specimen") &&
+        classicBackHtml.includes("phys-id-back-specimen-guilloche") &&
+        classicBackHtml.includes("phys-id-back-classic-uv-seal") &&
+        classicBackHtml.includes("phys-id-back-cicada-ink") &&
+        classicBackHtml.includes("phys-id-back-cicada-wings-fx") &&
+        classicBackHtml.includes("phys-id-back-cicada-eyes") &&
+        classicBackHtml.includes("phys-id-back-dept-crests") &&
+        classicBackHtml.includes("phys-id-back-red-seal") &&
+        classicBackHtml.includes("<span>CAIN</span>") &&
+        classicBackHtml.includes("XID //") &&
+        !classicBackHtml.includes("IF CURSED CALL 994"),
+      true,
+      "CAIN 白卡背面应以克制极简构图渲染铜版展翅蝉标本、蝉翼珠光、洋红双复眼、隐形几何 CAIN UV 水印、三部门徽记与完整朱红木刻圆印",
+    );
+    assert.equal(
+      classicBackHtml.includes("绝密GM黑幕不可印在白卡背"),
+      false,
+      "CAIN 白卡背面不得泄露 GM 机密备注",
+    );
 
     const backCases = [
-      ["cain-classic", "cain-classic", "C.A.I.N."],
       ["coc-1920s", "coc-1920s", "ARKHAM"],
       ["coc-modern", "coc-modern", "FEDERAL BUREAU"],
       ["dnd-classic", "dnd-classic", "ADVENTURERS"],

@@ -15,6 +15,14 @@ import {
   CAIN_OBSIDIAN_BACK_TENDRILS_MASK_URL,
   CAIN_OBSIDIAN_BACK_UV_SEAL_MASK_URL,
 } from "./cainObsidianAssets";
+import {
+  CAIN_CLASSIC_BACK_CICADA_EYES_URL,
+  CAIN_CLASSIC_BACK_CICADA_INK_URL,
+  CAIN_CLASSIC_BACK_CICADA_WINGS_MASK_URL,
+  CAIN_CLASSIC_BACK_DEPT_CRESTS_URL,
+  CAIN_CLASSIC_BACK_RED_SEAL_URL,
+  CAIN_CLASSIC_BACK_UV_SEAL_MASK_URL,
+} from "./cainClassicAssets";
 import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
 
 export type CardBackThemeKey =
@@ -231,6 +239,126 @@ export function PhysicalIdCardBack({
         <span className="phys-id-back-bevel" aria-hidden="true" />
         <span className="phys-id-back-glare" aria-hidden="true" />
         <TabletopCardLightLayer surface="obsidian" />
+      </article>
+    );
+  }
+
+  if (theme === "cain-classic") {
+    const classicBackStyle = {
+      ...accentStyle,
+      "--cain-classic-wings-mask": `url("${CAIN_CLASSIC_BACK_CICADA_WINGS_MASK_URL}")`,
+      "--cain-classic-uv-mask": `url("${CAIN_CLASSIC_BACK_UV_SEAL_MASK_URL}")`,
+    } as CSSProperties;
+
+    return (
+      <article
+        className={`phys-id-back phys-id-back--cain-classic phys-id-back--specimen${card.privateCard ? " phys-id-back--classified" : ""}`}
+        style={classicBackStyle}
+        data-card-back-theme={theme}
+        data-card-back-art="cain-classic-cicada"
+        data-card-back-fx="classic-cicada"
+        aria-label={`${card.name}白卡背面`}
+      >
+        <span className="phys-id-back-grain" aria-hidden="true" />
+        <svg
+          className="phys-id-back-specimen-guilloche"
+          viewBox="0 0 1016 638"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <g fill="none" stroke="rgba(26, 27, 24, 0.085)" strokeWidth="0.9">
+            <path d="M 0 54 Q 85 40 170 54 T 340 54 T 510 54 T 680 54 T 850 54 T 1016 54" />
+            <path d="M 0 60 Q 85 74 170 60 T 340 60 T 510 60 T 680 60 T 850 60 T 1016 60" />
+            <path d="M 0 578 Q 85 564 170 578 T 340 578 T 510 578 T 680 578 T 850 578 T 1016 578" />
+            <path d="M 0 584 Q 85 598 170 584 T 340 584 T 510 584 T 680 584 T 850 584 T 1016 584" />
+          </g>
+          <g fill="none" stroke="rgba(26, 27, 24, 0.24)" strokeWidth="1.15">
+            <rect x="26" y="22" width="964" height="594" rx="8" />
+            <rect x="33" y="29" width="950" height="580" rx="5" strokeOpacity="0.45" />
+          </g>
+          <g stroke="rgba(26, 27, 24, 0.36)" strokeWidth="1.15" strokeLinecap="square">
+            <path d="M 44 39 H 58 M 51 32 V 46" />
+            <path d="M 958 39 H 972 M 965 32 V 46" />
+            <path d="M 44 599 H 58 M 51 592 V 606" />
+            <path d="M 958 599 H 972 M 965 592 V 606" />
+          </g>
+          <g fill="none" stroke="rgba(26, 27, 24, 0.09)" strokeWidth="0.9">
+            <line x1="508" y1="62" x2="508" y2="576" strokeDasharray="3 5" />
+            <line x1="88" y1="324" x2="928" y2="324" strokeDasharray="3 5" />
+            <circle cx="508" cy="324" r="158" strokeDasharray="2 6" />
+          </g>
+        </svg>
+
+        <span className="phys-id-back-classic-uv-seal" aria-hidden="true" />
+
+        <div className="phys-id-back-cicada-stage" aria-hidden="true">
+          <img
+            className="phys-id-back-cicada-ink"
+            src={CAIN_CLASSIC_BACK_CICADA_INK_URL}
+            alt=""
+            decoding="async"
+            draggable={false}
+          />
+          <span className="phys-id-back-cicada-wings-fx" />
+          <div className="phys-id-back-cicada-eyes-wrap">
+            <img
+              className="phys-id-back-cicada-eyes"
+              src={CAIN_CLASSIC_BACK_CICADA_EYES_URL}
+              alt=""
+              decoding="async"
+              draggable={false}
+            />
+            <span className="phys-id-back-cicada-eyes-sheen" />
+          </div>
+        </div>
+
+        <header className="phys-id-back-specimen-head">
+          <span className="phys-id-back-specimen-kicker">
+            <svg
+              className="phys-id-back-dual-tri"
+              viewBox="0 0 18 24"
+              aria-hidden="true"
+            >
+              <polygon
+                points="9,2 16,11 2,11"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              />
+              <polygon points="2,13 16,13 9,22" fill="currentColor" />
+            </svg>
+            <span>CAIN</span>
+          </span>
+          <img
+            className="phys-id-back-dept-crests"
+            src={CAIN_CLASSIC_BACK_DEPT_CRESTS_URL}
+            alt="SEER CASTLE TEMERITY"
+            decoding="async"
+            draggable={false}
+          />
+        </header>
+
+        <footer
+          className="phys-id-back-specimen-foot"
+          data-card-scan-zone={scanEnabled ? "true" : undefined}
+        >
+          <span className="phys-id-back-specimen-ref">
+            XID // {card.serial}
+          </span>
+        </footer>
+
+        <img
+          className="phys-id-back-red-seal"
+          src={CAIN_CLASSIC_BACK_RED_SEAL_URL}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          draggable={false}
+        />
+
+        <span className="phys-id-back-specimen-bevel" aria-hidden="true" />
+        <span className="phys-id-back-glare" aria-hidden="true" />
+        <TabletopCardLightLayer surface="light" />
       </article>
     );
   }

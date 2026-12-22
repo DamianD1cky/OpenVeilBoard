@@ -2704,7 +2704,7 @@
     scale(1.045);
   background:
     radial-gradient(
-      circle 34% at var(--id3d-light-x, 36%) var(--id3d-light-y, 44%),
+      ellipse 34% 48% at var(--id3d-light-x, 36%) var(--id3d-light-y, 44%),
       rgba(255, 232, 255, calc(0.18 + var(--id3d-light-mix, 0) * 0.72)) 0%,
       rgba(255, 92, 255, calc(0.08 + var(--id3d-light-mix, 0) * 0.38)) 42%,
       transparent 78%
@@ -2761,7 +2761,7 @@
   -webkit-mask-repeat: no-repeat;
   background:
     radial-gradient(
-      circle 28% at var(--id3d-light-x, 68%) var(--id3d-light-y, 48%),
+      ellipse 28% 40% at var(--id3d-light-x, 68%) var(--id3d-light-y, 48%),
       rgba(255, 255, 255, calc(0.12 + var(--id3d-light-mix, 0) * 0.42)) 0%,
       rgba(110, 244, 255, calc(0.06 + var(--id3d-light-mix, 0) * 0.26)) 46%,
       transparent 82%
@@ -3080,14 +3080,306 @@
 }
 
 :root:not([data-terminal-mode]) .phys-id-back--cain-classic {
-  --id-back-bg-1: #f4f1e8;
-  --id-back-bg-2: #e5dfd2;
+  --id-back-bg-1: #f3f2ea;
+  --id-back-bg-2: #dde0d8;
   --id-back-ink: #1a1b1f;
   --id-back-muted: rgba(26, 27, 31, 0.66);
   --id-back-rule: rgba(26, 27, 31, 0.2);
   --id-back-sig-bg: rgba(255, 255, 255, 0.86);
   --id-back-mag-1: #16171b;
   --id-back-mag-2: #2f3138;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back--specimen {
+  isolation: isolate;
+  background: linear-gradient(
+    116deg,
+    #efefea 0%,
+    #f7f6ed 22%,
+    #e4e5df 56%,
+    #eff0ea 82%,
+    #d7d8d1 100%
+  );
+  box-shadow:
+    inset 1px 1px 1px rgba(255, 255, 255, 0.92),
+    inset -1px -1px 1px rgba(26, 27, 24, 0.14),
+    0 12px 28px rgba(8, 12, 10, 0.34);
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-specimen-guilloche {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Angle-selective invisible UV security watermark (GFF3 p.30 geometric CAIN crest) */
+:root:not([data-terminal-mode]) .phys-id-back-classic-uv-seal {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  mask-image: var(--cain-classic-uv-mask);
+  -webkit-mask-image: var(--cain-classic-uv-mask);
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+  transform: translate3d(
+    calc(var(--id3d-eye-gx, 0) * -0.45% + var(--id3d-nx, 0) * -3px),
+    calc(var(--id3d-eye-gy, 0) * -0.35% + var(--id3d-ny, 0) * -2px),
+    0
+  );
+  background:
+    radial-gradient(
+      ellipse 42% 54% at var(--id3d-light-x, 50%) var(--id3d-light-y, 44%),
+      rgba(116, 48, 214, 0.78) 0%,
+      rgba(36, 146, 192, 0.56) 42%,
+      rgba(76, 82, 112, 0.34) 78%
+    ),
+    linear-gradient(
+      118deg,
+      rgba(64, 70, 92, 0.38) 12%,
+      rgba(128, 48, 218, 0.86) 39%,
+      rgba(186, 128, 255, 0.92) 47%,
+      rgba(32, 152, 196, 0.84) 55%,
+      rgba(184, 46, 196, 0.76) 65%,
+      rgba(64, 70, 92, 0.34) 88%
+    )
+    var(--id3d-uv-sweep, 50%) var(--id3d-back-glare-y, 50%) / 260% 200%;
+  mix-blend-mode: multiply;
+  filter: drop-shadow(0 0 4px rgba(138, 72, 245, 0.45))
+    hue-rotate(calc(var(--id3d-foil-hue, 0deg) * 0.55));
+  opacity: calc(var(--id3d-uv-seal, 0) * 0.76);
+  will-change: opacity, transform, background-position;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-cicada-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-cicada-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  mix-blend-mode: multiply;
+  transform: translate3d(
+    calc(var(--id3d-eye-gx, 0) * 0.42% + var(--id3d-nx, 0) * 2px),
+    calc(var(--id3d-eye-gy, 0) * 0.34% + var(--id3d-ny, 0) * 1.4px),
+    0
+  );
+  filter: drop-shadow(0 1px 1.5px rgba(24, 26, 22, 0.12));
+  opacity: 0.94;
+  will-change: transform;
+}
+
+/* Opalescent mother-of-pearl iridescent sheen on spread cicada wings */
+:root:not([data-terminal-mode]) .phys-id-back-cicada-wings-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask-image: var(--cain-classic-wings-mask);
+  -webkit-mask-image: var(--cain-classic-wings-mask);
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+  transform: translate3d(
+    calc(var(--id3d-eye-gx, 0) * 0.54% + var(--id3d-nx, 0) * 2.6px),
+    calc(var(--id3d-eye-gy, 0) * 0.42% + var(--id3d-ny, 0) * 1.8px),
+    0
+  );
+  background:
+    radial-gradient(
+      ellipse 34% 48% at var(--id3d-light-x, 50%) var(--id3d-light-y, 42%),
+      rgba(154, 72, 236, calc(0.18 + var(--id3d-light-mix, 0) * 0.52)) 0%,
+      rgba(48, 168, 214, calc(0.12 + var(--id3d-light-mix, 0) * 0.4)) 38%,
+      rgba(214, 116, 186, calc(0.06 + var(--id3d-light-mix, 0) * 0.24)) 66%,
+      transparent 90%
+    ),
+    linear-gradient(
+      114deg,
+      transparent 16%,
+      rgba(56, 174, 218, 0.46) 37%,
+      rgba(164, 76, 238, 0.54) 48%,
+      rgba(224, 104, 198, 0.44) 58%,
+      rgba(196, 152, 88, 0.28) 68%,
+      transparent 84%
+    )
+    var(--id3d-foil, 50%) var(--id3d-back-glare-y, 44%) / 240% 190%;
+  filter: hue-rotate(calc(var(--id3d-foil-hue, 0deg) * 0.75)) saturate(1.28);
+  mix-blend-mode: multiply;
+  opacity: min(
+    0.88,
+    calc(0.08 + var(--id3d-tilt-mag, 0) * 0.56 + var(--id3d-light-mix, 0) * 0.42)
+  );
+  will-change: transform, opacity, background-position;
+}
+
+/* Compound cicada eyes & psychic filaments: understated plum at rest, glowing magenta-violet on hover/tilt */
+:root:not([data-terminal-mode]) .phys-id-back-cicada-eyes-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translate3d(
+    calc(var(--id3d-eye-gx, 0) * 0.72% + var(--id3d-nx, 0) * 3.4px),
+    calc(var(--id3d-eye-gy, 0) * 0.58% + var(--id3d-ny, 0) * 2.4px),
+    0
+  );
+  will-change: transform;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-cicada-eyes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: min(
+    1,
+    calc(0.18 + var(--id3d-tilt-mag, 0) * 0.62 + var(--id3d-light-mix, 0) * 0.58)
+  );
+  filter: saturate(
+      calc(0.3 + var(--id3d-tilt-mag, 0) * 0.96 + var(--id3d-light-mix, 0) * 0.88)
+    )
+    drop-shadow(
+      0 0 calc(2px + var(--id3d-light-mix, 0) * 5px + var(--id3d-tilt-mag, 0) * 5px)
+        rgba(204, 34, 248, 0.58)
+    );
+  will-change: opacity, filter;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-cicada-eyes-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 18% 26% at var(--id3d-light-x, 50%) var(--id3d-light-y, 34%),
+    rgba(255, 190, 255, calc(var(--id3d-light-mix, 0) * 0.24)) 0%,
+    rgba(196, 62, 255, calc(var(--id3d-light-mix, 0) * 0.1)) 42%,
+    transparent 74%
+  );
+  mix-blend-mode: screen;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-specimen-head {
+  position: absolute;
+  top: 6.2%;
+  left: 6.6%;
+  right: 6.2%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-specimen-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.1cqw;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 1.95cqw;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: rgba(25, 26, 23, 0.74);
+  text-transform: uppercase;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-dual-tri {
+  width: 2.1cqw;
+  height: 2.8cqw;
+  flex: 0 0 auto;
+  color: rgba(25, 26, 23, 0.84);
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-dept-crests {
+  height: 4.1cqw;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  opacity: 0.82;
+  mix-blend-mode: multiply;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-specimen-foot {
+  position: absolute;
+  left: 6.6%;
+  bottom: 6.8%;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-specimen-ref {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 1.56cqw;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(25, 26, 23, 0.52);
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-red-seal {
+  position: absolute;
+  right: 4.8%;
+  bottom: 6.4%;
+  width: 17.4%;
+  height: auto;
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  mix-blend-mode: multiply;
+  opacity: 0.86;
+  transform: rotate(-7deg)
+    translate3d(
+      calc(var(--id3d-eye-gx, 0) * 0.25% + var(--id3d-nx, 0) * 1px),
+      calc(var(--id3d-eye-gy, 0) * 0.2% + var(--id3d-ny, 0) * 0.8px),
+      0
+    );
+  filter: contrast(1.04);
+}
+
+:root:not([data-terminal-mode]) .phys-id-back-specimen-bevel {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1px 2px rgba(24, 26, 22, 0.18);
+}
+
+:root:not([data-terminal-mode]) .phys-id-back--specimen .phys-id-back-glare {
+  z-index: 6;
+  background:
+    radial-gradient(
+      ellipse 44% 56% at var(--id3d-light-x, 36%) var(--id3d-light-y, 44%),
+      rgba(255, 255, 255, calc(0.05 + var(--id3d-light-mix, 0) * 0.26)) 0%,
+      rgba(232, 222, 255, calc(0.02 + var(--id3d-light-mix, 0) * 0.1)) 34%,
+      rgba(182, 238, 255, calc(0.01 + var(--id3d-light-mix, 0) * 0.06)) 56%,
+      transparent 78%
+    ),
+    linear-gradient(
+      116deg,
+      transparent calc(var(--id3d-back-glare, 24%) - 20%),
+      rgba(255, 255, 255, calc(0.08 + var(--id3d-back-glare-opacity, 0.25) * 0.28))
+        var(--id3d-back-glare, 24%),
+      transparent calc(var(--id3d-back-glare, 24%) + 20%)
+    );
+  mix-blend-mode: screen;
 }
 
 :root:not([data-terminal-mode]) .phys-id-back--coc-1920s {
@@ -3859,8 +4151,15 @@
   :root:not([data-terminal-mode]) .phys-id-back-tendrils-fg,
   :root:not([data-terminal-mode]) .phys-id-back-tendril-fx,
   :root:not([data-terminal-mode]) .phys-id-back-uv-seal,
-  :root:not([data-terminal-mode]) .phys-id-back-flare-fx {
+  :root:not([data-terminal-mode]) .phys-id-back-flare-fx,
+  :root:not([data-terminal-mode]) .phys-id-back-classic-uv-seal,
+  :root:not([data-terminal-mode]) .phys-id-back-cicada-ink,
+  :root:not([data-terminal-mode]) .phys-id-back-cicada-wings-fx,
+  :root:not([data-terminal-mode]) .phys-id-back-cicada-eyes-wrap {
     transform: scale(1.01);
+  }
+  :root:not([data-terminal-mode]) .phys-id-back-red-seal {
+    transform: rotate(-7deg);
   }
   :root:not([data-terminal-mode]) .phys-id-back-star-core {
     transform: translate3d(-50%, -50%, 0);
