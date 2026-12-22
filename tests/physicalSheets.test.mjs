@@ -724,9 +724,11 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       );
     }
 
-    const { resolveCardExportDimensions } = await server.ssrLoadModule(
-      "/src/features/sheets/ui/exportIdCardImage.ts",
-    );
+    const {
+      resolveCardExportDimensions,
+      buildIdCardBundleFilename,
+      buildStoredZipBytes,
+    } = await server.ssrLoadModule("/src/features/sheets/ui/exportIdCardImage.ts");
     const fakeRotatedCard = {
       classList: { contains: () => false },
       offsetWidth: 428,
@@ -736,6 +738,33 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     const dims = resolveCardExportDimensions(fakeRotatedCard);
     assert.equal(dims.layoutWidth, 428);
     assert.equal(dims.layoutHeight, 270);
+    const backDims = resolveCardExportDimensions({
+      classList: { contains: (cls) => cls === "phys-id-back" },
+      offsetWidth: 440,
+      offsetHeight: 278,
+      getBoundingClientRect: () => ({ width: 220, height: 278 }),
+    });
+    assert.equal(backDims.outputWidth, 1712);
+    assert.equal(backDims.outputHeight, 1080);
+
+    const frontName = buildIdCardDownloadFilename(classicBackSheet, "front");
+    const backName = buildIdCardDownloadFilename(classicBackSheet, "back");
+    const zipName = buildIdCardBundleFilename(classicBackSheet);
+    assert.equal(frontName.endsWith("-CAIN白卡-正面.png"), true);
+    assert.equal(backName.endsWith("-CAIN白卡-背面.png"), true);
+    assert.equal(zipName.endsWith("-CAIN白卡-双面.zip"), true);
+    const zipBytes = buildStoredZipBytes([
+      { name: frontName, data: new TextEncoder().encode("FRONT_PNG") },
+      { name: backName, data: new TextEncoder().encode("BACK_PNG") },
+    ]);
+    const zipView = new DataView(
+      zipBytes.buffer,
+      zipBytes.byteOffset,
+      zipBytes.byteLength,
+    );
+    assert.equal(zipView.getUint32(0, true), 0x04034b50);
+    assert.equal(zipView.getUint32(zipBytes.byteLength - 22, true), 0x06054b50);
+    assert.equal(zipView.getUint16(zipBytes.byteLength - 14, true), 2);
 
     const { PhysicalDossierOverlay } = await server.ssrLoadModule(
       "/src/features/sheets/ui/PhysicalDossierOverlay.tsx",

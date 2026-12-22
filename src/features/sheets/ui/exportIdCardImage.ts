@@ -17,7 +17,7 @@ function sanitizeFilenameSegment(raw: string): string {
     .replace(/^-|-$/g, "");
 }
 
-export function buildIdCardDownloadFilename(sheet: SheetEnvelope): string {
+function buildIdCardDownloadBasename(sheet: SheetEnvelope): string {
   const card = getIdCardIdentity(sheet);
   const namePart = sanitizeFilenameSegment(card.name || "未命名");
   const serialPart = sanitizeFilenameSegment(card.serial || "");
@@ -32,7 +32,140 @@ export function buildIdCardDownloadFilename(sheet: SheetEnvelope): string {
       card.dndCard.variant === "obsidian" ? "DnD黑金" : "DnD经典";
   }
   const parts = [namePart, serialPart, styleTag].filter(Boolean);
-  return `${parts.join("-") || "veilboard-id-card"}.png`;
+  return parts.join("-") || "veilboard-id-card";
+}
+
+export function buildIdCardDownloadFilename(
+  sheet: SheetEnvelope,
+  side?: "front" | "back",
+): string {
+  const base = buildIdCardDownloadBasename(sheet);
+  if (side === "front") return `${base}-正面.png`;
+  if (side === "back") return `${base}-背面.png`;
+  return `${base}.png`;
+}
+
+export function buildIdCardBundleFilename(sheet: SheetEnvelope): string {
+  return `${buildIdCardDownloadBasename(sheet)}-双面.zip`;
+}
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function computeCrc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = CRC32_TABLE[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+export interface StoredZipEntry {
+  name: string;
+  data: Uint8Array;
+}
+
+export function buildStoredZipBytes(
+  entries: readonly StoredZipEntry[],
+  timestamp: Date = new Date(),
+): Uint8Array {
+  const encoder = new TextEncoder();
+  const dosYear = Math.max(0, Math.min(127, timestamp.getFullYear() - 1980));
+  const dosDate =
+    (dosYear << 9) |
+    ((timestamp.getMonth() + 1) << 5) |
+    timestamp.getDate();
+  const dosTime =
+    (timestamp.getHours() << 11) |
+    (timestamp.getMinutes() << 5) |
+    Math.floor(timestamp.getSeconds() / 2);
+
+  const prepared = entries.map((entry) => {
+    const nameBytes = encoder.encode(entry.name);
+    const crc = computeCrc32(entry.data);
+    return {
+      nameBytes,
+      data: entry.data,
+      crc,
+      localOffset: 0,
+    };
+  });
+
+  let totalLocalSize = 0;
+  let totalCentralSize = 0;
+  for (const item of prepared) {
+    item.localOffset = totalLocalSize;
+    totalLocalSize += 30 + item.nameBytes.length + item.data.length;
+    totalCentralSize += 46 + item.nameBytes.length;
+  }
+
+  const totalSize = totalLocalSize + totalCentralSize + 22;
+  const output = new Uint8Array(totalSize);
+  const view = new DataView(output.buffer);
+
+  let cursor = 0;
+  for (const item of prepared) {
+    view.setUint32(cursor, 0x04034b50, true);
+    view.setUint16(cursor + 4, 20, true);
+    view.setUint16(cursor + 6, 0x0800, true);
+    view.setUint16(cursor + 8, 0, true);
+    view.setUint16(cursor + 10, dosTime, true);
+    view.setUint16(cursor + 12, dosDate, true);
+    view.setUint32(cursor + 14, item.crc, true);
+    view.setUint32(cursor + 18, item.data.length, true);
+    view.setUint32(cursor + 22, item.data.length, true);
+    view.setUint16(cursor + 26, item.nameBytes.length, true);
+    view.setUint16(cursor + 28, 0, true);
+    cursor += 30;
+    output.set(item.nameBytes, cursor);
+    cursor += item.nameBytes.length;
+    output.set(item.data, cursor);
+    cursor += item.data.length;
+  }
+
+  const centralStart = cursor;
+  for (const item of prepared) {
+    view.setUint32(cursor, 0x02014b50, true);
+    view.setUint16(cursor + 4, 20, true);
+    view.setUint16(cursor + 6, 20, true);
+    view.setUint16(cursor + 8, 0x0800, true);
+    view.setUint16(cursor + 10, 0, true);
+    view.setUint16(cursor + 12, dosTime, true);
+    view.setUint16(cursor + 14, dosDate, true);
+    view.setUint32(cursor + 16, item.crc, true);
+    view.setUint32(cursor + 20, item.data.length, true);
+    view.setUint32(cursor + 24, item.data.length, true);
+    view.setUint16(cursor + 28, item.nameBytes.length, true);
+    view.setUint16(cursor + 30, 0, true);
+    view.setUint16(cursor + 32, 0, true);
+    view.setUint16(cursor + 34, 0, true);
+    view.setUint16(cursor + 36, 0, true);
+    view.setUint32(cursor + 38, 0, true);
+    view.setUint32(cursor + 42, item.localOffset, true);
+    cursor += 46;
+    output.set(item.nameBytes, cursor);
+    cursor += item.nameBytes.length;
+  }
+
+  view.setUint32(cursor, 0x06054b50, true);
+  view.setUint16(cursor + 4, 0, true);
+  view.setUint16(cursor + 6, 0, true);
+  view.setUint16(cursor + 8, prepared.length, true);
+  view.setUint16(cursor + 10, prepared.length, true);
+  view.setUint32(cursor + 12, totalCentralSize, true);
+  view.setUint32(cursor + 16, centralStart, true);
+  view.setUint16(cursor + 20, 0, true);
+
+  return output;
 }
 
 export interface CardExportDimensions {
@@ -47,7 +180,8 @@ export function resolveCardExportDimensions(
 ): CardExportDimensions {
   const isPureCqw =
     cardElement.classList.contains("cain-id-shell") ||
-    cardElement.classList.contains("trpg-id-shell");
+    cardElement.classList.contains("trpg-id-shell") ||
+    cardElement.classList.contains("phys-id-back");
   if (isPureCqw) {
     return {
       layoutWidth: PURE_CQW_EXPORT_WIDTH,
@@ -235,11 +369,13 @@ function captureLoadedImageFallback(img: HTMLImageElement): string | null {
 }
 
 function findCardRoot(host: HTMLElement): HTMLElement | null {
-  if (host.matches(".cain-id-shell, .trpg-id-shell, .pvc-id-card")) {
+  if (
+    host.matches(".cain-id-shell, .trpg-id-shell, .pvc-id-card, .phys-id-back")
+  ) {
     return host;
   }
   return host.querySelector<HTMLElement>(
-    ".cain-id-shell, .trpg-id-shell, .pvc-id-card",
+    ".cain-id-shell, .trpg-id-shell, .pvc-id-card, .phys-id-back",
   );
 }
 
@@ -428,10 +564,26 @@ export async function renderIdCardElementToPngBlob(
   overflow: hidden;
   background: transparent;
   box-sizing: border-box;
+  --id3d-nx: 0;
+  --id3d-ny: 0;
+  --id3d-eye-gx: 0;
+  --id3d-eye-gy: 0;
+  --id3d-tilt-mag: 0;
+  --id3d-light-x: 36%;
+  --id3d-light-y: 44%;
+  --id3d-light-mix: 0;
+  --id3d-uv-seal: 0;
+  --id3d-uv-sweep: 50%;
+  --id3d-foil: 50%;
+  --id3d-foil-hue: 0deg;
+  --id3d-back-glare: 24%;
+  --id3d-back-glare-y: 50%;
+  --id3d-back-glare-opacity: 0;
 }
 .ovb-export-root > .cain-id-shell,
 .ovb-export-root > .trpg-id-shell,
-.ovb-export-root > .pvc-id-card {
+.ovb-export-root > .pvc-id-card,
+.ovb-export-root > .phys-id-back {
   width: 100% !important;
   height: 100% !important;
   max-width: none !important;
@@ -439,11 +591,18 @@ export async function renderIdCardElementToPngBlob(
   transform: none !important;
   box-shadow: none !important;
 }
+.ovb-export-root > .phys-id-back {
+  border-radius: 2.96cqw !important;
+}
 .ovb-export-root .cain-pvc-card,
 .ovb-export-root .trpg-pvc-card,
 .ovb-export-root .phys-pvc-card,
 .ovb-export-root .term-dossier-card {
   box-shadow: none !important;
+}
+.ovb-export-root .phys-id-back-glare,
+.ovb-export-root .phys-id-back-scan-tag {
+  display: none !important;
 }
 `;
 
@@ -515,4 +674,38 @@ export async function downloadIdCardPng(
   const blob = await renderIdCardElementToPngBlob(hostElement);
   triggerPngBlobDownload(blob, filename);
   return filename;
+}
+
+export async function downloadIdCardBundle(
+  frontHostElement: HTMLElement,
+  backHostElement: HTMLElement | null,
+  sheet: SheetEnvelope,
+): Promise<string> {
+  if (!backHostElement) {
+    return downloadIdCardPng(frontHostElement, sheet);
+  }
+  const [frontBlob, backBlob] = await Promise.all([
+    renderIdCardElementToPngBlob(frontHostElement),
+    renderIdCardElementToPngBlob(backHostElement),
+  ]);
+  const [frontBuffer, backBuffer] = await Promise.all([
+    frontBlob.arrayBuffer(),
+    backBlob.arrayBuffer(),
+  ]);
+  const zipBytes = buildStoredZipBytes([
+    {
+      name: buildIdCardDownloadFilename(sheet, "front"),
+      data: new Uint8Array(frontBuffer),
+    },
+    {
+      name: buildIdCardDownloadFilename(sheet, "back"),
+      data: new Uint8Array(backBuffer),
+    },
+  ]);
+  const zipFilename = buildIdCardBundleFilename(sheet);
+  const zipBlob = new Blob([zipBytes.buffer as ArrayBuffer], {
+    type: "application/zip",
+  });
+  triggerPngBlobDownload(zipBlob, zipFilename);
+  return zipFilename;
 }

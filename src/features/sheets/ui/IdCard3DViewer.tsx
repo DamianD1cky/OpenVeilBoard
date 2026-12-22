@@ -54,6 +54,7 @@ export function IdCard3DViewer({
   sheet,
   previewDraft = false,
   exportRef,
+  backExportRef,
   large = false,
   scanning = false,
   onScanDossier,
@@ -64,6 +65,7 @@ export function IdCard3DViewer({
   sheet: SheetEnvelope;
   previewDraft?: boolean;
   exportRef?: RefObject<HTMLDivElement | null>;
+  backExportRef?: RefObject<HTMLDivElement | null>;
   large?: boolean;
   scanning?: boolean;
   onScanDossier?: () => void;
@@ -612,10 +614,12 @@ export function IdCard3DViewer({
         </div>
 
         <div className="id3d-face id3d-face--back">
-          <PhysicalIdCardBack
-            sheet={sheet}
-            scanEnabled={Boolean(onScanDossier)}
-          />
+          <div ref={backExportRef} className="phys-card-export-target">
+            <PhysicalIdCardBack
+              sheet={sheet}
+              scanEnabled={Boolean(onScanDossier)}
+            />
+          </div>
           {scanning && (
             <div className="id3d-scan-overlay" aria-hidden="true">
               <span className="id3d-scan-beam" />

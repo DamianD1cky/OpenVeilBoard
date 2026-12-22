@@ -59,7 +59,7 @@ import {
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import { IdCard3DViewer } from "./IdCard3DViewer";
 import { DND_2024_ASSETS } from "./trpgCardAssets";
-import { downloadIdCardPng } from "./exportIdCardImage";
+import { downloadIdCardBundle } from "./exportIdCardImage";
 import {
   useDismissStackEntry,
   useHasDismissStackProvider,
@@ -124,6 +124,7 @@ export function PhysicalSheetDetailPanel({
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cardStageRef = useRef<HTMLDivElement>(null);
+  const cardBackStageRef = useRef<HTMLDivElement>(null);
   const flipCardRef = useRef<(() => void) | null>(null);
   const resetCardRef = useRef<(() => void) | null>(null);
   const editDismissId = useId();
@@ -390,7 +391,11 @@ export function PhysicalSheetDetailPanel({
     if (downloadingCard || !cardStageRef.current) return;
     setDownloadingCard(true);
     try {
-      await downloadIdCardPng(cardStageRef.current, previewSheet);
+      await downloadIdCardBundle(
+        cardStageRef.current,
+        cardBackStageRef.current,
+        previewSheet,
+      );
     } catch {
       setLocalNotice("证件导出失败，请稍后重试。");
     } finally {
@@ -482,6 +487,7 @@ export function PhysicalSheetDetailPanel({
               sheet={previewSheet}
               previewDraft={coreDirty}
               exportRef={cardStageRef}
+              backExportRef={cardBackStageRef}
               large
               onSideChange={setCardShowingBack}
               onRequestFlipRef={flipCardRef}
@@ -535,6 +541,7 @@ export function PhysicalSheetDetailPanel({
               sheet={previewSheet}
               previewDraft={coreDirty}
               exportRef={cardStageRef}
+              backExportRef={cardBackStageRef}
               onSideChange={setCardShowingBack}
               onRequestFlipRef={flipCardRef}
               onRequestResetRef={resetCardRef}
