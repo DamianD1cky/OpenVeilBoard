@@ -61,6 +61,8 @@ export function TacticalMapView({
   indentRect,
   open = true,
   modalBlocked = false,
+  readerOpen = false,
+  diceOpen = false,
   scene3d = null,
   collapseMapRightPanelsToken = 0,
   onRightPanelsWidthChange,
@@ -78,6 +80,8 @@ export function TacticalMapView({
   indentRect: IndentRect | null;
   open?: boolean;
   modalBlocked?: boolean;
+  readerOpen?: boolean;
+  diceOpen?: boolean;
   scene3d?: any;
   collapseMapRightPanelsToken?: number;
   onRightPanelsWidthChange?: (widthPx: number) => void;
@@ -516,6 +520,7 @@ export function TacticalMapView({
         bottom: 0,
         immediate: true,
       });
+      scene3d?.setMapCenterClearing?.({ active: false, immediate: true });
       scene3d?.setMapProjection?.({ active: false, immediate: true });
       scene3d?.setMapProjectionSource?.(null);
     };
@@ -1015,12 +1020,14 @@ export function TacticalMapView({
   );
   const screenRectWidth = activeScreenRect?.width ?? 0;
   const screenRectHeight = activeScreenRect?.height ?? 0;
+  const centerOverlayOpen = Boolean(readerOpen || diceOpen);
   useEffect(() => {
     if (!scene3d?.setMapHudMargins) return;
     if (
       !open ||
       !use3dProjection ||
       projectionPeek ||
+      centerOverlayOpen ||
       !hasScene ||
       screenRectWidth < 100 ||
       screenRectHeight < 100
@@ -1049,6 +1056,7 @@ export function TacticalMapView({
     open,
     use3dProjection,
     projectionPeek,
+    centerOverlayOpen,
     hasScene,
     screenRectWidth,
     screenRectHeight,
@@ -1057,6 +1065,15 @@ export function TacticalMapView({
     tool,
     hasBottomSubbar,
   ]);
+
+  useEffect(() => {
+    if (!scene3d?.setMapCenterClearing) return;
+    scene3d.setMapCenterClearing({
+      active: Boolean(
+        open && use3dProjection && !projectionPeek && centerOverlayOpen,
+      ),
+    });
+  }, [scene3d, open, use3dProjection, projectionPeek, centerOverlayOpen]);
 
   const prevActiveRightPanelRef = useRef<typeof activeRightPanel>(null);
   useEffect(() => {
@@ -1079,7 +1096,7 @@ export function TacticalMapView({
 
   return (
     <div
-      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""} ${tool === "grid-calibrate" ? "tmap-calibrating" : ""}`}
+      className={`tmap-stage ${open ? "tmap-open" : "tmap-hidden"} ${framed && indentRect ? "framed" : ""} ${isProjectedHud ? "tmap-projected" : ""} ${use3dProjection ? "tmap-projected-3d" : ""} ${fallbackProjected2d ? "tmap-projected-2d" : ""} ${projectionPeek ? "tmap-peeking" : ""} ${centerOverlayOpen ? "tmap-reader-open" : ""} ${usePaperChrome ? "tmap-diorama" : ""} ${useNightChrome ? "tmap-diorama-night" : ""} ${tool === "grid-calibrate" ? "tmap-calibrating" : ""}`}
       style={stageStyle}
       role="region"
       aria-label="战术地图桌面"
@@ -1931,7 +1948,7 @@ export function TacticalMapView({
                       <button
                         type="button"
                         className="tmap-mini-btn"
-                        title="跳回线索板阅读该档案"
+                        title="在白幕中央展开阅读该线索"
                         onClick={() => onOpenNote(note.id)}
                       >
                         ↗

@@ -75,6 +75,16 @@ export const HUD_MARGIN_LIMITS = Object.freeze({
   bottom: 0.32,
 });
 
+export const CENTER_CLEARING_LIMITS = Object.freeze({
+  rx: 0.48,
+  ry: 0.48,
+  featherMin: 0.04,
+  featherMax: 0.28,
+  defaultRx: 0.305,
+  defaultRy: 0.382,
+  defaultFeather: 0.09,
+});
+
 export function normalizeHudMargins(margins = {}) {
   const clampEdge = (value, max) => {
     const num = Number(value);
@@ -86,6 +96,32 @@ export function normalizeHudMargins(margins = {}) {
     right: clampEdge(margins?.right, HUD_MARGIN_LIMITS.right),
     top: clampEdge(margins?.top, HUD_MARGIN_LIMITS.top),
     bottom: clampEdge(margins?.bottom, HUD_MARGIN_LIMITS.bottom),
+  };
+}
+
+export function normalizeCenterClearing(clearing = {}) {
+  const active = Boolean(clearing?.active);
+  const rxRaw = Number(clearing?.rx);
+  const ryRaw = Number(clearing?.ry);
+  const featherRaw = Number(clearing?.feather);
+  const rx = Number.isFinite(rxRaw) && rxRaw > 0
+    ? Math.min(CENTER_CLEARING_LIMITS.rx, Math.max(0.08, rxRaw))
+    : CENTER_CLEARING_LIMITS.defaultRx;
+  const ry = Number.isFinite(ryRaw) && ryRaw > 0
+    ? Math.min(CENTER_CLEARING_LIMITS.ry, Math.max(0.08, ryRaw))
+    : CENTER_CLEARING_LIMITS.defaultRy;
+  const feather = Number.isFinite(featherRaw) && featherRaw > 0
+    ? Math.min(
+        CENTER_CLEARING_LIMITS.featherMax,
+        Math.max(CENTER_CLEARING_LIMITS.featherMin, featherRaw),
+      )
+    : CENTER_CLEARING_LIMITS.defaultFeather;
+  return {
+    active,
+    strength: active ? 1 : 0,
+    rx,
+    ry,
+    feather,
   };
 }
 
@@ -369,6 +405,35 @@ struct ScreenClothEval {
   apertureMask: f32,
 };
 
+fn dissolveHash(p: vec2f) -> f32 {
+  let h = dot(p, vec2f(127.1, 311.7));
+  return fract(sin(h) * 43758.5453123);
+}
+
+fn dissolveValueNoise(p: vec2f) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let a = dissolveHash(i);
+  let b = dissolveHash(i + vec2f(1.0, 0.0));
+  let c = dissolveHash(i + vec2f(0.0, 1.0));
+  let d = dissolveHash(i + vec2f(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+fn dissolveFbm(p: vec2f) -> f32 {
+  var value = 0.0;
+  var amp = 0.5;
+  var pos = p;
+  let rot = mat2x2f(0.8, -0.6, 0.6, 0.8);
+  for (var idx: i32 = 0; idx < 3; idx = idx + 1) {
+    value = value + amp * dissolveValueNoise(pos);
+    pos = rot * pos * 2.07 + vec2f(13.7, 9.2);
+    amp = amp * 0.5;
+  }
+  return value / 0.875;
+}
+
 fn evalWhiteProjectionScreen(
   screenUv: vec2f,
   clothT: f32,
@@ -444,8 +509,58 @@ fn evalWhiteProjectionScreen(
       hudMargins.w > 0.001,
     );
     let hudClear = max(max(leftClear, rightClear), max(topClear, bottomClear));
-    let effectiveInk = inkMask * (1.0 - hudClear);
-    let printedInk = linenBase * (mapSample.rgb * 0.96 + vec3f(0.032));
+
+    var centerClear = 0.0;
+    var frayMask = 0.0;
+    var inkThin = 0.0;
+    let cc = material.uCenterClearing;
+    if (cc.z > 0.001 && cc.x > 0.005 && cc.y > 0.005) {
+      let rel = screenUv - vec2f(0.5, 0.5);
+      let spread = clamp(cc.z, 0.0, 1.0);
+      let rx = max(0.015, cc.x);
+      let ry = max(0.015, cc.y);
+      // Continuous radial superellipse field (0 only at dead center) so dissolve radiates organically
+      let nRel = abs(rel) / vec2f(rx, ry);
+      let radialDist = pow(pow(nRel.x, 2.5) + pow(nRel.y, 2.5), 1.0 / 2.5);
+      let sweep = mix(-0.16, 1.24, spread);
+      let spreadGate = smoothstep(0.0, 0.12, spread);
+      if (radialDist < sweep - 0.46) {
+        // Deep inside fully dissolved central linen space: skip noise ALU completely
+        centerClear = spreadGate;
+      } else if (radialDist < sweep + 0.54) {
+        // Active organic dissolve frontier: domain-warped fBm + porous speckles + linen weave
+        let aspectUv = vec2f(screenUv.x * 1.65, screenUv.y);
+        let warpVec = vec2f(
+          dissolveValueNoise(aspectUv * 4.6 + vec2f(2.4, 7.1)),
+          dissolveValueNoise(aspectUv * 4.6 + vec2f(11.3, 3.8)),
+        );
+        let macroNoise = dissolveFbm(aspectUv * 6.8 + (warpVec - vec2f(0.5)) * 1.75);
+        let fineSpeckle = dissolveValueNoise(aspectUv * 29.0 + warpVec * 2.8);
+        let weaveGrain = clamp(0.5 + clothDelta * 3.6, 0.0, 1.0);
+        let erosionNoise = macroNoise * 0.64 + fineSpeckle * 0.24 + weaveGrain * 0.12;
+
+        // Darker map strokes linger slightly longer as light wash dissolves away first
+        let mapInkLuma = dot(mapSample.rgb, vec3f(0.299, 0.587, 0.114));
+        let pigmentCling = (1.0 - mapInkLuma) * 0.13;
+
+        let edgeVal = radialDist + (erosionNoise - 0.5) * 0.66 + pigmentCling - sweep;
+        let crispWidth = clamp(cc.w * 0.72, 0.036, 0.085);
+        let rawDissolve = 1.0 - smoothstep(-crispWidth * 0.35, crispWidth, edgeVal);
+        centerClear = clamp(rawDissolve * spreadGate, 0.0, 1.0);
+
+        // Porous ink erosion & stippled pinholes eating into the map rim just ahead of the dissolve front
+        let erosionBand = smoothstep(-0.02, 0.07, edgeVal) * (1.0 - smoothstep(0.1, 0.36, edgeVal));
+        let pinholeNoise = macroNoise * 0.42 + fineSpeckle * 0.4 + weaveGrain * 0.18;
+        let pinholeMask = smoothstep(0.45, 0.72, pinholeNoise);
+        frayMask = erosionBand * pinholeMask * spread * 0.86;
+        inkThin = erosionBand * (0.35 + pinholeNoise * 0.65) * spread;
+      }
+    }
+
+    let totalClear = clamp(max(hudClear, max(centerClear, frayMask)), 0.0, 1.0);
+    let effectiveInk = inkMask * (1.0 - totalClear);
+    let thinnedRgb = mix(mapSample.rgb, vec3f(dot(mapSample.rgb, vec3f(0.33, 0.34, 0.33)) * 0.45 + 0.52), inkThin * 0.62);
+    let printedInk = linenBase * (thinnedRgb * 0.96 + vec3f(0.032));
     printedCloth = mix(linenBase, printedInk, effectiveInk);
   }
 
@@ -521,6 +636,14 @@ function createWhiteScreenMaterial(initialTexture) {
       ),
     ),
     uHudMargins: uniform(new Vector4(0, 0, 0, 0)),
+    uCenterClearing: uniform(
+      new Vector4(
+        CENTER_CLEARING_LIMITS.defaultRx,
+        CENTER_CLEARING_LIMITS.defaultRy,
+        0,
+        CENTER_CLEARING_LIMITS.defaultFeather,
+      ),
+    ),
   };
 
   material.projUniforms = uniforms;
@@ -710,6 +833,14 @@ export class MapProjection3D {
     this.sequenceTimeline = null;
     this.hudMarginTween = null;
     this.hudMarginTarget = { left: 0, right: 0, top: 0, bottom: 0 };
+    this.centerClearingTween = null;
+    this.centerClearingTarget = {
+      active: false,
+      strength: 0,
+      rx: CENTER_CLEARING_LIMITS.defaultRx,
+      ry: CENTER_CLEARING_LIMITS.defaultRy,
+      feather: CENTER_CLEARING_LIMITS.defaultFeather,
+    };
     this.disposed = false;
 
     this.cleanups = [
@@ -984,9 +1115,11 @@ export class MapProjection3D {
         this.app.invalidate();
       },
       onComplete: () => {
+        marginVec.set(next.left, next.right, next.top, next.bottom);
         if (this.hudMarginTween === tween) {
           this.hudMarginTween = null;
         }
+        this.app.invalidate();
       },
       onInterrupt: () => {
         if (this.hudMarginTween === tween) {
@@ -995,6 +1128,67 @@ export class MapProjection3D {
       },
     });
     this.hudMarginTween = tween;
+    this.app.invalidate();
+  }
+
+  setCenterClearing({
+    active = false,
+    rx = CENTER_CLEARING_LIMITS.defaultRx,
+    ry = CENTER_CLEARING_LIMITS.defaultRy,
+    feather = CENTER_CLEARING_LIMITS.defaultFeather,
+    immediate = false,
+  } = {}) {
+    if (this.disposed) return;
+    const next = normalizeCenterClearing({ active, rx, ry, feather });
+    const prev = this.centerClearingTarget;
+    const clearVec = this.material.projUniforms.uCenterClearing.value;
+    const sameTarget =
+      prev.active === next.active &&
+      Math.abs(prev.strength - next.strength) < 1e-4 &&
+      Math.abs(prev.rx - next.rx) < 1e-4 &&
+      Math.abs(prev.ry - next.ry) < 1e-4 &&
+      Math.abs(prev.feather - next.feather) < 1e-4;
+    const instant = Boolean(immediate || this.isReducedMotion());
+    if (sameTarget && (!instant || !this.centerClearingTween)) {
+      return;
+    }
+    this.centerClearingTarget = next;
+    this.centerClearingTween?.kill?.();
+    this.centerClearingTween = null;
+    if (instant) {
+      clearVec.set(next.rx, next.ry, next.strength, next.feather);
+      this.app.invalidate();
+      return;
+    }
+    if (next.active) {
+      clearVec.x = next.rx;
+      clearVec.y = next.ry;
+      clearVec.w = next.feather;
+    }
+    const tween = gsap.to(clearVec, {
+      z: next.strength,
+      ...(next.active
+        ? { x: next.rx, y: next.ry, w: next.feather }
+        : {}),
+      duration: whenMotion(next.active ? 0.56 : 0.34),
+      ease: next.active ? "power2.out" : "power2.inOut",
+      onUpdate: () => {
+        this.app.invalidate();
+      },
+      onComplete: () => {
+        clearVec.set(next.rx, next.ry, next.strength, next.feather);
+        if (this.centerClearingTween === tween) {
+          this.centerClearingTween = null;
+        }
+        this.app.invalidate();
+      },
+      onInterrupt: () => {
+        if (this.centerClearingTween === tween) {
+          this.centerClearingTween = null;
+        }
+      },
+    });
+    this.centerClearingTween = tween;
     this.app.invalidate();
   }
 
@@ -1274,6 +1468,7 @@ export class MapProjection3D {
     return Boolean(
       this.sequenceTimeline?.isActive?.() ||
         this.hudMarginTween ||
+        this.centerClearingTween ||
         this.manualDragging,
     );
   }
@@ -1287,6 +1482,8 @@ export class MapProjection3D {
     this.killMotionTweens();
     this.hudMarginTween?.kill?.();
     this.hudMarginTween = null;
+    this.centerClearingTween?.kill?.();
+    this.centerClearingTween = null;
     this.cleanups.forEach((fn) => fn());
     this.cleanups = [];
     if (this.canvasTexture) {

@@ -8,12 +8,14 @@ import {
   Vector3,
 } from "../src/engine/index.js";
 import {
+  CENTER_CLEARING_LIMITS,
   HOVER_DEPLOY,
   HUD_MARGIN_LIMITS,
   MapProjection3D,
   PARKED_DEPLOY,
   SCREEN_LATCH_THRESHOLDS,
   SCREEN_MASK_BORDERS,
+  normalizeCenterClearing,
   normalizeHudMargins,
   projectWorldPointToMapUv,
   projectWorldPointToScrolledMapUv,
@@ -143,7 +145,10 @@ test("MapProjection3D pull-down linen scroll handles deploy, physical lift-to-pe
   assert.match(proj.material.hooks.functions, /smoothstep\(0\.0, 0\.0015, seamDist\)\) \* 0\.045/);
   assert.match(proj.material.hooks.functions, /result\.ambientFloor = baseAlbedo \* 0\.025;/);
   assert.match(proj.material.hooks.functions, /let hudMargins = material\.uHudMargins;/);
-  assert.match(proj.material.hooks.functions, /let effectiveInk = inkMask \* \(1\.0 - hudClear\);/);
+  assert.match(proj.material.hooks.functions, /let cc = material\.uCenterClearing;/);
+  assert.match(proj.material.hooks.functions, /fn dissolveFbm\(p: vec2f\) -> f32/);
+  assert.match(proj.material.hooks.functions, /let totalClear = clamp\(max\(hudClear, max\(centerClear, frayMask\)\), 0\.0, 1\.0\);/);
+  assert.match(proj.material.hooks.functions, /let effectiveInk = inkMask \* \(1\.0 - totalClear\);/);
   assert.equal(proj.material.transparent, false, "same-tone hem remains opaque linen");
   assert.equal(proj.cassetteGroup, undefined, "no top storage cassette rod mounted at screen top");
   assert.equal(proj.barLeftCap.geometry.type, "LatheGeometry");
@@ -361,6 +366,84 @@ test("normalizeHudMargins and MapProjection3D.setHudMargins clamp ratios, tween 
   assert.ok(proj.hudMarginTween !== null);
   proj.dispose();
   assert.equal(proj.hudMarginTween, null);
+});
+
+test("normalizeCenterClearing and MapProjection3D.setCenterClearing bloom center ink-wash cleanly and dispose tweens", () => {
+  assert.deepEqual(
+    normalizeCenterClearing({ active: true, rx: 0.9, ry: -1, feather: 0.01 }),
+    {
+      active: true,
+      strength: 1,
+      rx: CENTER_CLEARING_LIMITS.rx,
+      ry: CENTER_CLEARING_LIMITS.defaultRy,
+      feather: CENTER_CLEARING_LIMITS.featherMin,
+    },
+  );
+  assert.equal(normalizeCenterClearing({ active: false }).strength, 0);
+
+  let invalidations = 0;
+  const motionPreference = { matches: false };
+  const ctx = {
+    app: {
+      stores: { size: { subscribe: () => () => {} } },
+      onFrame: () => () => {},
+      invalidate: () => {
+        invalidations += 1;
+      },
+    },
+    counter: {
+      subscribe: () => () => {},
+      get: () => ({
+        layout: {
+          view: { width: 5.8, height: 3.6 },
+          indentWidth: 3.4,
+          indentHeight: 2.0,
+          indentRadius: 0.08,
+          thickness: 0.055,
+          indentDepth: 0.059,
+          bevelThickness: 0.04,
+        },
+        zone: { x: 1.1, z: 0.65, width: 0.45, height: 0.25, radius: 0.04 },
+        floorY: 0,
+      }),
+    },
+    counterObject: { trayTextures: { normalMap: null } },
+    controls: { camera: { height: 6.4 } },
+    scene: { motionPreference },
+  };
+
+  const proj = new MapProjection3D(ctx);
+  const clearVec = proj.material.projUniforms.uCenterClearing.value;
+  assert.equal(clearVec.z, 0);
+
+  // Expand ink-wash clearing smoothly
+  proj.setCenterClearing({ active: true, rx: 0.3, ry: 0.38 });
+  assert.ok(proj.centerClearingTween !== null);
+  assert.equal(proj.isAnimating(), true);
+  proj.centerClearingTween.seek(proj.centerClearingTween.duration(), false);
+  assert.ok(Math.abs(clearVec.z - 1) < 1e-5);
+  assert.ok(Math.abs(clearVec.x - 0.3) < 1e-5);
+  assert.ok(Math.abs(clearVec.y - 0.38) < 1e-5);
+  assert.equal(proj.centerClearingTween, null);
+  assert.equal(proj.isAnimating(), false);
+
+  // Duplicate target is a no-op
+  const beforeInv = invalidations;
+  proj.setCenterClearing({ active: true, rx: 0.3, ry: 0.38 });
+  assert.equal(invalidations, beforeInv);
+
+  // Reduced-motion collapses synchronously
+  motionPreference.matches = true;
+  proj.setCenterClearing({ active: false });
+  assert.equal(proj.centerClearingTween, null);
+  assert.equal(clearVec.z, 0);
+
+  // Active bloom tween is killed cleanly on dispose
+  motionPreference.matches = false;
+  proj.setCenterClearing({ active: true });
+  assert.ok(proj.centerClearingTween !== null);
+  proj.dispose();
+  assert.equal(proj.centerClearingTween, null);
 });
 
 test("CounterScene state machine keeps clues and dice underneath white screen without sweeping through cloth, prevents terminalOsMode self-lock, and suspends ClockAtmosphere3D", () => {

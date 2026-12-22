@@ -3407,6 +3407,122 @@ body:has(.note-lightbox-overlay) .corner-bar,
   outline: 2px solid var(--tray-ink-strong);
   outline-offset: 2px;
 }
+/* Silkscreen Ink-Bloom Reader over White Linen Scroll */
+.tray-overlay-stage.over-map-bloom {
+  --tray-ink: rgba(34, 29, 23, 0.88);
+  --tray-ink-strong: rgba(18, 15, 11, 0.96);
+  --tray-ink-muted: rgba(58, 50, 41, 0.74);
+  --tray-ink-subtle: rgba(78, 69, 58, 0.62);
+  --tray-line: rgba(34, 29, 23, 0.22);
+  --tray-line-strong: rgba(34, 29, 23, 0.44);
+  --tray-wash: rgba(34, 29, 23, 0.06);
+  --tray-wash-active: rgba(34, 29, 23, 0.12);
+  --tray-btn-bg: rgba(32, 27, 21, 0.88);
+  --tray-btn-bg-hover: rgba(18, 14, 10, 0.96);
+  --tray-btn-ink: #f3ecdf;
+  --tray-field-bg: rgba(34, 29, 23, 0.05);
+  --tray-select-bg: #f1ebdf;
+  --tray-halo: 0 1px 0 rgba(248, 243, 232, 0.46);
+  --tray-danger: #9c3828;
+  background: transparent;
+  mix-blend-mode: normal;
+  opacity: 1;
+}
+.tray-overlay-stage.over-map-bloom.over-map-bloom-2d {
+  background: radial-gradient(
+    ellipse 38% 48% at 50% 50%,
+    rgba(241, 235, 223, 0.97) 0%,
+    rgba(241, 235, 223, 0.92) 66%,
+    rgba(241, 235, 223, 0.45) 84%,
+    transparent 100%
+  );
+}
+.tray-overlay-stage.over-map-bloom .tray-overlay-panel.tray-overlay-reader,
+.tray-overlay-stage.over-map-bloom .tray-overlay-panel.tray-overlay-dice {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  top: 16% !important;
+  max-height: 68% !important;
+  padding: 10px 14px;
+  color: var(--tray-ink);
+  text-shadow: var(--tray-halo);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(34, 29, 23, 0.28) transparent;
+  animation: over-map-bloom-enter 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+.tray-overlay-stage.over-map-bloom.exiting .tray-overlay-panel.tray-overlay-reader,
+.tray-overlay-stage.over-map-bloom.exiting .tray-overlay-panel.tray-overlay-dice {
+  animation: over-map-bloom-exit 0.18s ease forwards;
+}
+.tray-overlay-stage.over-map-bloom .note-reader-head,
+.tray-overlay-stage.over-map-bloom .note-reader-title,
+.tray-overlay-stage.over-map-bloom .note-reader-body,
+.tray-overlay-stage.over-map-bloom .note-reader-section,
+.tray-overlay-stage.over-map-bloom .tray-overlay-dice .tray-overlay-head,
+.tray-overlay-stage.over-map-bloom .tray-overlay-dice .dice-preset-grid,
+.tray-overlay-stage.over-map-bloom .tray-overlay-dice .dice-formula-examples,
+.tray-overlay-stage.over-map-bloom .tray-overlay-dice .tray-overlay-form,
+.tray-overlay-stage.over-map-bloom .tray-overlay-dice .dice-history-readonly,
+.tray-overlay-stage.over-map-bloom .tray-overlay-dice .dice-history-section {
+  mix-blend-mode: multiply;
+}
+.tray-overlay-stage.over-map-bloom .tray-primary-btn {
+  border-color: rgba(24, 20, 15, 0.92);
+  text-shadow: none;
+}
+.tray-overlay-stage.over-map-bloom .tray-chip[aria-pressed="true"] {
+  border-color: rgba(24, 20, 15, 0.68);
+  background: rgba(34, 29, 23, 0.13);
+}
+.tray-overlay-stage.over-map-bloom .dice-history-filter,
+.tray-overlay-stage.over-map-bloom .dice-history-item {
+  border-radius: 2px;
+}
+.tray-overlay-stage.over-map-bloom .dice-history-filter::placeholder {
+  color: var(--tray-ink-subtle);
+  opacity: 1;
+}
+.tray-overlay-stage.over-map-bloom :is(button, input, select):focus-visible {
+  outline: 2px solid var(--tray-ink-strong);
+  outline-offset: 2px;
+}
+.tray-overlay-stage.over-map-bloom .note-reader-photo {
+  mix-blend-mode: normal;
+  background: rgba(246, 242, 232, 0.9);
+  box-shadow: 0 3px 12px rgba(24, 20, 15, 0.16);
+}
+.tray-overlay-stage.over-map-bloom .note-reader-body mark {
+  background: rgba(156, 56, 40, 0.16);
+}
+.tray-overlay-stage.over-map-bloom .tray-overlay-close {
+  color: var(--tray-ink-muted);
+}
+.tray-overlay-stage.over-map-bloom .tray-overlay-close:hover {
+  color: var(--tray-ink-strong);
+}
+@keyframes over-map-bloom-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+@keyframes over-map-bloom-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
 .tray-overlay-head {
   display: flex;
   align-items: baseline;
@@ -8281,6 +8397,11 @@ body:has(.note-lightbox-overlay) .corner-bar,
   row-gap: 10px;
   pointer-events: none;
   z-index: 6;
+  transition: opacity 0.24s ease;
+}
+.tmap-stage.tmap-reader-open .tmap-hud-shell {
+  opacity: 0;
+  pointer-events: none;
 }
 .tmap-hud-top {
   min-width: 0;

@@ -198,7 +198,10 @@ export function NoteReaderOverlay({
   activeFloorClockKey = null,
   indentRect = null,
   exiting = false,
+  overMap = false,
+  overMapFallback2d = false,
   onClose,
+  onJumpToTabletop,
   onEdit,
   onStepClock,
   onToggleClockBackdrop,
@@ -217,7 +220,10 @@ export function NoteReaderOverlay({
   activeFloorClockKey?: string | null;
   indentRect?: IndentRect | null;
   exiting?: boolean;
+  overMap?: boolean;
+  overMapFallback2d?: boolean;
   onClose: () => void;
+  onJumpToTabletop?: () => void;
   onEdit: (openTools?: boolean) => void;
   onStepClock: (noteId: string, capId: string, delta: number) => void;
   onToggleClockBackdrop: (noteId: string, capId: string) => void;
@@ -346,6 +352,9 @@ export function NoteReaderOverlay({
         onClose={handleOverlayClose}
         indentRect={indentRect}
         exiting={exiting}
+        overMap={overMap}
+        overMapVariant="ink-bloom"
+        overMapFallback2d={overMapFallback2d}
         hideHeader
       >
         <header className="tray-overlay-head note-reader-head">
@@ -355,6 +364,16 @@ export function NoteReaderOverlay({
             {note.archivedAt && <span>· 归档盒</span>}
           </div>
           <div className="note-reader-head-actions">
+            {overMap && onJumpToTabletop && (
+              <button
+                type="button"
+                className="note-reader-action-btn"
+                title="收起白幕并回到线索板定位该档案"
+                onClick={onJumpToTabletop}
+              >
+                去台面
+              </button>
+            )}
             {canEdit && !sealed && onArchiveToggle && (
               !note.archivedAt && relatedEdges.length > 0 && confirmArchive ? (
                 <>

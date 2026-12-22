@@ -2311,6 +2311,8 @@ function BoardInner({
           modalBlocked={Boolean(
             overlay || readerNoteId || accountOpen || edge || roomMenu,
           )}
+          readerOpen={Boolean(readerOpen)}
+          diceOpen={Boolean(overlay === "dice")}
           scene3d={shellKind === "terminal2d" ? null : scene}
           onClose={() => {
             setOverlay(null);
@@ -2318,6 +2320,8 @@ function BoardInner({
           }}
           onOpenNote={(noteId) => {
             setOverlay(null);
+            setResult(null);
+            scene?.dice?.tidyToCorner?.();
             const target = store.getSnapshot().notes.find((n) => n.id === noteId);
             if (target?.archivedAt) {
               setMapOpen(false);
@@ -2329,6 +2333,9 @@ function BoardInner({
             }
           }}
           onOpenDice={() => {
+            setReaderNoteId(null);
+            setResult(null);
+            scene?.dice?.tidyToCorner?.();
             setOverlay(overlay === "dice" ? null : "dice");
           }}
           onCreateNote={
@@ -2369,9 +2376,35 @@ function BoardInner({
           userId={session.user.id}
           role={room.role}
           activeFloorClockKey={activeFloorClock?.key ?? null}
-          indentRect={activeIndentRect}
+          indentRect={
+            mapOpen && effectiveSurfaceMode === "physical" && route.kind === "home"
+              ? (scene?.getMapScreenRect?.() ?? activeIndentRect)
+              : activeIndentRect
+          }
           exiting={readerPresence.state === "exiting"}
+          overMap={Boolean(
+            mapOpen && effectiveSurfaceMode === "physical" && route.kind === "home",
+          )}
+          overMapFallback2d={Boolean(
+            mapOpen &&
+              effectiveSurfaceMode === "physical" &&
+              route.kind === "home" &&
+              !scene?.setMapProjection,
+          )}
           onClose={() => setReaderNoteId(null)}
+          onJumpToTabletop={
+            mapOpen && effectiveSurfaceMode === "physical" && route.kind === "home"
+              ? () => {
+                  setMapOpen(false);
+                  if (
+                    shellKind === "counter3d" &&
+                    !readerShown.archivedAt
+                  ) {
+                    scene?.focusNote?.(readerShown.id);
+                  }
+                }
+              : undefined
+          }
           onEdit={(openTools = false) => inspect(readerShown.id, openTools)}
           onStepClock={stepEventClock}
           onToggleClockBackdrop={toggleCardClockBackdrop}
@@ -2400,6 +2433,9 @@ function BoardInner({
           }}
           onDelete={(id) => {
             setReaderNoteId(null);
+            if (mapOpen && effectiveSurfaceMode === "physical") {
+              setMapOpen(false);
+            }
             if (shellKind === "counter3d" && scene?.burnNote && route.kind === "home") {
               setTimeout(() => {
                 scene.burnNote(id, () => safe(store.remove(id)));
@@ -2586,9 +2622,22 @@ function BoardInner({
                 : "投掷骰子"
           }
           onClose={() => setOverlay(null)}
-          indentRect={activeIndentRect}
+          indentRect={
+            mapOpen && effectiveSurfaceMode === "physical" && route.kind === "home"
+              ? (scene?.getMapScreenRect?.() ?? activeIndentRect)
+              : activeIndentRect
+          }
           exiting={dicePresence.state === "exiting"}
-          overMap={mapOpen && effectiveSurfaceMode === "physical"}
+          overMap={Boolean(
+            mapOpen && effectiveSurfaceMode === "physical" && route.kind === "home",
+          )}
+          overMapVariant="ink-bloom"
+          overMapFallback2d={Boolean(
+            mapOpen &&
+              effectiveSurfaceMode === "physical" &&
+              route.kind === "home" &&
+              !scene?.setMapProjection,
+          )}
         >
           {room.role !== "observer" ? (
             <>

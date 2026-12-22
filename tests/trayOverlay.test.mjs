@@ -60,3 +60,54 @@ test("白幕配色不改变浮层边界与内容，非白幕菜单可保留原�
   assert.match(html, /骰子公式/);
   assert.doesNotMatch(render({ menu: "search", overMap: false }), /over-map/);
 });
+
+test("白幕线索详情使用墨晕丝印样式且不套用深色投骰卡片类", () => {
+  const html = render({
+    menu: "reader",
+    title: "灰雾港 · 阅读详情",
+    overMap: true,
+    overMapVariant: "ink-bloom",
+    overMapFallback2d: false,
+  });
+  assert.match(html, /class="tray-overlay-stage over-map-bloom /);
+  assert.doesNotMatch(html, /class="tray-overlay-stage over-map /);
+  assert.doesNotMatch(html, /over-map-bloom-2d/);
+
+  const html2d = render({
+    menu: "reader",
+    title: "灰雾港 · 阅读详情",
+    overMap: true,
+    overMapVariant: "ink-bloom",
+    overMapFallback2d: true,
+  });
+  assert.match(html2d, /over-map-bloom over-map-bloom-2d/);
+});
+
+test("白幕投骰启用中心消融丝印样式时保持正确面板类与退场状态", () => {
+  for (const exiting of [false, true]) {
+    const html = render({
+      menu: "dice",
+      title: "投掷骰子",
+      overMap: true,
+      overMapVariant: "ink-bloom",
+      overMapFallback2d: false,
+      exiting,
+    });
+    assert.match(html, /class="tray-overlay-stage over-map-bloom /);
+    assert.match(html, /tray-overlay-panel tray-overlay-dice/);
+    assert.doesNotMatch(html, /over-map-bloom-2d/);
+    assert.match(
+      html,
+      new RegExp(`data-state="${exiting ? "exiting" : "open"}"`),
+    );
+  }
+
+  const html2d = render({
+    menu: "dice",
+    title: "投掷骰子",
+    overMap: true,
+    overMapVariant: "ink-bloom",
+    overMapFallback2d: true,
+  });
+  assert.match(html2d, /over-map-bloom over-map-bloom-2d/);
+});
