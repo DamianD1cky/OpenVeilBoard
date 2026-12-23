@@ -393,6 +393,16 @@ function PhysicalDossierContent({
 
   const hasCardStyleDetails =
     sheet.kind === "pc" && dossierSystem !== "generic";
+  const isCocPcEditing =
+    isEditing &&
+    dossierSystem === "coc" &&
+    sheet.kind === "pc" &&
+    canEditActive;
+  const hasGenericAttributes =
+    Object.keys(normalized.modules.generic_attributes.items).length > 0;
+  const showGenericModuleSection =
+    !isCocPcEditing &&
+    !(dossierSystem === "coc" && sheet.kind === "pc" && !hasGenericAttributes);
 
   const ownerName = useMemo(() => {
     if (!sheet.ownerUserId) return "";
@@ -905,8 +915,12 @@ function PhysicalDossierContent({
         </div>
       </header>
 
-      <div className="phys-dossier-grid">
-        <div className="phys-dossier-main">
+      <div
+        className={`phys-dossier-grid${isCocPcEditing ? " phys-dossier-grid--coc-edit" : ""}`}
+      >
+        <div
+          className={`phys-dossier-main${isCocPcEditing ? " phys-dossier-main--coc-edit" : ""}`}
+        >
           {!isEditing &&
             !(dossierSystem === "city_of_mist" && sheet.kind === "pc") && (
             <section
@@ -1199,7 +1213,42 @@ function PhysicalDossierContent({
               />
             )}
 
-          {isEditing && (
+          {isCocPcEditing && (
+            <CocDossierEditSections
+              draftCoc={draftCoc}
+              cocDerived={cocDerived}
+              onChangeDraftCoc={(updater) => {
+                setDraftCoc(updater);
+                setJustSavedCore(false);
+              }}
+              identityFields={{
+                name: draftName,
+                subtitle: draftSubtitle,
+                intro: draftIntro,
+                onChangeName: (value) => {
+                  setDraftName(value);
+                  setJustSavedCore(false);
+                },
+                onChangeSubtitle: (value) => {
+                  setDraftSubtitle(value);
+                  setJustSavedCore(false);
+                },
+                onChangeIntro: (value) => {
+                  setDraftIntro(value);
+                  setJustSavedCore(false);
+                },
+                canAssignOwner:
+                  effectiveRole === "gm" && !readOnly && sheet.kind === "pc",
+                ownerUserId: sheet.ownerUserId,
+                members,
+                onAssignOwner: (userId) => {
+                  void store.assignOwner(sheet.id, userId);
+                },
+              }}
+            />
+          )}
+
+          {isEditing && !isCocPcEditing && (
             <section
               className="phys-dossier-block phys-dossier-identity-strip"
               aria-label="档案基本身份"
@@ -1286,32 +1335,34 @@ function PhysicalDossierContent({
             </section>
           )}
 
-          <section className="sheet-module-section phys-module-section phys-dossier-block">
-            <div className="sheet-section-head phys-section-head">
-              <span>属性与掷骰</span>
-              <span className="sheet-rule-badge">{pluginCore.label}</span>
-            </div>
-            {plugin &&
-              (() => {
-                const PluginView = (
-                  isEditing ? plugin.FullView : plugin.CompactView
-                ) as ComponentType<SheetPluginViewProps>;
-                return (
-                  <PluginView
-                    key={`${sheet.id}-${isEditing ? "edit" : "read"}`}
-                    sheet={sheet}
-                    normalized={normalized}
-                    canEdit={canEditActive}
-                    isSecretMode={activeIsSecretMode}
-                    onPatchModule={handlePatchModule}
-                    onSaveSecretModules={handleSaveSecretModules}
-                    onRoll={onRoll}
-                  />
-                );
-              })()}
-          </section>
+          {showGenericModuleSection && (
+            <section className="sheet-module-section phys-module-section phys-dossier-block">
+              <div className="sheet-section-head phys-section-head">
+                <span>属性与掷骰</span>
+                <span className="sheet-rule-badge">{pluginCore.label}</span>
+              </div>
+              {plugin &&
+                (() => {
+                  const PluginView = (
+                    isEditing ? plugin.FullView : plugin.CompactView
+                  ) as ComponentType<SheetPluginViewProps>;
+                  return (
+                    <PluginView
+                      key={`${sheet.id}-${isEditing ? "edit" : "read"}`}
+                      sheet={sheet}
+                      normalized={normalized}
+                      canEdit={canEditActive}
+                      isSecretMode={activeIsSecretMode}
+                      onPatchModule={handlePatchModule}
+                      onSaveSecretModules={handleSaveSecretModules}
+                      onRoll={onRoll}
+                    />
+                  );
+                })()}
+            </section>
+          )}
 
-          {isEditing && hasCardStyleDetails && (
+          {isEditing && hasCardStyleDetails && !isCocPcEditing && (
             <div className="phys-dossier-block">
               <section
                 className="sheet-core-section phys-core-section phys-dossier-sync-section"
@@ -1516,17 +1567,6 @@ function PhysicalDossierContent({
                           </div>
                         </div>
                       </div>
-                    )}
-
-                    {dossierSystem === "coc" && (
-                      <CocDossierEditSections
-                        draftCoc={draftCoc}
-                        cocDerived={cocDerived}
-                        onChangeDraftCoc={(updater) => {
-                          setDraftCoc(updater);
-                          setJustSavedCore(false);
-                        }}
-                      />
                     )}
 
                     {dossierSystem === "city_of_mist" && (
@@ -2038,7 +2078,7 @@ function PhysicalDossierContent({
             </div>
           )}
 
-          {isEditing && (
+          {isEditing && !isCocPcEditing && (
             <section
               className="phys-intro-wrap phys-dossier-intro-block"
               aria-label="人物简介与背景"
