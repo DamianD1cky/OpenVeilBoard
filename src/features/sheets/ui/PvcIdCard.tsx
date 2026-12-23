@@ -301,7 +301,7 @@ export function PvcIdCard({
       </svg>
       <header className="pvc-id-heading">
         <strong>{card.title}</strong>
-        <span>VEILBOARD / IDENTITY</span>
+        <span>{card.issuer}</span>
       </header>
       <div className="pvc-id-content">
         <div className="pvc-id-portrait">
@@ -364,7 +364,7 @@ export function PvcIdCard({
             登<br />记
           </span>
           <strong className="pvc-id-kind">{card.code}</strong>
-          <span>{card.label}档案</span>
+          <span>{card.badgeCaption}</span>
         </div>
       </div>
       <footer className="pvc-id-footer">

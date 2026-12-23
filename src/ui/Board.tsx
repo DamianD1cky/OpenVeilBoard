@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from "react";
 import type {
   ActiveCampaignAccess,
@@ -40,7 +41,12 @@ import { ClockDialog } from "./ClockDialog";
 import { MusicDialog } from "./MusicDialog";
 import { EdgeDialog } from "./EdgeDialog";
 import { ClueSearchOverlay } from "./ClueSearchOverlay";
-import { PaperDialog, type IndentRect } from "./PaperDialog";
+import {
+  PaperDialog,
+  resolveTrayTopBar,
+  trayTopBarCssVars,
+  type IndentRect,
+} from "./PaperDialog";
 import {
   SurfaceThemeDrawer,
   type SurfaceDrawerTab,
@@ -1436,7 +1442,7 @@ function BoardInner({
   const musicPresence = usePresence(overlay === "music", 185);
   const dicePresence = usePresence(overlay === "dice", 185);
   const searchPresence = usePresence(overlay === "search", 185);
-  const dossierPresence = usePresence(isDossierView, 220);
+  const dossierPresence = usePresence(isDossierView, 320);
   const edgePresence = usePresence(Boolean(edge), 185);
   const edgeShown = usePreservedValue(edge, Boolean(edge));
   const archivePresence = usePresence(
@@ -1882,14 +1888,17 @@ function BoardInner({
         .includes(q),
     );
   }, [rollHistory, diceHistoryQuery, room.role, session.user.id]);
-  const cornerBarStyle = indentRect
-    ? {
-        left: `${indentRect.left + 28}px`,
-        top: `${indentRect.top + 22}px`,
-        width: `${Math.max(220, indentRect.width - 56)}px`,
+  const resolvedCornerBar = resolveTrayTopBar(indentRect);
+  const cornerBarStyle: CSSProperties = resolvedCornerBar
+    ? ({
+        left: `${resolvedCornerBar.left}px`,
+        top: `${resolvedCornerBar.top}px`,
+        width: `${resolvedCornerBar.width}px`,
+        height: `${resolvedCornerBar.height}px`,
         right: "auto",
-      }
-    : undefined;
+        ...trayTopBarCssVars(indentRect),
+      } as CSSProperties)
+    : trayTopBarCssVars(null);
   const dockHintStyle = indentRect
     ? {
         left: `${indentRect.left + 26}px`,

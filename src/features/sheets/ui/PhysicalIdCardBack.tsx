@@ -1,5 +1,8 @@
 import { useMemo, type CSSProperties } from "react";
-import { getIdCardIdentity } from "../domain/idCard";
+import {
+  GENERIC_CARD_DEFAULT_ISSUER,
+  getIdCardIdentity,
+} from "../domain/idCard";
 import type { SheetEnvelope } from "../domain/types";
 import {
   CAIN_GRAPHITE_URL,
@@ -103,7 +106,9 @@ export function PhysicalIdCardBack({
     if (theme === "dnd-classic" || theme === "dnd-obsidian") {
       return "ADVENTURERS' GUILD // REGISTRY SEAL";
     }
-    return `VEILBOARD // ${card.title}`;
+    const issuerTag =
+      card.issuer === GENERIC_CARD_DEFAULT_ISSUER ? "VEILBOARD" : card.issuer;
+    return `${issuerTag} // ${card.title}`;
   })();
 
   const headerRight = (() => {

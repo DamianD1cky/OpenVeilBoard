@@ -23,6 +23,16 @@ const LEGACY_BUILTIN_PORTRAIT_ALIASES: Record<string, string> = {
   "/portraits/van-helsing.jpg": "/portraits/van-helsing.webp",
 };
 const CUSTOM_SERIAL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/;
+export const GENERIC_CARD_DEFAULT_ISSUER = "VEILBOARD / IDENTITY";
+export const GENERIC_CARD_TITLE_MAX_LENGTH = 16;
+export const GENERIC_CARD_ISSUER_MAX_LENGTH = 28;
+export const GENERIC_CARD_BADGE_CODE_MAX_LENGTH = 8;
+export const GENERIC_CARD_BADGE_CAPTION_MAX_LENGTH = 12;
+
+function trimmedText(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLength);
+}
 
 function safeBuiltinPortraitUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -98,6 +108,20 @@ export function getIdCardIdentity(sheet: SheetEnvelope) {
   const uploadedPortraitUrl = privateCard
     ? (sheet.secretOverlay?.secretPortraitUrl ?? sheet.portraitUrl)
     : sheet.portraitUrl;
+  const kindMeta = ID_CARD_KINDS[sheet.kind];
+  const customTitle = trimmedText(core.cardTitle, GENERIC_CARD_TITLE_MAX_LENGTH);
+  const customIssuer = trimmedText(
+    core.cardIssuer,
+    GENERIC_CARD_ISSUER_MAX_LENGTH,
+  );
+  const customBadgeCode = trimmedText(
+    core.cardBadgeCode,
+    GENERIC_CARD_BADGE_CODE_MAX_LENGTH,
+  );
+  const customBadgeCaption = trimmedText(
+    core.cardBadgeCaption,
+    GENERIC_CARD_BADGE_CAPTION_MAX_LENGTH,
+  );
   return {
     name: privateCard ? text(core.name).trim() || sheet.name : sheet.name,
     portraitUrl:
@@ -111,7 +135,11 @@ export function getIdCardIdentity(sheet: SheetEnvelope) {
     cainCard,
     cocCard,
     dndCard,
-    ...ID_CARD_KINDS[sheet.kind],
+    ...kindMeta,
+    title: customTitle || kindMeta.title,
+    issuer: customIssuer || GENERIC_CARD_DEFAULT_ISSUER,
+    code: customBadgeCode || kindMeta.code,
+    badgeCaption: customBadgeCaption || `${kindMeta.label}档案`,
   };
 }
 

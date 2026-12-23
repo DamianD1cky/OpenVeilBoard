@@ -20,11 +20,10 @@ import {
   getDossierSystemMeta,
   type IssuedIdCardInstance,
 } from "../domain/dossier";
-import { getIdCardIdentity, ID_CARD_KINDS } from "../domain/idCard";
+import { getIdCardIdentity } from "../domain/idCard";
 import type {
   DossierSystemId,
   SheetEnvelope,
-  SheetKind,
 } from "../domain/types";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import { useTabletopLighting } from "./tabletopLightingContext";
@@ -63,7 +62,6 @@ export function PhysicalArchiveIdCards({
   );
   const [query, setQuery] = useState("");
   const [system, setSystem] = useState<DossierSystemId | "">("");
-  const [kind, setKind] = useState<SheetKind | "">("");
   const [page, setPage] = useState(() => {
     if (!focusSheetId) return 0;
     const idx = resolvedCards.findIndex(
@@ -85,7 +83,6 @@ export function PhysicalArchiveIdCards({
     () =>
       resolvedCards.filter((instance) => {
         if (system && instance.system !== system) return false;
-        if (kind && instance.dossier.kind !== kind) return false;
         const card = getIdCardIdentity(instance.projectedSheet);
         const systemMeta = getDossierSystemMeta(instance.system);
         const cainSearch = card.cainCard
@@ -101,7 +98,7 @@ export function PhysicalArchiveIdCards({
           .toLowerCase()
           .includes(query.trim().toLowerCase());
       }),
-    [resolvedCards, query, system, kind],
+    [resolvedCards, query, system],
   );
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -262,21 +259,6 @@ export function PhysicalArchiveIdCards({
             </option>
           ))}
         </select>
-        <select
-          aria-label="证件类型"
-          value={kind}
-          onChange={(event) => {
-            setKind(event.target.value as SheetKind | "");
-            setPage(0);
-          }}
-        >
-          <option value="">全部证件</option>
-          {Object.entries(ID_CARD_KINDS).map(([value, info]) => (
-            <option key={value} value={value}>
-              {info.label}
-            </option>
-          ))}
-        </select>
       </div>
       <div
         className={`archive-id-scroll phys-id-scroll${isAvoiding ? " is-avoiding" : ""}`}
@@ -290,7 +272,7 @@ export function PhysicalArchiveIdCards({
             </strong>
             <p>
               {resolvedCards.length
-                ? "试试其他姓名、体系或证件类型。"
+                ? "试试其他姓名、编号或所属体系。"
                 : "先在主台面「档案」中新建角色档案，或点击右上角「+ 签发证件」从已有档案制证。"}
             </p>
           </div>

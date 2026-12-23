@@ -44,7 +44,11 @@ import { PhysicalPvcIdCard } from "../features/sheets/ui/PhysicalPvcIdCard";
 import { PhysicalSheetDetailPanel } from "../features/sheets/ui/PhysicalSheetDetailPanel";
 import { PhysicalSheetProvider } from "../features/sheets/ui/physicalSheetContext";
 import { TabletopLightingProvider } from "../features/sheets/ui/tabletopLightingContext";
-import type { IndentRect } from "./PaperDialog";
+import {
+  resolveTrayTopBar,
+  trayTopBarCssVars,
+  type IndentRect,
+} from "./PaperDialog";
 import { TrayOverlay, TRAY_MENU_ZONES } from "./TrayOverlay";
 import type { Note } from "../domain/types";
 import { errorText, type BoardStore } from "../domain/boardStore";
@@ -1562,14 +1566,17 @@ export function ArchiveDrawer({
       }
     : undefined;
 
-  const barStyle: CSSProperties | undefined = indentRect
-    ? {
-        left: `${indentRect.left + 28}px`,
-        top: `${indentRect.top + 22}px`,
-        width: `${Math.max(220, indentRect.width - 56)}px`,
+  const topBar = resolveTrayTopBar(indentRect);
+  const barStyle: CSSProperties | undefined = topBar
+    ? ({
+        left: `${topBar.left}px`,
+        top: `${topBar.top}px`,
+        width: `${topBar.width}px`,
+        height: `${topBar.height}px`,
         right: "auto",
-      }
-    : undefined;
+        ...trayTopBarCssVars(indentRect),
+      } as CSSProperties)
+    : trayTopBarCssVars(null);
 
   const tabletopPilesStyle: CSSProperties | undefined = indentRect
     ? {
@@ -1595,12 +1602,17 @@ export function ArchiveDrawer({
         : 132
       : 32;
 
+  const tabletopIdsTop = topBar
+    ? topBar.top + topBar.height + 16
+    : indentRect
+      ? indentRect.top + 66
+      : 66;
   const tabletopIdsStyle: CSSProperties | undefined = indentRect
     ? {
-        left: `${indentRect.left + 28}px`,
-        top: `${indentRect.top + 66}px`,
-        width: `${Math.max(240, indentRect.width - 56)}px`,
-        height: `${Math.max(220, indentRect.height - 66 - tabletopIdsBottomReserve)}px`,
+        left: `${topBar ? topBar.left : indentRect.left + 28}px`,
+        top: `${tabletopIdsTop}px`,
+        width: `${topBar ? Math.max(240, topBar.width) : Math.max(240, indentRect.width - 56)}px`,
+        height: `${Math.max(220, indentRect.top + indentRect.height - tabletopIdsTop - tabletopIdsBottomReserve)}px`,
         right: "auto",
         bottom: "auto",
       }

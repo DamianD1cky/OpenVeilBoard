@@ -5,6 +5,11 @@ import {
   visibleIdCards,
   ID_CARD_KINDS,
 } from "../src/features/sheets/domain/idCard.ts";
+import {
+  buildPhysicalPreviewSheet,
+  extractSavedCoreFields,
+  hasCoreDraftChanges,
+} from "../src/features/sheets/domain/physicalPreview.ts";
 
 function sheet(overrides = {}) {
   return {
@@ -176,4 +181,53 @@ test("支持安全的内置立绘兜底与自定义 XID 编号，且不覆盖已
     }),
   );
   assert.equal(traversalCard.portraitUrl, null);
+});
+
+test("通用证件支持自定义抬头、签发机构与钢印文字，留空回退默认并联动实时预览", () => {
+  const crewSheet = sheet({
+    kind: "crew",
+    name: "灰雾港调查小队",
+    coreData: {
+      subtitle: "特别行动组",
+      intro: "港口外勤记录",
+    },
+  });
+
+  const defaultIdentity = getIdCardIdentity(crewSheet);
+  assert.equal(defaultIdentity.title, "团队登记证");
+  assert.equal(defaultIdentity.issuer, "VEILBOARD / IDENTITY");
+  assert.equal(defaultIdentity.code, "TEAM");
+  assert.equal(defaultIdentity.badgeCaption, "团队档案");
+
+  const savedDraft = extractSavedCoreFields(crewSheet);
+  assert.equal(hasCoreDraftChanges(crewSheet, savedDraft), false);
+
+  const customDraft = {
+    ...savedDraft,
+    cardTitle: "灰雾港警署通行证",
+    cardIssuer: "GREYPORT POLICE DEPT.",
+    cardBadgeCode: "GPD",
+    cardBadgeCaption: "外勤通行",
+  };
+  assert.equal(hasCoreDraftChanges(crewSheet, customDraft), true);
+
+  const preview = buildPhysicalPreviewSheet(crewSheet, customDraft);
+  const previewIdentity = getIdCardIdentity(preview);
+  assert.equal(previewIdentity.title, "灰雾港警署通行证");
+  assert.equal(previewIdentity.issuer, "GREYPORT POLICE DEPT.");
+  assert.equal(previewIdentity.code, "GPD");
+  assert.equal(previewIdentity.badgeCaption, "外勤通行");
+
+  const resetPreview = buildPhysicalPreviewSheet(preview, {
+    ...customDraft,
+    cardTitle: "   ",
+    cardIssuer: "",
+    cardBadgeCode: "",
+    cardBadgeCaption: "",
+  });
+  const resetIdentity = getIdCardIdentity(resetPreview);
+  assert.equal(resetIdentity.title, "团队登记证");
+  assert.equal(resetIdentity.issuer, "VEILBOARD / IDENTITY");
+  assert.equal(resetIdentity.code, "TEAM");
+  assert.equal(resetIdentity.badgeCaption, "团队档案");
 });

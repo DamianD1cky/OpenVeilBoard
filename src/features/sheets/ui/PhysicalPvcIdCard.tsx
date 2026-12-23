@@ -358,7 +358,7 @@ export const PhysicalPvcIdCard = forwardRef<
 
       <header className="pvc-id-heading phys-id-heading">
         <strong>{card.title}</strong>
-        <span>VEILBOARD / IDENTITY</span>
+        <span>{card.issuer}</span>
       </header>
 
       <div className="pvc-id-content phys-id-content">
@@ -430,7 +430,7 @@ export const PhysicalPvcIdCard = forwardRef<
             <span className="phys-id-foil-ring" aria-hidden="true" />
             <span className="phys-id-foil-code">{card.code}</span>
           </strong>
-          <span className="phys-id-kind-caption">{card.label}档案</span>
+          <span className="phys-id-kind-caption">{card.badgeCaption}</span>
         </div>
       </div>
 

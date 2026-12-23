@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,8 +10,13 @@ import {
   type ComponentType,
   type CSSProperties,
   type DragEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
+import { gsap } from "../../../shared/motion.js";
+import { playSound } from "../../audio/audioEngine.js";
 import { normalizePortraitImage } from "../data/portraitImage";
+
+const tweenEngine = gsap as any;
 import {
   CAIN_BLASPHEMIES,
   CAIN_CATEGORIES,
@@ -19,6 +25,7 @@ import {
   getCainBlasphemy,
   getCainCategoryTitle,
   mergeCainIdCardIntoCoreData,
+  type CainCategory,
   type CainIdCardDraft,
 } from "../domain/cainIdCard";
 import {
@@ -95,7 +102,7 @@ import type {
   SheetVisibility,
 } from "../domain/types";
 import "../plugins/genericPlugin";
-import type { IndentRect } from "../../../ui/PaperDialog";
+import { trayTopBarCssVars, type IndentRect } from "../../../ui/PaperDialog";
 import {
   useDismissStackEntry,
   useHasDismissStackProvider,
@@ -105,10 +112,19 @@ import {
   preloadAllCainBlasphemyArt,
   preloadCainBlasphemyArt,
 } from "./cainAssetPreload";
+import {
+  CAIN_DOSSIER_RED_NOTCHED_SEAL_URL,
+  CAIN_DOSSIER_TEMERITY_STAMP_URL,
+} from "./cainDossierAssets";
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
+import { getDossierMaterialStyle } from "./dossierMaterialAssets";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import { PhysicalSheetProvider } from "./physicalSheetContext";
-import { TabletopLightingProvider } from "./tabletopLightingContext";
+import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
+import {
+  TabletopLightingProvider,
+  useTabletopLighting,
+} from "./tabletopLightingContext";
 import { DND_2024_ASSETS } from "./trpgCardAssets";
 import "./physicalSheets.css";
 
@@ -171,6 +187,7 @@ function PhysicalDossierContent({
   onBackToLibrary,
   onInspectCard,
   onDeleted,
+  initialEditing = false,
 }: {
   store: SheetStore;
   sheet: SheetEnvelope;
@@ -183,6 +200,7 @@ function PhysicalDossierContent({
   onBackToLibrary: () => void;
   onInspectCard?: (sheetId: string, cardId: string) => void;
   onDeleted: () => void;
+  initialEditing?: boolean;
 }) {
   const snapshot = useSyncExternalStore(
     store.subscribe,
@@ -190,6 +208,7 @@ function PhysicalDossierContent({
     store.getSnapshot,
   );
   const portraitInputRef = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState(initialEditing);
   const [savingCore, setSavingCore] = useState(false);
   const [justSavedCore, setJustSavedCore] = useState(false);
   const [savingGmNotes, setSavingGmNotes] = useState(false);
@@ -255,6 +274,29 @@ function PhysicalDossierContent({
     demo,
     readOnly,
   );
+  const isEditing = editing && canEditActive;
+
+  useEffect(() => {
+    if (!canEditActive || isEditing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "e" && event.key !== "E") return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setEditing(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canEditActive, isEditing]);
   const activeConflict = snapshot.conflictsBySheetId[sheet.id];
   const activeCoercion = snapshot.coercionWarningsBySheetId[sheet.id];
 
@@ -387,22 +429,51 @@ function PhysicalDossierContent({
     setSavingCore(true);
     setLocalNotice("");
     try {
-      const coreData = buildMergedCoreData();
-      const portraitPath = activeIsSecretMode
-        ? (sheet.secretOverlay?.secretPortraitPath ?? null)
-        : sheet.portraitPath;
-      await store.saveCore(sheet.id, {
-        name: trimmed,
-        portraitPath,
-        coreData,
-        expectedVersion: sheet.version,
-      });
+      if (coreDirty) {
+        const coreData = buildMergedCoreData();
+        const portraitPath = activeIsSecretMode
+          ? (sheet.secretOverlay?.secretPortraitPath ?? null)
+          : sheet.portraitPath;
+        await store.saveCore(sheet.id, {
+          name: trimmed,
+          portraitPath,
+          coreData,
+          expectedVersion: sheet.version,
+        });
+      }
+      if (effectiveRole === "gm" && sheet.kind !== "crew" && gmNotesDirty) {
+        const prevSecCore = sheet.secretOverlay?.secretCore ?? {
+          name: displayNameForSheet(sheet),
+        };
+        const prevSecModules = sheet.secretOverlay?.secretModules ?? {};
+        await store.saveSecret(sheet.id, {
+          secretPortraitPath: sheet.secretOverlay?.secretPortraitPath ?? null,
+          secretCore: { ...prevSecCore, gmNotes: draftGmNotes },
+          secretModules: prevSecModules,
+        });
+      }
       setJustSavedCore(true);
+      setEditing(false);
+      setLocalNotice("档案已保存并同步至已签发证件。");
     } catch {
       setLocalNotice("保存失败，请重试。");
     } finally {
       setSavingCore(false);
     }
+  }
+
+  function handleCancelEdit() {
+    const fields = extractSavedCoreFields(sheet);
+    setDraftName(fields.name);
+    setDraftSubtitle(fields.subtitle);
+    setDraftThreatTag(fields.threatTag);
+    setDraftIntro(fields.intro);
+    setDraftCain(extractSavedCainIdCard(sheet));
+    setDraftCoc(extractSavedCocIdCard(sheet));
+    setDraftDnd(extractSavedDndIdCard(sheet));
+    setDraftGmNotes(readGmNotes(sheet));
+    setConfirmDelete(false);
+    setEditing(false);
   }
 
   async function handlePortraitPick(event: ChangeEvent<HTMLInputElement>) {
@@ -579,8 +650,9 @@ function PhysicalDossierContent({
 
   return (
     <section
-      className="phys-dossier-view"
+      className={`phys-dossier-view${isEditing ? " is-editing" : " is-reading"}`}
       data-dossier-system={dossierSystem}
+      data-dossier-mode={isEditing ? "edit" : "read"}
       aria-label={`${previewSheet.name} 角色档案`}
     >
       {(snapshot.error ||
@@ -655,23 +727,63 @@ function PhysicalDossierContent({
         <div className="phys-dossier-topbar-left">
           <div className="phys-dossier-title-group">
             <span className="phys-dossier-eyebrow">
-              {systemMeta.stampCode} // XID {identity.serial}
+              {dossierSystem === "cain" ? (
+                <>
+                  <CainTwinTriangleMark className="phys-cain-eyebrow-crest" />
+                  <span>
+                    CASTLE // FORM C664 · DOCREF XX0015 · XID {identity.serial}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {systemMeta.stampCode} // XID {identity.serial}
+                </>
+              )}
               {` · ${ID_CARD_KINDS[sheet.kind].label}`}
               {ownerName ? ` · 归属 ${ownerName}` : ""}
+              {isEditing ? " · 编辑中" : ""}
             </span>
-            <h2 className="phys-dossier-name">
+            <h2
+              className="phys-dossier-name"
+              title={!isEditing && canEditActive ? "双击进入编辑页" : undefined}
+              onDoubleClick={() => {
+                if (!isEditing && canEditActive) setEditing(true);
+              }}
+            >
               {draftName.trim() || previewSheet.name}
               {(draftSubtitle || savedCore.subtitle) && (
                 <span className="phys-dossier-sub">
                   {" "}
-                  · {canEditActive ? draftSubtitle : savedCore.subtitle}
+                  · {isEditing ? draftSubtitle : savedCore.subtitle}
                 </span>
               )}
             </h2>
           </div>
         </div>
         <div className="phys-dossier-topbar-right">
-          {canEditActive && (
+          {!isEditing &&
+            effectiveRole === "gm" &&
+            !readOnly &&
+            sheet.kind !== "crew" && (
+              <button
+                type="button"
+                className="phys-stage-drawer-toggle"
+                onClick={() => void handleToggleVisibility()}
+              >
+                {sheet.visibility === "gm_only" ? "公开给全队" : "仅 GM 可见"}
+              </button>
+            )}
+          {!isEditing && canEditActive && (
+            <button
+              type="button"
+              className="phys-stage-save-btn is-dirty phys-dossier-edit-trigger"
+              title="进入档案编辑页 (E)"
+              onClick={() => setEditing(true)}
+            >
+              编辑
+            </button>
+          )}
+          {isEditing && (
             <>
               <button
                 type="button"
@@ -691,7 +803,10 @@ function PhysicalDossierContent({
               />
             </>
           )}
-          {effectiveRole === "gm" && !readOnly && sheet.kind !== "crew" && (
+          {isEditing &&
+            effectiveRole === "gm" &&
+            !readOnly &&
+            sheet.kind !== "crew" && (
             <>
               <button
                 type="button"
@@ -710,28 +825,260 @@ function PhysicalDossierContent({
               </button>
             </>
           )}
-          {canEditActive && (
-            <button
-              type="button"
-              className={`phys-stage-save-btn${coreDirty ? " is-dirty" : ""}`}
-              disabled={savingCore || !coreDirty}
-              onClick={() => void handleSaveCore()}
-            >
-              {savingCore
-                ? "保存中…"
-                : coreDirty
-                  ? "保存档案"
-                  : justSavedCore
-                    ? "已同步卡面"
-                    : "已保存"}
-            </button>
+          {isEditing && (
+            <>
+              <button
+                type="button"
+                className="phys-stage-drawer-toggle"
+                onClick={handleCancelEdit}
+              >
+                {coreDirty || gmNotesDirty ? "放弃修改" : "完成"}
+              </button>
+              <button
+                type="button"
+                className={`phys-stage-save-btn${coreDirty || gmNotesDirty ? " is-dirty" : ""}`}
+                disabled={savingCore || (!coreDirty && !gmNotesDirty)}
+                onClick={() => void handleSaveCore()}
+              >
+                {savingCore
+                  ? "保存中…"
+                  : coreDirty || gmNotesDirty
+                    ? "保存档案"
+                    : justSavedCore
+                      ? "已同步卡面"
+                      : "已保存"}
+              </button>
+            </>
           )}
         </div>
       </header>
 
       <div className="phys-dossier-grid">
         <div className="phys-dossier-main">
-          {canEditActive && (
+          {!isEditing && (
+            <section
+              className="phys-dossier-block phys-dossier-brief-sheet"
+              aria-label="档案说明摘要"
+            >
+              <div className="phys-dossier-brief-layout">
+                <div className="phys-dossier-brief-photo-col">
+                  <div
+                    className={`phys-dossier-brief-photo${identity.portraitUrl ? "" : " is-empty"}`}
+                  >
+                    {identity.portraitUrl ? (
+                      <img
+                        src={identity.portraitUrl}
+                        alt={`${previewSheet.name} 档案证件照`}
+                        decoding="async"
+                        draggable={false}
+                      />
+                    ) : (
+                      <span className="phys-dossier-brief-photo-empty">
+                        {dossierSystem === "cain" ? "NO PHOTO" : "暂无立绘"}
+                      </span>
+                    )}
+                    {dossierSystem === "cain" && (
+                      <span className="phys-dossier-brief-photo-caption">
+                        do not cover eyes when affixing photo
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="phys-dossier-brief-spec">
+                  <div className="sheet-section-head phys-section-head phys-dossier-brief-head">
+                    <span>
+                      {dossierSystem === "cain"
+                        ? "REGISTERED EXORCIST · 驱魔人档案说明"
+                        : `${systemMeta.label} · 档案说明`}
+                    </span>
+                    <em className="phys-dossier-sync-badge">
+                      自动同步至证件卡面
+                    </em>
+                  </div>
+
+                  <dl className="phys-dossier-spec-grid">
+                    <div className="phys-dossier-spec-cell">
+                      <dt>归档编号</dt>
+                      <dd>XID {identity.serial}</dd>
+                    </div>
+                    <div className="phys-dossier-spec-cell">
+                      <dt>规则体系</dt>
+                      <dd>{systemMeta.label}</dd>
+                    </div>
+                    <div className="phys-dossier-spec-cell">
+                      <dt>身份 / 头衔</dt>
+                      <dd>
+                        {savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label}
+                      </dd>
+                    </div>
+                    <div className="phys-dossier-spec-cell">
+                      <dt>阅览权限</dt>
+                      <dd>
+                        {sheet.visibility === "gm_only"
+                          ? "GM 绝密档案"
+                          : ownerName
+                            ? `公开 · 归属 ${ownerName}`
+                            : "全队公开"}
+                      </dd>
+                    </div>
+                    {dossierSystem === "cain" && draftCain.latinName && (
+                      <div className="phys-dossier-spec-cell">
+                        <dt>外文代号</dt>
+                        <dd>{draftCain.latinName}</dd>
+                      </div>
+                    )}
+                    {sheet.kind === "danger" && savedCore.threatTag && (
+                      <div className="phys-dossier-spec-cell is-danger">
+                        <dt>风险标记</dt>
+                        <dd>{savedCore.threatTag}</dd>
+                      </div>
+                    )}
+                  </dl>
+
+                  {dossierSystem === "cain" && sheet.kind === "pc" && (
+                    <div className="phys-dossier-cain-brief">
+                      <div className="phys-dossier-cain-cat-summary">
+                        <div className="phys-dossier-cain-cat-meta">
+                          <span>CATEGORY RATING SYSTEM</span>
+                          <strong>
+                            CAT {draftCain.category} ·{" "}
+                            {getCainCategoryTitle(draftCain.category)}
+                          </strong>
+                        </div>
+                        <CainCatTriangleScale category={draftCain.category} />
+                      </div>
+
+                      <div className="phys-dossier-cain-blsph-card">
+                        <img
+                          className="phys-dossier-cain-blsph-thumb"
+                          src={
+                            CAIN_OBSIDIAN_ASSETS[selectedDraftBlasphemy.id]
+                              .thumb
+                          }
+                          alt=""
+                          aria-hidden="true"
+                          decoding="async"
+                          draggable={false}
+                        />
+                        <div className="phys-dossier-cain-blsph-info">
+                          <div className="phys-dossier-cain-blsph-top">
+                            <strong>
+                              {selectedDraftBlasphemy.roman}{" "}
+                              {selectedDraftBlasphemy.zh} ·{" "}
+                              {selectedDraftBlasphemy.en}
+                            </strong>
+                            <span>
+                              {selectedDraftBlasphemy.source} · p.
+                              {selectedDraftBlasphemy.page}
+                            </span>
+                          </div>
+                          <p className="phys-dossier-cain-blsph-ability">
+                            {selectedDraftBlasphemy.ability}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {dossierSystem === "coc" && sheet.kind === "pc" && (
+                    <div className="phys-dossier-trpg-brief">
+                      <div className="phys-dossier-trpg-stat-row">
+                        <span>职业：{draftCoc.occupation || "调查员"}</span>
+                        <span>
+                          时代：
+                          {draftCoc.era === "modern" ? "现代局证" : "1920s 经典"}
+                        </span>
+                        <span>
+                          HP {cocDerived.hpCurrent}/{cocDerived.hpMax}
+                        </span>
+                        <span>
+                          SAN {cocDerived.sanCurrent}/{cocDerived.sanMax}
+                        </span>
+                        <span>
+                          MP {cocDerived.mpCurrent}/{cocDerived.mpMax}
+                        </span>
+                        <span>LUCK {draftCoc.luck}</span>
+                        <span>DB {cocDerived.db}</span>
+                        <span>闪避 {cocDerived.dodge}%</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {dossierSystem === "dnd" && sheet.kind === "pc" && (
+                    <div className="phys-dossier-trpg-brief">
+                      <div className="phys-dossier-trpg-stat-row">
+                        <span>
+                          LV {dndDerived.level} {dndDerived.species.zh} ·{" "}
+                          {dndDerived.cls.zh}
+                        </span>
+                        <span>
+                          背景：
+                          {DND_BACKGROUNDS.find(
+                            (item) => item.id === draftDnd.backgroundId,
+                          )?.zh ?? draftDnd.backgroundId}
+                        </span>
+                        <span>AC {dndDerived.ac}</span>
+                        <span>
+                          HP {dndDerived.hpCurrent}/{dndDerived.hpMax}
+                        </span>
+                        <span>PB +{dndDerived.pb}</span>
+                        <span>先攻 {formatSignedMod(dndDerived.init)}</span>
+                        <span>速度 {dndDerived.speed}ft</span>
+                        <span>被动察觉 {dndDerived.passivePerception}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {!isEditing && (
+            <section
+              className="phys-intro-wrap phys-dossier-intro-block phys-dossier-narrative"
+              aria-label="档案说明与背景"
+            >
+              <div className="sheet-section-head phys-section-head">
+                <span>档案正文与背景记录</span>
+                {canEditActive && (
+                  <button
+                    type="button"
+                    className="phys-dossier-inline-edit-link"
+                    onClick={() => setEditing(true)}
+                  >
+                    编辑档案
+                  </button>
+                )}
+              </div>
+              {savedCore.intro?.trim() ? (
+                <div
+                  className="phys-dossier-narrative-body"
+                  title={canEditActive ? "双击进入编辑页" : undefined}
+                  onDoubleClick={() => {
+                    if (canEditActive) setEditing(true);
+                  }}
+                >
+                  {savedCore.intro
+                    .split(/\n+/)
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((paragraph, idx) => (
+                      <p key={idx}>{paragraph}</p>
+                    ))}
+                </div>
+              ) : (
+                <p className="phys-intro-readonly phys-dossier-narrative-empty">
+                  暂无档案背景说明
+                  {canEditActive
+                    ? "，点击右上角「编辑」补充人物经历与档案备注。"
+                    : "。"}
+                </p>
+              )}
+            </section>
+          )}
+
+          {isEditing && (
             <section
               className="phys-dossier-block phys-dossier-identity-strip"
               aria-label="档案基本身份"
@@ -791,6 +1138,28 @@ function PhysicalDossierContent({
                   />
                 </label>
               )}
+              {effectiveRole === "gm" && !readOnly && sheet.kind === "pc" && (
+                <label className="sheet-field phys-ruled-field">
+                  <span>归属玩家</span>
+                  <select
+                    aria-label="归属玩家"
+                    value={sheet.ownerUserId ?? ""}
+                    onChange={(event) => {
+                      void store.assignOwner(
+                        sheet.id,
+                        event.target.value || null,
+                      );
+                    }}
+                  >
+                    <option value="">未分配</option>
+                    {members.map((member) => (
+                      <option key={member.userId} value={member.userId}>
+                        {member.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </section>
           )}
 
@@ -801,11 +1170,12 @@ function PhysicalDossierContent({
             </div>
             {plugin &&
               (() => {
-                const PluginView =
-                  plugin.FullView as ComponentType<SheetPluginViewProps>;
+                const PluginView = (
+                  isEditing ? plugin.FullView : plugin.CompactView
+                ) as ComponentType<SheetPluginViewProps>;
                 return (
                   <PluginView
-                    key={sheet.id}
+                    key={`${sheet.id}-${isEditing ? "edit" : "read"}`}
                     sheet={sheet}
                     normalized={normalized}
                     canEdit={canEditActive}
@@ -818,7 +1188,7 @@ function PhysicalDossierContent({
               })()}
           </section>
 
-          {hasCardStyleDetails && (
+          {isEditing && hasCardStyleDetails && (
             <div className="phys-dossier-block">
               <section
                 className="sheet-core-section phys-core-section phys-dossier-sync-section"
@@ -909,7 +1279,21 @@ function PhysicalDossierContent({
                                       setJustSavedCore(false);
                                     }}
                                   >
-                                    {category}
+                                    <svg
+                                      className="phys-cain-cat-btn-tri"
+                                      viewBox="0 0 32 28"
+                                      aria-hidden="true"
+                                    >
+                                      <polygon
+                                        points="16,2 30,26 2,26"
+                                        fill={active ? "currentColor" : "none"}
+                                        stroke="currentColor"
+                                        strokeWidth="1.6"
+                                      />
+                                    </svg>
+                                    <span className="phys-cain-cat-btn-num">
+                                      {category}
+                                    </span>
                                   </button>
                                 );
                               })}
@@ -1812,14 +2196,14 @@ function PhysicalDossierContent({
             </div>
           )}
 
-          <section
-            className="phys-intro-wrap phys-dossier-intro-block"
-            aria-label="人物简介与背景"
-          >
-            <div className="sheet-section-head phys-section-head">
-              <span>人物简介与背景</span>
-            </div>
-            {canEditActive ? (
+          {isEditing && (
+            <section
+              className="phys-intro-wrap phys-dossier-intro-block"
+              aria-label="人物简介与背景"
+            >
+              <div className="sheet-section-head phys-section-head">
+                <span>人物简介与背景</span>
+              </div>
               <textarea
                 className="phys-intro-textarea"
                 aria-label="人物简介编辑"
@@ -1832,12 +2216,17 @@ function PhysicalDossierContent({
                   setJustSavedCore(false);
                 }}
               />
-            ) : (
-              <p className="phys-intro-readonly">
-                {savedCore.intro || "暂无人物简介。"}
-              </p>
-            )}
-          </section>
+            </section>
+          )}
+
+          {dossierSystem === "cain" && (
+            <footer className="phys-cain-detail-colophon" aria-hidden="true">
+              <CainCastleMark compact />
+              <span className="phys-cain-colophon-motto">
+                AS ABOVE, SO BELOW · DOCREF XX0015
+              </span>
+            </footer>
+          )}
         </div>
 
         <aside className="phys-dossier-side">
@@ -1907,7 +2296,7 @@ function PhysicalDossierContent({
                               360° 端详
                             </button>
                           )}
-                          {canEditActive && (
+                          {isEditing && (
                             <button
                               type="button"
                               className="phys-dossier-mini-action phys-dossier-mini-action--danger"
@@ -1959,32 +2348,58 @@ function PhysicalDossierContent({
                 className="sheet-gm-secret-section phys-gm-sealed-slip"
                 aria-label="GM 机密备注附页"
               >
+                {dossierSystem === "cain" && (
+                  <img
+                    className="phys-cain-gm-audit-stamp"
+                    src={CAIN_DOSSIER_TEMERITY_STAMP_URL}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                  />
+                )}
                 <div className="sheet-section-head phys-sealed-head">
                   <span className="phys-sealed-title">
                     GM 机密备注
-                    {gmNotesDirty && (
+                    {isEditing && gmNotesDirty && (
                       <span className="sheet-secret-pill phys-sealed-pill">
                         未保存
                       </span>
                     )}
                   </span>
-                  <button
-                    type="button"
-                    className={`sheet-secondary-btn phys-sealed-save-btn ${gmNotesDirty ? "is-dirty" : ""}`}
-                    disabled={savingGmNotes}
-                    onClick={() => void handleSaveGmNotes()}
-                  >
-                    {savingGmNotes ? "保存中…" : "保存"}
-                  </button>
+                  {isEditing ? (
+                    <button
+                      type="button"
+                      className={`sheet-secondary-btn phys-sealed-save-btn ${gmNotesDirty ? "is-dirty" : ""}`}
+                      disabled={savingGmNotes}
+                      onClick={() => void handleSaveGmNotes()}
+                    >
+                      {savingGmNotes ? "保存中…" : "保存"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="phys-dossier-inline-edit-link"
+                      onClick={() => setEditing(true)}
+                    >
+                      编辑
+                    </button>
+                  )}
                 </div>
-                <textarea
-                  aria-label="GM 机密备注"
-                  rows={5}
-                  value={draftGmNotes}
-                  maxLength={800}
-                  placeholder="暗线弱点、幕后动机或未公开提示（玩家不可见）…"
-                  onChange={(event) => setDraftGmNotes(event.target.value)}
-                />
+                {isEditing ? (
+                  <textarea
+                    aria-label="GM 机密备注"
+                    rows={5}
+                    value={draftGmNotes}
+                    maxLength={800}
+                    placeholder="暗线弱点、幕后动机或未公开提示（玩家不可见）…"
+                    onChange={(event) => setDraftGmNotes(event.target.value)}
+                  />
+                ) : (
+                  <p className="phys-gm-sealed-readonly">
+                    {readGmNotes(sheet).trim() ||
+                      "暂无 GM 机密备注（仅主持人可见，点击编辑可补充暗线提示）。"}
+                  </p>
+                )}
               </section>
             </div>
           )}
@@ -2027,54 +2442,231 @@ function dossierPileStyle(pose: DossierPilePose, depthIndex: number): CSSPropert
   } as CSSProperties;
 }
 
+function CainTwinTriangleMark({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 12 20"
+      fill="none"
+      aria-hidden="true"
+    >
+      <polygon
+        points="6,1 11,9 1,9"
+        stroke="currentColor"
+        strokeWidth="1.25"
+      />
+      <polygon points="1,11 11,11 6,19" fill="currentColor" />
+    </svg>
+  );
+}
+
+function CainCastleMark({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      className={`phys-cain-castle-mark${compact ? " is-compact" : ""}`}
+      aria-hidden="true"
+    >
+      <span className="phys-cain-castle-box">c</span>
+      <span className="phys-cain-castle-word">CASTLE</span>
+    </span>
+  );
+}
+
+function CainCatTriangleScale({
+  category,
+  compact = false,
+}: {
+  category: CainCategory;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={`phys-dfolder-cain-cat${compact ? " is-compact" : ""}`}
+      aria-label={`能级 CAT ${category}`}
+      title={`CAT ${category} · ${getCainCategoryTitle(category)}`}
+    >
+      <span className="phys-dfolder-cain-cat-label">CAT</span>
+      <div className="phys-dfolder-cain-cat-row" aria-hidden="true">
+        {CAIN_CATEGORIES.map((cat) => {
+          const active = cat === category;
+          return (
+            <span
+              key={cat}
+              className={`phys-dfolder-cain-tri${active ? " is-active" : ""}`}
+            >
+              <svg viewBox="0 0 24 21" aria-hidden="true">
+                <polygon
+                  points="12,1.5 22.8,19.8 1.2,19.8"
+                  strokeWidth="1.45"
+                />
+              </svg>
+              <span>{cat}</span>
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function PhysicalDossierFolder({
   sheet,
   compact = false,
   tabSlot = 0,
+  interactive = false,
 }: {
   sheet: SheetEnvelope;
   compact?: boolean;
   tabSlot?: number;
+  interactive?: boolean;
 }) {
+  const { scene } = useTabletopLighting();
+  const folderRef = useRef<HTMLElement>(null);
   const card = getIdCardIdentity(sheet);
   const system = resolveDossierSystem(sheet);
   const meta = getDossierSystemMeta(system);
-  const issued = resolveIssuedCards(sheet);
+  const cainData = system === "cain" ? extractSavedCainIdCard(sheet) : null;
+  const cainBlasphemyThumb = cainData
+    ? (CAIN_OBSIDIAN_ASSETS[cainData.blasphemy]?.thumb ?? null)
+    : null;
+  const isCain = system === "cain";
+  const tabStamp =
+    system === "cain"
+      ? "CASTLE"
+      : system === "coc"
+        ? "ARKHAM"
+        : system === "dnd"
+          ? "GUILD"
+          : "CASE";
+  const coverIdLine = isCain
+    ? cainData?.latinName?.trim()
+      ? `${cainData.latinName.trim()} · ${card.serial}`
+      : card.serial
+    : `XID ${card.serial}`;
+  const materialStyle = useMemo(
+    () => getDossierMaterialStyle(system),
+    [system],
+  );
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLElement>) {
+    if (!interactive || prefersReducedMotion()) return;
+    const el = folderRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const fx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const fy = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    const dx = fx - 0.5;
+    const dy = fy - 0.5;
+    const tiltX = (-dy * 11).toFixed(2);
+    const tiltY = (dx * 13).toFixed(2);
+    const mag = Math.min(1, Math.hypot(dx, dy) * 2.1).toFixed(3);
+    el.style.setProperty("--fx", `${(fx * 100).toFixed(1)}%`);
+    el.style.setProperty("--fy", `${(fy * 100).toFixed(1)}%`);
+    el.style.setProperty("--dx", dx.toFixed(3));
+    el.style.setProperty("--dy", dy.toFixed(3));
+    el.style.setProperty("--tilt-x", `${tiltX}deg`);
+    el.style.setProperty("--tilt-y", `${tiltY}deg`);
+    el.style.setProperty("--tilt-mag", mag);
+    el.classList.add("is-tilting");
+    scene?.tabletopLighting?.repaintCards?.();
+  }
+
+  function handlePointerLeave() {
+    if (!interactive) return;
+    const el = folderRef.current;
+    if (!el) return;
+    el.classList.remove("is-tilting");
+    el.style.setProperty("--tilt-x", "0deg");
+    el.style.setProperty("--tilt-y", "0deg");
+    el.style.setProperty("--tilt-mag", "0");
+    el.style.setProperty("--dx", "0");
+    el.style.setProperty("--dy", "0");
+    scene?.tabletopLighting?.repaintCards?.();
+  }
 
   return (
     <article
-      className={`phys-dfolder${compact ? " is-compact" : ""}`}
+      ref={folderRef}
+      className={`phys-dfolder${compact ? " is-compact" : ""}${interactive ? " is-interactive" : ""}`}
       data-dossier-system={system}
       data-tab-slot={tabSlot % 3}
+      style={materialStyle}
+      onPointerMove={interactive ? handlePointerMove : undefined}
+      onPointerLeave={interactive ? handlePointerLeave : undefined}
     >
       <div className="phys-dfolder-back" aria-hidden="true">
         <span className="phys-dfolder-tab">
-          <span className="phys-dfolder-tab-stamp">{meta.stampCode}</span>
+          <span className="phys-dfolder-tab-stamp">
+            {tabStamp}
+          </span>
           <span className="phys-dfolder-tab-serial">{card.serial}</span>
         </span>
       </div>
 
+      <div className="phys-dfolder-insert" aria-hidden="true">
+        <span className="phys-dfolder-insert-line" />
+        <span className="phys-dfolder-insert-line is-short" />
+      </div>
+
       <div className="phys-dfolder-front">
+        <TabletopCardLightLayer surface="light" />
+        <span className="phys-dfolder-sheen" aria-hidden="true" />
         <span className="phys-dfolder-spine" aria-hidden="true" />
+        {isCain && (
+          <div className="phys-dfolder-cain-auth" aria-hidden="true">
+            <span>CASTLE // AUTHENTICATED · FORM C664</span>
+            <span>AS ABOVE, SO BELOW · DOCREF XX0015</span>
+          </div>
+        )}
+        {isCain && cainBlasphemyThumb && (
+          <img
+            className="phys-dfolder-cain-watermark"
+            src={cainBlasphemyThumb}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            draggable={false}
+          />
+        )}
+        {isCain && (
+          <img
+            className={`phys-dfolder-cain-seal${card.privateCard ? " is-classified" : ""}`}
+            src={CAIN_DOSSIER_RED_NOTCHED_SEAL_URL}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            draggable={false}
+          />
+        )}
         <div className="phys-dfolder-top">
           <div className="phys-dfolder-meta-strip">
-            <span className="phys-dfolder-kicker">
-              {system === "cain"
-                ? "CASTLE // DOSSIER"
-                : system === "coc"
-                  ? "ARKHAM // 1920s"
-                  : system === "dnd"
-                    ? "GUILD // CHRONICLE"
-                    : "CASE FILE // GEN"}
-            </span>
-            <span className="phys-dfolder-code">{card.code}</span>
+            {isCain ? (
+              <>
+                <CainTwinTriangleMark className="phys-dfolder-cain-crest" />
+                <span className="phys-dfolder-kicker">CASTLE // C664</span>
+              </>
+            ) : (
+              <>
+                <span className="phys-dfolder-kicker">
+                  {system === "coc"
+                    ? "ARKHAM // 1920s"
+                    : system === "dnd"
+                      ? "GUILD // CHRONICLE"
+                      : "CASE FILE // GEN"}
+                </span>
+              </>
+            )}
           </div>
-          {card.privateCard && (
+          {card.privateCard && !isCain && (
             <span className="phys-dfolder-gm-stamp">GM 机密</span>
           )}
         </div>
 
         <div className="phys-dfolder-body">
+          {card.privateCard && isCain && (
+            <span className="phys-dfolder-gm-stamp">GM 机密</span>
+          )}
           {card.portraitUrl && (
             <span className="phys-dfolder-photo" aria-hidden="true">
               <img
@@ -2083,44 +2675,51 @@ function PhysicalDossierFolder({
                 decoding="async"
                 draggable={false}
               />
+              {isCain && !compact && (
+                <span className="phys-dfolder-photo-note">
+                  do not cover eyes
+                </span>
+              )}
             </span>
           )}
           <div
             className={`phys-dfolder-title-block${card.portraitUrl ? " has-photo" : ""}`}
           >
             <strong className="phys-dfolder-name">{card.name}</strong>
-            <span className="phys-dfolder-sub">
-              {card.subtitle || meta.label}
-            </span>
+            <span className="phys-dfolder-idline">{coverIdLine}</span>
           </div>
-          {!compact && (
-            <p className="phys-dfolder-excerpt">
-              {card.intro || "点击翻开此份卷宗，查看完整背景、属性与同系签发证件。"}
-            </p>
-          )}
         </div>
 
-        <div className="phys-dfolder-footer">
-          <div className="phys-dfolder-slips">
-            {issued.length > 0 ? (
-              issued.slice(0, 2).map((entry) => (
-                <span key={entry.cardId} className="phys-dfolder-slip">
-                  {getPcCardStyleLabel(entry.style)}
-                </span>
-              ))
-            ) : (
-              <span className="phys-dfolder-slip is-empty">未签发证件</span>
-            )}
-            {issued.length > 2 && (
-              <span className="phys-dfolder-slip">+{issued.length - 2}</span>
-            )}
+        {isCain && cainData && (
+          <div className="phys-dfolder-cain-scale-band">
+            <CainCatTriangleScale
+              category={cainData.category}
+              compact={compact}
+            />
           </div>
+        )}
+
+        <div className="phys-dfolder-footer">
+          {isCain && (
+            <img
+              className="phys-dfolder-cain-stamp"
+              src={CAIN_DOSSIER_TEMERITY_STAMP_URL}
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              draggable={false}
+            />
+          )}
+          <span className="phys-dfolder-foot-code">
+            {isCain ? "FORM C664" : `NO. ${card.serial}`}
+          </span>
           {system === "dnd" && (
             <span className="phys-dfolder-wax" aria-hidden="true" />
           )}
-          {system === "cain" && (
-            <span className="phys-dfolder-barcode" aria-hidden="true" />
+          {!isCain && system !== "dnd" && (
+            <span className="phys-dfolder-code">{card.code}</span>
           )}
+          {isCain && <CainCastleMark compact={compact} />}
         </div>
       </div>
     </article>
@@ -2165,8 +2764,19 @@ export function PhysicalDossierOverlay({
   const dismissId = useId();
   const hasDismissStack = useHasDismissStackProvider();
   const scanTimerRef = useRef<number | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const pilesStageRef = useRef<HTMLDivElement | null>(null);
+  const spreadGridRef = useRef<HTMLDivElement | null>(null);
+  const hasPlayedInitialEntryRef = useRef(false);
+  const pilesEntrySourceRef = useRef<"tabletop" | "spread" | "tab" | "detail">(
+    "tabletop",
+  );
+  const spreadOriginPointRef = useRef<{ x: number; y: number } | null>(null);
   const [selectedSheetId, setSelectedSheetId] = useState<string | null>(
     initialSheetId,
+  );
+  const [editOnOpenSheetId, setEditOnOpenSheetId] = useState<string | null>(
+    null,
   );
   const [browseMode, setBrowseMode] = useState<"library" | "scanner">(
     initialMode,
@@ -2180,6 +2790,8 @@ export function PhysicalDossierOverlay({
   const [kindFilter, setKindFilter] = useState<SheetKind | "">("");
   const [libraryView, setLibraryView] = useState<"piles" | "spread">("piles");
   const [libraryPage, setLibraryPage] = useState(0);
+  const [pilesAnimSeq, setPilesAnimSeq] = useState(0);
+  const [spreadAnimSeq, setSpreadAnimSeq] = useState(0);
   const [createOpen, setCreateOpen] = useState(
     Boolean(initialCreateOpen && !initialSheetId),
   );
@@ -2271,6 +2883,370 @@ export function PhysicalDossierOverlay({
         : null,
     [cards, selectedSheetId],
   );
+
+  useLayoutEffect(() => {
+    if (
+      exiting ||
+      selectedSheet ||
+      browseMode !== "library" ||
+      libraryView !== "piles" ||
+      snapshot.loading ||
+      prefersReducedMotion()
+    ) {
+      return;
+    }
+    const container = pilesStageRef.current;
+    if (!container) return;
+    const zones = Array.from(
+      container.querySelectorAll<HTMLElement>(".phys-dossier-pile-zone"),
+    );
+    const pileCards = Array.from(
+      container.querySelectorAll<HTMLElement>(".phys-dossier-pile-card"),
+    );
+    const empties = Array.from(
+      container.querySelectorAll<HTMLElement>(".phys-dossier-pile-empty"),
+    );
+    const metas = Array.from(
+      container.querySelectorAll<HTMLElement>(".phys-dossier-pile-meta"),
+    );
+    if (!pileCards.length && !empties.length && !metas.length) return;
+
+    const isTabletopEntry =
+      !hasPlayedInitialEntryRef.current &&
+      pilesEntrySourceRef.current === "tabletop";
+    hasPlayedInitialEntryRef.current = true;
+    const entrySource = pilesEntrySourceRef.current;
+    pilesEntrySourceRef.current = "tab";
+
+    const baseDelay = isTabletopEntry ? 0.22 : 0.02;
+    const stageRect = container.getBoundingClientRect();
+    const slideDistance = isTabletopEntry
+      ? Math.max(460, Math.min(760, stageRect.width * 0.56))
+      : entrySource === "spread"
+        ? 72
+        : 48;
+
+    tweenEngine.killTweensOf(pileCards);
+    tweenEngine.killTweensOf(empties);
+    tweenEngine.killTweensOf(metas);
+
+    let soundTimer: number | null = null;
+    if (pileCards.length) {
+      container.classList.add("is-flying");
+      let remaining = pileCards.length;
+      if (isTabletopEntry) {
+        soundTimer = window.setTimeout(() => {
+          playSound("polaroid.shuffle", { volume: 0.18, pan: 0.26 });
+        }, Math.round(baseDelay * 1000));
+      } else {
+        playSound("polaroid.shuffle", { volume: 0.12, pan: 0.12 });
+      }
+
+      zones.forEach((zone, zoneIdx) => {
+        const zoneCards = Array.from(
+          zone.querySelectorAll<HTMLElement>(".phys-dossier-pile-card"),
+        );
+        zoneCards.forEach((card, cardIdx) => {
+          const poseX = Number(card.dataset.pileX ?? "0") || 0;
+          const poseY = Number(card.dataset.pileY ?? "0") || 0;
+          const poseRot = Number(card.dataset.pileRot ?? "0") || 0;
+          const depthRatio =
+            zoneCards.length > 1 ? cardIdx / (zoneCards.length - 1) : 1;
+          const delay =
+            baseDelay +
+            zoneIdx * (isTabletopEntry ? 0.058 : 0.03) +
+            cardIdx * (isTabletopEntry ? 0.032 : 0.02);
+          const startX = isTabletopEntry
+            ? poseX + slideDistance + zoneIdx * 36 + cardIdx * 18
+            : poseX + (cardIdx - (zoneCards.length - 1) * 0.5) * 26;
+          const startY = isTabletopEntry
+            ? poseY - 26 - depthRatio * 14
+            : poseY - 18;
+          const startRot = isTabletopEntry
+            ? poseRot + 11 + depthRatio * 5
+            : poseRot + (cardIdx % 2 === 0 ? -5 : 5);
+          tweenEngine.fromTo(
+            card,
+            {
+              x: startX,
+              y: startY,
+              scale: isTabletopEntry ? 1.05 : 1.03,
+              rotation: startRot,
+            },
+            {
+              x: poseX,
+              y: poseY,
+              scale: 1,
+              rotation: poseRot,
+              duration: isTabletopEntry ? 0.5 : 0.34,
+              delay,
+              ease: "power3.out",
+              clearProps: "transform",
+              onComplete: () => {
+                remaining -= 1;
+                if (remaining <= 0) {
+                  container.classList.remove("is-flying");
+                  scene?.tabletopLighting?.repaintCards?.();
+                }
+              },
+            },
+          );
+          tweenEngine.fromTo(
+            card,
+            { opacity: 0 },
+            {
+              opacity: 1,
+              duration: isTabletopEntry ? 0.11 : 0.1,
+              delay,
+              ease: "power1.out",
+              clearProps: "opacity",
+            },
+          );
+        });
+      });
+    }
+
+    if (empties.length) {
+      empties.forEach((emptyEl, idx) => {
+        const targetOpacity = Number.parseFloat(getComputedStyle(emptyEl).opacity) || 1;
+        tweenEngine.fromTo(
+          emptyEl,
+          { opacity: 0, y: 12, scale: 0.985 },
+          {
+            opacity: targetOpacity,
+            y: 0,
+            scale: 1,
+            duration: 0.32,
+            delay: baseDelay + 0.14 + idx * 0.045,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          },
+        );
+      });
+    }
+
+    if (metas.length) {
+      metas.forEach((metaEl, idx) => {
+        const targetOpacity = Number.parseFloat(getComputedStyle(metaEl).opacity) || 1;
+        tweenEngine.fromTo(
+          metaEl,
+          { opacity: 0, y: 10 },
+          {
+            opacity: targetOpacity,
+            y: 0,
+            duration: 0.3,
+            delay: baseDelay + 0.16 + idx * 0.045,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          },
+        );
+      });
+    }
+
+    return () => {
+      if (soundTimer !== null) window.clearTimeout(soundTimer);
+      tweenEngine.killTweensOf(pileCards);
+      tweenEngine.killTweensOf(empties);
+      tweenEngine.killTweensOf(metas);
+      container.classList.remove("is-flying");
+    };
+  }, [
+    exiting,
+    selectedSheet,
+    browseMode,
+    libraryView,
+    snapshot.loading,
+    pilesAnimSeq,
+  ]);
+
+  useLayoutEffect(() => {
+    if (
+      exiting ||
+      selectedSheet ||
+      browseMode !== "library" ||
+      libraryView !== "spread" ||
+      snapshot.loading ||
+      prefersReducedMotion()
+    ) {
+      return;
+    }
+    const grid = spreadGridRef.current;
+    if (!grid) return;
+    const items = Array.from(
+      grid.querySelectorAll<HTMLElement>(".phys-dossier-spread-item"),
+    );
+    if (!items.length) return;
+    const origin = spreadOriginPointRef.current;
+    spreadOriginPointRef.current = null;
+    tweenEngine.killTweensOf(items);
+    grid.classList.add("is-flying");
+    let remaining = items.length;
+    playSound("polaroid.shuffle", { volume: 0.14, pan: 0.08 });
+    items.forEach((item, idx) => {
+      const rect = item.getBoundingClientRect();
+      const centerX = rect.left + rect.width * 0.5;
+      const centerY = rect.top + rect.height * 0.5;
+      const deltaX = origin
+        ? Math.max(-520, Math.min(520, origin.x - centerX))
+        : 120 + idx * 18;
+      const deltaY = origin
+        ? Math.max(-340, Math.min(340, origin.y - centerY))
+        : -18;
+      tweenEngine.fromTo(
+        item,
+        {
+          x: deltaX,
+          y: deltaY,
+          scale: origin ? 0.78 : 0.96,
+          rotation: origin ? (idx % 2 === 0 ? -7 : 7) : 4,
+        },
+        {
+          x: 0,
+          y: 0,
+          scale: 1,
+          rotation: 0,
+          duration: 0.42,
+          delay: Math.min(idx, 8) * 0.032,
+          ease: "power3.out",
+          clearProps: "transform",
+          onComplete: () => {
+            remaining -= 1;
+            if (remaining <= 0) {
+              grid.classList.remove("is-flying");
+              scene?.tabletopLighting?.repaintCards?.();
+            }
+          },
+        },
+      );
+      tweenEngine.fromTo(
+        item,
+        { opacity: 0 },
+        {
+          opacity: 1,
+          duration: 0.11,
+          delay: Math.min(idx, 8) * 0.032,
+          ease: "power1.out",
+          clearProps: "opacity",
+        },
+      );
+    });
+    return () => {
+      tweenEngine.killTweensOf(items);
+      grid.classList.remove("is-flying");
+    };
+  }, [
+    exiting,
+    selectedSheet,
+    browseMode,
+    libraryView,
+    snapshot.loading,
+    spreadAnimSeq,
+  ]);
+
+  useLayoutEffect(() => {
+    if (!exiting || prefersReducedMotion()) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const pilesContainer = pilesStageRef.current;
+    const spreadGrid = spreadGridRef.current;
+
+    if (pilesContainer) {
+      const pileCards = Array.from(
+        pilesContainer.querySelectorAll<HTMLElement>(".phys-dossier-pile-card"),
+      );
+      const labels = Array.from(
+        pilesContainer.querySelectorAll<HTMLElement>(
+          ".phys-dossier-pile-meta, .phys-dossier-pile-empty",
+        ),
+      );
+      tweenEngine.killTweensOf(pileCards);
+      tweenEngine.killTweensOf(labels);
+      if (pileCards.length) {
+        pilesContainer.classList.add("is-flying");
+        playSound("polaroid.shuffle", { volume: 0.16, pan: 0.3 });
+        const stageWidth = pilesContainer.getBoundingClientRect().width || 1100;
+        const exitDist = Math.max(320, Math.min(520, stageWidth * 0.36));
+        pileCards.forEach((card, idx) => {
+          const poseX = Number(card.dataset.pileX ?? "0") || 0;
+          const poseY = Number(card.dataset.pileY ?? "0") || 0;
+          const poseRot = Number(card.dataset.pileRot ?? "0") || 0;
+          const reverseIdx = pileCards.length - 1 - idx;
+          const delay = Math.min(reverseIdx, 8) * 0.014;
+          tweenEngine.to(card, {
+            x: poseX + exitDist,
+            y: poseY - 20,
+            scale: 1.03,
+            rotation: poseRot + 11,
+            duration: 0.25,
+            delay,
+            ease: "power3.in",
+          });
+          tweenEngine.to(card, {
+            opacity: 0,
+            duration: 0.09,
+            delay: delay + 0.16,
+            ease: "power1.in",
+          });
+        });
+      }
+      if (labels.length) {
+        tweenEngine.to(labels, {
+          opacity: 0,
+          y: 6,
+          duration: 0.15,
+          ease: "power2.in",
+        });
+      }
+      return () => {
+        tweenEngine.killTweensOf(pileCards);
+        tweenEngine.killTweensOf(labels);
+      };
+    }
+
+    if (spreadGrid) {
+      const items = Array.from(
+        spreadGrid.querySelectorAll<HTMLElement>(".phys-dossier-spread-item"),
+      );
+      tweenEngine.killTweensOf(items);
+      if (items.length) {
+        spreadGrid.classList.add("is-flying");
+        playSound("polaroid.shuffle", { volume: 0.16, pan: 0.3 });
+        items.forEach((item, idx) => {
+          tweenEngine.to(item, {
+            x: 260,
+            y: -14,
+            rotation: 6,
+            duration: 0.23,
+            delay: Math.min(idx, 6) * 0.014,
+            ease: "power3.in",
+          });
+          tweenEngine.to(item, {
+            opacity: 0,
+            duration: 0.08,
+            delay: Math.min(idx, 6) * 0.014 + 0.15,
+            ease: "power1.in",
+          });
+        });
+      }
+      return () => {
+        tweenEngine.killTweensOf(items);
+      };
+    }
+
+    const body = stage.querySelector<HTMLElement>(".phys-dossier-overlay-body");
+    if (body) {
+      tweenEngine.killTweensOf(body);
+      tweenEngine.to(body, {
+        x: 36,
+        opacity: 0,
+        duration: 0.22,
+        ease: "power2.in",
+      });
+      return () => {
+        tweenEngine.killTweensOf(body);
+      };
+    }
+  }, [exiting]);
 
   const scanningInstance = useMemo(
     () =>
@@ -2377,6 +3353,7 @@ export function PhysicalDossierOverlay({
       setNewIssueStyles([]);
       setCreateOpen(false);
       store.selectSheet(created.id);
+      setEditOnOpenSheetId(created.id);
       setSelectedSheetId(created.id);
     } catch {
       setCreateNotice("创建档案失败，请稍后重试。");
@@ -2396,6 +3373,7 @@ export function PhysicalDossierOverlay({
       const created = await store.createSheet(preset.buildInput());
       setCreateOpen(false);
       store.selectSheet(created.id);
+      setEditOnOpenSheetId(null);
       setSelectedSheetId(created.id);
     } catch {
       setCreateNotice("导入预设档案失败，请稍后重试。");
@@ -2455,8 +3433,8 @@ export function PhysicalDossierOverlay({
     }
   }
 
-  const stageStyle: CSSProperties | undefined = indentRect
-    ? {
+  const stageStyle: CSSProperties = indentRect
+    ? ({
         left: `${indentRect.left}px`,
         top: `${indentRect.top}px`,
         width: `${indentRect.width}px`,
@@ -2464,8 +3442,9 @@ export function PhysicalDossierOverlay({
         right: "auto",
         bottom: "auto",
         borderRadius: `${indentRect.radius}px`,
-      }
-    : undefined;
+        ...trayTopBarCssVars(indentRect),
+      } as CSSProperties)
+    : trayTopBarCssVars(null);
 
   const scanningSerial = scanningInstance
     ? getIdCardIdentity(scanningInstance.projectedSheet).serial
@@ -2483,7 +3462,8 @@ export function PhysicalDossierOverlay({
 
   return (
     <div
-      className={`in-frame-stage phys-dossier-overlay-stage${exiting ? " exiting" : ""}`}
+      ref={stageRef}
+      className={`in-frame-stage phys-dossier-overlay-stage${indentRect ? " projected" : ""}${exiting ? " exiting" : ""}`}
       data-dossier-overlay="true"
       data-dossier-step={stepAttr}
       style={stageStyle}
@@ -2505,7 +3485,11 @@ export function PhysicalDossierOverlay({
             <button
               type="button"
               className="in-frame-back"
-              onClick={() => setSelectedSheetId(null)}
+              onClick={() => {
+                pilesEntrySourceRef.current = "detail";
+                setPilesAnimSeq((seq) => seq + 1);
+                setSelectedSheetId(null);
+              }}
             >
               ← 返回档案总库
             </button>
@@ -2535,7 +3519,13 @@ export function PhysicalDossierOverlay({
               role="tab"
               aria-selected={browseMode === "library"}
               className={`phys-dossier-mode-tab${browseMode === "library" ? " is-active" : ""}`}
-              onClick={() => setBrowseMode("library")}
+              onClick={() => {
+                if (browseMode !== "library") {
+                  pilesEntrySourceRef.current = "tab";
+                  setPilesAnimSeq((seq) => seq + 1);
+                }
+                setBrowseMode("library");
+              }}
             >
               档案总库
             </button>
@@ -2569,10 +3559,18 @@ export function PhysicalDossierOverlay({
             )}
           <button
             type="button"
-            className="in-frame-back"
+            className="in-frame-close"
+            aria-label="关闭档案"
             onClick={onClose}
           >
-            关闭
+            <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path
+                d="M2.2 2.2L9.8 9.8M9.8 2.2L2.2 9.8"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </div>
       </header>
@@ -2591,9 +3589,16 @@ export function PhysicalDossierOverlay({
                 demo={demo}
                 readOnly={readOnly}
                 onRoll={onRoll}
-                onBackToLibrary={() => setSelectedSheetId(null)}
+                onBackToLibrary={() => {
+                  setEditOnOpenSheetId(null);
+                  setSelectedSheetId(null);
+                }}
                 onInspectCard={onInspectCard}
-                onDeleted={() => setSelectedSheetId(null)}
+                onDeleted={() => {
+                  setEditOnOpenSheetId(null);
+                  setSelectedSheetId(null);
+                }}
+                initialEditing={editOnOpenSheetId === selectedSheet.id}
               />
             ) : browseMode === "library" ? (
               <div
@@ -2813,6 +3818,8 @@ export function PhysicalDossierOverlay({
                         type="button"
                         className="phys-dossier-back-pile-btn"
                         onClick={() => {
+                          pilesEntrySourceRef.current = "spread";
+                          setPilesAnimSeq((seq) => seq + 1);
                           setLibraryView("piles");
                           setQuery("");
                           setKindFilter("");
@@ -2828,6 +3835,8 @@ export function PhysicalDossierOverlay({
                         className="phys-dossier-back-pile-btn"
                         disabled={cards.length === 0}
                         onClick={() => {
+                          spreadOriginPointRef.current = null;
+                          setSpreadAnimSeq((seq) => seq + 1);
                           setSystemFilter("");
                           setLibraryPage(0);
                           setLibraryView("spread");
@@ -2904,6 +3913,7 @@ export function PhysicalDossierOverlay({
 
                 {!snapshot.loading && libraryView === "piles" && (
                   <div
+                    ref={pilesStageRef}
                     className="phys-dossier-piles-stage"
                     data-dossier-piles="true"
                   >
@@ -2925,8 +3935,19 @@ export function PhysicalDossierOverlay({
                               ? `翻开 ${sys.label} 档案堆（${list.length} 卷）`
                               : `${sys.label} 暂无卷宗`
                           }
-                          onClick={() => {
+                          onClick={(event) => {
                             if (list.length > 0) {
+                              const stackEl = event.currentTarget.querySelector<HTMLElement>(
+                                ".phys-dossier-pile-stack",
+                              );
+                              const rect = (
+                                stackEl ?? event.currentTarget
+                              ).getBoundingClientRect();
+                              spreadOriginPointRef.current = {
+                                x: rect.left + rect.width * 0.5,
+                                y: rect.top + rect.height * 0.5,
+                              };
+                              setSpreadAnimSeq((seq) => seq + 1);
                               setSystemFilter(sys.id);
                               setKindFilter("");
                               setQuery("");
@@ -2958,6 +3979,9 @@ export function PhysicalDossierOverlay({
                                     className="phys-dossier-pile-card"
                                     data-dossier-id={sheet.id}
                                     data-dossier-system={sys.id}
+                                    data-pile-x={pose.x}
+                                    data-pile-y={pose.y}
+                                    data-pile-rot={pose.rot}
                                     style={dossierPileStyle(pose, idx)}
                                   >
                                     <PhysicalDossierFolder
@@ -3004,7 +4028,10 @@ export function PhysicalDossierOverlay({
                       </div>
                     ) : (
                       <div className="phys-dossier-spread-stage">
-                        <div className="phys-dossier-spread-grid">
+                        <div
+                          ref={spreadGridRef}
+                          className="phys-dossier-spread-grid"
+                        >
                           {pagedDossiers.map((sheet, idx) => {
                             const card = getIdCardIdentity(sheet);
                             const system = resolveDossierSystem(sheet);
@@ -3027,6 +4054,7 @@ export function PhysicalDossierOverlay({
                                 <PhysicalDossierFolder
                                   sheet={sheet}
                                   tabSlot={idx}
+                                  interactive
                                 />
                               </button>
                             );

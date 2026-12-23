@@ -43,6 +43,14 @@ import {
   type PcCardStyleKey,
 } from "../domain/cardStyle";
 import {
+  GENERIC_CARD_BADGE_CAPTION_MAX_LENGTH,
+  GENERIC_CARD_BADGE_CODE_MAX_LENGTH,
+  GENERIC_CARD_DEFAULT_ISSUER,
+  GENERIC_CARD_ISSUER_MAX_LENGTH,
+  GENERIC_CARD_TITLE_MAX_LENGTH,
+  ID_CARD_KINDS,
+} from "../domain/idCard";
+import {
   projectIssuedCardSheet,
   resolveDossierSystem,
   revokeCardFromCoreData,
@@ -105,7 +113,7 @@ export function PhysicalSheetDetailPanel({
   sheet,
   effectiveRole,
   userId,
-  members,
+  members: _members,
   demo,
   readOnly,
   onRoll,
@@ -173,6 +181,18 @@ export function PhysicalSheetDetailPanel({
   const [draftSubtitle, setDraftSubtitle] = useState(initialFields.subtitle);
   const [draftThreatTag, setDraftThreatTag] = useState(initialFields.threatTag);
   const [draftIntro, setDraftIntro] = useState(initialFields.intro);
+  const [draftCardTitle, setDraftCardTitle] = useState(
+    initialFields.cardTitle ?? "",
+  );
+  const [draftCardIssuer, setDraftCardIssuer] = useState(
+    initialFields.cardIssuer ?? "",
+  );
+  const [draftCardBadgeCode, setDraftCardBadgeCode] = useState(
+    initialFields.cardBadgeCode ?? "",
+  );
+  const [draftCardBadgeCaption, setDraftCardBadgeCaption] = useState(
+    initialFields.cardBadgeCaption ?? "",
+  );
   const [draftCain, setDraftCain] = useState<CainIdCardDraft>(() =>
     extractSavedCainIdCard(projectedBaseSheet),
   );
@@ -189,6 +209,10 @@ export function PhysicalSheetDetailPanel({
     setDraftSubtitle(fields.subtitle);
     setDraftThreatTag(fields.threatTag);
     setDraftIntro(fields.intro);
+    setDraftCardTitle(fields.cardTitle ?? "");
+    setDraftCardIssuer(fields.cardIssuer ?? "");
+    setDraftCardBadgeCode(fields.cardBadgeCode ?? "");
+    setDraftCardBadgeCaption(fields.cardBadgeCaption ?? "");
     setDraftCain(extractSavedCainIdCard(projectedBaseSheet));
     setDraftCoc(extractSavedCocIdCard(projectedBaseSheet));
     setDraftDnd(extractSavedDndIdCard(projectedBaseSheet));
@@ -236,6 +260,10 @@ export function PhysicalSheetDetailPanel({
       subtitle: draftSubtitle,
       threatTag: draftThreatTag,
       intro: draftIntro,
+      cardTitle: draftCardTitle,
+      cardIssuer: draftCardIssuer,
+      cardBadgeCode: draftCardBadgeCode,
+      cardBadgeCaption: draftCardBadgeCaption,
       ...(sheet.kind === "pc"
         ? {
             cainIdCard: draftCain,
@@ -249,6 +277,10 @@ export function PhysicalSheetDetailPanel({
       draftSubtitle,
       draftThreatTag,
       draftIntro,
+      draftCardTitle,
+      draftCardIssuer,
+      draftCardBadgeCode,
+      draftCardBadgeCaption,
       sheet.kind,
       draftCain,
       draftCoc,
@@ -275,6 +307,7 @@ export function PhysicalSheetDetailPanel({
 
   const primaryNameLabel =
     sheet.kind === "pc" || sheet.kind === "npc" ? "姓名" : "名称";
+  const defaultKindMeta = ID_CARD_KINDS[sheet.kind];
   const subtitlePlaceholder =
     sheet.kind === "crew"
       ? "例如：调查小队"
@@ -331,6 +364,10 @@ export function PhysicalSheetDetailPanel({
         dossierSystem,
         intro: draftIntro,
         subtitle: draftSubtitle.trim(),
+        cardTitle: draftCardTitle.trim(),
+        cardIssuer: draftCardIssuer.trim(),
+        cardBadgeCode: draftCardBadgeCode.trim(),
+        cardBadgeCaption: draftCardBadgeCaption.trim(),
         ...(sheet.kind === "danger" || draftThreatTag.trim()
           ? { threatTag: draftThreatTag.trim() }
           : {}),
@@ -430,11 +467,6 @@ export function PhysicalSheetDetailPanel({
     } finally {
       setUploadingPortrait(false);
     }
-  }
-
-  async function handleDelete() {
-    await store.deleteSheet(sheet.id);
-    onDeleted();
   }
 
   async function handleDownloadCard() {
@@ -736,6 +768,71 @@ export function PhysicalSheetDetailPanel({
                     }}
                   />
                 </label>
+              )}
+
+              {activeCardStyle === "generic" && (
+                <>
+                  <div className="phys-card-edit-grid-2">
+                    <label className="sheet-field phys-ruled-field">
+                      <span>证件抬头（留空恢复默认）</span>
+                      <input
+                        type="text"
+                        aria-label="证件抬头"
+                        value={draftCardTitle}
+                        maxLength={GENERIC_CARD_TITLE_MAX_LENGTH}
+                        placeholder={`默认：${defaultKindMeta.title}`}
+                        onChange={(event) => {
+                          setDraftCardTitle(event.target.value);
+                          setJustSavedCore(false);
+                        }}
+                      />
+                    </label>
+                    <label className="sheet-field phys-ruled-field">
+                      <span>签发机构</span>
+                      <input
+                        type="text"
+                        aria-label="签发机构"
+                        value={draftCardIssuer}
+                        maxLength={GENERIC_CARD_ISSUER_MAX_LENGTH}
+                        placeholder={`默认：${GENERIC_CARD_DEFAULT_ISSUER}`}
+                        onChange={(event) => {
+                          setDraftCardIssuer(event.target.value);
+                          setJustSavedCore(false);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="phys-card-edit-grid-2">
+                    <label className="sheet-field phys-ruled-field">
+                      <span>钢印代号</span>
+                      <input
+                        type="text"
+                        aria-label="钢印代号"
+                        value={draftCardBadgeCode}
+                        maxLength={GENERIC_CARD_BADGE_CODE_MAX_LENGTH}
+                        placeholder={`默认：${defaultKindMeta.code}`}
+                        onChange={(event) => {
+                          setDraftCardBadgeCode(event.target.value);
+                          setJustSavedCore(false);
+                        }}
+                      />
+                    </label>
+                    <label className="sheet-field phys-ruled-field">
+                      <span>钢印注脚</span>
+                      <input
+                        type="text"
+                        aria-label="钢印注脚"
+                        value={draftCardBadgeCaption}
+                        maxLength={GENERIC_CARD_BADGE_CAPTION_MAX_LENGTH}
+                        placeholder={`默认：${defaultKindMeta.label}档案`}
+                        onChange={(event) => {
+                          setDraftCardBadgeCaption(event.target.value);
+                          setJustSavedCore(false);
+                        }}
+                      />
+                    </label>
+                  </div>
+                </>
               )}
 
               {activeCardStyle !== "cain-obsidian" && (
@@ -1184,69 +1281,18 @@ export function PhysicalSheetDetailPanel({
                   </div>
                 )}
 
-              {effectiveRole === "gm" && !readOnly && (
-                <div className="phys-desk-controls">
-                  <section className="sheet-gm-controls phys-gm-desk-controls">
-                    {(sheet.kind === "npc" || sheet.kind === "danger") && (
-                      <div className="sheet-gm-row phys-desk-row">
-                        <button
-                          type="button"
-                          className="sheet-secondary-btn phys-desk-btn"
-                          onClick={() =>
-                            void store.revealSheet(
-                              sheet.id,
-                              sheet.visibility === "gm_only"
-                                ? "revealed"
-                                : "gm_only",
-                            )
-                          }
-                        >
-                          {sheet.visibility === "gm_only"
-                            ? "公开给全队"
-                            : "收回为 GM 机密"}
-                        </button>
-                        <button
-                          type="button"
-                          className="sheet-danger-btn phys-desk-btn phys-desk-btn--danger"
-                          onClick={() => void handleDelete()}
-                        >
-                          删除证件
-                        </button>
-                      </div>
-                    )}
-                    {sheet.kind === "pc" && (
-                      <div className="sheet-gm-row phys-desk-row phys-desk-row--owner">
-                        <label className="sheet-owner-select phys-desk-select">
-                          <span>归属玩家</span>
-                          <select
-                            value={sheet.ownerUserId ?? ""}
-                            onChange={(event) =>
-                              void store.assignOwner(
-                                sheet.id,
-                                event.target.value || null,
-                              )
-                            }
-                          >
-                            <option value="">未分配</option>
-                            {members.map((member) => (
-                              <option key={member.userId} value={member.userId}>
-                                {member.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        {!sheet.ownerUserId && (
-                          <button
-                            type="button"
-                            className="sheet-danger-btn phys-desk-btn phys-desk-btn--danger"
-                            onClick={() => void handleDelete()}
-                          >
-                            删除证件
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </section>
+              {onOpenDossier && (
+                <div className="phys-card-dossier-link-row">
+                  <span>
+                    证件类型、归属玩家、可见范围与档案删除均由所属档案统一管理
+                  </span>
+                  <button
+                    type="button"
+                    className="phys-stage-drawer-toggle"
+                    onClick={() => onOpenDossier(sheet.id)}
+                  >
+                    前往原档案 →
+                  </button>
                 </div>
               )}
             </div>

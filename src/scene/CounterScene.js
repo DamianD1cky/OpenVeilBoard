@@ -37,7 +37,7 @@ import { NoteField } from "./NoteField.js";
 import { PinBatch } from "./PinBatch.js";
 import { RopeLinkLayer } from "./RopeLinkLayer.js";
 import { SurfaceClock3D } from "./SurfaceClock3D.js";
-import { SurfaceMenu3D } from "./SurfaceMenu3D.js";
+import { SurfaceMenu3D, computeSurfaceMenuLayout } from "./SurfaceMenu3D.js";
 import { SurfaceEventClock3D } from "./SurfaceEventClock3D.js";
 import { ClockAtmosphere3D } from "./ClockAtmosphere3D.js";
 import { TableDiceLayer } from "./TableDiceLayer.js";
@@ -453,9 +453,58 @@ export class CounterScene {
     const well = zone
       ? projectRect(zone.x, zone.z, zone.width, zone.height)
       : null;
+    const projectPoint = (x, y, z) => {
+      const p = new Vector3(x, y, z).project(this.layoutCam);
+      return {
+        x: ((p.x + 1) * viewW) / 2,
+        y: ((1 - p.y) * viewH) / 2,
+      };
+    };
+    const menuLayout = computeSurfaceMenuLayout(layout, viewW);
+    const menuY = floorY + 0.002;
+    const leftPt = projectPoint(menuLayout.leftTextX, menuY, menuLayout.rowZ);
+    const rightPt = projectPoint(menuLayout.rightTextX, menuY, menuLayout.rowZ);
+    const glyphTopPt = projectPoint(
+      0,
+      menuY,
+      menuLayout.rowZ - menuLayout.fontWorldH * 0.5,
+    );
+    const glyphBottomPt = projectPoint(
+      0,
+      menuY,
+      menuLayout.rowZ + menuLayout.fontWorldH * 0.5,
+    );
+    const glyphLeftPt = projectPoint(
+      -menuLayout.fontWorldH * 0.5,
+      menuY,
+      menuLayout.rowZ,
+    );
+    const glyphRightPt = projectPoint(
+      menuLayout.fontWorldH * 0.5,
+      menuY,
+      menuLayout.rowZ,
+    );
+    const projectedEmPx = Math.max(
+      glyphBottomPt.y - glyphTopPt.y,
+      glyphRightPt.x - glyphLeftPt.x,
+    );
+    const topBarFontSize = Math.max(
+      12,
+      Math.min(
+        18,
+        Math.round(projectedEmPx * 10) / 10,
+      ),
+    );
+    const topBarHeight = Math.max(28, Math.round(topBarFontSize * 1.85));
+    const topBarCenterY = (glyphTopPt.y + glyphBottomPt.y) * 0.5;
+    const topBarLeft = Math.round(leftPt.x);
+    const topBarRight = Math.round(rightPt.x);
+    const topBarTop = Math.round(topBarCenterY - topBarHeight * 0.5);
+    const rectLeft = Math.round(rect.left);
+    const rectTop = Math.round(rect.top);
     return {
-      left: Math.round(rect.left),
-      top: Math.round(rect.top),
+      left: rectLeft,
+      top: rectTop,
       width: Math.round(rect.width),
       height: Math.round(rect.height),
       radius: radiusPx,
@@ -467,6 +516,17 @@ export class CounterScene {
             height: Math.round(well.height),
           }
         : null,
+      topBar: {
+        left: topBarLeft,
+        right: topBarRight,
+        width: Math.max(220, topBarRight - topBarLeft),
+        top: topBarTop,
+        centerY: Math.round(topBarCenterY),
+        height: topBarHeight,
+        fontSize: topBarFontSize,
+        insetX: Math.max(12, topBarLeft - rectLeft),
+        insetTop: Math.max(8, topBarTop - rectTop),
+      },
     };
   }
   emitIndentRect() {

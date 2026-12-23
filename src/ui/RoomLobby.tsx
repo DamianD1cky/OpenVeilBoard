@@ -17,7 +17,7 @@ import type {
 } from "../features/access/domain/types";
 import { getAccessErrorMessage } from "../features/access/domain/account";
 import type { RoomSurfaceMode } from "../domain/types";
-import type { IndentRect } from "./PaperDialog";
+import { trayTopBarCssVars, type IndentRect } from "./PaperDialog";
 
 export function RoomLobby({
   session,
@@ -114,15 +114,16 @@ export function RoomLobby({
     }
   }
 
-  const stageStyle: CSSProperties | undefined = indentRect
-    ? {
+  const stageStyle: CSSProperties = indentRect
+    ? ({
         left: `${indentRect.left}px`,
         top: `${indentRect.top}px`,
         width: `${indentRect.width}px`,
         height: `${indentRect.height}px`,
         borderRadius: `${indentRect.radius}px`,
-      }
-    : undefined;
+        ...trayTopBarCssVars(indentRect),
+      } as CSSProperties)
+    : trayTopBarCssVars(null);
 
   return (
     <section

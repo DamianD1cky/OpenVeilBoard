@@ -32,7 +32,7 @@ export function TabletopCardLightLayer({
       const onResize = () => paint();
       window.addEventListener("resize", onResize, { passive: true });
       const scrollHost = layerRef.current?.closest(
-        ".phys-id-scroll, .phys-sheet-detail",
+        ".phys-id-scroll, .phys-sheet-detail, .phys-dossier-overlay-body",
       );
       scrollHost?.addEventListener("scroll", paint, { passive: true });
       let resizeObserver: ResizeObserver | null = null;

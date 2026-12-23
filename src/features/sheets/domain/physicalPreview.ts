@@ -26,6 +26,10 @@ export interface CoreDraftFields {
   subtitle: string;
   threatTag: string;
   intro: string;
+  cardTitle?: string;
+  cardIssuer?: string;
+  cardBadgeCode?: string;
+  cardBadgeCaption?: string;
   cainIdCard?: CainIdCardDraft;
   cocIdCard?: CocIdCardDraft;
   dndIdCard?: DndIdCardDraft;
@@ -49,6 +53,10 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
       subtitle: readString(secretCore.subtitle),
       threatTag: readString(secretCore.threatTag),
       intro: readString(secretCore.intro),
+      cardTitle: readString(secretCore.cardTitle),
+      cardIssuer: readString(secretCore.cardIssuer),
+      cardBadgeCode: readString(secretCore.cardBadgeCode),
+      cardBadgeCaption: readString(secretCore.cardBadgeCaption),
       ...(cainIdCard ? { cainIdCard } : {}),
       ...(cocIdCard ? { cocIdCard } : {}),
       ...(dndIdCard ? { dndIdCard } : {}),
@@ -59,6 +67,10 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
     subtitle: readString(sheet.coreData.subtitle),
     threatTag: readString(sheet.coreData.threatTag),
     intro: readString(sheet.coreData.intro),
+    cardTitle: readString(sheet.coreData.cardTitle),
+    cardIssuer: readString(sheet.coreData.cardIssuer),
+    cardBadgeCode: readString(sheet.coreData.cardBadgeCode),
+    cardBadgeCaption: readString(sheet.coreData.cardBadgeCaption),
     ...(cainIdCard ? { cainIdCard } : {}),
     ...(cocIdCard ? { cocIdCard } : {}),
     ...(dndIdCard ? { dndIdCard } : {}),
@@ -78,6 +90,30 @@ export function hasCoreDraftChanges(
       saved.threatTag.trim() ||
       draft.threatTag.trim()) &&
     draft.threatTag.trim() !== saved.threatTag.trim()
+  ) {
+    return true;
+  }
+  if (
+    draft.cardTitle !== undefined &&
+    draft.cardTitle.trim() !== (saved.cardTitle ?? "").trim()
+  ) {
+    return true;
+  }
+  if (
+    draft.cardIssuer !== undefined &&
+    draft.cardIssuer.trim() !== (saved.cardIssuer ?? "").trim()
+  ) {
+    return true;
+  }
+  if (
+    draft.cardBadgeCode !== undefined &&
+    draft.cardBadgeCode.trim() !== (saved.cardBadgeCode ?? "").trim()
+  ) {
+    return true;
+  }
+  if (
+    draft.cardBadgeCaption !== undefined &&
+    draft.cardBadgeCaption.trim() !== (saved.cardBadgeCaption ?? "").trim()
   ) {
     return true;
   }
@@ -109,6 +145,19 @@ export function buildPhysicalPreviewSheet(
   const trimmedName = draft.name.trim();
   const trimmedSubtitle = draft.subtitle.trim();
   const trimmedThreatTag = draft.threatTag.trim();
+  const genericFacePatch: Record<string, string> = {};
+  if (draft.cardTitle !== undefined) {
+    genericFacePatch.cardTitle = draft.cardTitle.trim();
+  }
+  if (draft.cardIssuer !== undefined) {
+    genericFacePatch.cardIssuer = draft.cardIssuer.trim();
+  }
+  if (draft.cardBadgeCode !== undefined) {
+    genericFacePatch.cardBadgeCode = draft.cardBadgeCode.trim();
+  }
+  if (draft.cardBadgeCaption !== undefined) {
+    genericFacePatch.cardBadgeCaption = draft.cardBadgeCaption.trim();
+  }
 
   if (sheet.visibility === "gm_only") {
     const prevSecretCore = sheet.secretOverlay?.secretCore ?? {};
@@ -119,6 +168,7 @@ export function buildPhysicalPreviewSheet(
         name: trimmedName || fallbackName,
         subtitle: trimmedSubtitle,
         intro: draft.intro,
+        ...genericFacePatch,
       },
       sheet.kind,
       draft.cainIdCard,
@@ -157,6 +207,7 @@ export function buildPhysicalPreviewSheet(
       ...sheet.coreData,
       subtitle: trimmedSubtitle,
       intro: draft.intro,
+      ...genericFacePatch,
     },
     sheet.kind,
     draft.cainIdCard,

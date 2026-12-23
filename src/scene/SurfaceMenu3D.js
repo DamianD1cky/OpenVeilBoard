@@ -16,6 +16,29 @@ const LEFT_WIDTH = 1.25;
 const RIGHT_WIDTH = 1.45;
 const CANVAS_H = 128;
 const TOP_BAR_FONT_RATIO = 0.64;
+const TOP_BAR_PAD_PX = 12;
+
+export function computeSurfaceMenuLayout(layout, viewWidth = 1280) {
+  const narrow = (viewWidth ?? 1280) < 920;
+  const scale = Math.min(
+    narrow ? 0.85 : 1,
+    layout.indentWidth / (narrow ? 2.5 : 2.3),
+  );
+  const marginX = Math.max(0.08, Math.min(0.14, layout.indentWidth * 0.032));
+  const rowZ = -layout.indentHeight / 2 + (narrow ? 0.17 : 0.19);
+  const padWorldX = (TOP_BAR_PAD_PX / CANVAS_H) * STAMP_HEIGHT * scale;
+  const fontWorldH = STAMP_HEIGHT * scale * TOP_BAR_FONT_RATIO;
+  return {
+    narrow,
+    scale,
+    marginX,
+    rowZ,
+    padWorldX,
+    fontWorldH,
+    leftTextX: -layout.indentWidth / 2 + marginX + padWorldX,
+    rightTextX: layout.indentWidth / 2 - marginX - padWorldX,
+  };
+}
 
 function createWearStampMesh(width, height) {
   const canvas = document.createElement("canvas");
@@ -160,7 +183,7 @@ export class SurfaceMenu3D {
       return true;
     }
 
-    const padL = 12;
+    const padL = TOP_BAR_PAD_PX;
     const maxW = width - padL * 2;
     let size = Math.round(height * TOP_BAR_FONT_RATIO);
     ctx.font = `500 ${size}px ${FONT_WENKAI}`;
@@ -212,7 +235,7 @@ export class SurfaceMenu3D {
       return true;
     }
 
-    const padR = 12;
+    const padR = TOP_BAR_PAD_PX;
     const availW = width - padR * 2;
     let size = Math.round(height * TOP_BAR_FONT_RATIO);
     let gap = Math.round(height * 0.62);
@@ -269,13 +292,10 @@ export class SurfaceMenu3D {
   frame() {
     const { layout, floorY } = this.ctx.counter.get();
     if (!layout) return;
-    const narrow = (this.ctx.app.size?.width ?? 1280) < 920;
-    const scale = Math.min(
-      narrow ? 0.85 : 1,
-      layout.indentWidth / (narrow ? 2.5 : 2.3),
+    const { scale, marginX, rowZ } = computeSurfaceMenuLayout(
+      layout,
+      this.ctx.app.size?.width ?? 1280,
     );
-    const marginX = Math.max(0.08, Math.min(0.14, layout.indentWidth * 0.032));
-    const rowZ = -layout.indentHeight / 2 + (narrow ? 0.17 : 0.19);
     const leftW = LEFT_WIDTH * scale;
     const rightW = RIGHT_WIDTH * scale;
 

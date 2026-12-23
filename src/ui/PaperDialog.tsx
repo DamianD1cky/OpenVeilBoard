@@ -12,6 +12,17 @@ import {
   useDismissStackEntry,
   useHasDismissStackProvider,
 } from "./dismissStack";
+export interface TrayTopBarMetrics {
+  left: number;
+  right: number;
+  width: number;
+  top: number;
+  centerY: number;
+  height: number;
+  fontSize: number;
+  insetX: number;
+  insetTop: number;
+}
 export interface IndentRect {
   left: number;
   top: number;
@@ -24,6 +35,45 @@ export interface IndentRect {
     width: number;
     height: number;
   } | null;
+  topBar?: TrayTopBarMetrics | null;
+}
+export const DEFAULT_TRAY_TOPBAR_FONT_SIZE = 15;
+export const DEFAULT_TRAY_TOPBAR_HEIGHT = 28;
+export const DEFAULT_TRAY_TOPBAR_INSET_X = 28;
+export const DEFAULT_TRAY_TOPBAR_INSET_TOP = 22;
+export function resolveTrayTopBar(
+  indentRect: IndentRect | null | undefined,
+): TrayTopBarMetrics | null {
+  if (!indentRect) return null;
+  if (indentRect.topBar) return indentRect.topBar;
+  const insetX = DEFAULT_TRAY_TOPBAR_INSET_X;
+  const insetTop = DEFAULT_TRAY_TOPBAR_INSET_TOP;
+  const height = DEFAULT_TRAY_TOPBAR_HEIGHT;
+  const left = indentRect.left + insetX;
+  const width = Math.max(220, indentRect.width - insetX * 2);
+  const top = indentRect.top + insetTop;
+  return {
+    left,
+    right: left + width,
+    width,
+    top,
+    centerY: Math.round(top + height / 2),
+    height,
+    fontSize: DEFAULT_TRAY_TOPBAR_FONT_SIZE,
+    insetX,
+    insetTop,
+  };
+}
+export function trayTopBarCssVars(
+  indentRect: IndentRect | null | undefined,
+): CSSProperties {
+  const topBar = resolveTrayTopBar(indentRect);
+  return {
+    "--phys-topbar-inset-top": `${topBar?.insetTop ?? DEFAULT_TRAY_TOPBAR_INSET_TOP}px`,
+    "--phys-topbar-inset-x": `${topBar?.insetX ?? DEFAULT_TRAY_TOPBAR_INSET_X}px`,
+    "--phys-topbar-height": `${topBar?.height ?? DEFAULT_TRAY_TOPBAR_HEIGHT}px`,
+    "--phys-topbar-font-size": `${topBar?.fontSize ?? DEFAULT_TRAY_TOPBAR_FONT_SIZE}px`,
+  } as CSSProperties;
 }
 export function PaperDialog({
   title,
@@ -110,6 +160,7 @@ export function PaperDialog({
     };
   }, [page, requestClose, hasDismissStack]);
   if (page) {
+    const topBar = resolveTrayTopBar(indentRect);
     const stageStyle: CSSProperties = indentRect
       ? ({
           left: `${indentRect.left}px`,
@@ -117,12 +168,14 @@ export function PaperDialog({
           width: `${indentRect.width}px`,
           height: `${indentRect.height}px`,
           borderRadius: `${indentRect.radius}px`,
-          "--frame-safe-top": `${Math.max(20, 56 - indentRect.top)}px`,
+          "--frame-safe-top": `${topBar?.insetTop ?? DEFAULT_TRAY_TOPBAR_INSET_TOP}px`,
+          ...trayTopBarCssVars(indentRect),
           "--well-h": `${indentRect.well ? indentRect.well.height + 24 : 88}px`,
           "--well-w": `${indentRect.well ? indentRect.well.width + 24 : 180}px`,
         } as CSSProperties)
       : ({
-          "--frame-safe-top": "24px",
+          "--frame-safe-top": `${DEFAULT_TRAY_TOPBAR_INSET_TOP}px`,
+          ...trayTopBarCssVars(null),
           "--well-h": "110px",
           "--well-w": "180px",
         } as CSSProperties);
@@ -152,7 +205,14 @@ export function PaperDialog({
             aria-label="关闭"
             onClick={requestClose}
           >
-            X
+            <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path
+                d="M2.2 2.2L9.8 9.8M9.8 2.2L2.2 9.8"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </div>
         <div className="in-frame-scroll">{children}</div>

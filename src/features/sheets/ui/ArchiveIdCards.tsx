@@ -35,13 +35,13 @@ export function ArchiveIdCards({
   const filtered = useMemo(
     () =>
       sheets.filter((sheet) => {
-        if (kind && sheet.kind !== kind) return false;
+        if (terminal && kind && sheet.kind !== kind) return false;
         const card = getIdCardIdentity(sheet);
         return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag}`
           .toLowerCase()
           .includes(query.trim().toLowerCase());
       }),
-    [sheets, query, kind],
+    [sheets, query, kind, terminal],
   );
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
@@ -206,21 +206,6 @@ export function ArchiveIdCards({
             }}
           />
         </label>
-        <select
-          aria-label="证件类型"
-          value={kind}
-          onChange={(event) => {
-            setKind(event.target.value as SheetKind | "");
-            setPage(0);
-          }}
-        >
-          <option value="">全部证件</option>
-          {Object.entries(ID_CARD_KINDS).map(([value, info]) => (
-            <option key={value} value={value}>
-              {info.label}
-            </option>
-          ))}
-        </select>
       </div>
       <div className="archive-id-scroll">
         {loading && <p role="status">正在读取证件档案…</p>}
@@ -232,7 +217,7 @@ export function ArchiveIdCards({
             </strong>
             <p>
               {sheets.length
-                ? "试试其他姓名或证件类型。"
+                ? "试试其他姓名、编号或身份关键词。"
                 : "GM 点击右上角「+ 新建」创建角色卡或档案后，证件会自动收录。"}
             </p>
           </div>
