@@ -1,4 +1,11 @@
 import type { SheetCoreData, SheetEnvelope } from "./types.ts";
+import {
+  areCocDossiersEqual,
+  cloneCocDossier,
+  DEFAULT_COC_DOSSIER,
+  normalizeCocDossier,
+  type CocDossierData,
+} from "./cocDossier.ts";
 
 export type CocCardEra = "1920s" | "modern";
 
@@ -55,6 +62,7 @@ export interface CocIdCardDraft {
   mpCurrent: number;
   sanCurrent: number;
   stamps: CocStamps;
+  dossier?: CocDossierData;
 }
 
 export interface CocDerivedStats {
@@ -86,6 +94,7 @@ export interface ResolvedCocIdCard {
   luck: number;
   stamps: CocStamps;
   derived: CocDerivedStats;
+  dossier: CocDossierData;
 }
 
 export interface CocPresetTemplate {
@@ -190,6 +199,7 @@ export const DEFAULT_COC_ID_CARD: CocIdCardDraft = {
   mpCurrent: 13,
   sanCurrent: 65,
   stamps: { ...DEFAULT_COC_STAMPS },
+  dossier: cloneCocDossier(DEFAULT_COC_DOSSIER),
 };
 
 export const COC_PRESETS: readonly CocPresetTemplate[] = [
@@ -210,6 +220,61 @@ export const COC_PRESETS: readonly CocPresetTemplate[] = [
       mpCurrent: 13,
       sanCurrent: 59,
       stamps: { ...DEFAULT_COC_STAMPS },
+      dossier: {
+        birthplace: "波士顿 · BOSTON, MA",
+        creditRating: 45,
+        assetsNotes: "阿卡姆大学路公寓租约、藏书室与田野勘察仪器。",
+        skills: [
+          { id: "archaeology", name: "考古学", base: 1, value: 75, checked: false },
+          { id: "history", name: "历史", base: 5, value: 70, checked: false },
+          { id: "library_use", name: "图书馆使用", base: 20, value: 70, checked: false },
+          { id: "spot_hidden", name: "侦查", base: 25, value: 60, checked: false },
+          { id: "appraise", name: "估价", base: 5, value: 55, checked: false },
+          { id: "occult", name: "神秘学", base: 5, value: 45, checked: false },
+          { id: "language_latin", name: "语言（拉丁语）", base: 1, value: 50, checked: false },
+          { id: "navigate", name: "导航", base: 10, value: 40, checked: false },
+          { id: "firearms_handgun", name: "射击（手枪）", base: 20, value: 40, checked: false },
+        ],
+        weapons: [
+          {
+            id: "brawl",
+            name: "徒手格斗（斗殴）",
+            skillName: "格斗（斗殴）",
+            skillValue: 25,
+            damage: "1D3+DB",
+            range: "接触",
+            attacks: "1",
+            ammo: "—",
+            malfunction: "—",
+          },
+          {
+            id: "revolver38",
+            name: ".38 左轮手枪",
+            skillName: "射击（手枪）",
+            skillValue: 40,
+            damage: "1D10",
+            range: "15码",
+            attacks: "1（3）",
+            ammo: "6",
+            malfunction: "100",
+          },
+        ],
+        background: {
+          personalDescription: "常穿粗花呢外套，袖口沾有粉笔与泥尘，戴金丝圆框眼镜。",
+          ideology: "坚信每一段被刻意抹去的历史背后都藏着可被实证的真相。",
+          significantPeople: "阿米蒂奇博士（密斯卡托尼克大学图书馆馆长，亦师亦友）。",
+          meaningfulLocations: "密斯卡托尼克大学奥恩图书馆善本室。",
+          treasuredPossessions: "在埃及帝王谷外围出土的青铜罗盘，指针偶尔会自行偏转。",
+          traits: "遇事沉着，习惯随手用速写本拓印铭文。",
+          keyConnection: "meaningfulLocations",
+        },
+        injuriesScars: "左手虎口有一道旧石片划伤。",
+        phobiasManias: "",
+        mythosTomesSpells: "曾翻阅《无名祭祀书》拉丁文残页摘录。",
+        encounters: "在开罗古董黑市目睹过石棺内非人的低语。",
+        gear: "手摇胶片相机、地质锤、放大镜、炭笔拓片纸、手电筒、随身笔记。",
+        fellowInvestigators: "",
+      },
     },
   },
   {
@@ -235,6 +300,62 @@ export const COC_PRESETS: readonly CocPresetTemplate[] = [
         unconscious: false,
         dying: false,
       },
+      dossier: {
+        birthplace: "芝加哥 · CHICAGO, IL",
+        creditRating: 22,
+        assetsNotes: "曼哈顿下城一间双窗侦探事务所与二手福特轿车。",
+        skills: [
+          { id: "spot_hidden", name: "侦查", base: 25, value: 75, checked: true },
+          { id: "firearms_handgun", name: "射击（手枪）", base: 20, value: 70, checked: false },
+          { id: "fighting_brawl", name: "格斗（斗殴）", base: 25, value: 65, checked: false },
+          { id: "psychology", name: "心理学", base: 10, value: 65, checked: false },
+          { id: "intimidate", name: "恐吓", base: 15, value: 60, checked: false },
+          { id: "locksmith", name: "锁匠", base: 1, value: 55, checked: false },
+          { id: "stealth", name: "潜行", base: 20, value: 55, checked: false },
+          { id: "listen", name: "聆听", base: 20, value: 55, checked: false },
+          { id: "law", name: "法律", base: 5, value: 40, checked: false },
+          { id: "drive_auto", name: "汽车驾驶", base: 20, value: 50, checked: false },
+        ],
+        weapons: [
+          {
+            id: "revolver38",
+            name: ".38 左轮手枪（警用短管）",
+            skillName: "射击（手枪）",
+            skillValue: 70,
+            damage: "1D10",
+            range: "15码",
+            attacks: "1（3）",
+            ammo: "6",
+            malfunction: "100",
+          },
+          {
+            id: "brawl",
+            name: "徒手格斗（斗殴）",
+            skillName: "格斗（斗殴）",
+            skillValue: 65,
+            damage: "1D3+DB",
+            range: "接触",
+            attacks: "1",
+            ammo: "—",
+            malfunction: "—",
+          },
+        ],
+        background: {
+          personalDescription: "宽檐呢帽压得很低，风衣领口带着雨夜烟草味，右眉角有缝合疤。",
+          ideology: "城市烂透了，但只要收了委托人的定金，就必须查到底。",
+          significantPeople: "前警局搭档老汤姆——三年前在码头失踪案里为掩护自己受了重伤。",
+          meaningfulLocations: "布鲁克林码头 14 号旧仓库。",
+          treasuredPossessions: "一枚停摆在凌晨 2:17 的银质怀表。",
+          traits: "嘴硬心软，习惯在口袋里备两根备用火柴。",
+          keyConnection: "significantPeople",
+        },
+        injuriesScars: "左肩近日遭重击致重伤（绷带包扎中）；肋部旧枪伤。",
+        phobiasManias: "短期发作：对深水声与湿冷雾气高度警觉。",
+        mythosTomesSpells: "从失踪船长遗物中扣下的一本盐渍航海日志。",
+        encounters: "码头雾夜遭遇半人半鱼的畸形袭击者。",
+        gear: "万能开锁套具、折叠手电、备用 .38 子弹 18 发、私家侦探执照、威士忌扁壶。",
+        fellowInvestigators: "",
+      },
     },
   },
   {
@@ -254,6 +375,62 @@ export const COC_PRESETS: readonly CocPresetTemplate[] = [
       mpCurrent: 14,
       sanCurrent: 66,
       stamps: { ...DEFAULT_COC_STAMPS },
+      dossier: {
+        birthplace: "旧金山 · SAN FRANCISCO, CA",
+        creditRating: 55,
+        assetsNotes: "西雅图国会山区公寓、私人医学文献库及混动 SUV。",
+        skills: [
+          { id: "medicine", name: "医学", base: 1, value: 80, checked: false },
+          { id: "science_forensics", name: "科学（法医学）", base: 1, value: 75, checked: false },
+          { id: "science_biology", name: "科学（生物学）", base: 1, value: 65, checked: false },
+          { id: "first_aid", name: "急救", base: 30, value: 70, checked: false },
+          { id: "spot_hidden", name: "侦查", base: 25, value: 65, checked: false },
+          { id: "computer_use", name: "计算机使用", base: 5, value: 60, checked: false },
+          { id: "library_use", name: "图书馆使用", base: 20, value: 60, checked: false },
+          { id: "psychology", name: "心理学", base: 10, value: 50, checked: false },
+          { id: "persuade", name: "说服", base: 10, value: 45, checked: false },
+          { id: "drive_auto", name: "汽车驾驶", base: 20, value: 40, checked: false },
+        ],
+        weapons: [
+          {
+            id: "brawl",
+            name: "徒手防身（斗殴）",
+            skillName: "格斗（斗殴）",
+            skillValue: 25,
+            damage: "1D3+DB",
+            range: "接触",
+            attacks: "1",
+            ammo: "—",
+            malfunction: "—",
+          },
+          {
+            id: "scalpel",
+            name: "解剖刀 / 急救剪",
+            skillName: "格斗（斗殴）",
+            skillValue: 25,
+            damage: "1D4+DB",
+            range: "接触",
+            attacks: "1",
+            ammo: "—",
+            malfunction: "—",
+          },
+        ],
+        background: {
+          personalDescription: "利落短发，常戴无框眼镜，说话条理清晰、目光敏锐。",
+          ideology: "任何超常现象终归会在组织切片、化学残留或物理证据上留下破绽。",
+          significantPeople: "妹妹林婉宁（急诊科护士，是她唯一倾诉压力的人）。",
+          meaningfulLocations: "金县法医中心 3 号解剖室与深夜咖啡馆。",
+          treasuredPossessions: "母亲留下的机械秒表，勘验现场时总用来计测时间。",
+          traits: "冷静克制、有轻微洁癖，对不明生物样本抱有危险的好奇心。",
+          keyConnection: "significantPeople",
+        },
+        injuriesScars: "",
+        phobiasManias: "",
+        mythosTomesSpells: "加密平板中存有一份未公开的异常组织基因测序报告。",
+        encounters: "在太平间检验过一具内脏呈非欧几何排列的失踪水手遗体。",
+        gear: "便携法医勘验箱、紫外勘察灯、一次性证物袋、加密笔记本电脑、强光手电、急救包。",
+        fellowInvestigators: "",
+      },
     },
   },
 ] as const;
@@ -363,6 +540,7 @@ export function normalizeCocIdCard(raw: unknown): CocIdCardDraft {
       ...DEFAULT_COC_ID_CARD,
       stats: { ...DEFAULT_COC_STATS },
       stamps: { ...DEFAULT_COC_STAMPS },
+      dossier: cloneCocDossier(DEFAULT_COC_DOSSIER),
     };
   }
   const rawStats = isPlainRecord(raw.stats) ? raw.stats : {};
@@ -408,6 +586,7 @@ export function normalizeCocIdCard(raw: unknown): CocIdCardDraft {
       Math.min(stats.pow, sanMax),
     ),
     stamps,
+    dossier: normalizeCocDossier(raw.dossier),
   };
 }
 
@@ -444,6 +623,7 @@ export function resolveCocIdCard(
     luck: normalized.luck,
     stamps: normalized.stamps,
     derived: computeCocDerived(normalized),
+    dossier: normalizeCocDossier(normalized.dossier),
   };
 }
 
@@ -475,6 +655,9 @@ export function areCocIdCardDraftsEqual(
   for (const stamp of COC_STATUS_STAMPS) {
     if (normLeft.stamps[stamp.id] !== normRight.stamps[stamp.id]) return false;
   }
+  if (!areCocDossiersEqual(normLeft.dossier, normRight.dossier)) {
+    return false;
+  }
   return true;
 }
 
@@ -498,6 +681,11 @@ export function mergeCocIdCardIntoCoreRecord(
     return existingRecord;
   }
 
+  const hasDossierValues = !areCocDossiersEqual(
+    normalized.dossier,
+    DEFAULT_COC_DOSSIER,
+  );
+
   const nextCocRecord: Record<string, unknown> = {
     ...(hadExisting ? existingRaw : {}),
     enabled: normalized.enabled,
@@ -514,6 +702,11 @@ export function mergeCocIdCardIntoCoreRecord(
     mpCurrent: normalized.mpCurrent,
     sanCurrent: normalized.sanCurrent,
     stamps: { ...normalized.stamps },
+    ...(hasDossierValues || (hadExisting && isPlainRecord(existingRaw.dossier))
+      ? {
+          dossier: cloneCocDossier(normalized.dossier ?? DEFAULT_COC_DOSSIER),
+        }
+      : {}),
   };
 
   return {

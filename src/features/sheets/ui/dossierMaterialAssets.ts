@@ -56,6 +56,13 @@ export const DOSSIER_MATERIAL_TEXTURES: Record<
     insert: paperInsert,
     roughness: paperRoughness,
   },
+  city_of_mist: {
+    cover: cainBack,
+    back: cainBack,
+    spine: cainSpine,
+    insert: paperInsert,
+    roughness: paperRoughness,
+  },
 };
 
 export function getDossierMaterialStyle(

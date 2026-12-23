@@ -29,16 +29,18 @@ import {
   type CainIdCardDraft,
 } from "../domain/cainIdCard";
 import {
-  COC_CHARACTERISTICS,
-  COC_PRESETS,
-  COC_SHORT_TEXT_MAX_LENGTH,
   COC_STATUS_STAMPS,
-  COC_TEXT_MAX_LENGTH,
   computeCocDerived,
   extractSavedCocIdCard,
   mergeCocIdCardIntoCoreData,
   type CocIdCardDraft,
 } from "../domain/cocIdCard";
+import { normalizeCocDossier } from "../domain/cocDossier";
+import {
+  extractSavedCityOfMistDossier,
+  mergeCityOfMistDossierIntoCoreData,
+  type CityOfMistDossierData,
+} from "../domain/cityOfMistDossier";
 import {
   DND_ABILITIES,
   DND_ALIGNMENTS,
@@ -125,7 +127,22 @@ import {
   TabletopLightingProvider,
   useTabletopLighting,
 } from "./tabletopLightingContext";
-import { DND_2024_ASSETS } from "./trpgCardAssets";
+import { COC_7E_ASSETS, DND_2024_ASSETS } from "./trpgCardAssets";
+import {
+  CocArchiveMark,
+  CocDossierBriefMetrics,
+  CocDossierEditSections,
+  CocDossierReadSheet,
+  CocElderCrest,
+} from "./CocDossierSections";
+import {
+  CityOfMistArchiveMark,
+  CityOfMistDossierEditSections,
+  CityOfMistDossierReadSheet,
+  CityOfMistFolderCoverBand,
+  CityOfMistFolderCoverDecor,
+  CityOfMistSquareMark,
+} from "./CityOfMistDossierSections";
 import "./physicalSheets.css";
 
 function isOwnPc(sheet: SheetEnvelope, userId: string, demo: boolean): boolean {
@@ -232,6 +249,9 @@ function PhysicalDossierContent({
   const [draftDnd, setDraftDnd] = useState<DndIdCardDraft>(() =>
     extractSavedDndIdCard(sheet),
   );
+  const [draftCityOfMist, setDraftCityOfMist] = useState<CityOfMistDossierData>(
+    () => extractSavedCityOfMistDossier(sheet),
+  );
   const [draftGmNotes, setDraftGmNotes] = useState(readGmNotes(sheet));
 
   useEffect(() => {
@@ -243,6 +263,7 @@ function PhysicalDossierContent({
     setDraftCain(extractSavedCainIdCard(sheet));
     setDraftCoc(extractSavedCocIdCard(sheet));
     setDraftDnd(extractSavedDndIdCard(sheet));
+    setDraftCityOfMist(extractSavedCityOfMistDossier(sheet));
     setDraftGmNotes(readGmNotes(sheet));
     setJustSavedCore(false);
   }, [
@@ -311,6 +332,7 @@ function PhysicalDossierContent({
             cainIdCard: draftCain,
             cocIdCard: draftCoc,
             dndIdCard: draftDnd,
+            cityOfMistDossier: draftCityOfMist,
           }
         : {}),
     }),
@@ -323,6 +345,7 @@ function PhysicalDossierContent({
       draftCain,
       draftCoc,
       draftDnd,
+      draftCityOfMist,
     ],
   );
 
@@ -347,6 +370,10 @@ function PhysicalDossierContent({
     [draftCain.blasphemy],
   );
   const cocDerived = useMemo(() => computeCocDerived(draftCoc), [draftCoc]);
+  const cocDossier = useMemo(
+    () => normalizeCocDossier(draftCoc.dossier),
+    [draftCoc.dossier],
+  );
   const dndDerived = useMemo(() => computeDndDerived(draftDnd), [draftDnd]);
 
   const dossierSystem = useMemo(() => resolveDossierSystem(sheet), [sheet]);
@@ -410,11 +437,18 @@ function PhysicalDossierContent({
         ? { ...draftCoc, enabled: dossierSystem === "coc" }
         : undefined,
     );
-    return mergeDndIdCardIntoCoreData(
+    const withDnd = mergeDndIdCardIntoCoreData(
       withCoc,
       sheet.kind,
       sheet.kind === "pc"
         ? { ...draftDnd, enabled: dossierSystem === "dnd" }
+        : undefined,
+    );
+    return mergeCityOfMistDossierIntoCoreData(
+      withDnd,
+      sheet.kind,
+      sheet.kind === "pc" && dossierSystem === "city_of_mist"
+        ? draftCityOfMist
         : undefined,
     );
   }
@@ -471,6 +505,7 @@ function PhysicalDossierContent({
     setDraftCain(extractSavedCainIdCard(sheet));
     setDraftCoc(extractSavedCocIdCard(sheet));
     setDraftDnd(extractSavedDndIdCard(sheet));
+    setDraftCityOfMist(extractSavedCityOfMistDossier(sheet));
     setDraftGmNotes(readGmNotes(sheet));
     setConfirmDelete(false);
     setEditing(false);
@@ -734,6 +769,23 @@ function PhysicalDossierContent({
                     CASTLE // FORM C664 · DOCREF XX0015 · XID {identity.serial}
                   </span>
                 </>
+              ) : dossierSystem === "coc" ? (
+                <>
+                  <CocElderCrest className="phys-coc-eyebrow-crest" />
+                  <span>
+                    {draftCoc.era === "modern"
+                      ? `BUREAU CASE FILE // MODERN-7E · CASE ${identity.serial}`
+                      : `MISKATONIC ARCHIVES // FORM 1920-7E · CASE ${identity.serial}`}
+                  </span>
+                </>
+              ) : dossierSystem === "city_of_mist" ? (
+                <>
+                  <CityOfMistSquareMark className="phys-com-eyebrow-mark" />
+                  <span>
+                    TARGET ARCHIVE // CITY OF MIST · NO.{" "}
+                    {draftCityOfMist.archiveNo} · XID {identity.serial}
+                  </span>
+                </>
               ) : (
                 <>
                   {systemMeta.stampCode} // XID {identity.serial}
@@ -855,7 +907,8 @@ function PhysicalDossierContent({
 
       <div className="phys-dossier-grid">
         <div className="phys-dossier-main">
-          {!isEditing && (
+          {!isEditing &&
+            !(dossierSystem === "city_of_mist" && sheet.kind === "pc") && (
             <section
               className="phys-dossier-block phys-dossier-brief-sheet"
               aria-label="档案说明摘要"
@@ -882,6 +935,13 @@ function PhysicalDossierContent({
                         do not cover eyes when affixing photo
                       </span>
                     )}
+                    {dossierSystem === "coc" && (
+                      <span className="phys-dossier-brief-photo-caption">
+                        {draftCoc.era === "modern"
+                          ? "BUREAU FIELD CREDENTIAL // 7E"
+                          : "INVESTIGATOR DOSSIER // 1920s"}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -890,7 +950,9 @@ function PhysicalDossierContent({
                     <span>
                       {dossierSystem === "cain"
                         ? "REGISTERED EXORCIST · 驱魔人档案说明"
-                        : `${systemMeta.label} · 档案说明`}
+                        : dossierSystem === "coc"
+                          ? "INVESTIGATOR LEDGER · CoC 7e 调查员档案"
+                          : `${systemMeta.label} · 档案说明`}
                     </span>
                     <em className="phys-dossier-sync-badge">
                       自动同步至证件卡面
@@ -927,6 +989,50 @@ function PhysicalDossierContent({
                         <dt>外文代号</dt>
                         <dd>{draftCain.latinName}</dd>
                       </div>
+                    )}
+                    {dossierSystem === "coc" && sheet.kind === "pc" && (
+                      <>
+                        <div className="phys-dossier-spec-cell">
+                          <dt>调查员职业</dt>
+                          <dd>{draftCoc.occupation || "调查员"}</dd>
+                        </div>
+                        <div className="phys-dossier-spec-cell">
+                          <dt>年代 / 年龄与性别</dt>
+                          <dd>
+                            {draftCoc.era === "modern"
+                              ? "现代局证"
+                              : "1920s 经典"}{" "}
+                            · {draftCoc.age}岁
+                            {draftCoc.genderOrPronoun
+                              ? ` · ${draftCoc.genderOrPronoun}`
+                              : ""}
+                          </dd>
+                        </div>
+                        {(draftCoc.residence || cocDossier.birthplace) &&
+                          (() => {
+                            const residence = draftCoc.residence.trim();
+                            const birthplace = cocDossier.birthplace.trim();
+                            const locations =
+                              residence &&
+                              birthplace &&
+                              residence.toLowerCase() ===
+                                birthplace.toLowerCase()
+                                ? [residence]
+                                : [residence, birthplace].filter(Boolean);
+                            return (
+                              <div className="phys-dossier-spec-cell">
+                                <dt>居住地 / 出身地</dt>
+                                <dd>{locations.join(" · ")}</dd>
+                              </div>
+                            );
+                          })()}
+                        {draftCoc.latinName && (
+                          <div className="phys-dossier-spec-cell">
+                            <dt>外文姓名</dt>
+                            <dd>{draftCoc.latinName}</dd>
+                          </div>
+                        )}
+                      </>
                     )}
                     {sheet.kind === "danger" && savedCore.threatTag && (
                       <div className="phys-dossier-spec-cell is-danger">
@@ -982,27 +1088,12 @@ function PhysicalDossierContent({
                   )}
 
                   {dossierSystem === "coc" && sheet.kind === "pc" && (
-                    <div className="phys-dossier-trpg-brief">
-                      <div className="phys-dossier-trpg-stat-row">
-                        <span>职业：{draftCoc.occupation || "调查员"}</span>
-                        <span>
-                          时代：
-                          {draftCoc.era === "modern" ? "现代局证" : "1920s 经典"}
-                        </span>
-                        <span>
-                          HP {cocDerived.hpCurrent}/{cocDerived.hpMax}
-                        </span>
-                        <span>
-                          SAN {cocDerived.sanCurrent}/{cocDerived.sanMax}
-                        </span>
-                        <span>
-                          MP {cocDerived.mpCurrent}/{cocDerived.mpMax}
-                        </span>
-                        <span>LUCK {draftCoc.luck}</span>
-                        <span>DB {cocDerived.db}</span>
-                        <span>闪避 {cocDerived.dodge}%</span>
-                      </div>
-                    </div>
+                    <CocDossierBriefMetrics
+                      investigatorName={draftName.trim() || previewSheet.name}
+                      coc={draftCoc}
+                      derived={cocDerived}
+                      onRoll={onRoll}
+                    />
                   )}
 
                   {dossierSystem === "dnd" && sheet.kind === "pc" && (
@@ -1034,7 +1125,8 @@ function PhysicalDossierContent({
             </section>
           )}
 
-          {!isEditing && (
+          {!isEditing &&
+            !(dossierSystem === "city_of_mist" && sheet.kind === "pc") && (
             <section
               className="phys-intro-wrap phys-dossier-intro-block phys-dossier-narrative"
               aria-label="档案说明与背景"
@@ -1078,6 +1170,35 @@ function PhysicalDossierContent({
             </section>
           )}
 
+          {!isEditing && dossierSystem === "coc" && sheet.kind === "pc" && (
+            <CocDossierReadSheet
+              investigatorName={draftName.trim() || previewSheet.name}
+              coc={draftCoc}
+              derived={cocDerived}
+              canEdit={canEditActive}
+              onRequestEdit={() => setEditing(true)}
+              onRoll={onRoll}
+            />
+          )}
+
+          {!isEditing &&
+            dossierSystem === "city_of_mist" &&
+            sheet.kind === "pc" && (
+              <CityOfMistDossierReadSheet
+                characterName={draftName.trim() || previewSheet.name}
+                subtitle={savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label}
+                serial={identity.serial}
+                portraitUrl={identity.portraitUrl}
+                intro={savedCore.intro || ""}
+                ownerName={ownerName}
+                isGmOnly={sheet.visibility === "gm_only"}
+                dossier={draftCityOfMist}
+                canEdit={canEditActive}
+                onRequestEdit={() => setEditing(true)}
+                onRoll={onRoll}
+              />
+            )}
+
           {isEditing && (
             <section
               className="phys-dossier-block phys-dossier-identity-strip"
@@ -1114,6 +1235,8 @@ function PhysicalDossierContent({
                             ? "例如：阿卡姆调查员"
                             : dossierSystem === "dnd"
                               ? "例如：边境冒险者"
+                              : dossierSystem === "city_of_mist"
+                                ? "例如：夜班证物摄影师 · 临界者"
                               : "例如：私家侦探"
                     }
                     onChange={(event) => {
@@ -1396,311 +1519,30 @@ function PhysicalDossierContent({
                     )}
 
                     {dossierSystem === "coc" && (
-                      <div
-                        className="phys-trpg-fields"
-                        data-coc-editor="true"
-                        style={
-                          {
-                            "--trpg-form-accent":
-                              draftCoc.era === "modern" ? "#234a73" : "#6e4b26",
-                          } as CSSProperties
-                        }
-                      >
-                        <div className="phys-trpg-head-bar">
-                          <span>调查员预设</span>
-                          <div className="phys-trpg-presets">
-                            {COC_PRESETS.map((preset) => (
-                              <button
-                                key={preset.id}
-                                type="button"
-                                className="phys-trpg-chip-btn"
-                                onClick={() => {
-                                  setDraftCoc((prev) => ({
-                                    enabled: true,
-                                    ...preset.draft,
-                                    era: prev.era,
-                                    stats: { ...preset.draft.stats },
-                                    stamps: { ...preset.draft.stamps },
-                                  }));
-                                  setJustSavedCore(false);
-                                }}
-                              >
-                                {preset.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                      <CocDossierEditSections
+                        draftCoc={draftCoc}
+                        cocDerived={cocDerived}
+                        onChangeDraftCoc={(updater) => {
+                          setDraftCoc(updater);
+                          setJustSavedCore(false);
+                        }}
+                      />
+                    )}
 
-                        <div className="phys-trpg-grid-4">
-                          <label className="sheet-field phys-ruled-field">
-                            <span>职业</span>
-                            <input
-                              type="text"
-                              value={draftCoc.occupation}
-                              maxLength={COC_TEXT_MAX_LENGTH}
-                              placeholder="如 考古学家 · ARCHAEOLOGIST"
-                              onChange={(event) => {
-                                const nextValue = event.target.value;
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  occupation: nextValue,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="sheet-field phys-ruled-field">
-                            <span>外文名</span>
-                            <input
-                              type="text"
-                              value={draftCoc.latinName}
-                              maxLength={COC_TEXT_MAX_LENGTH}
-                              placeholder="可选，如 ARTHUR CHEN"
-                              onChange={(event) => {
-                                const nextValue = event.target.value;
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  latinName: nextValue,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="sheet-field phys-ruled-field">
-                            <span>性别</span>
-                            <input
-                              type="text"
-                              value={draftCoc.genderOrPronoun}
-                              maxLength={COC_SHORT_TEXT_MAX_LENGTH}
-                              placeholder="男 / MALE"
-                              onChange={(event) => {
-                                const nextValue = event.target.value;
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  genderOrPronoun: nextValue,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="sheet-field phys-ruled-field">
-                            <span>居住地</span>
-                            <input
-                              type="text"
-                              value={draftCoc.residence}
-                              maxLength={COC_TEXT_MAX_LENGTH}
-                              placeholder="阿卡姆 · ARKHAM, MA"
-                              onChange={(event) => {
-                                const nextValue = event.target.value;
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  residence: nextValue,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                        </div>
-
-                        <div className="phys-trpg-stats-6">
-                          <label className="phys-trpg-num-field">
-                            <span>年龄</span>
-                            <input
-                              type="number"
-                              min={15}
-                              max={99}
-                              value={draftCoc.age}
-                              onChange={(event) => {
-                                const nextAge = parseIntOrFallback(
-                                  event.target.value,
-                                  draftCoc.age,
-                                );
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  age: nextAge,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>HP /{cocDerived.hpMax}</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={cocDerived.hpMax}
-                              value={draftCoc.hpCurrent}
-                              onChange={(event) => {
-                                const nextHp = parseIntOrFallback(
-                                  event.target.value,
-                                  draftCoc.hpCurrent,
-                                );
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  hpCurrent: nextHp,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>SAN /{cocDerived.sanMax}</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={cocDerived.sanMax}
-                              value={draftCoc.sanCurrent}
-                              onChange={(event) => {
-                                const nextSan = parseIntOrFallback(
-                                  event.target.value,
-                                  draftCoc.sanCurrent,
-                                );
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  sanCurrent: nextSan,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>MP /{cocDerived.mpMax}</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={cocDerived.mpMax}
-                              value={draftCoc.mpCurrent}
-                              onChange={(event) => {
-                                const nextMp = parseIntOrFallback(
-                                  event.target.value,
-                                  draftCoc.mpCurrent,
-                                );
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  mpCurrent: nextMp,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>幸运</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={99}
-                              value={draftCoc.luck}
-                              onChange={(event) => {
-                                const nextLuck = parseIntOrFallback(
-                                  event.target.value,
-                                  draftCoc.luck,
-                                );
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  luck: nextLuck,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>神话</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={99}
-                              value={draftCoc.mythos}
-                              onChange={(event) => {
-                                const nextMythos = parseIntOrFallback(
-                                  event.target.value,
-                                  draftCoc.mythos,
-                                );
-                                setDraftCoc((prev) => ({
-                                  ...prev,
-                                  mythos: nextMythos,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                        </div>
-
-                        <div className="phys-trpg-stats-8">
-                          {COC_CHARACTERISTICS.map((charSpec) => (
-                            <label
-                              key={charSpec.key}
-                              className="phys-trpg-num-field"
-                            >
-                              <span>
-                                {charSpec.label} {charSpec.zh}
-                              </span>
-                              <input
-                                type="number"
-                                min={5}
-                                max={99}
-                                value={draftCoc.stats[charSpec.key]}
-                                onChange={(event) => {
-                                  const nextStat = parseIntOrFallback(
-                                    event.target.value,
-                                    draftCoc.stats[charSpec.key],
-                                  );
-                                  setDraftCoc((prev) => ({
-                                    ...prev,
-                                    stats: {
-                                      ...prev.stats,
-                                      [charSpec.key]: nextStat,
-                                    },
-                                  }));
-                                  setJustSavedCore(false);
-                                }}
-                              />
-                            </label>
-                          ))}
-                        </div>
-
-                        <div className="phys-trpg-head-bar">
-                          <span>状态印章</span>
-                          <div
-                            className="phys-trpg-presets"
-                            role="group"
-                            aria-label="CoC 状态红戳"
-                          >
-                            {COC_STATUS_STAMPS.map((stamp) => {
-                              const active = draftCoc.stamps[stamp.id];
-                              return (
-                                <button
-                                  key={stamp.id}
-                                  type="button"
-                                  className="phys-trpg-chip-btn"
-                                  aria-pressed={active}
-                                  onClick={() => {
-                                    setDraftCoc((prev) => ({
-                                      ...prev,
-                                      stamps: {
-                                        ...prev.stamps,
-                                        [stamp.id]: !prev.stamps[stamp.id],
-                                      },
-                                    }));
-                                    setJustSavedCore(false);
-                                  }}
-                                >
-                                  {stamp.zh}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <p className="phys-trpg-derived-note">
-                          HP {cocDerived.hpCurrent}/{cocDerived.hpMax}（重伤 ≥
-                          {cocDerived.majorWoundThreshold}）· SAN{" "}
-                          {cocDerived.sanCurrent}/{cocDerived.sanMax}
-                          （单日疯狂 ≥{cocDerived.dailyInsaneThreshold}）· MP{" "}
-                          {cocDerived.mpCurrent}/{cocDerived.mpMax} · MOV{" "}
-                          {cocDerived.mov} · BLD {cocDerived.build} · DB{" "}
-                          {cocDerived.db} · 闪避 {cocDerived.dodge}
-                        </p>
-                      </div>
+                    {dossierSystem === "city_of_mist" && (
+                      <CityOfMistDossierEditSections
+                        draft={draftCityOfMist}
+                        onChangeDraft={(updater) => {
+                          setDraftCityOfMist(updater);
+                          setJustSavedCore(false);
+                        }}
+                        onApplyPresetIdentity={({ name, subtitle, intro }) => {
+                          setDraftName(name);
+                          setDraftSubtitle(subtitle);
+                          setDraftIntro(intro);
+                          setJustSavedCore(false);
+                        }}
+                      />
                     )}
 
                     {dossierSystem === "dnd" && (
@@ -2529,19 +2371,48 @@ function PhysicalDossierFolder({
   const cainBlasphemyThumb = cainData
     ? (CAIN_OBSIDIAN_ASSETS[cainData.blasphemy]?.thumb ?? null)
     : null;
+  const cocData = system === "coc" ? extractSavedCocIdCard(sheet) : null;
+  const cocDerived = cocData ? computeCocDerived(cocData) : null;
+  const cocActiveStamp = cocData
+    ? (COC_STATUS_STAMPS.find((stamp) => cocData.stamps[stamp.id]) ?? null)
+    : null;
+  const cityOfMistData =
+    system === "city_of_mist" ? extractSavedCityOfMistDossier(sheet) : null;
   const isCain = system === "cain";
+  const isCoc = system === "coc";
+  const isCityOfMist = system === "city_of_mist";
   const tabStamp =
     system === "cain"
       ? "CASTLE"
       : system === "coc"
-        ? "ARKHAM"
+        ? cocData?.era === "modern"
+          ? "BUREAU"
+          : "ARKHAM"
         : system === "dnd"
           ? "GUILD"
+          : system === "city_of_mist"
+            ? "MIST"
           : "CASE";
   const coverIdLine = isCain
     ? cainData?.latinName?.trim()
       ? `${cainData.latinName.trim()} · ${card.serial}`
       : card.serial
+    : isCoc
+      ? [
+          cocData?.latinName?.trim() || cocData?.occupation?.trim() || "",
+          card.serial,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+    : isCityOfMist
+      ? [
+          cityOfMistData?.mythosConcept?.trim() ||
+            cityOfMistData?.alias?.trim() ||
+            "",
+          `NO. ${cityOfMistData?.archiveNo || card.serial}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")
     : `XID ${card.serial}`;
   const materialStyle = useMemo(
     () => getDossierMaterialStyle(system),
@@ -2619,6 +2490,16 @@ function PhysicalDossierFolder({
             <span>AS ABOVE, SO BELOW · DOCREF XX0015</span>
           </div>
         )}
+        {isCoc && (
+          <div className="phys-dfolder-coc-auth" aria-hidden="true">
+            <span>
+              {cocData?.era === "modern"
+                ? "BUREAU FIELD ARCHIVE // MODERN-7E"
+                : "MISKATONIC ARCHIVES // FORM 1920-7E"}
+            </span>
+            <span>CALL OF CTHULHU · 7TH EDITION</span>
+          </div>
+        )}
         {isCain && cainBlasphemyThumb && (
           <img
             className="phys-dfolder-cain-watermark"
@@ -2627,6 +2508,22 @@ function PhysicalDossierFolder({
             aria-hidden="true"
             decoding="async"
             draggable={false}
+          />
+        )}
+        {isCoc && (
+          <img
+            className="phys-dfolder-coc-watermark"
+            src={COC_7E_ASSETS.arkhamEtching}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            draggable={false}
+          />
+        )}
+        {isCityOfMist && cityOfMistData && (
+          <CityOfMistFolderCoverDecor
+            dossier={cityOfMistData}
+            compact={compact}
           />
         )}
         {isCain && (
@@ -2639,6 +2536,15 @@ function PhysicalDossierFolder({
             draggable={false}
           />
         )}
+        {isCoc && cocActiveStamp && (
+          <span
+            className={`phys-dfolder-coc-stamp phys-dfolder-coc-stamp--${cocActiveStamp.tone}`}
+            aria-hidden="true"
+          >
+            <b>{cocActiveStamp.zh}</b>
+            <small>{cocActiveStamp.en}</small>
+          </span>
+        )}
         <div className="phys-dfolder-top">
           <div className="phys-dfolder-meta-strip">
             {isCain ? (
@@ -2646,14 +2552,24 @@ function PhysicalDossierFolder({
                 <CainTwinTriangleMark className="phys-dfolder-cain-crest" />
                 <span className="phys-dfolder-kicker">CASTLE // C664</span>
               </>
+            ) : isCoc ? (
+              <>
+                <CocElderCrest className="phys-dfolder-coc-crest" />
+                <span className="phys-dfolder-kicker">
+                  {cocData?.era === "modern"
+                    ? "BUREAU // MODERN"
+                    : "ARKHAM // 1920s"}
+                </span>
+              </>
+            ) : isCityOfMist ? (
+              <>
+                <CityOfMistSquareMark className="phys-dfolder-com-crest" />
+                <span className="phys-dfolder-kicker">TARGET // ARCHIVE</span>
+              </>
             ) : (
               <>
                 <span className="phys-dfolder-kicker">
-                  {system === "coc"
-                    ? "ARKHAM // 1920s"
-                    : system === "dnd"
-                      ? "GUILD // CHRONICLE"
-                      : "CASE FILE // GEN"}
+                  {system === "dnd" ? "GUILD // CHRONICLE" : "CASE FILE // GEN"}
                 </span>
               </>
             )}
@@ -2687,6 +2603,9 @@ function PhysicalDossierFolder({
           >
             <strong className="phys-dfolder-name">{card.name}</strong>
             <span className="phys-dfolder-idline">{coverIdLine}</span>
+            {isCoc && cocData?.occupation && !compact && (
+              <span className="phys-dfolder-coc-occ">{cocData.occupation}</span>
+            )}
           </div>
         </div>
 
@@ -2697,6 +2616,39 @@ function PhysicalDossierFolder({
               compact={compact}
             />
           </div>
+        )}
+
+        {isCoc && cocData && cocDerived && (
+          <div
+            className={`phys-dfolder-coc-vitals${compact ? " is-compact" : ""}`}
+            aria-hidden="true"
+          >
+            <span>
+              <em>HP</em>
+              <b>
+                {cocDerived.hpCurrent}/{cocDerived.hpMax}
+              </b>
+            </span>
+            <span className="is-san">
+              <em>SAN</em>
+              <b>{cocDerived.sanCurrent}</b>
+            </span>
+            <span>
+              <em>MP</em>
+              <b>{cocDerived.mpCurrent}</b>
+            </span>
+            <span>
+              <em>LUCK</em>
+              <b>{cocData.luck}</b>
+            </span>
+          </div>
+        )}
+
+        {isCityOfMist && cityOfMistData && (
+          <CityOfMistFolderCoverBand
+            dossier={cityOfMistData}
+            compact={compact}
+          />
         )}
 
         <div className="phys-dfolder-footer">
@@ -2711,15 +2663,27 @@ function PhysicalDossierFolder({
             />
           )}
           <span className="phys-dfolder-foot-code">
-            {isCain ? "FORM C664" : `NO. ${card.serial}`}
+            {isCain
+              ? "FORM C664"
+              : isCoc
+                ? cocData?.era === "modern"
+                  ? "FORM 7E-MOD"
+                  : "FORM 1920-7E"
+                : isCityOfMist
+                  ? `NO. ${cityOfMistData?.archiveNo || card.serial}`
+                : `NO. ${card.serial}`}
           </span>
           {system === "dnd" && (
             <span className="phys-dfolder-wax" aria-hidden="true" />
           )}
-          {!isCain && system !== "dnd" && (
+          {!isCain && !isCoc && !isCityOfMist && system !== "dnd" && (
             <span className="phys-dfolder-code">{card.code}</span>
           )}
           {isCain && <CainCastleMark compact={compact} />}
+          {isCoc && cocData && (
+            <CocArchiveMark era={cocData.era} compact={compact} />
+          )}
+          {isCityOfMist && <CityOfMistArchiveMark compact={compact} />}
         </div>
       </div>
     </article>
@@ -2843,6 +2807,7 @@ export function PhysicalDossierOverlay({
       cain: [],
       coc: [],
       dnd: [],
+      city_of_mist: [],
     };
     for (const sheet of cards) {
       buckets[resolveDossierSystem(sheet)].push(sheet);
@@ -3787,21 +3752,29 @@ export function PhysicalDossierOverlay({
 
                       {newKind === "pc" && (
                         <div className="phys-dossier-preset-strip">
-                          <span>快捷导入 CAIN 档案（含白/黑双卡）：</span>
+                          <span>快捷导入示范档案（含对应体系证件）：</span>
                           {CHARACTER_DOSSIER_PRESETS.map((preset) => {
                             const busy = creatingPresetId === preset.id;
                             return (
                               <button
                                 key={preset.id}
                                 type="button"
-                                className="phys-dossier-chip"
+                                className={`phys-dossier-chip${preset.system === newSystem ? " is-active" : ""}`}
                                 disabled={creating}
                                 title={preset.summary}
                                 onClick={() =>
                                   void handleImportPresetDossier(preset)
                                 }
                               >
-                                {busy ? `导入中：${preset.label}` : preset.label}
+                                {busy
+                                  ? `导入中：${preset.label}`
+                                  : `${
+                                      preset.system === "city_of_mist"
+                                        ? "迷雾之城 · "
+                                        : preset.system === "coc"
+                                          ? "CoC 7e · "
+                                          : "CAIN · "
+                                    }${preset.label}`}
                               </button>
                             );
                           })}

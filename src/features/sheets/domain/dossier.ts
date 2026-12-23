@@ -17,6 +17,11 @@ import {
   resolveCocIdCard,
 } from "./cocIdCard.ts";
 import {
+  DEFAULT_CITY_OF_MIST_DOSSIER,
+  mergeCityOfMistDossierIntoCoreData,
+  resolveCityOfMistDossier,
+} from "./cityOfMistDossier.ts";
+import {
   DEFAULT_DND_ID_CARD,
   extractSavedDndIdCard,
   mergeDndIdCardIntoCoreData,
@@ -63,7 +68,7 @@ export const DOSSIER_SYSTEMS: Record<DossierSystemId, DossierSystemMeta> = {
     label: "CoC 7e 调查员",
     shortLabel: "CoC 7e",
     stampCode: "ARKHAM // 7E",
-    tagline: "八维属性、HP/MP/SAN/幸运与 1920s/现代证件签发",
+    tagline: "八维属性与半值/五分之一、技能成长、武器、信用资产与背景六要素",
     allowedCardStyles: ["coc-1920s", "coc-modern"],
   },
   dnd: {
@@ -74,6 +79,14 @@ export const DOSSIER_SYSTEMS: Record<DossierSystemId, DossierSystemMeta> = {
     tagline: "六维属性、职业/种族/武器精通与经典/黑金卡签发",
     allowedCardStyles: ["dnd-parchment", "dnd-obsidian"],
   },
+  city_of_mist: {
+    id: "city_of_mist",
+    label: "迷雾之城 断层者",
+    shortLabel: "迷雾之城",
+    stampCode: "MIST // TARGET",
+    tagline: "神法×理法四主题、标签与频谱状态、2d6+效力核心动作与红蓝线案件墙",
+    allowedCardStyles: ["generic"],
+  },
 };
 
 export const DOSSIER_SYSTEM_LIST: readonly DossierSystemMeta[] = [
@@ -81,6 +94,7 @@ export const DOSSIER_SYSTEM_LIST: readonly DossierSystemMeta[] = [
   DOSSIER_SYSTEMS.cain,
   DOSSIER_SYSTEMS.coc,
   DOSSIER_SYSTEMS.dnd,
+  DOSSIER_SYSTEMS.city_of_mist,
 ];
 
 export interface IssuedIdCardRecord {
@@ -117,7 +131,8 @@ export function isDossierSystemId(value: unknown): value is DossierSystemId {
     value === "generic" ||
     value === "cain" ||
     value === "coc" ||
-    value === "dnd"
+    value === "dnd" ||
+    value === "city_of_mist"
   );
 }
 
@@ -188,6 +203,7 @@ export function resolveDossierSystem(sheet: SheetEnvelope): DossierSystemId {
   if (isDossierSystemId(activeCore.dossierSystem)) {
     return activeCore.dossierSystem;
   }
+  if (resolveCityOfMistDossier(sheet)) return "city_of_mist";
   if (resolveCainIdCard(sheet)) return "cain";
   if (resolveCocIdCard(sheet)) return "coc";
   if (resolveDndIdCard(sheet)) return "dnd";
@@ -441,6 +457,14 @@ export function buildCoreDataForDossier(
       stats: { ...DEFAULT_COC_ID_CARD.stats },
       stamps: { ...DEFAULT_COC_ID_CARD.stamps },
     });
+  }
+
+  if (effectiveSystem === "city_of_mist") {
+    return mergeCityOfMistDossierIntoCoreData(
+      base,
+      "pc",
+      DEFAULT_CITY_OF_MIST_DOSSIER,
+    );
   }
 
   const firstStyle = validStyles[0] ?? "dnd-parchment";

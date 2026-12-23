@@ -5160,10 +5160,10 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
+  grid-template-columns: repeat(5, minmax(152px, 1fr));
   align-items: center;
   justify-items: center;
-  gap: clamp(16px, 2.8vw, 38px);
+  gap: clamp(12px, 2vw, 28px);
   padding: 18px 8px 24px;
 }
 
@@ -6311,7 +6311,13 @@
   filter: saturate(1.1);
 }
 
-@media (max-width: 1040px) {
+@media (max-width: 1180px) {
+  :root:not([data-terminal-mode]) .phys-dossier-piles-stage {
+    grid-template-columns: repeat(3, minmax(168px, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
   :root:not([data-terminal-mode]) .phys-dossier-piles-stage {
     grid-template-columns: repeat(2, minmax(180px, 1fr));
   }
@@ -6990,6 +6996,7 @@
   :root:not([data-terminal-mode]) .phys-dfolder-insert,
   :root:not([data-terminal-mode]) .phys-dfolder-photo,
   :root:not([data-terminal-mode]) .phys-dfolder-cain-watermark,
+  :root:not([data-terminal-mode]) .phys-dfolder-coc-watermark,
   :root:not([data-terminal-mode]) .phys-dfolder-cain-seal {
     transition: none;
   }
@@ -7005,4 +7012,2981 @@
   font-size: 12px;
   line-height: 1.45;
   color: var(--tray-ink-muted);
+}
+
+/* =========================================================================
+ * CoC 7e Investigator Dossier — Folder Cover & Opened Archival Sheet
+ * ========================================================================= */
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="coc"] .phys-dfolder-front {
+  padding: 10px 12px 10px 20px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="coc"] .phys-dfolder-front::after {
+  content: "";
+  position: absolute;
+  inset: 6px 6px 6px 16px;
+  border: 1px solid rgba(76, 52, 24, 0.3);
+  outline: 1px solid rgba(76, 52, 24, 0.16);
+  outline-offset: -3px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-auth {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+  font: 600 6px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: rgba(68, 48, 24, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder.is-compact .phys-dfolder-coc-auth {
+  display: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-watermark {
+  position: absolute;
+  right: -4px;
+  bottom: 20px;
+  width: 118px;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.11;
+  filter: sepia(0.85) contrast(1.18);
+  mix-blend-mode: multiply;
+  transform: translate(
+      calc(var(--dx) * -12px),
+      calc(var(--dy) * -10px)
+    )
+    rotate(-1.5deg);
+  transition:
+    transform 0.14s ease-out,
+    opacity 0.22s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-spread-item:hover .phys-dfolder-coc-watermark {
+  opacity: 0.17;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder.is-compact .phys-dfolder-coc-watermark {
+  width: 84px;
+  bottom: 14px;
+  opacity: 0.09;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="coc"] .phys-dfolder-top {
+  padding-bottom: 5px;
+  border-bottom: 2px double rgba(68, 48, 24, 0.42);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-crest,
+:root:not([data-terminal-mode]) .phys-coc-eyebrow-crest {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: #5b3d1e;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-eyebrow-crest {
+  color: currentColor;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder.is-compact .phys-dfolder-coc-crest {
+  width: 11px;
+  height: 11px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="coc"] .phys-dfolder-photo {
+  top: 14px;
+  width: 52px;
+  height: 62px;
+  background: #f5eedb;
+  border: 1px solid rgba(68, 48, 24, 0.56);
+  transform: rotate(2.2deg);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="coc"] .phys-dfolder-photo img {
+  filter: sepia(0.32) contrast(1.06);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="coc"].is-compact .phys-dfolder-photo {
+  width: 40px;
+  height: 48px;
+  top: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="coc"] .phys-dfolder-name {
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-occ {
+  font: 600 9px/1.25 var(--font-body);
+  color: rgba(66, 46, 24, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-vitals {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0 0 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(68, 48, 24, 0.24);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-vitals.is-compact {
+  margin: 0 0 5px;
+  padding-top: 4px;
+  gap: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-vitals span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2.5px 2px;
+  border: 1px solid rgba(68, 48, 24, 0.28);
+  background: rgba(246, 238, 218, 0.42);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-vitals span.is-san {
+  border-color: rgba(127, 41, 30, 0.48);
+  background: rgba(127, 41, 30, 0.08);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-vitals em {
+  font: 700 6px/1 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+  color: rgba(74, 52, 26, 0.78);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-vitals b {
+  font: 700 8.5px/1.1 var(--font-mono, monospace);
+  color: #2b1e12;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-vitals.is-compact b {
+  font-size: 7.5px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-stamp {
+  position: absolute;
+  top: 26px;
+  right: 8px;
+  z-index: 4;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 5px;
+  border: 1.5px solid #8c2019;
+  color: #8c2019;
+  background: rgba(245, 236, 214, 0.72);
+  transform: rotate(-11deg);
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-stamp b {
+  font: 800 8px/1.1 var(--font-body);
+  letter-spacing: 0.08em;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-coc-stamp small {
+  font: 700 5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder.is-compact .phys-dfolder-coc-stamp {
+  top: 20px;
+  right: 5px;
+  padding: 1.5px 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder.is-compact .phys-dfolder-coc-stamp small {
+  display: none;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-archive-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: #3a2917;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-archive-mark-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-archive-mark.is-compact .phys-coc-archive-mark-icon {
+  width: 10px;
+  height: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-archive-mark-word {
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-archive-mark.is-compact .phys-coc-archive-mark-word {
+  font-size: 7px;
+  letter-spacing: 0.09em;
+}
+
+/* ---- Opened CoC 7e Dossier Read Sheet ---- */
+
+:root:not([data-terminal-mode]) .phys-dossier-view[data-dossier-system="coc"] .phys-dossier-brief-photo {
+  background: #f5eedb;
+  border: 1.5px solid rgba(76, 52, 24, 0.65);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-view[data-dossier-system="coc"] .phys-dossier-brief-photo img {
+  filter: sepia(0.24) contrast(1.06);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .phys-coc-vitals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vital-box {
+  appearance: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border: 1px solid var(--tray-line-strong);
+  background: color-mix(in srgb, var(--tray-wash) 55%, transparent);
+  color: var(--tray-ink-strong);
+  border-radius: 0;
+  box-shadow: var(--dossier-frame-deboss, none);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vital-box--rollable {
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vital-box--rollable:hover {
+  background: var(--tray-wash);
+  border-color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vital-box--san {
+  border-color: color-mix(in srgb, #a33227 52%, var(--tray-line-strong));
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vital-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font: 600 9.5px/1.1 var(--font-mono, monospace);
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vital-head em {
+  font-style: normal;
+  font-size: 9px;
+  opacity: 0.9;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vital-num {
+  font: 700 18px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.03em;
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-vital-num small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tray-ink-muted);
+  margin-left: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-derived-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--tray-line);
+  border-bottom: 1px solid var(--tray-line);
+  font: 500 11.5px/1.3 var(--font-mono, monospace);
+  color: var(--tray-ink);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-derived-strip b {
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-inline-roll {
+  appearance: none;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: inherit;
+  padding: 2px 7px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-inline-roll:hover {
+  background: var(--tray-wash);
+  border-color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-inline-roll small {
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-active-stamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-stamp-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1.5px solid color-mix(in srgb, #e56a5d 76%, var(--tray-ink-strong));
+  background: color-mix(in srgb, #d9574a 12%, transparent);
+  color: color-mix(in srgb, #e87266 78%, var(--tray-ink-strong));
+  font-family: var(--font-mono, monospace);
+  transform: rotate(-1.5deg);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-stamp-pill b {
+  font: 700 11px/1.1 var(--font-body);
+  letter-spacing: 0.08em;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-stamp-pill small {
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  opacity: 0.85;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-stamp-pill--ink {
+  border-color: var(--tray-ink-strong);
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-stamp-pill--hazard {
+  border-color: color-mix(in srgb, #ef6f62 82%, var(--tray-ink-strong));
+  background: color-mix(in srgb, #e05347 16%, transparent);
+  color: color-mix(in srgb, #f4867a 78%, var(--tray-ink-strong));
+}
+
+:root:not([data-terminal-mode]) .phys-coc-dossier-read {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-section-sub {
+  font: 500 10px/1.1 var(--font-mono, monospace);
+  font-style: normal;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .phys-coc-char-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-card {
+  appearance: none;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: var(--dossier-frame-deboss, none);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-card:hover {
+  background: var(--tray-wash);
+  border-color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-head b {
+  font: 700 11px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-head small {
+  font: 500 10.5px/1 var(--font-body);
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  border: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-reg {
+  display: grid;
+  place-items: center;
+  font: 700 19px/1 var(--font-mono, monospace);
+  padding: 5px 4px;
+  border-right: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-sub {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-sub span {
+  display: grid;
+  place-items: center;
+  font: 600 10.5px/1 var(--font-mono, monospace);
+  color: var(--tray-ink-muted);
+  padding: 2px 3px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-char-sub span:first-child {
+  border-bottom: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 12px;
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .phys-coc-skill-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-row {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid var(--tray-line);
+  background: transparent;
+  color: var(--tray-ink);
+  padding: 5px 4px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-row:hover {
+  background: var(--tray-wash);
+  border-bottom-color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-row.is-trained .phys-coc-skill-name {
+  color: var(--tray-ink-strong);
+  font-weight: 600;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-row.is-derived {
+  opacity: 0.88;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-check {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--tray-line-strong);
+  font: 700 9.5px/1 var(--font-mono, monospace);
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-check.is-on {
+  border-color: #a82920;
+  color: #b83329;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-check.is-fixed {
+  border-style: dashed;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-name small {
+  font: 500 10px/1 var(--font-mono, monospace);
+  color: var(--tray-ink-muted);
+  margin-left: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-vals {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-shrink: 0;
+  font-family: var(--font-mono, monospace);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-vals strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--tray-ink-strong);
+  min-width: 22px;
+  text-align: right;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-vals em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--tray-ink-muted);
+  min-width: 34px;
+  text-align: right;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-weapon-table-wrap {
+  overflow-x: auto;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-weapon-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--tray-ink);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-weapon-table th {
+  text-align: left;
+  font: 600 10px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+  color: var(--tray-ink-muted);
+  padding: 5px 6px;
+  border-bottom: 1.5px solid var(--tray-line-strong);
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-weapon-table td {
+  padding: 6px;
+  border-bottom: 1px solid var(--tray-line);
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-weapon-name {
+  font-weight: 600;
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-table-roll-btn {
+  appearance: none;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: 600 11.5px/1.2 var(--font-mono, monospace);
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-table-roll-btn:hover {
+  background: var(--tray-wash);
+  border-color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-table-roll-btn small {
+  color: var(--tray-ink-muted);
+  font-weight: 500;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-wealth-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .phys-coc-wealth-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-wealth-cell {
+  padding: 6px 8px;
+  border: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-wealth-cell dt {
+  margin: 0 0 2px;
+  font: 600 9.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-wealth-cell dd {
+  margin: 0;
+  font: 700 13.5px/1.25 var(--font-mono, monospace);
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-wealth-cell dd small {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-wealth-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-backstory-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .phys-coc-backstory-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-backstory-card {
+  padding: 8px 10px;
+  border: 1px solid var(--tray-line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-backstory-card.is-key-connection {
+  border-color: color-mix(in srgb, #e56a5d 68%, var(--tray-line-strong));
+  border-left: 3px double color-mix(in srgb, #e56a5d 82%, var(--tray-ink-strong));
+  background: color-mix(in srgb, #d9574a 11%, transparent);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-backstory-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: 700 11px/1.2 var(--font-body);
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-backstory-head small {
+  font: 600 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-muted);
+  margin-left: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-key-badge {
+  font-style: normal;
+  font: 700 9.5px/1 var(--font-mono, monospace);
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, #e56a5d 78%, var(--tray-ink-strong));
+  background: color-mix(in srgb, #d9574a 14%, transparent);
+  color: color-mix(in srgb, #f07e72 76%, var(--tray-ink-strong));
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-backstory-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--tray-ink);
+  white-space: pre-wrap;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-backstory-card p.is-muted {
+  color: var(--tray-ink-muted);
+  font-style: italic;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .phys-coc-ledger-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-ledger-cell {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--tray-line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-ledger-cell.is-warn {
+  border-bottom-color: color-mix(in srgb, #a33227 55%, var(--tray-line));
+}
+
+:root:not([data-terminal-mode]) .phys-coc-ledger-cell strong {
+  font: 700 10px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-ledger-cell p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--tray-ink);
+  white-space: pre-wrap;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-empty-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-detail-colophon {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-quick-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border: 1px dashed var(--tray-line-strong);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-quick-rules b {
+  color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-colophon-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: 600 9.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-colophon-bar .phys-coc-archive-mark {
+  color: var(--tray-ink-strong);
+}
+
+/* ---- Opened CoC 7e Dossier Edit Mode ---- */
+
+:root:not([data-terminal-mode]) .phys-coc-stats-7 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 820px) {
+  :root:not([data-terminal-mode]) .phys-coc-stats-7 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-threshold-sub {
+  font-style: normal;
+  font: 600 9.5px/1 var(--font-mono, monospace);
+  color: var(--tray-ink-muted);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-editor-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-add-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-custom-skill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-custom-skill-bar > input[type="text"] {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: 500 12px/1.2 var(--font-body);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-mini-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 10.5px/1 var(--font-mono, monospace);
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-mini-num input {
+  width: 52px;
+  padding: 4px 5px;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: 600 12px/1.1 var(--font-mono, monospace);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+@media (max-width: 820px) {
+  :root:not([data-terminal-mode]) .phys-coc-skill-edit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-check-btn {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: 700 11px/1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-check-btn.is-on {
+  border-color: #a82920;
+  color: #b83329;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-edit-name {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: 500 12px/1.2 var(--font-body);
+  padding: 2px 3px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-edit-name:focus {
+  outline: none;
+  border-bottom-color: var(--tray-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-edit-val {
+  width: 48px;
+  padding: 3px 4px;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: 700 12px/1 var(--font-mono, monospace);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-skill-edit-sub {
+  min-width: 34px;
+  text-align: right;
+  font: 600 10px/1 var(--font-mono, monospace);
+  color: var(--tray-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-row-remove {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: 1px solid var(--tray-line);
+  background: transparent;
+  color: var(--tray-ink-muted);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-row-remove:hover {
+  border-color: #b03025;
+  color: #c83e37;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-weapon-edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-weapon-edit-row {
+  display: grid;
+  grid-template-columns: 1.5fr 1.1fr 56px 0.9fr 0.8fr 56px 52px 52px 22px;
+  gap: 5px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  :root:not([data-terminal-mode]) .phys-coc-weapon-edit-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-weapon-edit-row input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 5px;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: 500 11.5px/1.2 var(--font-mono, monospace);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-backstory-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+@media (max-width: 720px) {
+  :root:not([data-terminal-mode]) .phys-coc-backstory-edit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root:not([data-terminal-mode]) .phys-coc-textarea-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--tray-line-strong);
+  background: transparent;
+  color: var(--tray-ink-strong);
+  font: 400 12.5px/1.5 var(--font-body);
+}
+
+:root:not([data-terminal-mode]) .phys-coc-textarea-field.is-key-connection textarea {
+  border-color: #b03025;
+}
+
+/* =========================================================================
+ * City of Mist ("TARGET ARCHIVE" & Noir Pinboard) Dossier Styles
+ * ========================================================================= */
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] {
+  --folder-paper-top: #1a1d26;
+  --folder-paper-bot: #0e1016;
+  --folder-back: #0a0c10;
+  --folder-ink: #f4f5f8;
+  --folder-ink-muted: rgba(226, 232, 245, 0.72);
+  --folder-rule: rgba(255, 255, 255, 0.16);
+  --folder-accent: #2563eb;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] .phys-dfolder-tab {
+  background: linear-gradient(180deg, #1b2234 0%, #0d1017 100%);
+  color: #f3f6ff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(147, 197, 253, 0.25),
+    inset 0 -2px 0 #2563eb,
+    0 -1px 3px rgba(0, 0, 0, 0.35);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] .phys-dfolder-spine {
+  width: 12px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.5), rgba(30, 36, 52, 0.5) 55%, rgba(0, 0, 0, 0.45)),
+    #0d0f15;
+  border-right: 2px solid #2563eb;
+  box-shadow: inset -1px 0 0 rgba(147, 197, 253, 0.26);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] .phys-dfolder-front {
+  padding: 10px 12px 10px 20px;
+  background-color: #101218;
+  background-image:
+    radial-gradient(ellipse 80% 42% at 50% 0%, rgba(190, 210, 255, 0.22) 0%, transparent 72%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.14) 0.9px, transparent 0.9px),
+    linear-gradient(180deg, #1b1e28 0%, #101218 56%, #090a0e 100%);
+  background-size: 100% 100%, 10px 10px, 100% 100%;
+  background-position: center, 0 0, center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 28px rgba(0, 0, 0, 0.55),
+    0 4px 10px rgba(0, 0, 0, 0.42),
+    0 14px 28px rgba(0, 0, 0, 0.48);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] .phys-dfolder-top {
+  position: relative;
+  z-index: 3;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-crest,
+:root:not([data-terminal-mode]) .phys-com-eyebrow-mark {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: #2563eb;
+}
+
+:root:not([data-terminal-mode]) .phys-com-eyebrow-mark {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-micro {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+  font: 600 5.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.44);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder.is-compact .phys-dfolder-com-micro {
+  display: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-cross {
+  position: absolute;
+  z-index: 2;
+  font: 400 10px/1 var(--font-mono, monospace);
+  color: rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-cross.is-tl { top: 20px; left: 17px; }
+:root:not([data-terminal-mode]) .phys-dfolder-com-cross.is-tr { top: 20px; right: 8px; }
+:root:not([data-terminal-mode]) .phys-dfolder-com-cross.is-bl { bottom: 26px; left: 17px; }
+:root:not([data-terminal-mode]) .phys-dfolder-com-cross.is-br { bottom: 26px; right: 8px; }
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-threads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.85;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-tack {
+  position: absolute;
+  z-index: 4;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 32%, #fff5cc 0%, #d8ab4c 42%, #805b1b 100%);
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.72),
+    inset 0 1px 1px rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-tack.is-top {
+  top: 24px;
+  left: 52%;
+  transform: translateX(-50%);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] .phys-dfolder-body {
+  position: relative;
+  z-index: 3;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] .phys-dfolder-photo {
+  top: 10px;
+  width: 50px;
+  height: 60px;
+  padding: 3px 3px 8px;
+  background: #f5f5f2;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.56);
+  transform: rotate(3.2deg);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"].is-compact .phys-dfolder-photo {
+  width: 38px;
+  height: 46px;
+  padding: 2px 2px 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] .phys-dfolder-name {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 6px;
+  background: #050608;
+  color: #ffffff;
+  border-left: 3px solid #2563eb;
+  font-family: "Noto Sans SC", "PingFang SC", sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.48);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder[data-dossier-system="city_of_mist"] .phys-dfolder-idline {
+  color: rgba(219, 234, 254, 0.84);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-case-strip {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-band {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 2px 0 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-mini-card {
+  position: relative;
+  padding: 7px 5px 5px;
+  background: #f6f6f3;
+  color: #111318;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-mini-card.is-left {
+  transform: rotate(-3deg);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-mini-card.is-right {
+  transform: rotate(2.6deg);
+}
+
+:root:not([data-terminal-mode]) .phys-com-mini-tack {
+  position: absolute;
+  top: -3.5px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff4c6 0%, #d4a644 45%, #7a5518 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+:root:not([data-terminal-mode]) .phys-com-mini-bar {
+  display: block;
+  padding: 1.5px 3.5px;
+  background: #0b0d12;
+  color: #f8fafc;
+  font: 700 6.5px/1.15 var(--font-mono, monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .phys-com-mini-redact {
+  display: block;
+  height: 3.5px;
+  width: 84%;
+  background: #14161d;
+}
+
+:root:not([data-terminal-mode]) .phys-com-mini-redact.is-short {
+  width: 54%;
+  opacity: 0.72;
+}
+
+:root:not([data-terminal-mode]) .phys-com-mini-redact.is-blue {
+  width: 72%;
+  background: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-classified {
+  position: absolute;
+  right: 9px;
+  top: 38px;
+  z-index: 4;
+  padding: 1.5px 5px;
+  border: 1.5px solid #3b82f6;
+  color: #60a5fa;
+  background: rgba(10, 14, 24, 0.74);
+  font: 800 7px/1 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+  transform: rotate(-10deg);
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-ratio {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 5px;
+  padding: 3px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(6, 8, 12, 0.68);
+  font: 700 7px/1 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-ratio .is-mythos {
+  color: #93c5fd;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-ratio .is-tier {
+  padding: 1.5px 5px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 7.5px;
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-ratio .is-logos {
+  text-align: right;
+  color: rgba(241, 245, 249, 0.85);
+}
+
+:root:not([data-terminal-mode]) .phys-dfolder-com-ratio.is-compact {
+  font-size: 6px;
+  padding: 2px 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-archive-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #dbeafe;
+}
+
+:root:not([data-terminal-mode]) .phys-com-archive-square {
+  width: 7px;
+  height: 7px;
+  background: #2563eb;
+  display: inline-block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-archive-word {
+  font: 700 7.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-archive-mark.is-compact .phys-com-archive-word {
+  font-size: 6.5px;
+}
+
+/* ---- Opened City of Mist "TARGET ARCHIVE" Noir Dossier ---- */
+
+:root:not([data-terminal-mode]) .phys-com-noir-stage {
+  position: relative;
+  padding: 26px 22px 28px;
+  border-radius: 3px;
+  text-shadow: none;
+  background-color: #111319;
+  background-image:
+    radial-gradient(ellipse 68% 36% at 50% 0%, rgba(185, 206, 255, 0.2) 0%, transparent 72%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.13) 1px, transparent 1px),
+    linear-gradient(180deg, #1b1e28 0%, #101218 52%, #0a0b0f 100%);
+  background-size: 100% 100%, 16px 16px, 100% 100%;
+  box-shadow:
+    inset 0 0 60px rgba(0, 0, 0, 0.7),
+    0 14px 36px rgba(0, 0, 0, 0.34);
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .phys-com-stage-cross {
+  position: absolute;
+  z-index: 1;
+  font: 400 13px/1 var(--font-mono, monospace);
+  color: rgba(255, 255, 255, 0.26);
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-com-stage-cross.is-tl { top: 10px; left: 12px; }
+:root:not([data-terminal-mode]) .phys-com-stage-cross.is-tr { top: 10px; right: 12px; }
+:root:not([data-terminal-mode]) .phys-com-stage-cross.is-bl { bottom: 10px; left: 12px; }
+:root:not([data-terminal-mode]) .phys-com-stage-cross.is-br { bottom: 10px; right: 12px; }
+
+:root:not([data-terminal-mode]) .phys-com-stage-micro {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 0 4px;
+  font: 600 9.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: rgba(226, 232, 240, 0.56);
+}
+
+:root:not([data-terminal-mode]) .phys-com-paper-stack {
+  position: relative;
+  z-index: 2;
+  padding: 6px 4px 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-paper-backing {
+  position: absolute;
+  inset: 8px 6px 2px;
+  background: #e4e5e1;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-com-paper-backing.is-back-1 {
+  transform: rotate(-1.35deg);
+  opacity: 0.85;
+}
+
+:root:not([data-terminal-mode]) .phys-com-paper-backing.is-back-2 {
+  transform: rotate(1.1deg);
+  opacity: 0.65;
+}
+
+:root:not([data-terminal-mode]) .phys-com-target-sheet {
+  position: relative;
+  z-index: 3;
+  padding: 26px 26px 22px;
+  background:
+    linear-gradient(180deg, #fafaf7 0%, #f4f4f0 100%);
+  color: #14161d;
+  border: 1px solid rgba(17, 19, 24, 0.18);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-brass-tack {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff7d6 0%, #e0b254 38%, #9c7124 76%, #593d10 100%);
+  box-shadow:
+    0 5px 10px rgba(0, 0, 0, 0.52),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.82);
+  z-index: 5;
+}
+
+:root:not([data-terminal-mode]) .phys-com-sheet-header {
+  border-bottom: 2.5px solid #111318;
+  padding-bottom: 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-sheet-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-archive-heading {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: "Impact", "Arial Black", "Noto Sans SC", sans-serif;
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 900;
+  line-height: 0.96;
+  letter-spacing: 0.04em;
+  color: #0e1016;
+}
+
+:root:not([data-terminal-mode]) .phys-com-blue-square {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  background: #1d4ed8;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-com-sheet-subcode {
+  margin: 6px 0 0;
+  font: 600 10.5px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: #4b5563;
+}
+
+:root:not([data-terminal-mode]) .phys-com-sheet-title-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-black-meta-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  background: #0e1016;
+  color: #ffffff;
+  font: 700 12px/1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-meta-square {
+  width: 8px;
+  height: 8px;
+  background: #2563eb;
+  display: inline-block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-meta-subline {
+  display: flex;
+  gap: 12px;
+  font: 600 10px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: #374151;
+}
+
+:root:not([data-terminal-mode]) .phys-com-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 216px;
+  gap: 20px;
+  align-items: start;
+}
+
+:root:not([data-terminal-mode]) .phys-com-hero-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(17, 19, 24, 0.22);
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-label {
+  font: 700 10px/1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: #4b5563;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-label.is-blue {
+  color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-val {
+  font: 500 13.5px/1.45 var(--font-body);
+  color: #111318;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-val.is-name strong {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-val.is-name em {
+  font: 600 11px/1 var(--font-mono, monospace);
+  font-style: normal;
+  color: #1d4ed8;
+  letter-spacing: 0.06em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-val.is-multiline {
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-val.is-multiline p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-val.is-multiline p:last-child {
+  margin-bottom: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-com-ruled-val .is-muted {
+  color: #6b7280;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2.5px 8px;
+  border: 1px solid rgba(17, 19, 24, 0.28);
+  background: #ffffff;
+  font: 600 11px/1.2 var(--font-body);
+  color: #111318;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pill.is-blue {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pill.is-dark {
+  border-color: #111318;
+  background: #111318;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-hero-portrait-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-frame {
+  position: relative;
+  padding: 8px 8px 10px;
+  background: #ffffff;
+  border: 1px solid rgba(17, 19, 24, 0.2);
+  box-shadow: 0 8px 20px rgba(14, 16, 22, 0.2);
+  transform: rotate(1.6deg);
+  z-index: 2;
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-tack {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #fff5cc 0%, #d8aa4a 42%, #7d5918 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-box {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  background: #141720;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: rgba(255, 255, 255, 0.65);
+  font: 700 12px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-placeholder small {
+  font-size: 9px;
+  color: #60a5fa;
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-caption {
+  margin-top: 7px;
+  padding: 4px 6px;
+  background: #0e1016;
+  color: #f8fafc;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font: 700 9.5px/1.15 var(--font-mono, monospace);
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-caption span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-com-photo-caption em {
+  font-style: normal;
+  color: #60a5fa;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-com-quote-slip {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 9px 11px;
+  background: #ffffff;
+  border-left: 3.5px solid #1d4ed8;
+  border-top: 1px solid rgba(17, 19, 24, 0.14);
+  border-right: 1px solid rgba(17, 19, 24, 0.14);
+  border-bottom: 1px solid rgba(17, 19, 24, 0.14);
+}
+
+:root:not([data-terminal-mode]) .phys-com-quote-kicker {
+  display: block;
+  margin-bottom: 4px;
+  font: 700 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-quote-slip p {
+  margin: 0;
+  font: 500 12px/1.45 var(--font-body);
+  color: #1f2937;
+}
+
+:root:not([data-terminal-mode]) .phys-com-silhouette-wrap {
+  position: absolute;
+  right: -18px;
+  bottom: -14px;
+  width: 96px;
+  color: rgba(14, 16, 22, 0.08);
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root:not([data-terminal-mode]) .phys-com-silhouette-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-blue-head {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 800 12.5px/1.2 var(--font-mono, monospace), var(--font-body);
+  letter-spacing: 0.08em;
+  color: #0e1016;
+}
+
+:root:not([data-terminal-mode]) .phys-com-blue-head.is-spaced {
+  margin-top: 14px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-blue-dot {
+  width: 9px;
+  height: 9px;
+  background: #1d4ed8;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-profile-trio {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  padding: 12px 0;
+  border-top: 1px dashed rgba(17, 19, 24, 0.28);
+  border-bottom: 1px dashed rgba(17, 19, 24, 0.28);
+}
+
+:root:not([data-terminal-mode]) .phys-com-trio-col.is-wide {
+  grid-column: 1 / -1;
+}
+
+:root:not([data-terminal-mode]) .phys-com-trio-col p {
+  margin: 6px 0 0;
+  font: 400 12.5px/1.55 var(--font-body);
+  color: #242936;
+}
+
+:root:not([data-terminal-mode]) .phys-com-section {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ---- Core Move Roller ---- */
+
+:root:not([data-terminal-mode]) .phys-com-roller-box {
+  padding: 14px;
+  background: #eceee9;
+  border: 1.5px solid #14161d;
+}
+
+:root:not([data-terminal-mode]) .phys-com-roller-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: #ffffff;
+  border: 1px solid rgba(17, 19, 24, 0.28);
+  font: 600 11px/1.2 var(--font-body);
+  color: #14161d;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-com-check-pill.is-burn {
+  border-color: #b91c1c;
+  color: #991b1b;
+}
+
+:root:not([data-terminal-mode]) .phys-com-mini-btn {
+  appearance: none;
+  padding: 4px 9px;
+  border: 1px solid #14161d;
+  background: #ffffff;
+  color: #14161d;
+  font: 600 11px/1.2 var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-com-mini-btn:hover,
+:root:not([data-terminal-mode]) .phys-com-mini-btn.is-active {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-move-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-move-pill {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid rgba(17, 19, 24, 0.28);
+  background: #ffffff;
+  color: #14161d;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-com-move-pill strong {
+  font: 700 12px/1.2 var(--font-body);
+}
+
+:root:not([data-terminal-mode]) .phys-com-move-pill span {
+  font: 600 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.04em;
+  opacity: 0.68;
+}
+
+:root:not([data-terminal-mode]) .phys-com-move-pill.is-special {
+  border-style: dashed;
+  border-color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-move-pill.is-active {
+  background: #0e1016;
+  border-color: #0e1016;
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+:root:not([data-terminal-mode]) .phys-com-roller-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(17, 19, 24, 0.2);
+}
+
+:root:not([data-terminal-mode]) .phys-com-roller-info {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-roller-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font: 500 12.5px/1.35 var(--font-body);
+  color: #111318;
+}
+
+:root:not([data-terminal-mode]) .phys-com-roller-rule {
+  margin: 0;
+  font: 600 11px/1.3 var(--font-mono, monospace);
+  color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-opposing-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-roller-cta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-power-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+  padding: 5px 10px;
+  background: #ffffff;
+  border: 1.5px solid #14161d;
+}
+
+:root:not([data-terminal-mode]) .phys-com-power-readout em {
+  font: 700 9px/1 var(--font-body);
+  font-style: normal;
+  color: #4b5563;
+}
+
+:root:not([data-terminal-mode]) .phys-com-power-readout strong {
+  font: 800 19px/1.15 var(--font-mono, monospace);
+  color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-roll-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 16px;
+  background: #1d4ed8;
+  color: #ffffff;
+  border: 1.5px solid #111318;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 #111318;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-com-roll-btn:hover {
+  background: #1e40af;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #111318;
+}
+
+:root:not([data-terminal-mode]) .phys-com-roll-btn span {
+  font: 800 13px/1.15 var(--font-mono, monospace);
+}
+
+:root:not([data-terminal-mode]) .phys-com-roll-btn small {
+  font: 500 9.5px/1.1 var(--font-body);
+  opacity: 0.88;
+}
+
+/* ---- 4 Theme Cards ---- */
+
+:root:not([data-terminal-mode]) .phys-com-themes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: #ffffff;
+  border: 1.5px solid #14161d;
+  box-shadow: 3px 3px 0 rgba(14, 16, 22, 0.14);
+  overflow: hidden;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-head {
+  padding: 9px 12px;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-card.is-mythos .phys-com-theme-head {
+  background: linear-gradient(135deg, #1d4ed8 0%, #172554 100%);
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-card.is-logos .phys-com-theme-head {
+  background: linear-gradient(135deg, #181b22 0%, #090b0f 100%);
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-badge-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font: 700 9.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  opacity: 0.9;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-title {
+  margin: 5px 0 0;
+  font: 800 16px/1.2 var(--font-body);
+  letter-spacing: 0.03em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-statement {
+  padding: 0 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-statement em {
+  display: block;
+  font: 700 9px/1 var(--font-mono, monospace);
+  font-style: normal;
+  letter-spacing: 0.12em;
+  color: #4b5563;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-statement p {
+  margin: 3px 0 0;
+  font: 600 12.5px/1.4 var(--font-body);
+  color: #111318;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-tracks {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-top: 1px dashed rgba(17, 19, 24, 0.16);
+  border-bottom: 1px dashed rgba(17, 19, 24, 0.16);
+  background: #f8f9f7;
+}
+
+:root:not([data-terminal-mode]) .phys-com-track-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 9.5px/1 var(--font-mono, monospace);
+  color: #374151;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pip-row {
+  display: inline-flex;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pip {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid #14161d;
+  background: #ffffff;
+  display: inline-block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pip.is-attention {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pip.is-decay {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-block {
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-label {
+  font: 700 9.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-label.is-weak {
+  color: #991b1b;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid rgba(17, 19, 24, 0.34);
+  background: #f5f6f4;
+  color: #14161d;
+  font: 600 11.5px/1.2 var(--font-body);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-chip em {
+  font: 700 9px/1 var(--font-body);
+  font-style: normal;
+  padding: 1px 4px;
+  background: rgba(17, 19, 24, 0.1);
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-chip.is-broad {
+  border-style: double;
+  border-width: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-chip.is-power.is-selected,
+:root:not([data-terminal-mode]) .phys-com-tag-chip.is-story.is-selected {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-chip.is-weakness.is-selected,
+:root:not([data-terminal-mode]) .phys-com-tag-chip.is-story.is-selected-neg {
+  background: #991b1b;
+  border-color: #991b1b;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tag-chip.is-burned {
+  opacity: 0.5;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+:root:not([data-terminal-mode]) .phys-com-theme-foot {
+  margin-top: auto;
+  padding: 8px 12px 10px;
+  border-top: 1px solid rgba(17, 19, 24, 0.14);
+  background: #f5f5f2;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font: 400 11px/1.4 var(--font-body);
+  color: #374151;
+}
+
+/* ---- Statuses, Story Tags, Clues, Juice, Bonds ---- */
+
+:root:not([data-terminal-mode]) .phys-com-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-col-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-status-row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: #ffffff;
+  border: 1px solid rgba(17, 19, 24, 0.28);
+  border-left: 4px solid #6b7280;
+  text-align: left;
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .phys-com-status-row.is-positive {
+  border-left-color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-status-row.is-negative {
+  border-left-color: #b91c1c;
+}
+
+:root:not([data-terminal-mode]) .phys-com-status-row.is-selected {
+  background: #eef4ff;
+  border-color: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-status-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-status-main strong {
+  font: 700 12.5px/1.2 var(--font-body);
+  color: #111318;
+}
+
+:root:not([data-terminal-mode]) .phys-com-status-main span {
+  font: 500 10.5px/1.2 var(--font-body);
+  color: #4b5563;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tier-bars {
+  display: inline-flex;
+  gap: 3px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tier-bars i {
+  width: 6px;
+  height: 15px;
+  background: rgba(17, 19, 24, 0.14);
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tier-bars i.is-on {
+  background: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-tier-bars i.is-on.is-critical {
+  background: #b91c1c;
+}
+
+:root:not([data-terminal-mode]) .phys-com-resource-stack,
+:root:not([data-terminal-mode]) .phys-com-bond-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-resource-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  background: #ffffff;
+  border: 1px solid rgba(17, 19, 24, 0.2);
+}
+
+:root:not([data-terminal-mode]) .phys-com-resource-item strong {
+  display: block;
+  font: 600 12px/1.3 var(--font-body);
+}
+
+:root:not([data-terminal-mode]) .phys-com-resource-item small {
+  display: block;
+  font: 500 10.5px/1.3 var(--font-body);
+  color: #4b5563;
+}
+
+:root:not([data-terminal-mode]) .phys-com-resource-badge {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  font: 700 10.5px/1.2 var(--font-mono, monospace);
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-resource-badge.is-blue {
+  background: #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-resource-badge.is-dark {
+  background: #111318;
+}
+
+:root:not([data-terminal-mode]) .phys-com-bond-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  background: #ffffff;
+  border: 1px solid rgba(17, 19, 24, 0.2);
+  font-size: 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-bond-chips {
+  display: inline-flex;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-bond-chips em {
+  font: 700 10.5px/1 var(--font-mono, monospace);
+  font-style: normal;
+  padding: 2px 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-bond-chips em.is-help {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+:root:not([data-terminal-mode]) .phys-com-bond-chips em.is-hurt {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+:root:not([data-terminal-mode]) .phys-com-nemeses-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  font: 700 11px/1.3 var(--font-body);
+  color: #991b1b;
+}
+
+:root:not([data-terminal-mode]) .phys-com-nemeses-row em {
+  font-style: normal;
+  padding: 2px 7px;
+  background: #111318;
+  color: #fca5a5;
+}
+
+:root:not([data-terminal-mode]) .phys-com-empty-hint {
+  margin: 0;
+  font: 400 11.5px/1.45 var(--font-body);
+  color: #6b7280;
+}
+
+/* ---- Noir Blue-String Case Pinboard (Reference Image 1) ---- */
+
+:root:not([data-terminal-mode]) .phys-com-pinboard {
+  padding: 16px;
+  background-color: #111319;
+  background-image:
+    radial-gradient(ellipse 75% 40% at 50% 0%, rgba(190, 212, 255, 0.2) 0%, transparent 74%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.14) 0.9px, transparent 0.9px),
+    linear-gradient(180deg, #1b1e28 0%, #101218 60%, #090a0e 100%);
+  background-size: 100% 100%, 14px 14px, 100% 100%;
+  color: #f8fafc;
+  border: 1.5px solid #090a0e;
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.65);
+}
+
+:root:not([data-terminal-mode]) .phys-com-pinboard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pinboard-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pinboard-bar {
+  padding: 4px 10px;
+  background: #050608;
+  border-left: 3px solid #2563eb;
+  color: #ffffff;
+  font: 800 11.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pinboard-title small,
+:root:not([data-terminal-mode]) .phys-com-pinboard-count {
+  font: 600 9.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: rgba(226, 232, 240, 0.6);
+}
+
+:root:not([data-terminal-mode]) .phys-com-pinboard-canvas {
+  position: relative;
+  padding: 14px 4px 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pinboard-yarn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7));
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 16px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-card {
+  position: relative;
+  padding: 16px 11px 11px;
+  background: #f7f7f4;
+  color: #111318;
+  border: 2px solid #ffffff;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.54);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: transform 0.18s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-card.is-tilt-0 { transform: rotate(-1.8deg); }
+:root:not([data-terminal-mode]) .phys-com-pin-card.is-tilt-1 { transform: rotate(1.5deg); }
+:root:not([data-terminal-mode]) .phys-com-pin-card.is-tilt-2 { transform: rotate(-1.1deg); }
+:root:not([data-terminal-mode]) .phys-com-pin-card.is-tilt-3 { transform: rotate(2deg); }
+
+:root:not([data-terminal-mode]) .phys-com-pin-card:hover {
+  transform: rotate(0deg) translateY(-3px);
+  z-index: 4;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-tack {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff6d0 0%, #dca949 42%, #7d5918 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.65);
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-titlebar {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 7px;
+  background: #0b0d12;
+  color: #ffffff;
+  font: 700 11.5px/1.25 var(--font-body);
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-titlebar span {
+  font-family: var(--font-mono, monospace);
+  color: #60a5fa;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-memo {
+  margin: 0;
+  font: 400 11.5px/1.45 var(--font-body);
+  color: #242936;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-redacted {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  background: #111318;
+  color: #111318;
+  font: 600 10.5px/1.2 var(--font-mono, monospace);
+  cursor: help;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-redacted em {
+  font-style: normal;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pin-redacted:hover {
+  color: #dbeafe;
+  background: #1d4ed8;
+}
+
+/* ---- Build-Up & Evolution Moments ---- */
+
+:root:not([data-terminal-mode]) .phys-com-buildup-track {
+  display: inline-flex;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-buildup-cell {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid #14161d;
+  background: #ffffff;
+  color: #4b5563;
+  font: 700 11px/1 var(--font-mono, monospace);
+}
+
+:root:not([data-terminal-mode]) .phys-com-buildup-cell.is-filled {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-evo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 6px 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-evo-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid rgba(17, 19, 24, 0.16);
+  background: #ffffff;
+  font: 500 11.5px/1.3 var(--font-body);
+  color: #374151;
+}
+
+:root:not([data-terminal-mode]) .phys-com-evo-item.is-checked {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  color: #111318;
+  font-weight: 700;
+}
+
+:root:not([data-terminal-mode]) .phys-com-evo-box {
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid #14161d;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  color: #1d4ed8;
+  flex-shrink: 0;
+}
+
+/* ---- Archival Footer (QR/Barcode + Signature + Cobalt CLASSIFIED Stamp) ---- */
+
+:root:not([data-terminal-mode]) .phys-com-sheet-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 2px solid #111318;
+}
+
+:root:not([data-terminal-mode]) .phys-com-footer-barcode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-barcode-svg {
+  width: 122px;
+  height: auto;
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .phys-com-footer-legal {
+  font: 600 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: #6b7280;
+}
+
+:root:not([data-terminal-mode]) .phys-com-footer-sig {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 150px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-sig-script {
+  font-family: "Georgia", "Noto Serif SC", serif;
+  font-style: italic;
+  font-size: 18px;
+  color: #111318;
+  letter-spacing: 0.08em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-sig-line {
+  width: 100%;
+  height: 1px;
+  background: #111318;
+  margin: 2px 0 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-footer-sig small {
+  font: 600 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: #4b5563;
+}
+
+:root:not([data-terminal-mode]) .phys-com-classified-stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 12px;
+  border: 2.5px solid #1d4ed8;
+  color: #1d4ed8;
+  transform: rotate(-8deg);
+  opacity: 0.88;
+  box-shadow: inset 0 0 0 1px rgba(29, 78, 216, 0.35);
+}
+
+:root:not([data-terminal-mode]) .phys-com-classified-stamp strong {
+  font: 900 15px/1 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+}
+
+:root:not([data-terminal-mode]) .phys-com-classified-stamp span {
+  margin-top: 2px;
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.2em;
+}
+
+/* ---- City of Mist Editor ---- */
+
+:root:not([data-terminal-mode]) .phys-com-editor {
+  grid-column: 1 / -1;
+  width: 100%;
+  text-shadow: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #111319;
+  color: #f8fafc;
+  border-left: 4px solid #2563eb;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-banner strong {
+  display: block;
+  font: 700 13px/1.25 var(--font-mono, monospace), var(--font-body);
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-banner span {
+  display: block;
+  margin-top: 3px;
+  font: 400 11.5px/1.35 var(--font-body);
+  color: rgba(219, 234, 254, 0.85);
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(20, 22, 29, 0.28);
+  background: #f6f6f3;
+  color: #14161d;
+  --tray-ink: #14161d;
+  --tray-ink-strong: #111318;
+  --tray-ink-muted: #4b5563;
+  --tray-ink-subtle: #6b7280;
+  --tray-line: rgba(20, 22, 29, 0.24);
+  --tray-line-strong: rgba(20, 22, 29, 0.48);
+  --tray-field-bg: rgba(37, 99, 235, 0.06);
+  --tray-halo: none;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-card textarea,
+:root:not([data-terminal-mode]) .phys-com-edit-theme textarea {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid rgba(20, 22, 29, 0.24);
+  border-radius: 0;
+  background: transparent;
+  color: #111318;
+  text-shadow: none;
+  font: 500 12.5px/1.45 var(--font-body);
+  padding: 3px 2px 4px;
+  resize: vertical;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-card textarea:focus,
+:root:not([data-terminal-mode]) .phys-com-edit-theme textarea:focus {
+  outline: none;
+  border-bottom-color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.05);
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-themes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-theme {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1.5px solid #14161d;
+  background: #ffffff;
+  color: #14161d;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-theme.is-mythos {
+  border-top: 4px solid #1d4ed8;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-theme.is-logos {
+  border-top: 4px solid #14161d;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-theme-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-cat-switch {
+  display: inline-flex;
+  border: 1px solid #14161d;
+}
+
+:root:not([data-terminal-mode]) .phys-com-cat-switch button {
+  appearance: none;
+  border: 0;
+  padding: 3px 7px;
+  background: #ffffff;
+  color: #14161d;
+  font: 700 10.5px/1.1 var(--font-body);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .phys-com-cat-switch button.is-active {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-theme-top select,
+:root:not([data-terminal-mode]) .phys-com-edit-inline-row select,
+:root:not([data-terminal-mode]) .phys-com-edit-inline-row input,
+:root:not([data-terminal-mode]) .phys-com-edit-tag-row input,
+:root:not([data-terminal-mode]) .phys-com-edit-pin-row input {
+  padding: 4px 6px;
+  border: 1px solid var(--tray-line-strong);
+  background: #ffffff;
+  color: #111318;
+  font: 500 12px/1.25 var(--font-body);
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-tracks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-track-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11px/1 var(--font-body);
+  color: #1f2937;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-track-box > div {
+  display: inline-flex;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pip-btn {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid #14161d;
+  background: #ffffff;
+  color: #14161d;
+  font: 700 11px/1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pip-btn.is-attention {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-pip-btn.is-decay {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 11px/1 var(--font-body);
+  color: #374151;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-tag-row,
+:root:not([data-terminal-mode]) .phys-com-edit-inline-row,
+:root:not([data-terminal-mode]) .phys-com-edit-pin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-tag-row input[type="text"],
+:root:not([data-terminal-mode]) .phys-com-edit-inline-row input[type="text"],
+:root:not([data-terminal-mode]) .phys-com-edit-pin-row input[type="text"] {
+  flex: 1;
+  min-width: 90px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-pin-row input.is-code {
+  flex: 0 0 46px;
+  min-width: 46px;
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-inline-row input[type="number"] {
+  width: 56px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-inline-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 11px/1 var(--font-body);
+  color: #374151;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-com-remove-btn {
+  appearance: none;
+  padding: 3px 7px;
+  border: 1px solid rgba(153, 27, 27, 0.45);
+  background: #ffffff;
+  color: #991b1b;
+  font: 700 11px/1 var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-nemeses,
+:root:not([data-terminal-mode]) .phys-com-edit-buildup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(17, 19, 24, 0.2);
+  font: 700 11.5px/1.2 var(--font-body);
+  color: #1f2937;
+}
+
+:root:not([data-terminal-mode]) .phys-com-edit-nemeses-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 820px) {
+  :root:not([data-terminal-mode]) .phys-com-hero-grid,
+  :root:not([data-terminal-mode]) .phys-com-themes-grid,
+  :root:not([data-terminal-mode]) .phys-com-two-col,
+  :root:not([data-terminal-mode]) .phys-com-edit-themes-grid,
+  :root:not([data-terminal-mode]) .phys-com-edit-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root:not([data-terminal-mode]) .phys-com-ruled-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root:not([data-terminal-mode]) .phys-com-noir-stage {
+    padding: 18px 12px 20px;
+  }
+
+  :root:not([data-terminal-mode]) .phys-com-target-sheet {
+    padding: 20px 14px 18px;
+  }
 }

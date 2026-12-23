@@ -14,6 +14,13 @@ import {
   type CocIdCardDraft,
 } from "./cocIdCard.ts";
 import {
+  areCityOfMistDossiersEqual,
+  extractSavedCityOfMistDossier,
+  mergeCityOfMistDossierIntoCoreData,
+  mergeCityOfMistDossierIntoCoreRecord,
+  type CityOfMistDossierData,
+} from "./cityOfMistDossier.ts";
+import {
   areDndIdCardDraftsEqual,
   extractSavedDndIdCard,
   mergeDndIdCardIntoCoreData,
@@ -33,6 +40,7 @@ export interface CoreDraftFields {
   cainIdCard?: CainIdCardDraft;
   cocIdCard?: CocIdCardDraft;
   dndIdCard?: DndIdCardDraft;
+  cityOfMistDossier?: CityOfMistDossierData;
 }
 
 function readString(value: unknown): string {
@@ -46,6 +54,8 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
     sheet.kind === "pc" ? extractSavedCocIdCard(sheet) : undefined;
   const dndIdCard =
     sheet.kind === "pc" ? extractSavedDndIdCard(sheet) : undefined;
+  const cityOfMistDossier =
+    sheet.kind === "pc" ? extractSavedCityOfMistDossier(sheet) : undefined;
   if (sheet.visibility === "gm_only") {
     const secretCore = sheet.secretOverlay?.secretCore ?? {};
     return {
@@ -60,6 +70,7 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
       ...(cainIdCard ? { cainIdCard } : {}),
       ...(cocIdCard ? { cocIdCard } : {}),
       ...(dndIdCard ? { dndIdCard } : {}),
+      ...(cityOfMistDossier ? { cityOfMistDossier } : {}),
     };
   }
   return {
@@ -74,6 +85,7 @@ export function extractSavedCoreFields(sheet: SheetEnvelope): CoreDraftFields {
     ...(cainIdCard ? { cainIdCard } : {}),
     ...(cocIdCard ? { cocIdCard } : {}),
     ...(dndIdCard ? { dndIdCard } : {}),
+    ...(cityOfMistDossier ? { cityOfMistDossier } : {}),
   };
 }
 
@@ -135,6 +147,13 @@ export function hasCoreDraftChanges(
       return true;
     }
   }
+  if (sheet.kind === "pc" && draft.cityOfMistDossier) {
+    const savedMist =
+      saved.cityOfMistDossier ?? extractSavedCityOfMistDossier(sheet);
+    if (!areCityOfMistDossiersEqual(draft.cityOfMistDossier, savedMist)) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -178,10 +197,15 @@ export function buildPhysicalPreviewSheet(
       sheet.kind,
       draft.cocIdCard,
     );
-    const nextSecretCore = mergeDndIdCardIntoCoreRecord(
+    const withDnd = mergeDndIdCardIntoCoreRecord(
       withCoc,
       sheet.kind,
       draft.dndIdCard,
+    );
+    const nextSecretCore = mergeCityOfMistDossierIntoCoreRecord(
+      withDnd,
+      sheet.kind,
+      draft.cityOfMistDossier,
     );
     if (
       sheet.kind === "danger" ||
@@ -217,10 +241,15 @@ export function buildPhysicalPreviewSheet(
     sheet.kind,
     draft.cocIdCard,
   );
-  const nextCoreData: SheetCoreData = mergeDndIdCardIntoCoreData(
+  const coreWithDnd: SheetCoreData = mergeDndIdCardIntoCoreData(
     coreWithCoc,
     sheet.kind,
     draft.dndIdCard,
+  );
+  const nextCoreData: SheetCoreData = mergeCityOfMistDossierIntoCoreData(
+    coreWithDnd,
+    sheet.kind,
+    draft.cityOfMistDossier,
   );
   if (
     sheet.kind === "danger" ||
