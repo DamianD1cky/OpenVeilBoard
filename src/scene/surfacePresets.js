@@ -44,7 +44,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ffa08b",
     stampShadow: "rgba(16, 8, 4, 0.56)",
     selectBg: "#281910",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.58)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.72), 0 0.5px 0 rgba(255, 248, 224, 0.11)",
     slotBaseColor: "#140c07",
   },
   baize_felt: {
@@ -75,7 +75,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ff9b88",
     stampShadow: "rgba(4, 16, 10, 0.48)",
     selectBg: "#152b1f",
-    halo: "0 1px 2px rgba(0, 0, 0, 0.46)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.72), 0 0.5px 0 rgba(255, 248, 224, 0.11)",
     slotBaseColor: "#09140e",
   },
   velour_velvet: {
@@ -106,7 +106,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ffd88a",
     stampShadow: "rgba(24, 4, 8, 0.54)",
     selectBg: "#351017",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.58)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.74), 0 0.5px 0 rgba(255, 240, 224, 0.1)",
     slotBaseColor: "#180609",
   },
   scuba_suede: {
@@ -137,7 +137,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ffa38e",
     stampShadow: "rgba(4, 16, 20, 0.52)",
     selectBg: "#0d282e",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.54)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.72), 0 0.5px 0 rgba(255, 248, 224, 0.11)",
     slotBaseColor: "#07161a",
   },
   aged_brass: {
@@ -170,7 +170,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ffa68f",
     stampShadow: "rgba(22, 14, 4, 0.62)",
     selectBg: "#24190c",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.68)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.74), 0 0.5px 0 rgba(255, 244, 210, 0.12)",
     slotBaseColor: "#181209",
   },
   aged_leather: {
@@ -203,7 +203,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ff9f8a",
     stampShadow: "rgba(18, 10, 5, 0.55)",
     selectBg: "#2b1c13",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.56)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.72), 0 0.5px 0 rgba(255, 246, 220, 0.11)",
     slotBaseColor: "#120b07",
   },
   hessian_380: {
@@ -236,7 +236,7 @@ export const SURFACE_MATERIALS = {
     subtleAlpha: 0.88,
     lineAlpha: 0.58,
     selectBg: "#4a3b27",
-    halo: "0 1px 4px rgba(24, 15, 6, 0.82), 0 0 2px rgba(24, 15, 6, 0.52)",
+    halo: "0 -1px 0 rgba(20, 12, 4, 0.78), 0 0.5px 0 rgba(255, 246, 224, 0.12)",
     slotBaseColor: "#261e14",
   },
   rough_linen: {
@@ -269,7 +269,7 @@ export const SURFACE_MATERIALS = {
     subtleAlpha: 0.88,
     lineAlpha: 0.58,
     selectBg: "#2e3d4d",
-    halo: "0 1px 4px rgba(10, 18, 28, 0.78), 0 0 2px rgba(10, 18, 28, 0.46)",
+    halo: "0 -1px 0 rgba(8, 14, 22, 0.78), 0 0.5px 0 rgba(226, 240, 255, 0.12)",
     slotBaseColor: "#19232e",
   },
   brushed_metal: {
@@ -300,7 +300,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ff9684",
     stampShadow: "rgba(10, 14, 18, 0.62)",
     selectBg: "#1e2328",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.68)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.74), 0 0.5px 0 rgba(226, 238, 255, 0.12)",
     slotBaseColor: "#121518",
   },
   esd_mat: {
@@ -327,7 +327,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ff9684",
     stampShadow: "rgba(8, 12, 16, 0.5)",
     selectBg: "#232a30",
-    halo: "0 1px 2px rgba(0, 0, 0, 0.52)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.72), 0 0.5px 0 rgba(226, 240, 255, 0.1)",
     slotBaseColor: "#101417",
   },
   nero_marble: {
@@ -359,7 +359,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ff9a88",
     stampShadow: "rgba(6, 5, 4, 0.62)",
     selectBg: "#171513",
-    halo: "0 1px 4px rgba(0, 0, 0, 0.72)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.78), 0 0.5px 0 rgba(255, 250, 236, 0.1)",
     slotBaseColor: "#080706",
   },
   blue_metal_plate: {
@@ -391,7 +391,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ff8c78",
     stampShadow: "rgba(6, 12, 18, 0.68)",
     selectBg: "#172330",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.68)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.74), 0 0.5px 0 rgba(220, 236, 255, 0.12)",
     slotBaseColor: "#0b121a",
   },
   crt_phosphor_green: {
@@ -544,7 +544,7 @@ export const SURFACE_MATERIALS = {
     dangerInk: "#ff9a88",
     stampShadow: "rgba(12, 11, 10, 0.5)",
     selectBg: "#292724",
-    halo: "0 1px 2px rgba(0, 0, 0, 0.48)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.72), 0 0.5px 0 rgba(248, 246, 238, 0.1)",
     slotBaseColor: "#11100e",
   },
   cain_graphite_cement: {
@@ -577,7 +577,7 @@ export const SURFACE_MATERIALS = {
     subtleAlpha: 0.84,
     lineAlpha: 0.48,
     selectBg: "#1b2024",
-    halo: "0 1px 3px rgba(0, 0, 0, 0.68)",
+    halo: "0 -1px 0 rgba(0, 0, 0, 0.74), 0 0.5px 0 rgba(240, 242, 246, 0.1)",
     slotBaseColor: "#0c0f12",
   },
 };
@@ -1417,7 +1417,9 @@ export function resolveTrayInk(theme, lighting) {
       dangerInk: coolDark ? "#ffa292" : "#ffad94",
       stampShadow: "rgba(0, 0, 0, 0.65)",
       selectBg: coolDark ? "#1a2230" : "#241e18",
-      halo: "0 1px 3px rgba(0, 0, 0, 0.72)",
+      halo: coolDark
+        ? "0 -1px 0 rgba(0, 0, 0, 0.76), 0 0.5px 0 rgba(220, 236, 255, 0.11)"
+        : "0 -1px 0 rgba(0, 0, 0, 0.76), 0 0.5px 0 rgba(255, 248, 224, 0.11)",
       slotBaseColor: tray.slotBaseColor ?? "#24211c",
       subtleAlpha: 0.84,
       lineAlpha: 0.5,
@@ -1444,8 +1446,8 @@ export function resolveTrayInk(theme, lighting) {
     halo:
       tray.halo ??
       (isDark
-        ? "0 1px 2px rgba(0, 0, 0, 0.46)"
-        : "0 1px 0 rgba(255, 250, 240, 0.28)"),
+        ? "0 -1px 0 rgba(0, 0, 0, 0.72), 0 0.5px 0 rgba(255, 248, 224, 0.11)"
+        : "0 1px 0 rgba(255, 250, 240, 0.36), 0 -0.5px 0 rgba(16, 10, 4, 0.22)"),
     slotBaseColor: tray.slotBaseColor ?? "#24211c",
     subtleAlpha: tray.subtleAlpha ?? (isDark ? 0.8 : 0.86),
     lineAlpha: tray.lineAlpha ?? (isDark ? 0.46 : 0.52),

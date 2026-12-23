@@ -5,10 +5,12 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ChangeEvent,
   type ComponentType,
   type CSSProperties,
   type DragEvent,
 } from "react";
+import { normalizePortraitImage } from "../data/portraitImage";
 import {
   CAIN_BLASPHEMIES,
   CAIN_CATEGORIES,
@@ -50,7 +52,27 @@ import {
   getPcCardStyleLabel,
   type PcCardStyleKey,
 } from "../domain/cardStyle";
-import { getIdCardIdentity, visibleIdCards } from "../domain/idCard";
+import {
+  CHARACTER_DOSSIER_PRESETS,
+  type CharacterDossierPresetOption,
+} from "../domain/characterPresets";
+import {
+  buildCoreDataForDossier,
+  DOSSIER_SYSTEM_LIST,
+  flattenIssuedCards,
+  getAllowedCardStylesForDossier,
+  getDossierSystemMeta,
+  issueCardIntoCoreData,
+  projectIssuedCardSheet,
+  resolveDossierSystem,
+  resolveIssuedCards,
+  revokeCardFromCoreData,
+} from "../domain/dossier";
+import {
+  getIdCardIdentity,
+  ID_CARD_KINDS,
+  visibleIdCards,
+} from "../domain/idCard";
 import {
   buildPhysicalPreviewSheet,
   extractSavedCoreFields,
@@ -64,10 +86,13 @@ import {
 } from "../domain/pluginRegistry";
 import type { SheetStore } from "../domain/sheetStore";
 import type {
+  DossierSystemId,
   ModulePatchOp,
   SheetCoreData,
   SheetEnvelope,
+  SheetKind,
   SheetRole,
+  SheetVisibility,
 } from "../domain/types";
 import "../plugins/genericPlugin";
 import type { IndentRect } from "../../../ui/PaperDialog";
@@ -143,7 +168,9 @@ function PhysicalDossierContent({
   demo,
   readOnly,
   onRoll,
-  onRescan,
+  onBackToLibrary,
+  onInspectCard,
+  onDeleted,
 }: {
   store: SheetStore;
   sheet: SheetEnvelope;
@@ -153,16 +180,23 @@ function PhysicalDossierContent({
   demo: boolean;
   readOnly: boolean;
   onRoll: (payload: SheetRollPayload) => void;
-  onRescan: () => void;
+  onBackToLibrary: () => void;
+  onInspectCard?: (sheetId: string, cardId: string) => void;
+  onDeleted: () => void;
 }) {
   const snapshot = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
     store.getSnapshot,
   );
+  const portraitInputRef = useRef<HTMLInputElement>(null);
   const [savingCore, setSavingCore] = useState(false);
   const [justSavedCore, setJustSavedCore] = useState(false);
   const [savingGmNotes, setSavingGmNotes] = useState(false);
+  const [uploadingPortrait, setUploadingPortrait] = useState(false);
+  const [issuingStyle, setIssuingStyle] = useState<PcCardStyleKey | null>(null);
+  const [revokingCardId, setRevokingCardId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
 
   const initialFields = extractSavedCoreFields(sheet);
@@ -273,22 +307,23 @@ function PhysicalDossierContent({
   const cocDerived = useMemo(() => computeCocDerived(draftCoc), [draftCoc]);
   const dndDerived = useMemo(() => computeDndDerived(draftDnd), [draftDnd]);
 
-  const activeCardStyle: PcCardStyleKey = draftCain.enabled
-    ? draftCain.variant === "obsidian"
-      ? "cain-obsidian"
-      : "cain-classic"
-    : draftCoc.enabled
-      ? draftCoc.era === "modern"
-        ? "coc-modern"
-        : "coc-1920s"
-      : draftDnd.enabled
-        ? draftDnd.variant === "obsidian"
-          ? "dnd-obsidian"
-          : "dnd-parchment"
-        : "generic";
+  const dossierSystem = useMemo(() => resolveDossierSystem(sheet), [sheet]);
+  const systemMeta = getDossierSystemMeta(dossierSystem);
+  const issuedCards = useMemo(() => resolveIssuedCards(sheet), [sheet]);
+  const allowedCardStyles = useMemo(
+    () => getAllowedCardStylesForDossier(dossierSystem, sheet.kind),
+    [dossierSystem, sheet.kind],
+  );
+  const unissuedStyles = useMemo(
+    () =>
+      allowedCardStyles.filter(
+        (style) => !issuedCards.some((card) => card.style === style),
+      ),
+    [allowedCardStyles, issuedCards],
+  );
 
   const hasCardStyleDetails =
-    sheet.kind === "pc" && activeCardStyle !== "generic";
+    sheet.kind === "pc" && dossierSystem !== "generic";
 
   const ownerName = useMemo(() => {
     if (!sheet.ownerUserId) return "";
@@ -298,12 +333,49 @@ function PhysicalDossierContent({
   }, [members, sheet.ownerUserId]);
 
   useEffect(() => {
-    if (activeCardStyle === "cain-classic") {
+    if (dossierSystem === "cain") {
       preloadAllCainBlasphemyArt(false);
-    } else if (activeCardStyle === "cain-obsidian") {
       preloadAllCainBlasphemyArt(true);
     }
-  }, [activeCardStyle]);
+  }, [dossierSystem]);
+
+  function buildMergedCoreData(): SheetCoreData {
+    const sourceCoreData = (
+      activeIsSecretMode
+        ? { ...(sheet.secretOverlay?.secretCore ?? {}) }
+        : { ...sheet.coreData }
+    ) as SheetCoreData;
+    const baseCoreData: SheetCoreData = {
+      ...sourceCoreData,
+      dossierSystem,
+      intro: draftIntro,
+      subtitle: draftSubtitle.trim(),
+      ...(sheet.kind === "danger" || draftThreatTag.trim()
+        ? { threatTag: draftThreatTag.trim() }
+        : {}),
+    };
+    const withCain = mergeCainIdCardIntoCoreData(
+      baseCoreData,
+      sheet.kind,
+      sheet.kind === "pc"
+        ? { ...draftCain, enabled: dossierSystem === "cain" }
+        : undefined,
+    );
+    const withCoc = mergeCocIdCardIntoCoreData(
+      withCain,
+      sheet.kind,
+      sheet.kind === "pc"
+        ? { ...draftCoc, enabled: dossierSystem === "coc" }
+        : undefined,
+    );
+    return mergeDndIdCardIntoCoreData(
+      withCoc,
+      sheet.kind,
+      sheet.kind === "pc"
+        ? { ...draftDnd, enabled: dossierSystem === "dnd" }
+        : undefined,
+    );
+  }
 
   async function handleSaveCore() {
     if (!canEditActive || savingCore) return;
@@ -315,34 +387,7 @@ function PhysicalDossierContent({
     setSavingCore(true);
     setLocalNotice("");
     try {
-      const sourceCoreData = (
-        activeIsSecretMode
-          ? { ...(sheet.secretOverlay?.secretCore ?? {}) }
-          : { ...sheet.coreData }
-      ) as SheetCoreData;
-      const baseCoreData: SheetCoreData = {
-        ...sourceCoreData,
-        intro: draftIntro,
-        subtitle: draftSubtitle.trim(),
-        ...(sheet.kind === "danger" || draftThreatTag.trim()
-          ? { threatTag: draftThreatTag.trim() }
-          : {}),
-      };
-      const withCain = mergeCainIdCardIntoCoreData(
-        baseCoreData,
-        sheet.kind,
-        sheet.kind === "pc" ? draftCain : undefined,
-      );
-      const withCoc = mergeCocIdCardIntoCoreData(
-        withCain,
-        sheet.kind,
-        sheet.kind === "pc" ? draftCoc : undefined,
-      );
-      const coreData = mergeDndIdCardIntoCoreData(
-        withCoc,
-        sheet.kind,
-        sheet.kind === "pc" ? draftDnd : undefined,
-      );
+      const coreData = buildMergedCoreData();
       const portraitPath = activeIsSecretMode
         ? (sheet.secretOverlay?.secretPortraitPath ?? null)
         : sheet.portraitPath;
@@ -357,6 +402,130 @@ function PhysicalDossierContent({
       setLocalNotice("保存失败，请重试。");
     } finally {
       setSavingCore(false);
+    }
+  }
+
+  async function handlePortraitPick(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !canEditActive) return;
+    setUploadingPortrait(true);
+    setLocalNotice("");
+    try {
+      const normalizedImg = await normalizePortraitImage(file);
+      const uploaded = await store.uploadPortrait(sheet.id, normalizedImg.blob);
+      const coreData = buildMergedCoreData();
+      await store.saveCore(
+        sheet.id,
+        {
+          name: draftName.trim() || sheet.name,
+          portraitPath: uploaded.path,
+          coreData,
+          expectedVersion: sheet.version,
+        },
+        uploaded.path,
+      );
+      setLocalNotice("档案立绘已更新并同步至所有已签发证件。");
+    } catch (cause) {
+      setLocalNotice(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "立绘上传失败，请稍后重试。",
+      );
+    } finally {
+      setUploadingPortrait(false);
+    }
+  }
+
+  async function handleIssueCard(style: PcCardStyleKey) {
+    if (!canEditActive || issuingStyle) return;
+    setIssuingStyle(style);
+    setLocalNotice("");
+    try {
+      const mergedSheet: SheetEnvelope = coreDirty
+        ? buildPhysicalPreviewSheet(sheet, draftCore)
+        : sheet;
+      const { coreData, alreadyIssued } = issueCardIntoCoreData(
+        mergedSheet,
+        style,
+      );
+      const portraitPath = activeIsSecretMode
+        ? (sheet.secretOverlay?.secretPortraitPath ?? null)
+        : sheet.portraitPath;
+      await store.saveCore(sheet.id, {
+        name: draftName.trim() || sheet.name,
+        portraitPath,
+        coreData,
+        expectedVersion: sheet.version,
+      });
+      setLocalNotice(
+        alreadyIssued
+          ? `${getPcCardStyleLabel(style)}已签发。`
+          : `已签发「${getPcCardStyleLabel(style)}」，并收录至归档盒。`,
+      );
+    } catch (cause) {
+      setLocalNotice(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "签发证件失败，请重试。",
+      );
+    } finally {
+      setIssuingStyle(null);
+    }
+  }
+
+  async function handleRevokeCard(cardId: string, style: PcCardStyleKey) {
+    if (!canEditActive || revokingCardId) return;
+    setRevokingCardId(cardId);
+    setLocalNotice("");
+    try {
+      const mergedSheet: SheetEnvelope = coreDirty
+        ? buildPhysicalPreviewSheet(sheet, draftCore)
+        : sheet;
+      const coreData = revokeCardFromCoreData(mergedSheet, cardId);
+      const portraitPath = activeIsSecretMode
+        ? (sheet.secretOverlay?.secretPortraitPath ?? null)
+        : sheet.portraitPath;
+      await store.saveCore(sheet.id, {
+        name: draftName.trim() || sheet.name,
+        portraitPath,
+        coreData,
+        expectedVersion: sheet.version,
+      });
+      setLocalNotice(`已吊销「${getPcCardStyleLabel(style)}」（档案本体已保留）。`);
+    } catch {
+      setLocalNotice("吊销证件失败，请重试。");
+    } finally {
+      setRevokingCardId(null);
+    }
+  }
+
+  async function handleToggleVisibility() {
+    if (effectiveRole !== "gm" || readOnly || sheet.kind === "crew") return;
+    const nextVis: SheetVisibility =
+      sheet.visibility === "gm_only" ? "revealed" : "gm_only";
+    try {
+      await store.revealSheet(sheet.id, nextVis);
+      setLocalNotice(
+        nextVis === "revealed" ? "档案已对全队公开。" : "档案已转为仅 GM 可见。",
+      );
+    } catch {
+      setLocalNotice("切换可见性失败，请重试。");
+    }
+  }
+
+  async function handleDeleteDossier() {
+    if (effectiveRole !== "gm" || readOnly || sheet.kind === "crew") return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    try {
+      await store.deleteSheet(sheet.id);
+      onDeleted();
+    } catch {
+      setLocalNotice("删除档案失败，请重试。");
+      setConfirmDelete(false);
     }
   }
 
@@ -411,6 +580,7 @@ function PhysicalDossierContent({
   return (
     <section
       className="phys-dossier-view"
+      data-dossier-system={dossierSystem}
       aria-label={`${previewSheet.name} 角色档案`}
     >
       {(snapshot.error ||
@@ -485,7 +655,8 @@ function PhysicalDossierContent({
         <div className="phys-dossier-topbar-left">
           <div className="phys-dossier-title-group">
             <span className="phys-dossier-eyebrow">
-              CHARACTER DOSSIER // XID {identity.serial}
+              {systemMeta.stampCode} // XID {identity.serial}
+              {` · ${ID_CARD_KINDS[sheet.kind].label}`}
               {ownerName ? ` · 归属 ${ownerName}` : ""}
             </span>
             <h2 className="phys-dossier-name">
@@ -500,6 +671,45 @@ function PhysicalDossierContent({
           </div>
         </div>
         <div className="phys-dossier-topbar-right">
+          {canEditActive && (
+            <>
+              <button
+                type="button"
+                className="phys-stage-drawer-toggle"
+                disabled={uploadingPortrait}
+                onClick={() => portraitInputRef.current?.click()}
+              >
+                {uploadingPortrait ? "上传中…" : "更换立绘"}
+              </button>
+              <input
+                ref={portraitInputRef}
+                className="sr-only"
+                type="file"
+                accept="image/*"
+                aria-label="上传档案立绘"
+                onChange={(event) => void handlePortraitPick(event)}
+              />
+            </>
+          )}
+          {effectiveRole === "gm" && !readOnly && sheet.kind !== "crew" && (
+            <>
+              <button
+                type="button"
+                className="phys-stage-drawer-toggle"
+                onClick={() => void handleToggleVisibility()}
+              >
+                {sheet.visibility === "gm_only" ? "公开给全队" : "仅 GM 可见"}
+              </button>
+              <button
+                type="button"
+                className={`phys-stage-drawer-toggle${confirmDelete ? " is-danger" : ""}`}
+                onClick={() => void handleDeleteDossier()}
+                onBlur={() => setConfirmDelete(false)}
+              >
+                {confirmDelete ? "确认删除档案" : "删除档案"}
+              </button>
+            </>
+          )}
           {canEditActive && (
             <button
               type="button"
@@ -521,6 +731,69 @@ function PhysicalDossierContent({
 
       <div className="phys-dossier-grid">
         <div className="phys-dossier-main">
+          {canEditActive && (
+            <section
+              className="phys-dossier-block phys-dossier-identity-strip"
+              aria-label="档案基本身份"
+            >
+              <div className="phys-card-edit-grid-2">
+                <label className="sheet-field phys-ruled-field">
+                  <span>{sheet.kind === "pc" || sheet.kind === "npc" ? "姓名" : "名称"}</span>
+                  <input
+                    type="text"
+                    aria-label="档案名称"
+                    value={draftName}
+                    maxLength={60}
+                    placeholder="输入角色姓名或代号…"
+                    onChange={(event) => {
+                      setDraftName(event.target.value);
+                      setJustSavedCore(false);
+                    }}
+                  />
+                </label>
+                <label className="sheet-field phys-ruled-field">
+                  <span>身份 / 头衔</span>
+                  <input
+                    type="text"
+                    aria-label="身份头衔"
+                    value={draftSubtitle}
+                    maxLength={32}
+                    placeholder={
+                      sheet.kind === "danger"
+                        ? "例如：高危异常体"
+                        : dossierSystem === "cain"
+                          ? "例如：驱魔人 · 城堡部认证"
+                          : dossierSystem === "coc"
+                            ? "例如：阿卡姆调查员"
+                            : dossierSystem === "dnd"
+                              ? "例如：边境冒险者"
+                              : "例如：私家侦探"
+                    }
+                    onChange={(event) => {
+                      setDraftSubtitle(event.target.value);
+                      setJustSavedCore(false);
+                    }}
+                  />
+                </label>
+              </div>
+              {sheet.kind === "danger" && (
+                <label className="sheet-field phys-ruled-field phys-ruled-field--danger">
+                  <span>风险标记</span>
+                  <input
+                    type="text"
+                    value={draftThreatTag}
+                    maxLength={24}
+                    placeholder="例如：高危 / 仪式体"
+                    onChange={(event) => {
+                      setDraftThreatTag(event.target.value);
+                      setJustSavedCore(false);
+                    }}
+                  />
+                </label>
+              )}
+            </section>
+          )}
+
           <section className="sheet-module-section phys-module-section phys-dossier-block">
             <div className="sheet-section-head phys-section-head">
               <span>属性与掷骰</span>
@@ -553,7 +826,7 @@ function PhysicalDossierContent({
               >
                 <div className="sheet-section-head phys-section-head phys-dossier-sync-head">
                   <span>
-                    {getPcCardStyleLabel(activeCardStyle)} · 规则档案参数
+                    {systemMeta.label} · 规则档案参数
                   </span>
                   <em className="phys-dossier-sync-badge">
                     自动同步至证件卡面
@@ -562,8 +835,7 @@ function PhysicalDossierContent({
 
                 {canEditActive ? (
                   <div className="sheet-core-grid phys-ledger-grid">
-                    {(activeCardStyle === "cain-classic" ||
-                      activeCardStyle === "cain-obsidian") && (
+                    {dossierSystem === "cain" && (
                       <div
                         className={`phys-cain-fields${
                           draftCain.variant === "obsidian"
@@ -739,8 +1011,7 @@ function PhysicalDossierContent({
                       </div>
                     )}
 
-                    {(activeCardStyle === "coc-1920s" ||
-                      activeCardStyle === "coc-modern") && (
+                    {dossierSystem === "coc" && (
                       <div
                         className="phys-trpg-fields"
                         data-coc-editor="true"
@@ -1048,8 +1319,7 @@ function PhysicalDossierContent({
                       </div>
                     )}
 
-                    {(activeCardStyle === "dnd-parchment" ||
-                      activeCardStyle === "dnd-obsidian") && (
+                    {dossierSystem === "dnd" && (
                       <div
                         className="phys-trpg-fields"
                         data-dnd-editor="true"
@@ -1571,24 +1841,116 @@ function PhysicalDossierContent({
         </div>
 
         <aside className="phys-dossier-side">
-          <div className="phys-dossier-sync-card-wrap">
+          <div
+            className="phys-dossier-sync-card-wrap phys-dossier-issue-panel"
+            data-issued-cards-panel="true"
+          >
             <div className="phys-dossier-sync-card-head">
-              <span>关联证件 · 卡面实时同步</span>
-              <em>{coreDirty ? "预览更新" : "已同步"}</em>
+              <span>
+                已签发证件 · {systemMeta.shortLabel}（{issuedCards.length}）
+              </span>
+              <em>{coreDirty ? "预览更新" : "同系实时同步"}</em>
             </div>
-            <button
-              type="button"
-              className="phys-dossier-mini-card-btn"
-              aria-label="刷其他证件切换档案"
-              title="点击重新刷卡切换其他角色档案"
-              onClick={onRescan}
-            >
-              <PhysicalPvcIdCard
-                sheet={previewSheet}
-                interactive
-                previewDraft={coreDirty}
-              />
-            </button>
+
+            {issuedCards.length === 0 ? (
+              <div className="phys-dossier-issue-empty">
+                <strong>尚未签发实体证件</strong>
+                <p>
+                  此档案当前未生成任何 PVC 证件；仅可签发「{systemMeta.label}」体系下卡样。
+                </p>
+              </div>
+            ) : (
+              <div className="phys-dossier-issued-list">
+                {issuedCards.map((card) => {
+                  const projected = projectIssuedCardSheet(previewSheet, card);
+                  const revoking = revokingCardId === card.cardId;
+                  return (
+                    <div
+                      key={card.cardId}
+                      className="phys-dossier-issued-item"
+                      data-issued-style={card.style}
+                    >
+                      <button
+                        type="button"
+                        className="phys-dossier-mini-card-btn"
+                        aria-label={`端详已签发的${getPcCardStyleLabel(card.style)}`}
+                        title={
+                          onInspectCard
+                            ? "点击前往归档盒 360° 端详与导出"
+                            : "已同步实体证件预览"
+                        }
+                        onClick={() => {
+                          if (onInspectCard) {
+                            onInspectCard(sheet.id, card.cardId);
+                          } else {
+                            onBackToLibrary();
+                          }
+                        }}
+                      >
+                        <PhysicalPvcIdCard
+                          sheet={projected}
+                          interactive
+                          previewDraft={coreDirty}
+                        />
+                      </button>
+                      <div className="phys-dossier-issued-meta">
+                        <span className="phys-dossier-issued-style">
+                          {getPcCardStyleLabel(card.style)}
+                        </span>
+                        <div className="phys-dossier-issued-actions">
+                          {onInspectCard && (
+                            <button
+                              type="button"
+                              className="phys-dossier-mini-action"
+                              onClick={() => onInspectCard(sheet.id, card.cardId)}
+                            >
+                              360° 端详
+                            </button>
+                          )}
+                          {canEditActive && (
+                            <button
+                              type="button"
+                              className="phys-dossier-mini-action phys-dossier-mini-action--danger"
+                              disabled={revoking}
+                              onClick={() =>
+                                void handleRevokeCard(card.cardId, card.style)
+                              }
+                            >
+                              {revoking ? "吊销中…" : "吊销"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {canEditActive && unissuedStyles.length > 0 && (
+              <div
+                className="phys-dossier-issue-bar"
+                role="group"
+                aria-label="签发同系实体证件"
+              >
+                {unissuedStyles.map((style) => {
+                  const busy = issuingStyle === style;
+                  return (
+                    <button
+                      key={style}
+                      type="button"
+                      className="phys-dossier-issue-btn"
+                      disabled={Boolean(issuingStyle)}
+                      onClick={() => void handleIssueCard(style)}
+                    >
+                      {busy
+                        ? `签发中：${getPcCardStyleLabel(style)}`
+                        : `+ 签发 ${getPcCardStyleLabel(style)}`}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {effectiveRole === "gm" && !readOnly && sheet.kind !== "crew" && (
@@ -1632,6 +1994,139 @@ function PhysicalDossierContent({
   );
 }
 
+const DOSSIER_SPREAD_PAGE_SIZE = 8;
+
+interface DossierPilePose {
+  x: number;
+  y: number;
+  rot: number;
+  hoverX: number;
+  hoverY: number;
+  hoverRot: number;
+}
+
+const DOSSIER_PILE_POSES: readonly DossierPilePose[] = [
+  { x: -20, y: 14, rot: -10.5, hoverX: -30, hoverY: 20, hoverRot: -13.8 },
+  { x: 20, y: -11, rot: 8.6, hoverX: 30, hoverY: -17, hoverRot: 11.4 },
+  { x: -12, y: -14, rot: 4.2, hoverX: -19, hoverY: -22, hoverRot: 6.4 },
+  { x: 14, y: 11, rot: -5.8, hoverX: 22, hoverY: 17, hoverRot: -8.2 },
+  { x: -2, y: -2, rot: 1.8, hoverX: -3, hoverY: -8, hoverRot: 0.4 },
+];
+
+const DOSSIER_SPREAD_TILTS = [-1.25, 0.85, -0.55, 1.1, 0.75, -1.05, 0.65, -0.8];
+
+function dossierPileStyle(pose: DossierPilePose, depthIndex: number): CSSProperties {
+  return {
+    "--pile-x": `${pose.x}px`,
+    "--pile-y": `${pose.y}px`,
+    "--pile-rot": `${pose.rot}deg`,
+    "--pile-hx": `${pose.hoverX}px`,
+    "--pile-hy": `${pose.hoverY}px`,
+    "--pile-hrot": `${pose.hoverRot}deg`,
+    zIndex: depthIndex + 1,
+  } as CSSProperties;
+}
+
+function PhysicalDossierFolder({
+  sheet,
+  compact = false,
+  tabSlot = 0,
+}: {
+  sheet: SheetEnvelope;
+  compact?: boolean;
+  tabSlot?: number;
+}) {
+  const card = getIdCardIdentity(sheet);
+  const system = resolveDossierSystem(sheet);
+  const meta = getDossierSystemMeta(system);
+  const issued = resolveIssuedCards(sheet);
+
+  return (
+    <article
+      className={`phys-dfolder${compact ? " is-compact" : ""}`}
+      data-dossier-system={system}
+      data-tab-slot={tabSlot % 3}
+    >
+      <div className="phys-dfolder-back" aria-hidden="true">
+        <span className="phys-dfolder-tab">
+          <span className="phys-dfolder-tab-stamp">{meta.stampCode}</span>
+          <span className="phys-dfolder-tab-serial">{card.serial}</span>
+        </span>
+      </div>
+
+      <div className="phys-dfolder-front">
+        <span className="phys-dfolder-spine" aria-hidden="true" />
+        <div className="phys-dfolder-top">
+          <div className="phys-dfolder-meta-strip">
+            <span className="phys-dfolder-kicker">
+              {system === "cain"
+                ? "CASTLE // DOSSIER"
+                : system === "coc"
+                  ? "ARKHAM // 1920s"
+                  : system === "dnd"
+                    ? "GUILD // CHRONICLE"
+                    : "CASE FILE // GEN"}
+            </span>
+            <span className="phys-dfolder-code">{card.code}</span>
+          </div>
+          {card.privateCard && (
+            <span className="phys-dfolder-gm-stamp">GM 机密</span>
+          )}
+        </div>
+
+        <div className="phys-dfolder-body">
+          {card.portraitUrl && (
+            <span className="phys-dfolder-photo" aria-hidden="true">
+              <img
+                src={card.portraitUrl}
+                alt=""
+                decoding="async"
+                draggable={false}
+              />
+            </span>
+          )}
+          <div
+            className={`phys-dfolder-title-block${card.portraitUrl ? " has-photo" : ""}`}
+          >
+            <strong className="phys-dfolder-name">{card.name}</strong>
+            <span className="phys-dfolder-sub">
+              {card.subtitle || meta.label}
+            </span>
+          </div>
+          {!compact && (
+            <p className="phys-dfolder-excerpt">
+              {card.intro || "点击翻开此份卷宗，查看完整背景、属性与同系签发证件。"}
+            </p>
+          )}
+        </div>
+
+        <div className="phys-dfolder-footer">
+          <div className="phys-dfolder-slips">
+            {issued.length > 0 ? (
+              issued.slice(0, 2).map((entry) => (
+                <span key={entry.cardId} className="phys-dfolder-slip">
+                  {getPcCardStyleLabel(entry.style)}
+                </span>
+              ))
+            ) : (
+              <span className="phys-dfolder-slip is-empty">未签发证件</span>
+            )}
+            {issued.length > 2 && (
+              <span className="phys-dfolder-slip">+{issued.length - 2}</span>
+            )}
+          </div>
+          {system === "dnd" && (
+            <span className="phys-dfolder-wax" aria-hidden="true" />
+          )}
+          {system === "cain" && (
+            <span className="phys-dfolder-barcode" aria-hidden="true" />
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export function PhysicalDossierOverlay({
   store,
   scene = null,
@@ -1646,6 +2141,9 @@ export function PhysicalDossierOverlay({
   indentRect = null,
   exiting = false,
   initialSheetId = null,
+  initialMode = "library",
+  initialCreateOpen = false,
+  onInspectCard,
 }: {
   store: SheetStore;
   scene?: any;
@@ -1660,6 +2158,9 @@ export function PhysicalDossierOverlay({
   indentRect?: IndentRect | null;
   exiting?: boolean;
   initialSheetId?: string | null;
+  initialMode?: "library" | "scanner";
+  initialCreateOpen?: boolean;
+  onInspectCard?: (sheetId: string, cardId: string) => void;
 }) {
   const dismissId = useId();
   const hasDismissStack = useHasDismissStackProvider();
@@ -1667,9 +2168,31 @@ export function PhysicalDossierOverlay({
   const [selectedSheetId, setSelectedSheetId] = useState<string | null>(
     initialSheetId,
   );
-  const [scanningSheetId, setScanningSheetId] = useState<string | null>(null);
+  const [browseMode, setBrowseMode] = useState<"library" | "scanner">(
+    initialMode,
+  );
+  const [scanningInstanceKey, setScanningInstanceKey] = useState<string | null>(
+    null,
+  );
   const [dragOverSlot, setDragOverSlot] = useState(false);
   const [query, setQuery] = useState("");
+  const [systemFilter, setSystemFilter] = useState<DossierSystemId | "">("");
+  const [kindFilter, setKindFilter] = useState<SheetKind | "">("");
+  const [libraryView, setLibraryView] = useState<"piles" | "spread">("piles");
+  const [libraryPage, setLibraryPage] = useState(0);
+  const [createOpen, setCreateOpen] = useState(
+    Boolean(initialCreateOpen && !initialSheetId),
+  );
+  const [newKind, setNewKind] = useState<"pc" | "npc" | "danger">("pc");
+  const [newSystem, setNewSystem] = useState<DossierSystemId>("cain");
+  const [newName, setNewName] = useState("");
+  const [newSubtitle, setNewSubtitle] = useState("");
+  const [newVisibility, setNewVisibility] =
+    useState<SheetVisibility>("gm_only");
+  const [newIssueStyles, setNewIssueStyles] = useState<PcCardStyleKey[]>([]);
+  const [createNotice, setCreateNotice] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [creatingPresetId, setCreatingPresetId] = useState<string | null>(null);
 
   const snapshot = useSyncExternalStore(
     store.subscribe,
@@ -1682,17 +2205,64 @@ export function PhysicalDossierOverlay({
     () => visibleIdCards(snapshot.sheets, effectiveRole),
     [snapshot.sheets, effectiveRole],
   );
+  const issuedCardInstances = useMemo(
+    () => flattenIssuedCards(snapshot.sheets, effectiveRole),
+    [snapshot.sheets, effectiveRole],
+  );
 
-  const filteredCards = useMemo(() => {
+  const filteredDossiers = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
-    if (!trimmed) return cards;
     return cards.filter((sheet) => {
+      const system = resolveDossierSystem(sheet);
+      if (systemFilter && system !== systemFilter) return false;
+      if (kindFilter && sheet.kind !== kindFilter) return false;
+      if (!trimmed) return true;
       const card = getIdCardIdentity(sheet);
-      return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag}`
+      const meta = getDossierSystemMeta(system);
+      return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${meta.label} ${meta.stampCode}`
         .toLowerCase()
         .includes(trimmed);
     });
-  }, [cards, query]);
+  }, [cards, query, systemFilter, kindFilter]);
+
+  const dossiersBySystem = useMemo(() => {
+    const buckets: Record<DossierSystemId, SheetEnvelope[]> = {
+      generic: [],
+      cain: [],
+      coc: [],
+      dnd: [],
+    };
+    for (const sheet of cards) {
+      buckets[resolveDossierSystem(sheet)].push(sheet);
+    }
+    return buckets;
+  }, [cards]);
+
+  const spreadPageCount = Math.max(
+    1,
+    Math.ceil(filteredDossiers.length / DOSSIER_SPREAD_PAGE_SIZE),
+  );
+  const currentSpreadPage = Math.min(libraryPage, spreadPageCount - 1);
+  const pagedDossiers = useMemo(
+    () =>
+      filteredDossiers.slice(
+        currentSpreadPage * DOSSIER_SPREAD_PAGE_SIZE,
+        (currentSpreadPage + 1) * DOSSIER_SPREAD_PAGE_SIZE,
+      ),
+    [filteredDossiers, currentSpreadPage],
+  );
+
+  const filteredScanCards = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return issuedCardInstances;
+    return issuedCardInstances.filter((instance) => {
+      const card = getIdCardIdentity(instance.projectedSheet);
+      const meta = getDossierSystemMeta(instance.system);
+      return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${meta.label} ${getPcCardStyleLabel(instance.style)}`
+        .toLowerCase()
+        .includes(trimmed);
+    });
+  }, [issuedCardInstances, query]);
 
   const selectedSheet = useMemo(
     () =>
@@ -1702,13 +2272,26 @@ export function PhysicalDossierOverlay({
     [cards, selectedSheetId],
   );
 
-  const scanningSheet = useMemo(
+  const scanningInstance = useMemo(
     () =>
-      scanningSheetId
-        ? (cards.find((sheet) => sheet.id === scanningSheetId) ?? null)
+      scanningInstanceKey
+        ? (issuedCardInstances.find(
+            (item) => item.instanceKey === scanningInstanceKey,
+          ) ?? null)
         : null,
-    [cards, scanningSheetId],
+    [issuedCardInstances, scanningInstanceKey],
   );
+
+  const createAllowedStyles = useMemo(
+    () => getAllowedCardStylesForDossier(newSystem, newKind),
+    [newSystem, newKind],
+  );
+
+  useEffect(() => {
+    setNewIssueStyles((prev) =>
+      prev.filter((style) => createAllowedStyles.includes(style)),
+    );
+  }, [createAllowedStyles]);
 
   useEffect(() => {
     return () => {
@@ -1724,7 +2307,9 @@ export function PhysicalDossierOverlay({
     820,
     hasDismissStack && !exiting,
     () => {
-      if (selectedSheet) {
+      if (createOpen) {
+        setCreateOpen(false);
+      } else if (selectedSheet) {
         setSelectedSheetId(null);
       } else {
         onClose();
@@ -1737,7 +2322,9 @@ export function PhysicalDossierOverlay({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (selectedSheet) {
+        if (createOpen) {
+          setCreateOpen(false);
+        } else if (selectedSheet) {
           setSelectedSheetId(null);
         } else {
           onClose();
@@ -1746,29 +2333,101 @@ export function PhysicalDossierOverlay({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [exiting, hasDismissStack, selectedSheet, onClose]);
+  }, [exiting, hasDismissStack, createOpen, selectedSheet, onClose]);
 
   const tabletopLightingValue = useMemo(
     () => ({ scene, lighting }),
     [scene, lighting],
   );
 
-  function triggerScan(sheetId: string) {
-    if (!cards.some((sheet) => sheet.id === sheetId)) return;
+  function toggleNewIssueStyle(style: PcCardStyleKey) {
+    setNewIssueStyles((prev) =>
+      prev.includes(style)
+        ? prev.filter((item) => item !== style)
+        : [...prev, style],
+    );
+  }
+
+  async function handleCreateDossier() {
+    if (creating) return;
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      setCreateNotice("请输入新档案名称。");
+      return;
+    }
+    setCreating(true);
+    setCreateNotice("");
+    try {
+      const pluginCore = getSheetPluginCore(snapshot.ruleSystem);
+      const coreData = buildCoreDataForDossier(newKind, newSystem, {
+        initialCardStyles: newIssueStyles,
+      });
+      if (newSubtitle.trim()) {
+        coreData.subtitle = newSubtitle.trim();
+      }
+      const created = await store.createSheet({
+        kind: newKind,
+        name: trimmed,
+        visibility: newKind === "pc" ? "revealed" : newVisibility,
+        coreData,
+        modules: pluginCore.createDefaultModules(newKind),
+      });
+      setNewName("");
+      setNewSubtitle("");
+      setNewIssueStyles([]);
+      setCreateOpen(false);
+      store.selectSheet(created.id);
+      setSelectedSheetId(created.id);
+    } catch {
+      setCreateNotice("创建档案失败，请稍后重试。");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleImportPresetDossier(
+    preset: CharacterDossierPresetOption,
+  ) {
+    if (creating) return;
+    setCreating(true);
+    setCreatingPresetId(preset.id);
+    setCreateNotice("");
+    try {
+      const created = await store.createSheet(preset.buildInput());
+      setCreateOpen(false);
+      store.selectSheet(created.id);
+      setSelectedSheetId(created.id);
+    } catch {
+      setCreateNotice("导入预设档案失败，请稍后重试。");
+    } finally {
+      setCreating(false);
+      setCreatingPresetId(null);
+    }
+  }
+
+  function triggerScan(instanceKeyOrSheetId: string) {
+    const target =
+      issuedCardInstances.find(
+        (item) => item.instanceKey === instanceKeyOrSheetId,
+      ) ??
+      issuedCardInstances.find(
+        (item) => item.sheetId === instanceKeyOrSheetId,
+      );
+    if (!target) return;
     if (scanTimerRef.current !== null) {
       window.clearTimeout(scanTimerRef.current);
       scanTimerRef.current = null;
     }
     if (prefersReducedMotion()) {
-      setScanningSheetId(null);
-      setSelectedSheetId(sheetId);
+      setScanningInstanceKey(null);
+      setSelectedSheetId(target.sheetId);
       return;
     }
-    setScanningSheetId(sheetId);
+    setScanningInstanceKey(target.instanceKey);
     scanTimerRef.current = window.setTimeout(() => {
       scanTimerRef.current = null;
-      setScanningSheetId(null);
-      setSelectedSheetId(sheetId);
+      setScanningInstanceKey(null);
+      setSelectedSheetId(target.sheetId);
     }, 390);
   }
 
@@ -1787,11 +2446,12 @@ export function PhysicalDossierOverlay({
   function handleSlotDrop(event: DragEvent<HTMLElement>) {
     event.preventDefault();
     setDragOverSlot(false);
-    const droppedId =
+    const droppedKey =
+      event.dataTransfer.getData("text/veilboard-card-key") ||
       event.dataTransfer.getData("text/veilboard-sheet-id") ||
       event.dataTransfer.getData("text/plain");
-    if (droppedId) {
-      triggerScan(droppedId.trim());
+    if (droppedKey) {
+      triggerScan(droppedKey.trim());
     }
   }
 
@@ -1807,19 +2467,35 @@ export function PhysicalDossierOverlay({
       }
     : undefined;
 
-  const scanningSerial = scanningSheet
-    ? getIdCardIdentity(scanningSheet).serial
+  const scanningSerial = scanningInstance
+    ? getIdCardIdentity(scanningInstance.projectedSheet).serial
     : "";
+
+  const selectedSystemMeta = selectedSheet
+    ? getDossierSystemMeta(resolveDossierSystem(selectedSheet))
+    : null;
+
+  const stepAttr = selectedSheet
+    ? "dossier"
+    : browseMode === "scanner"
+      ? "scanner"
+      : "library";
 
   return (
     <div
       className={`in-frame-stage phys-dossier-overlay-stage${exiting ? " exiting" : ""}`}
       data-dossier-overlay="true"
-      data-dossier-step={selectedSheet ? "dossier" : "scanner"}
+      data-dossier-step={stepAttr}
       style={stageStyle}
       role="dialog"
       aria-modal="true"
-      aria-label={selectedSheet ? `${selectedSheet.name} 角色档案` : "刷卡调档"}
+      aria-label={
+        selectedSheet
+          ? `${selectedSheet.name} 角色档案`
+          : browseMode === "scanner"
+            ? "刷卡调档"
+            : "丝印档案总库"
+      }
       onPointerDown={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}
     >
@@ -1831,7 +2507,7 @@ export function PhysicalDossierOverlay({
               className="in-frame-back"
               onClick={() => setSelectedSheetId(null)}
             >
-              ← 重新刷卡
+              ← 返回档案总库
             </button>
           ) : (
             <button
@@ -1843,12 +2519,54 @@ export function PhysicalDossierOverlay({
             </button>
           )}
         </div>
-        <span className="phys-dossier-corners-tag">
-          {selectedSheet
-            ? `DOSSIER ARCHIVE // ${getIdCardIdentity(selectedSheet).serial}`
-            : "CREDENTIAL SCANNER // 刷卡调档"}
-        </span>
+        {selectedSheet && selectedSystemMeta ? (
+          <span className="phys-dossier-corners-tag">
+            {selectedSystemMeta.stampCode} //{" "}
+            {getIdCardIdentity(selectedSheet).serial}
+          </span>
+        ) : (
+          <div
+            className="phys-dossier-mode-switch"
+            role="tablist"
+            aria-label="档案入口模式"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={browseMode === "library"}
+              className={`phys-dossier-mode-tab${browseMode === "library" ? " is-active" : ""}`}
+              onClick={() => setBrowseMode("library")}
+            >
+              档案总库
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={browseMode === "scanner"}
+              className={`phys-dossier-mode-tab${browseMode === "scanner" ? " is-active" : ""}`}
+              onClick={() => {
+                setCreateOpen(false);
+                setBrowseMode("scanner");
+              }}
+            >
+              刷卡速查
+            </button>
+          </div>
+        )}
         <div className="phys-dossier-corners-right">
+          {!selectedSheet &&
+            browseMode === "library" &&
+            effectiveRole === "gm" &&
+            !readOnly && (
+              <button
+                type="button"
+                className={`phys-dossier-create-toggle${createOpen ? " is-open" : ""}`}
+                aria-expanded={createOpen}
+                onClick={() => setCreateOpen((prev) => !prev)}
+              >
+                {createOpen ? "收起建档" : "+ 新建档案"}
+              </button>
+            )}
           <button
             type="button"
             className="in-frame-back"
@@ -1873,12 +2591,491 @@ export function PhysicalDossierOverlay({
                 demo={demo}
                 readOnly={readOnly}
                 onRoll={onRoll}
-                onRescan={() => setSelectedSheetId(null)}
+                onBackToLibrary={() => setSelectedSheetId(null)}
+                onInspectCard={onInspectCard}
+                onDeleted={() => setSelectedSheetId(null)}
               />
+            ) : browseMode === "library" ? (
+              <div
+                className="phys-dossier-library"
+                data-dossier-library="true"
+              >
+                {createOpen && effectiveRole === "gm" && !readOnly && (
+                  <form
+                    className="phys-dossier-create-panel"
+                    aria-label="新建角色档案"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void handleCreateDossier();
+                    }}
+                  >
+                    <div className="phys-dossier-create-head">
+                      <div>
+                        <span className="phys-dossier-eyebrow">
+                          NEW DOSSIER // 先建档案 · 按需签发同系证件
+                        </span>
+                        <strong>新建丝印档案卷宗</strong>
+                      </div>
+                      <button
+                        type="button"
+                        className="phys-stage-drawer-toggle"
+                        onClick={() => setCreateOpen(false)}
+                      >
+                        取消
+                      </button>
+                    </div>
+
+                    {createNotice && (
+                      <p className="tray-inline-error" role="alert">
+                        {createNotice}
+                      </p>
+                    )}
+
+                    <div className="phys-dossier-create-row">
+                      <span className="phys-dossier-create-label">档案类型</span>
+                      <div className="phys-dossier-chip-row" role="group" aria-label="档案类型">
+                        {(
+                          [
+                            { value: "pc", label: "玩家角色（PC）" },
+                            { value: "npc", label: "NPC 档案" },
+                            { value: "danger", label: "危险因素" },
+                          ] as const
+                        ).map((item) => (
+                          <button
+                            key={item.value}
+                            type="button"
+                            className={`phys-dossier-chip${newKind === item.value ? " is-active" : ""}`}
+                            aria-pressed={newKind === item.value}
+                            onClick={() => {
+                              setNewKind(item.value);
+                              if (item.value === "pc") {
+                                setNewVisibility("revealed");
+                              } else {
+                                setNewSystem("generic");
+                              }
+                            }}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {newKind === "pc" && (
+                      <div className="phys-dossier-create-row">
+                        <span className="phys-dossier-create-label">
+                          所属体系（决定档案风格与可签发证件范围）
+                        </span>
+                        <div
+                          className="phys-dossier-system-grid"
+                          role="radiogroup"
+                          aria-label="档案体系"
+                        >
+                          {DOSSIER_SYSTEM_LIST.map((sys) => {
+                            const active = newSystem === sys.id;
+                            return (
+                              <button
+                                key={sys.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                data-system-option={sys.id}
+                                className={`phys-dossier-system-card${active ? " is-active" : ""}`}
+                                onClick={() => setNewSystem(sys.id)}
+                              >
+                                <span className="phys-dossier-system-stamp">
+                                  {sys.stampCode}
+                                </span>
+                                <strong>{sys.label}</strong>
+                                <small>{sys.tagline}</small>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="phys-card-edit-grid-2">
+                      <label className="sheet-field phys-ruled-field">
+                        <span>档案名称</span>
+                        <input
+                          type="text"
+                          aria-label="新档案名称"
+                          value={newName}
+                          maxLength={60}
+                          placeholder="输入角色姓名或实体代号…"
+                          onChange={(event) => setNewName(event.target.value)}
+                        />
+                      </label>
+                      <label className="sheet-field phys-ruled-field">
+                        <span>身份 / 头衔（可选）</span>
+                        <input
+                          type="text"
+                          aria-label="新档案身份"
+                          value={newSubtitle}
+                          maxLength={32}
+                          placeholder="例如：驱魔人 / 调查员 / 边境游侠"
+                          onChange={(event) => setNewSubtitle(event.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    {newKind !== "pc" && (
+                      <div className="phys-dossier-create-row">
+                        <span className="phys-dossier-create-label">可见范围</span>
+                        <div className="phys-dossier-chip-row">
+                          {(
+                            [
+                              { value: "gm_only", label: "仅 GM 可见" },
+                              { value: "revealed", label: "对全队公开" },
+                            ] as const
+                          ).map((item) => (
+                            <button
+                              key={item.value}
+                              type="button"
+                              className={`phys-dossier-chip${newVisibility === item.value ? " is-active" : ""}`}
+                              aria-pressed={newVisibility === item.value}
+                              onClick={() => setNewVisibility(item.value)}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="phys-dossier-create-row">
+                      <span className="phys-dossier-create-label">
+                        建档时同步签发证件（可选 · 可稍后在档案页增发）
+                      </span>
+                      <div className="phys-dossier-chip-row" role="group" aria-label="初始签发证件">
+                        {createAllowedStyles.map((style) => {
+                          const checked = newIssueStyles.includes(style);
+                          return (
+                            <button
+                              key={style}
+                              type="button"
+                              className={`phys-dossier-chip${checked ? " is-active" : ""}`}
+                              aria-pressed={checked}
+                              onClick={() => toggleNewIssueStyle(style)}
+                            >
+                              {checked ? "✓ " : "+ "}
+                              {getPcCardStyleLabel(style)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="phys-dossier-create-foot">
+                      <button
+                        type="submit"
+                        className="phys-stage-save-btn is-dirty"
+                        disabled={creating}
+                      >
+                        {creating && !creatingPresetId
+                          ? "建档中…"
+                          : newIssueStyles.length > 0
+                            ? `创建档案并签发 ${newIssueStyles.length} 张证件`
+                            : "仅创建档案（稍后制证）"}
+                      </button>
+
+                      {newKind === "pc" && (
+                        <div className="phys-dossier-preset-strip">
+                          <span>快捷导入 CAIN 档案（含白/黑双卡）：</span>
+                          {CHARACTER_DOSSIER_PRESETS.map((preset) => {
+                            const busy = creatingPresetId === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                className="phys-dossier-chip"
+                                disabled={creating}
+                                title={preset.summary}
+                                onClick={() =>
+                                  void handleImportPresetDossier(preset)
+                                }
+                              >
+                                {busy ? `导入中：${preset.label}` : preset.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </form>
+                )}
+
+                <div className="phys-dossier-library-bar">
+                  <div className="phys-dossier-library-nav">
+                    {libraryView === "spread" ? (
+                      <button
+                        type="button"
+                        className="phys-dossier-back-pile-btn"
+                        onClick={() => {
+                          setLibraryView("piles");
+                          setQuery("");
+                          setKindFilter("");
+                          setSystemFilter("");
+                          setLibraryPage(0);
+                        }}
+                      >
+                        ← 返回档案堆
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="phys-dossier-back-pile-btn"
+                        disabled={cards.length === 0}
+                        onClick={() => {
+                          setSystemFilter("");
+                          setLibraryPage(0);
+                          setLibraryView("spread");
+                        }}
+                      >
+                        摊开全部卷宗（{cards.length}）→
+                      </button>
+                    )}
+                  </div>
+                  <div className="phys-dossier-library-filters">
+                    <input
+                      type="search"
+                      className="phys-scanner-search"
+                      aria-label="检索档案"
+                      placeholder="检索姓名 / 编号 / 身份…"
+                      value={query}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        setQuery(next);
+                        setLibraryPage(0);
+                        if (next.trim() && libraryView === "piles") {
+                          setLibraryView("spread");
+                        }
+                      }}
+                    />
+                    {libraryView === "spread" && (
+                      <>
+                        <select
+                          aria-label="按体系筛选档案"
+                          className="phys-dossier-select"
+                          value={systemFilter}
+                          onChange={(event) => {
+                            setSystemFilter(
+                              event.target.value as DossierSystemId | "",
+                            );
+                            setLibraryPage(0);
+                          }}
+                        >
+                          <option value="">全部体系</option>
+                          {DOSSIER_SYSTEM_LIST.map((sys) => (
+                            <option key={sys.id} value={sys.id}>
+                              {sys.shortLabel}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="按角色类型筛选档案"
+                          className="phys-dossier-select"
+                          value={kindFilter}
+                          onChange={(event) => {
+                            setKindFilter(
+                              event.target.value as SheetKind | "",
+                            );
+                            setLibraryPage(0);
+                          }}
+                        >
+                          <option value="">全部类型</option>
+                          {Object.entries(ID_CARD_KINDS).map(([value, info]) => (
+                            <option key={value} value={value}>
+                              {info.label}
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {snapshot.loading && (
+                  <p className="phys-scanner-empty" role="status">
+                    正在读取档案总库…
+                  </p>
+                )}
+
+                {!snapshot.loading && libraryView === "piles" && (
+                  <div
+                    className="phys-dossier-piles-stage"
+                    data-dossier-piles="true"
+                  >
+                    {DOSSIER_SYSTEM_LIST.map((sys) => {
+                      const list = dossiersBySystem[sys.id];
+                      const pileItems = list
+                        .slice(0, DOSSIER_PILE_POSES.length)
+                        .reverse();
+                      const canCreateHere =
+                        list.length === 0 && effectiveRole === "gm" && !readOnly;
+                      return (
+                        <button
+                          key={sys.id}
+                          type="button"
+                          className="phys-dossier-pile-zone"
+                          data-pile-system={sys.id}
+                          aria-label={
+                            list.length > 0
+                              ? `翻开 ${sys.label} 档案堆（${list.length} 卷）`
+                              : `${sys.label} 暂无卷宗`
+                          }
+                          onClick={() => {
+                            if (list.length > 0) {
+                              setSystemFilter(sys.id);
+                              setKindFilter("");
+                              setQuery("");
+                              setLibraryPage(0);
+                              setLibraryView("spread");
+                            } else if (canCreateHere) {
+                              setNewKind("pc");
+                              setNewSystem(sys.id);
+                              setCreateOpen(true);
+                            }
+                          }}
+                        >
+                          <div
+                            className="phys-dossier-pile-stack"
+                            aria-hidden="true"
+                          >
+                            {pileItems.length > 0 ? (
+                              pileItems.map((sheet, idx) => {
+                                const poseIndex =
+                                  DOSSIER_PILE_POSES.length -
+                                  pileItems.length +
+                                  idx;
+                                const pose =
+                                  DOSSIER_PILE_POSES[Math.max(0, poseIndex)] ??
+                                  DOSSIER_PILE_POSES[0];
+                                return (
+                                  <div
+                                    key={sheet.id}
+                                    className="phys-dossier-pile-card"
+                                    data-dossier-id={sheet.id}
+                                    data-dossier-system={sys.id}
+                                    style={dossierPileStyle(pose, idx)}
+                                  >
+                                    <PhysicalDossierFolder
+                                      sheet={sheet}
+                                      compact
+                                      tabSlot={idx}
+                                    />
+                                  </div>
+                                );
+                              })
+                            ) : (
+                              <div className="phys-dossier-pile-empty">
+                                <strong>暂无{sys.shortLabel}卷宗</strong>
+                                <span>
+                                  {canCreateHere
+                                    ? "点击此处直接建档"
+                                    : "等待主持人建档归入"}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                          <div className="phys-dossier-pile-meta">
+                            <strong>{sys.shortLabel}</strong>
+                            <span>{list.length} 卷</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {!snapshot.loading && libraryView === "spread" && (
+                  <>
+                    {filteredDossiers.length === 0 ? (
+                      <div className="phys-scanner-empty">
+                        <strong>
+                          {cards.length === 0 ? "档案总库为空" : "没有匹配的档案"}
+                        </strong>
+                        <p>
+                          {cards.length === 0
+                            ? "点击右上角「+ 新建档案」选择体系建档，再按需签发同系实体 PVC 证件。"
+                            : "切换体系筛选或换一个关键词试试。"}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="phys-dossier-spread-stage">
+                        <div className="phys-dossier-spread-grid">
+                          {pagedDossiers.map((sheet, idx) => {
+                            const card = getIdCardIdentity(sheet);
+                            const system = resolveDossierSystem(sheet);
+                            const meta = getDossierSystemMeta(system);
+                            const tilt =
+                              DOSSIER_SPREAD_TILTS[
+                                idx % DOSSIER_SPREAD_TILTS.length
+                              ];
+                            return (
+                              <button
+                                key={sheet.id}
+                                type="button"
+                                className="phys-dossier-spread-item"
+                                data-dossier-id={sheet.id}
+                                data-dossier-system={system}
+                                style={{ "--folder-tilt": `${tilt}deg` } as CSSProperties}
+                                aria-label={`打开${meta.label}档案：${card.name}`}
+                                onClick={() => setSelectedSheetId(sheet.id)}
+                              >
+                                <PhysicalDossierFolder
+                                  sheet={sheet}
+                                  tabSlot={idx}
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {spreadPageCount > 1 && (
+                          <footer
+                            className="phys-dossier-spread-pager"
+                            aria-label="档案分页"
+                          >
+                            <button
+                              type="button"
+                              className="phys-dossier-pager-btn"
+                              aria-label="上一页档案"
+                              disabled={currentSpreadPage <= 0}
+                              onClick={() =>
+                                setLibraryPage((prev) => Math.max(0, prev - 1))
+                              }
+                            >
+                              ‹
+                            </button>
+                            <span className="phys-dossier-pager-info">
+                              {currentSpreadPage + 1} / {spreadPageCount}
+                            </span>
+                            <button
+                              type="button"
+                              className="phys-dossier-pager-btn"
+                              aria-label="下一页档案"
+                              disabled={currentSpreadPage >= spreadPageCount - 1}
+                              onClick={() =>
+                                setLibraryPage((prev) =>
+                                  Math.min(spreadPageCount - 1, prev + 1),
+                                )
+                              }
+                            >
+                              ›
+                            </button>
+                          </footer>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             ) : (
               <div className="phys-scanner-stage">
                 <section
-                  className={`phys-scanner-slot${dragOverSlot ? " is-drag-over" : ""}${scanningSheet ? " is-scanning" : ""}`}
+                  className={`phys-scanner-slot${dragOverSlot ? " is-drag-over" : ""}${scanningInstance ? " is-scanning" : ""}`}
                   data-scanner-slot="true"
                   aria-label="证件读卡感应槽"
                   onDragOver={handleSlotDragOver}
@@ -1902,10 +3099,10 @@ export function PhysicalDossierOverlay({
                     aria-hidden="true"
                   />
 
-                  {scanningSheet ? (
+                  {scanningInstance ? (
                     <div className="phys-scanner-seated-card">
                       <PhysicalPvcIdCard
-                        sheet={scanningSheet}
+                        sheet={scanningInstance.projectedSheet}
                         interactive={false}
                       />
                       <div className="id3d-scan-overlay" aria-hidden="true">
@@ -1939,9 +3136,10 @@ export function PhysicalDossierOverlay({
                 >
                   <div className="phys-scanner-deck-bar">
                     <span className="phys-scanner-deck-count">
-                      可用证件 · {String(filteredCards.length).padStart(2, "0")}
+                      已签发证件 ·{" "}
+                      {String(filteredScanCards.length).padStart(2, "0")}
                     </span>
-                    {cards.length > 0 && (
+                    {issuedCardInstances.length > 0 && (
                       <input
                         type="search"
                         className="phys-scanner-search"
@@ -1958,52 +3156,57 @@ export function PhysicalDossierOverlay({
                       正在同步房间证件…
                     </p>
                   )}
-                  {!snapshot.loading && cards.length === 0 && (
+                  {!snapshot.loading && issuedCardInstances.length === 0 && (
                     <div className="phys-scanner-empty">
                       <strong>暂无可扫描的证件</strong>
                       <p>
-                        先在右下角「归档盒 → 证件」中新建角色证件，即可在此刷卡调阅角色档案。
+                        先在「档案总库」中新建档案并签发同系证件，即可在此刷卡调阅角色档案。
                       </p>
                     </div>
                   )}
                   {!snapshot.loading &&
-                    cards.length > 0 &&
-                    filteredCards.length === 0 && (
+                    issuedCardInstances.length > 0 &&
+                    filteredScanCards.length === 0 && (
                       <div className="phys-scanner-empty">
                         <strong>没有匹配的证件</strong>
                         <p>换一个关键词试试。</p>
                       </div>
                     )}
 
-                  {filteredCards.length > 0 && (
+                  {filteredScanCards.length > 0 && (
                     <div className="phys-scanner-grid">
-                      {filteredCards.map((sheet) => {
-                        const card = getIdCardIdentity(sheet);
+                      {filteredScanCards.map((instance) => {
+                        const card = getIdCardIdentity(instance.projectedSheet);
                         return (
                           <button
-                            key={sheet.id}
+                            key={instance.instanceKey}
                             type="button"
                             draggable
                             className="phys-scanner-card-btn"
-                            data-scan-sheet-id={sheet.id}
-                            aria-label={`刷卡调取${card.name}的角色档案`}
-                            disabled={Boolean(scanningSheetId)}
+                            data-scan-sheet-id={instance.sheetId}
+                            data-scan-card-id={instance.cardId}
+                            aria-label={`刷卡调取${card.name}（${getPcCardStyleLabel(instance.style)}）的角色档案`}
+                            disabled={Boolean(scanningInstanceKey)}
                             onDragStart={(event) => {
                               event.dataTransfer.setData(
+                                "text/veilboard-card-key",
+                                instance.instanceKey,
+                              );
+                              event.dataTransfer.setData(
                                 "text/veilboard-sheet-id",
-                                sheet.id,
+                                instance.sheetId,
                               );
                               event.dataTransfer.setData(
                                 "text/plain",
-                                sheet.id,
+                                instance.instanceKey,
                               );
                               event.dataTransfer.effectAllowed = "move";
                             }}
-                            onClick={() => triggerScan(sheet.id)}
+                            onClick={() => triggerScan(instance.instanceKey)}
                           >
                             <PhysicalPvcIdCard
-                              sheet={sheet}
-                              interactive={!scanningSheetId}
+                              sheet={instance.projectedSheet}
+                              interactive={!scanningInstanceKey}
                             />
                           </button>
                         );

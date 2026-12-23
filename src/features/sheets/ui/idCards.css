@@ -408,6 +408,7 @@
   padding: 10px 0 12px;
   color: var(--tray-ink);
   border-bottom: 1px solid var(--tray-line);
+  box-shadow: var(--tray-rule-deboss);
   margin-bottom: 10px;
   transition: opacity 0.24s ease;
 }
@@ -416,6 +417,10 @@
 :root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-empty {
   mix-blend-mode: var(--tray-blend);
   opacity: var(--tray-ui-opacity);
+  -webkit-mask-image: var(--tray-ink-grain, none);
+  mask-image: var(--tray-ink-grain, none);
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
 }
 :root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-toolbar.is-receded,
 :root:not([data-terminal-mode]) .archive-tabletop-ids .archive-id-bottom.is-receded,
@@ -482,6 +487,7 @@
   border-radius: 0;
   background: transparent;
   backdrop-filter: none;
+  box-shadow: var(--tray-rule-deboss);
   color: var(--tray-ink-strong);
   text-shadow: var(--tray-halo);
 }

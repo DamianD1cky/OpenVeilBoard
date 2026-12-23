@@ -1777,6 +1777,9 @@
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
+  .phys-trpg-chip-btn,
+:root:not([data-terminal-mode])
+  .phys-dossier-overlay-stage
   .phys-trpg-chip-btn {
   border: 1px solid var(--tray-line);
   border-radius: 0;
@@ -1795,6 +1798,9 @@
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
+  .phys-trpg-chip-btn:hover,
+:root:not([data-terminal-mode])
+  .phys-dossier-overlay-stage
   .phys-trpg-chip-btn:hover {
   background: var(--tray-wash);
   border-color: var(--tray-line-strong);
@@ -1804,6 +1810,9 @@
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
+  .phys-trpg-chip-btn[aria-pressed="true"],
+:root:not([data-terminal-mode])
+  .phys-dossier-overlay-stage
   .phys-trpg-chip-btn[aria-pressed="true"] {
   background: var(--tray-wash-active);
   border-color: var(--tray-line-strong);
@@ -1868,8 +1877,16 @@
   .phys-trpg-fields
   input[type="number"],
 :root:not([data-terminal-mode])
+  .phys-dossier-overlay-stage
+  .phys-trpg-fields
+  input[type="number"],
+:root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
+  .phys-trpg-fields
+  select,
+:root:not([data-terminal-mode])
+  .phys-dossier-overlay-stage
   .phys-trpg-fields
   select {
   width: 100%;
@@ -1890,6 +1907,11 @@
   .phys-sheet-detail
   .phys-trpg-fields
   select
+  option,
+:root:not([data-terminal-mode])
+  .phys-dossier-overlay-stage
+  .phys-trpg-fields
+  select
   option {
   background: var(--tray-select-bg);
   color: var(--tray-ink-strong);
@@ -1904,6 +1926,9 @@
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
+  .phys-dnd-class-btn,
+:root:not([data-terminal-mode])
+  .phys-dossier-overlay-stage
   .phys-dnd-class-btn {
   display: flex;
   flex-direction: row;
@@ -1924,6 +1949,9 @@
 :root:not([data-terminal-mode])
   .archive-tabletop-ids
   .phys-sheet-detail
+  .phys-dnd-class-btn[aria-pressed="true"],
+:root:not([data-terminal-mode])
+  .phys-dossier-overlay-stage
   .phys-dnd-class-btn[aria-pressed="true"] {
   border-color: var(--dnd-item-accent, #4e8be6);
   box-shadow: inset 0 0 0 1px var(--dnd-item-accent, #4e8be6);

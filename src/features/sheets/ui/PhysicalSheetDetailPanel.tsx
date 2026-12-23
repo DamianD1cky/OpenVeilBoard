@@ -38,7 +38,16 @@ import {
   type DndIdCardDraft,
   type DndSpeciesId,
 } from "../domain/dndIdCard";
-import type { PcCardStyleKey } from "../domain/cardStyle";
+import {
+  getPcCardStyleLabel,
+  type PcCardStyleKey,
+} from "../domain/cardStyle";
+import {
+  projectIssuedCardSheet,
+  resolveDossierSystem,
+  revokeCardFromCoreData,
+  type IssuedIdCardRecord,
+} from "../domain/dossier";
 import {
   buildPhysicalPreviewSheet,
   extractSavedCoreFields,
@@ -103,6 +112,8 @@ export function PhysicalSheetDetailPanel({
   onDeleted,
   menuParted = false,
   initialEditMode = false,
+  issuedCard = null,
+  onOpenDossier,
 }: {
   store: SheetStore;
   sheet: SheetEnvelope;
@@ -115,6 +126,8 @@ export function PhysicalSheetDetailPanel({
   onDeleted: () => void;
   menuParted?: boolean;
   initialEditMode?: boolean;
+  issuedCard?: IssuedIdCardRecord | null;
+  onOpenDossier?: (sheetId: string) => void;
 }) {
   void onRoll;
   const snapshot = useSyncExternalStore(
@@ -133,9 +146,16 @@ export function PhysicalSheetDetailPanel({
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
   const [downloadingCard, setDownloadingCard] = useState(false);
   const [savingCore, setSavingCore] = useState(false);
+  const [revokingCard, setRevokingCard] = useState(false);
   const [justSavedCore, setJustSavedCore] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
   const [cardShowingBack, setCardShowingBack] = useState(false);
+
+  const projectedBaseSheet = useMemo(
+    () => (issuedCard ? projectIssuedCardSheet(sheet, issuedCard) : sheet),
+    [sheet, issuedCard],
+  );
+  const dossierSystem = useMemo(() => resolveDossierSystem(sheet), [sheet]);
 
   const canEditActive = canEditSheet(
     sheet,
@@ -148,42 +168,44 @@ export function PhysicalSheetDetailPanel({
     Boolean(initialEditMode && canEditActive),
   );
 
-  const initialFields = extractSavedCoreFields(sheet);
+  const initialFields = extractSavedCoreFields(projectedBaseSheet);
   const [draftName, setDraftName] = useState(initialFields.name);
   const [draftSubtitle, setDraftSubtitle] = useState(initialFields.subtitle);
   const [draftThreatTag, setDraftThreatTag] = useState(initialFields.threatTag);
   const [draftIntro, setDraftIntro] = useState(initialFields.intro);
   const [draftCain, setDraftCain] = useState<CainIdCardDraft>(() =>
-    extractSavedCainIdCard(sheet),
+    extractSavedCainIdCard(projectedBaseSheet),
   );
   const [draftCoc, setDraftCoc] = useState<CocIdCardDraft>(() =>
-    extractSavedCocIdCard(sheet),
+    extractSavedCocIdCard(projectedBaseSheet),
   );
   const [draftDnd, setDraftDnd] = useState<DndIdCardDraft>(() =>
-    extractSavedDndIdCard(sheet),
+    extractSavedDndIdCard(projectedBaseSheet),
   );
 
   useEffect(() => {
-    const fields = extractSavedCoreFields(sheet);
+    const fields = extractSavedCoreFields(projectedBaseSheet);
     setDraftName(fields.name);
     setDraftSubtitle(fields.subtitle);
     setDraftThreatTag(fields.threatTag);
     setDraftIntro(fields.intro);
-    setDraftCain(extractSavedCainIdCard(sheet));
-    setDraftCoc(extractSavedCocIdCard(sheet));
-    setDraftDnd(extractSavedDndIdCard(sheet));
+    setDraftCain(extractSavedCainIdCard(projectedBaseSheet));
+    setDraftCoc(extractSavedCocIdCard(projectedBaseSheet));
+    setDraftDnd(extractSavedDndIdCard(projectedBaseSheet));
     setJustSavedCore(false);
   }, [
     sheet.id,
     sheet.version,
     sheet.visibility,
     sheet.secretOverlay?.updatedAt,
+    issuedCard?.cardId,
+    issuedCard?.style,
   ]);
 
   useEffect(() => {
     setCardShowingBack(false);
     setEditMode(Boolean(initialEditMode && canEditActive));
-  }, [sheet.id, initialEditMode, canEditActive]);
+  }, [sheet.id, issuedCard?.cardId, initialEditMode, canEditActive]);
 
   useDismissStackEntry(
     `id-card-face-edit-${editDismissId}`,
@@ -235,16 +257,20 @@ export function PhysicalSheetDetailPanel({
   );
 
   const coreDirty = useMemo(
-    () => (canEditActive ? hasCoreDraftChanges(sheet, draftCore) : false),
-    [canEditActive, sheet, draftCore],
+    () =>
+      canEditActive ? hasCoreDraftChanges(projectedBaseSheet, draftCore) : false,
+    [canEditActive, projectedBaseSheet, draftCore],
   );
 
   const previewSheet = useMemo(
-    () =>
-      canEditActive && coreDirty
-        ? buildPhysicalPreviewSheet(sheet, draftCore)
-        : sheet,
-    [canEditActive, coreDirty, sheet, draftCore],
+    () => {
+      const base =
+        canEditActive && coreDirty
+          ? buildPhysicalPreviewSheet(projectedBaseSheet, draftCore)
+          : projectedBaseSheet;
+      return issuedCard ? projectIssuedCardSheet(base, issuedCard) : base;
+    },
+    [canEditActive, coreDirty, projectedBaseSheet, draftCore, issuedCard],
   );
 
   const primaryNameLabel =
@@ -302,6 +328,7 @@ export function PhysicalSheetDetailPanel({
       ) as SheetCoreData;
       const baseCoreData: SheetCoreData = {
         ...sourceCoreData,
+        dossierSystem,
         intro: draftIntro,
         subtitle: draftSubtitle.trim(),
         ...(sheet.kind === "danger" || draftThreatTag.trim()
@@ -337,6 +364,29 @@ export function PhysicalSheetDetailPanel({
       setLocalNotice("保存失败，请重试。");
     } finally {
       setSavingCore(false);
+    }
+  }
+
+  async function handleRevokeIssuedCard() {
+    if (!canEditActive || !issuedCard || revokingCard) return;
+    setRevokingCard(true);
+    setLocalNotice("");
+    try {
+      const coreData = revokeCardFromCoreData(sheet, issuedCard.cardId);
+      const portraitPath = activeIsSecretMode
+        ? (sheet.secretOverlay?.secretPortraitPath ?? null)
+        : sheet.portraitPath;
+      await store.saveCore(sheet.id, {
+        name: sheet.name,
+        portraitPath,
+        coreData,
+        expectedVersion: sheet.version,
+      });
+      onDeleted();
+    } catch {
+      setLocalNotice("吊销证件失败，请稍后重试。");
+    } finally {
+      setRevokingCard(false);
     }
   }
 
@@ -498,6 +548,15 @@ export function PhysicalSheetDetailPanel({
             <span className="phys-card-inspect-side">
               {cardShowingBack ? "背面 · REVERSE" : "正面 · FRONT"}
             </span>
+            {onOpenDossier && (
+              <button
+                type="button"
+                className="phys-card-inspect-btn"
+                onClick={() => onOpenDossier(sheet.id)}
+              >
+                查看原档案
+              </button>
+            )}
             <button
               type="button"
               className="phys-card-inspect-btn"
@@ -602,6 +661,17 @@ export function PhysicalSheetDetailPanel({
                 )}
               </div>
               <div className="phys-card-edit-actions">
+                {issuedCard && (
+                  <button
+                    type="button"
+                    className="phys-stage-drawer-toggle is-danger"
+                    disabled={revokingCard}
+                    title={`仅吊销此张${getPcCardStyleLabel(issuedCard.style)}，保留角色档案本体`}
+                    onClick={() => void handleRevokeIssuedCard()}
+                  >
+                    {revokingCard ? "吊销中…" : "吊销此证件"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={`phys-stage-save-btn${coreDirty ? " is-dirty" : ""}`}

@@ -420,7 +420,19 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     const { buildLakelongDemoSheets } = await server.ssrLoadModule(
       "/src/features/sheets/domain/characterPresets.ts",
     );
-    const [lakelongClassic, lakelongObsidian] = buildLakelongDemoSheets("demo");
+    const { projectIssuedCardSheet, resolveIssuedCards } =
+      await server.ssrLoadModule("/src/features/sheets/domain/dossier.ts");
+    const [lakelongDossier] = buildLakelongDemoSheets("demo");
+    const [lakelongClassicCard, lakelongObsidianCard] =
+      resolveIssuedCards(lakelongDossier);
+    const lakelongClassic = projectIssuedCardSheet(
+      lakelongDossier,
+      lakelongClassicCard,
+    );
+    const lakelongObsidian = projectIssuedCardSheet(
+      lakelongDossier,
+      lakelongObsidianCard,
+    );
     assert.equal(
       buildIdCardDownloadFilename(lakelongClassic),
       "拉克隆-X-7777-CAIN白卡.png",
@@ -786,7 +798,7 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
         coercionWarningsBySheetId: {},
       }),
     };
-    const scannerHtml = renderToStaticMarkup(
+    const libraryHtml = renderToStaticMarkup(
       createElement(PhysicalDossierOverlay, {
         store: dossierStoreStub,
         userId: "u1",
@@ -799,12 +811,35 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       }),
     );
     assert.equal(
+      libraryHtml.includes("phys-dossier-library") &&
+        libraryHtml.includes('data-dossier-library="true"') &&
+        libraryHtml.includes('data-dossier-id="sheet-cain-vh"') &&
+        libraryHtml.includes("档案总库") &&
+        libraryHtml.includes("刷卡速查") &&
+        libraryHtml.includes("+ 新建档案"),
+      true,
+      "主台面独立档案入口默认应进入丝印档案总库，并提供四体系筛选、新建档案与刷卡速查切换",
+    );
+
+    const scannerHtml = renderToStaticMarkup(
+      createElement(PhysicalDossierOverlay, {
+        store: dossierStoreStub,
+        userId: "u1",
+        role: "gm",
+        members: [],
+        demo: true,
+        readOnly: false,
+        initialMode: "scanner",
+        onRoll() {},
+        onClose() {},
+      }),
+    );
+    assert.equal(
       scannerHtml.includes("phys-scanner-stage") &&
         scannerHtml.includes('data-scanner-slot="true"') &&
-        scannerHtml.includes('data-scan-sheet-id="sheet-cain-vh"') &&
-        scannerHtml.includes("CREDENTIAL SCANNER // 刷卡调档"),
+        scannerHtml.includes('data-scan-sheet-id="sheet-cain-vh"'),
       true,
-      "主台面独立档案入口默认应进入丝印读卡扫描台并列出可刷卡的 PVC 证件",
+      "切换至刷卡速查模式后应呈现丝印读卡扫描台并列出已签发的 PVC 证件",
     );
 
     const dossierHtml = renderToStaticMarkup(
@@ -822,12 +857,15 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     );
     assert.equal(
       dossierHtml.includes("phys-dossier-view") &&
+        dossierHtml.includes('data-dossier-system="cain"') &&
+        dossierHtml.includes('data-issued-cards-panel="true"') &&
         dossierHtml.includes("属性与掷骰") &&
         dossierHtml.includes("自动同步至证件卡面") &&
-        dossierHtml.includes("← 重新刷卡") &&
+        dossierHtml.includes("← 返回档案总库") &&
+        dossierHtml.includes("+ 签发 CAIN 白卡") &&
         dossierHtml.includes("GM 机密备注"),
       true,
-      "刷卡后的独立丝印角色档案页应承接属性与掷骰、规则参数自动同步卡面、同步小卡预览与 GM 机密附页",
+      "角色档案页应标注所属体系、展示已签发证件并提供同系增发按钮、属性掷骰与 GM 机密附页",
     );
   } finally {
     await server.close();

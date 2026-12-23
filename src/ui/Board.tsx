@@ -27,6 +27,7 @@ import {
   preloadSheetCardAssets,
 } from "../features/sheets/ui/cainAssetPreload";
 import { PhysicalDossierOverlay } from "../features/sheets/ui/PhysicalDossierOverlay";
+import { makeIssuedCardInstanceKey } from "../features/sheets/domain/dossier";
 import { resolveCainIdCard } from "../features/sheets/domain/cainIdCard";
 import { DismissStackProvider, useDismissStackEntry } from "./dismissStack";
 import { FallbackBoard2D, type BoardCallbacks } from "./FallbackBoard2D";
@@ -234,6 +235,11 @@ function BoardInner({
   const [overlay, setOverlay] = useState<
     "clock" | "music" | "dice" | "surface" | "search" | "dossier" | null
   >(null);
+  const [dossierTarget, setDossierTarget] = useState<{
+    sheetId: string | null;
+    createOpen: boolean;
+  } | null>(null);
+  const [archiveCardKey, setArchiveCardKey] = useState<string | null>(null);
   const [surfaceTab, setSurfaceTab] = useState<SurfaceDrawerTab>("surface");
   const [surfaceTheme, setSurfaceTheme] = useState<SurfaceTheme>(() =>
     loadThemeForRoomSurfaceMode(room.campaignId, room.surfaceMode ?? "physical"),
@@ -647,6 +653,10 @@ function BoardInner({
     );
   const close = (target?: "/" | "/archive") => {
     setOverlay(null);
+    setDossierTarget(null);
+    if (target !== "/archive") {
+      setArchiveCardKey(null);
+    }
     setEdge(null);
     setRoomMenu(false);
     const liveRoute = getBoardRoute();
@@ -1548,6 +1558,7 @@ function BoardInner({
       setRoomMenu(false);
       setEdge(null);
       setReaderNoteId(null);
+      setDossierTarget(null);
       setOverlay(overlay === "dossier" ? null : "dossier");
       return;
     }
@@ -2400,6 +2411,19 @@ function BoardInner({
           onInspect={openReader}
           indentRect={activeIndentRect}
           exiting={archivePresence.state === "exiting"}
+          initialCardKey={archiveCardKey}
+          onOpenDossier={(sheetId) => {
+            setArchiveCardKey(null);
+            setDossierTarget({ sheetId, createOpen: false });
+            navigateBoard("/");
+            setOverlay("dossier");
+          }}
+          onOpenDossierCreate={() => {
+            setArchiveCardKey(null);
+            setDossierTarget({ sheetId: null, createOpen: true });
+            navigateBoard("/");
+            setOverlay("dossier");
+          }}
         />
       )}
       {dossierPresence.mounted && shellKind === "counter3d" && (
@@ -2417,9 +2441,20 @@ function BoardInner({
               closeOverlay: false,
             });
           }}
-          onClose={() => setOverlay(null)}
+          onClose={() => {
+            setDossierTarget(null);
+            setOverlay(null);
+          }}
           indentRect={activeIndentRect}
           exiting={dossierPresence.state === "exiting"}
+          initialSheetId={dossierTarget?.sheetId ?? null}
+          initialCreateOpen={dossierTarget?.createOpen ?? false}
+          onInspectCard={(sheetId, cardId) => {
+            setOverlay(null);
+            setDossierTarget(null);
+            setArchiveCardKey(makeIssuedCardInstanceKey(sheetId, cardId));
+            navigateBoard("/archive");
+          }}
         />
       )}
       {readerPresence.mounted && readerShown && (

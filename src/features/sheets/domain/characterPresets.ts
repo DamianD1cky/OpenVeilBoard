@@ -6,6 +6,7 @@ import {
 } from "./cainIdCard.ts";
 import type {
   CreateSheetInput,
+  DossierSystemId,
   GenericAttributesModule,
   SheetCoreData,
   SheetEnvelope,
@@ -22,6 +23,14 @@ export const LAKELONG_PRESET_ID = "lakelong-cain-v1";
 export interface CharacterCardPresetOption {
   id: string;
   label: string;
+  buildInput: () => CreateSheetInput;
+}
+
+export interface CharacterDossierPresetOption {
+  id: string;
+  label: string;
+  system: DossierSystemId;
+  summary: string;
   buildInput: () => CreateSheetInput;
 }
 
@@ -152,11 +161,21 @@ function buildCainExorcistModules(stressMax: number): {
 function buildCainExorcistCoreData(
   spec: CainExorcistPresetSpec,
   variant: CainCardVariant,
+  issuedStyles: readonly ("cain-classic" | "cain-obsidian")[] = [
+    variant === "obsidian" ? "cain-obsidian" : "cain-classic",
+  ],
+  now = new Date().toISOString(),
 ): SheetCoreData {
   const base: SheetCoreData = {
     subtitle: "驱魔人 · 城堡部认证",
     intro: spec.intro,
     xid: spec.xid,
+    dossierSystem: "cain",
+    issuedCards: issuedStyles.map((style) => ({
+      cardId: style,
+      style,
+      issuedAt: now,
+    })),
     ...(spec.portraitUrl ? { builtinPortraitUrl: spec.portraitUrl } : {}),
   };
   return mergeCainIdCardIntoCoreData(base, "pc", {
@@ -167,6 +186,24 @@ function buildCainExorcistCoreData(
     agenda: spec.agenda,
     latinName: spec.latinName,
   });
+}
+
+function buildCainExorcistDossierInput(
+  spec: CainExorcistPresetSpec,
+  now = new Date().toISOString(),
+): CreateSheetInput {
+  return {
+    kind: "pc",
+    name: spec.name,
+    visibility: "revealed",
+    coreData: buildCainExorcistCoreData(
+      spec,
+      "classic",
+      ["cain-classic", "cain-obsidian"],
+      now,
+    ),
+    modules: buildCainExorcistModules(spec.stressMax),
+  };
 }
 
 function buildCainExorcistCreateInput(
@@ -187,23 +224,29 @@ function buildCainExorcistDemoSheets(
   campaignId: string,
   now = new Date().toISOString(),
 ): SheetEnvelope[] {
-  const variants: readonly CainCardVariant[] = ["classic", "obsidian"];
-  return variants.map((variant) => ({
-    id: `demo-pc-${spec.slug}-${variant}-${campaignId}`,
-    campaignId,
-    kind: "pc",
-    ownerUserId: null,
-    visibility: "revealed",
-    schemaVersion: 1,
-    name: spec.name,
-    portraitPath: null,
-    portraitUrl: null,
-    coreData: buildCainExorcistCoreData(spec, variant),
-    modules: buildCainExorcistModules(spec.stressMax),
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-  }));
+  return [
+    {
+      id: `demo-pc-${spec.slug}-${campaignId}`,
+      campaignId,
+      kind: "pc",
+      ownerUserId: null,
+      visibility: "revealed",
+      schemaVersion: 1,
+      name: spec.name,
+      portraitPath: null,
+      portraitUrl: null,
+      coreData: buildCainExorcistCoreData(
+        spec,
+        "classic",
+        ["cain-classic", "cain-obsidian"],
+        now,
+      ),
+      modules: buildCainExorcistModules(spec.stressMax),
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
 }
 
 export function buildVanHelsingCreateInput(
@@ -259,21 +302,56 @@ export function buildLakelongDemoSheets(
 export const DEMO_PRESET_SEEDS = [
   {
     key: VAN_HELSING_PRESET_KEY,
+    slug: VAN_HELSING_SPEC.slug,
     buildSheets: buildVanHelsingDemoSheets,
   },
   {
     key: THESEUS_PRESET_ID,
+    slug: THESEUS_SPEC.slug,
     buildSheets: buildTheseusDemoSheets,
   },
   {
     key: JIM_PRESET_ID,
+    slug: JIM_SPEC.slug,
     buildSheets: buildJimDemoSheets,
   },
   {
     key: LAKELONG_PRESET_ID,
+    slug: LAKELONG_SPEC.slug,
     buildSheets: buildLakelongDemoSheets,
   },
 ] as const;
+
+export const CHARACTER_DOSSIER_PRESETS: readonly CharacterDossierPresetOption[] = [
+  {
+    id: "van-helsing-dossier",
+    label: "范海辛",
+    system: "cain",
+    summary: "CAT I · 张力 · 白/黑双卡",
+    buildInput: () => buildCainExorcistDossierInput(VAN_HELSING_SPEC),
+  },
+  {
+    id: "theseus-dossier",
+    label: "忒修斯",
+    system: "cain",
+    summary: "CAT III · 矢量 · 白/黑双卡",
+    buildInput: () => buildCainExorcistDossierInput(THESEUS_SPEC),
+  },
+  {
+    id: "jim-dossier",
+    label: "吉姆",
+    system: "cain",
+    summary: "CAT III · 低语 · 白/黑双卡",
+    buildInput: () => buildCainExorcistDossierInput(JIM_SPEC),
+  },
+  {
+    id: "lakelong-dossier",
+    label: "拉克隆",
+    system: "cain",
+    summary: "CAT III · 门 · 白/黑双卡",
+    buildInput: () => buildCainExorcistDossierInput(LAKELONG_SPEC),
+  },
+];
 
 export const CHARACTER_CARD_PRESETS: readonly CharacterCardPresetOption[] = [
   {

@@ -1,6 +1,7 @@
 export type SheetKind = "pc" | "crew" | "npc" | "danger";
 export type SheetVisibility = "gm_only" | "revealed";
 export type SheetRuleSystemId = "generic" | "city_of_mist";
+export type DossierSystemId = "generic" | "cain" | "coc" | "dnd";
 export type SheetRole = "gm" | "player" | "observer";
 export type SheetRealtimeStatus =
   | "idle"
@@ -14,6 +15,8 @@ export interface SheetCoreData {
   intro: string;
   subtitle?: string;
   threatTag?: string;
+  dossierSystem?: DossierSystemId;
+  issuedCards?: Array<Record<string, unknown>>;
   cainIdCard?: Record<string, unknown>;
   cocIdCard?: Record<string, unknown>;
   dndIdCard?: Record<string, unknown>;

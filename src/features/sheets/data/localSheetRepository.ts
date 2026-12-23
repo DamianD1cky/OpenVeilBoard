@@ -190,6 +190,29 @@ export function createLocalSheetRepository(
             seededPresets: [...seededPresets],
           };
           let presetsChanged = false;
+          for (const seed of DEMO_PRESET_SEEDS) {
+            const classicId = `demo-pc-${seed.slug}-classic-${campaignId}`;
+            const obsidianId = `demo-pc-${seed.slug}-obsidian-${campaignId}`;
+            const unifiedId = `demo-pc-${seed.slug}-${campaignId}`;
+            const classicItem = nextState.sheets.find((item) => item.id === classicId);
+            const obsidianItem = nextState.sheets.find((item) => item.id === obsidianId);
+            const hasUnified = nextState.sheets.some((item) => item.id === unifiedId);
+            if (
+              !hasUnified &&
+              classicItem &&
+              obsidianItem &&
+              classicItem.version === 1 &&
+              obsidianItem.version === 1
+            ) {
+              const unifiedSheets = seed.buildSheets(campaignId, classicItem.createdAt);
+              const insertIndex = nextState.sheets.findIndex((item) => item.id === classicId);
+              nextState.sheets = nextState.sheets.filter(
+                (item) => item.id !== classicId && item.id !== obsidianId,
+              );
+              nextState.sheets.splice(Math.max(0, insertIndex), 0, ...unifiedSheets);
+              presetsChanged = true;
+            }
+          }
           const existingIds = new Set(nextState.sheets.map((item) => item.id));
           for (const seed of DEMO_PRESET_SEEDS) {
             if (nextState.seededPresets?.includes(seed.key)) continue;

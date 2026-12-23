@@ -1529,7 +1529,8 @@
   color: #ffffff;
 }
 
-:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select {
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select,
+:root:not([data-terminal-mode]) .phys-dossier-overlay-stage .phys-cain-fields select {
   width: 100%;
   background: transparent;
   border: 0;
@@ -1543,12 +1544,14 @@
   cursor: pointer;
 }
 
-:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select:focus {
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select:focus,
+:root:not([data-terminal-mode]) .phys-dossier-overlay-stage .phys-cain-fields select:focus {
   outline: none;
   border-bottom-color: var(--tray-line-strong);
 }
 
-:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select option {
+:root:not([data-terminal-mode]) .archive-tabletop-ids .phys-sheet-detail .phys-cain-fields select option,
+:root:not([data-terminal-mode]) .phys-dossier-overlay-stage .phys-cain-fields select option {
   background: var(--tray-select-bg);
   color: var(--tray-ink-strong);
 }

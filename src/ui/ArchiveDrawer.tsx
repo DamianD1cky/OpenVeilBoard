@@ -15,7 +15,13 @@ import type { SheetStore } from "../features/sheets/domain/sheetStore";
 import type { SheetRole } from "../features/sheets/domain/types";
 import type { SheetRollPayload } from "../features/sheets/domain/pluginRegistry";
 import { getIdCardIdentity, visibleIdCards } from "../features/sheets/domain/idCard";
+import {
+  flattenIssuedCards,
+  makeIssuedCardInstanceKey,
+  parseIssuedCardInstanceKey,
+} from "../features/sheets/domain/dossier";
 import { ArchiveIdCards } from "../features/sheets/ui/ArchiveIdCards";
+import { IssueIdCardPopover } from "../features/sheets/ui/IssueIdCardPopover";
 import { PvcIdCard } from "../features/sheets/ui/PvcIdCard";
 import {
   SHEET_ROLE_BADGE,
@@ -384,6 +390,9 @@ export function ArchiveDrawer({
   onRoll,
   indentRect = null,
   exiting = false,
+  initialCardKey = null,
+  onOpenDossier,
+  onOpenDossierCreate,
 }: {
   store: BoardStore;
   sheetStore: SheetStore;
@@ -404,6 +413,9 @@ export function ArchiveDrawer({
   onRoll: (payload: SheetRollPayload) => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
+  initialCardKey?: string | null;
+  onOpenDossier?: (sheetId: string) => void;
+  onOpenDossierCreate?: () => void;
 }) {
   const isTerminalShell = shellKind === "terminal2d";
   const use3dNotePile = Boolean(scene?.setArchiveView) && !isTerminalShell;
@@ -427,11 +439,19 @@ export function ArchiveDrawer({
     () => visibleIdCards(sheetSnapshot.sheets, effectiveSheetRole),
     [sheetSnapshot.sheets, effectiveSheetRole],
   );
+  const issuedIdCards = useMemo(
+    () => flattenIssuedCards(sheetSnapshot.sheets, effectiveSheetRole),
+    [sheetSnapshot.sheets, effectiveSheetRole],
+  );
   const [viewState, setViewState] = useState<{
     view: ArchiveView;
     from: ArchiveView | null;
     seq: number;
-  }>({ view: "piles", from: null, seq: 0 });
+  }>(() => ({
+    view: initialCardKey ? "ids" : "piles",
+    from: null,
+    seq: 0,
+  }));
   const view = viewState.view;
   const setView = (nextView: ArchiveView, from: ArchiveView | null = null) => {
     setViewState((prev) => ({
@@ -440,8 +460,16 @@ export function ArchiveDrawer({
       seq: prev.seq + 1,
     }));
   };
-  const [selectedSheetId, setSelectedSheetId] = useState<string | null>(null);
-  const [focusSheetId, setFocusSheetId] = useState<string | null>(null);
+  const [selectedSheetId, setSelectedSheetId] = useState<string | null>(() => {
+    if (!initialCardKey) return null;
+    return parseIssuedCardInstanceKey(initialCardKey).sheetId;
+  });
+  const [selectedCardKey, setSelectedCardKey] = useState<string | null>(
+    initialCardKey,
+  );
+  const [focusSheetId, setFocusSheetId] = useState<string | null>(
+    initialCardKey,
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [hasFocusedInput, setHasFocusedInput] = useState(false);
@@ -569,22 +597,54 @@ export function ArchiveDrawer({
     setSettingsOpen(false);
     setCreateOpen(false);
     setSelectedSheetId(null);
+    setSelectedCardKey(null);
     setView("piles", from);
   };
 
+  const activeIssuedCard = useMemo(() => {
+    if (isTerminalShell || !selectedCardKey) return null;
+    return (
+      issuedIdCards.find((item) => item.instanceKey === selectedCardKey) ?? null
+    );
+  }, [isTerminalShell, issuedIdCards, selectedCardKey]);
+
   const activeSheet = useMemo(
-    () =>
-      selectedSheetId
+    () => {
+      if (!isTerminalShell) {
+        return activeIssuedCard?.dossier ?? null;
+      }
+      return selectedSheetId
         ? (idCards.find((sheet) => sheet.id === selectedSheetId) ?? null)
-        : null,
-    [idCards, selectedSheetId],
+        : null;
+    },
+    [isTerminalShell, activeIssuedCard, idCards, selectedSheetId],
   );
 
   useEffect(() => {
-    if (selectedSheetId && !activeSheet) {
+    if (isTerminalShell && selectedSheetId && !activeSheet) {
       setSelectedSheetId(null);
     }
-  }, [selectedSheetId, activeSheet]);
+    if (!isTerminalShell && selectedCardKey && !activeIssuedCard) {
+      setSelectedCardKey(null);
+      setSelectedSheetId(null);
+    }
+  }, [
+    isTerminalShell,
+    selectedSheetId,
+    activeSheet,
+    selectedCardKey,
+    activeIssuedCard,
+  ]);
+
+  useEffect(() => {
+    if (!initialCardKey || isTerminalShell) return;
+    const parsed = parseIssuedCardInstanceKey(initialCardKey);
+    setView("ids", null);
+    setSelectedCardKey(initialCardKey);
+    setSelectedSheetId(parsed.sheetId);
+    setFocusSheetId(initialCardKey);
+    sheetStore.selectSheet(parsed.sheetId);
+  }, [initialCardKey, isTerminalShell, sheetStore]);
 
   useEffect(() => {
     sheetStore.setDrawerOpen(!exiting && view === "ids");
@@ -594,12 +654,15 @@ export function ArchiveDrawer({
   }, [sheetStore, exiting, view]);
 
   useEffect(() => {
-    if (!idCards.length) return;
-    preloadSheetCardAssets(idCards);
-    if (idCards.some((sheet) => resolveCainIdCard(sheet))) {
+    const preloadTargets = isTerminalShell
+      ? idCards
+      : issuedIdCards.map((item) => item.projectedSheet);
+    if (!preloadTargets.length) return;
+    preloadSheetCardAssets(preloadTargets);
+    if (preloadTargets.some((sheet) => resolveCainIdCard(sheet))) {
       preloadCainBlasphemyThumbs();
     }
-  }, [idCards]);
+  }, [isTerminalShell, idCards, issuedIdCards]);
 
   const realtimeDegraded =
     !demo &&
@@ -1553,9 +1616,28 @@ export function ArchiveDrawer({
     : undefined;
 
   const idPileItems = useMemo(() => {
-    if (!idCards.length) return [];
-    return idCards.slice(0, ID_PILE_POSES.length).reverse();
-  }, [idCards]);
+    if (isTerminalShell) {
+      if (!idCards.length) return [];
+      return idCards.slice(0, ID_PILE_POSES.length).reverse().map((sheet) => ({
+        key: sheet.id,
+        sheetId: sheet.id,
+        sheet,
+      }));
+    }
+    if (!issuedIdCards.length) return [];
+    return issuedIdCards
+      .slice(0, ID_PILE_POSES.length)
+      .reverse()
+      .map((item) => ({
+        key: item.instanceKey,
+        sheetId: item.sheetId,
+        sheet: item.projectedSheet,
+      }));
+  }, [isTerminalShell, idCards, issuedIdCards]);
+
+  const visibleIdCardCount = isTerminalShell
+    ? idCards.length
+    : issuedIdCards.length;
 
   const renderPileButtons = (physical = false) => (
     <>
@@ -1626,7 +1708,7 @@ export function ArchiveDrawer({
       <button
         type="button"
         className="archive-pile-zone archive-pile-zone--ids"
-        aria-label={`查看角色证件（${idCards.length} 张）`}
+        aria-label={`查看角色证件（${visibleIdCardCount} 张）`}
         onClick={openIdsFromPile}
         onPointerEnter={
           !isTerminalShell
@@ -1651,25 +1733,25 @@ export function ArchiveDrawer({
       >
         <div className="archive-pile-stack archive-pile-stack--ids" aria-hidden="true">
           {idPileItems.length > 0 ? (
-            idPileItems.map((sheet, idx) => {
+            idPileItems.map((entry, idx) => {
               const poseIndex =
                 ID_PILE_POSES.length - idPileItems.length + idx;
               const pose =
                 ID_PILE_POSES[Math.max(0, poseIndex)] ?? ID_PILE_POSES[0];
               return (
                 <div
-                  key={sheet.id}
+                  key={entry.key}
                   className="archive-pile-card archive-pile-id"
-                  data-sheet-id={sheet.id}
+                  data-sheet-id={entry.sheetId}
                   data-pile-x={pose.x}
                   data-pile-y={pose.y}
                   data-pile-rot={pose.rot}
                   style={pileStyleFromPose(pose, idx)}
                 >
                   {physical ? (
-                    <PhysicalPvcIdCard sheet={sheet} />
+                    <PhysicalPvcIdCard sheet={entry.sheet} />
                   ) : (
-                    <PvcIdCard sheet={sheet} />
+                    <PvcIdCard sheet={entry.sheet} />
                   )}
                 </div>
               );
@@ -1677,13 +1759,13 @@ export function ArchiveDrawer({
           ) : (
             <div className="archive-pile-empty archive-pile-empty--ids">
               <strong>暂无可查看证件</strong>
-              <span>进入证件页可查看或新建角色卡</span>
+              <span>先在「档案」建档，再签发同系实体证件</span>
             </div>
           )}
         </div>
         <div className="archive-pile-meta">
           <strong>证件</strong>
-          <span>{idCards.length} 张</span>
+          <span>{visibleIdCardCount} 张</span>
         </div>
       </button>
     </>
@@ -2052,7 +2134,7 @@ export function ArchiveDrawer({
               setCreateOpen((prev) => !prev);
             }}
           >
-            + 新建
+            {isTerminalShell ? "+ 新建" : "+ 签发证件"}
           </button>
         )}
         <button
@@ -2291,6 +2373,7 @@ export function ArchiveDrawer({
                 setSettingsOpen(false);
                 setCreateOpen(false);
                 setSelectedSheetId(null);
+                setSelectedCardKey(null);
               }}
             >
               ← 返回证件
@@ -2344,29 +2427,45 @@ export function ArchiveDrawer({
                     <PhysicalSheetDetailPanel
                       store={sheetStore}
                       sheet={activeSheet}
+                      issuedCard={activeIssuedCard?.card ?? null}
                       effectiveRole={effectiveSheetRole}
                       userId={userId}
                       members={members}
                       demo={demo}
                       readOnly={readOnly}
                       onRoll={onRoll}
-                      onDeleted={() => setSelectedSheetId(null)}
+                      onOpenDossier={onOpenDossier}
+                      onDeleted={() => {
+                        setSelectedSheetId(null);
+                        setSelectedCardKey(null);
+                      }}
                       menuParted={Boolean(activeIdMenuZone)}
                     />
                   ) : (
                     <PhysicalArchiveIdCards
-                      sheets={idCards}
+                      cards={issuedIdCards}
                       loading={sheetSnapshot.loading}
                       error={sheetSnapshot.error}
                       focusSheetId={focusSheetId}
                       avoidanceZone={activeIdMenuZone}
                       avoidanceStageRect={indentRect}
-                      onOpen={(sheetId) => {
+                      onOpen={(cardKey) => {
+                        const parsed = parseIssuedCardInstanceKey(cardKey);
                         setSettingsOpen(false);
                         setCreateOpen(false);
-                        setFocusSheetId(sheetId);
-                        sheetStore.selectSheet(sheetId);
-                        setSelectedSheetId(sheetId);
+                        setFocusSheetId(cardKey);
+                        sheetStore.selectSheet(parsed.sheetId);
+                        setSelectedSheetId(parsed.sheetId);
+                        setSelectedCardKey(
+                          parsed.cardId
+                            ? cardKey
+                            : makeIssuedCardInstanceKey(
+                                parsed.sheetId,
+                                issuedIdCards.find(
+                                  (item) => item.sheetId === parsed.sheetId,
+                                )?.cardId ?? "legacy-primary",
+                              ),
+                        );
                       }}
                     />
                   )}
@@ -2380,18 +2479,25 @@ export function ArchiveDrawer({
                 !readOnly && (
                   <TrayOverlay
                     menu="sheetCreate"
-                    title="新建证件"
+                    title="签发实体证件"
                     indentRect={indentRect}
                     dismissPriority={860}
                     onClose={() => setCreateOpen(false)}
                   >
-                    <SheetCreatePopover
+                    <IssueIdCardPopover
                       store={sheetStore}
-                      surface="tabletop"
-                      onCreated={(createdId) => {
+                      effectiveRole={effectiveSheetRole}
+                      onIssued={(instanceKey) => {
+                        const parsed = parseIssuedCardInstanceKey(instanceKey);
                         setCreateOpen(false);
-                        setFocusSheetId(createdId);
-                        setSelectedSheetId(createdId);
+                        setFocusSheetId(instanceKey);
+                        setSelectedSheetId(parsed.sheetId);
+                        setSelectedCardKey(instanceKey);
+                        sheetStore.selectSheet(parsed.sheetId);
+                      }}
+                      onOpenDossierCreate={() => {
+                        setCreateOpen(false);
+                        onOpenDossierCreate?.();
                       }}
                     />
                   </TrayOverlay>

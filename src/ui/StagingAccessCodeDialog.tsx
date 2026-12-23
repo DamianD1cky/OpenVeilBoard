@@ -138,6 +138,7 @@ export function StagingAccessCodeDialog({
       title="内测访问码"
       onClose={onClose}
       wide
+      page
       indentRect={indentRect}
     >
       <div className="staging-code-panel">

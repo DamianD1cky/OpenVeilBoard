@@ -356,14 +356,10 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
     [
       `demo-crew-${campaignId}`,
       `demo-pc-${campaignId}`,
-      `demo-pc-van-helsing-classic-${campaignId}`,
-      `demo-pc-van-helsing-obsidian-${campaignId}`,
-      `demo-pc-theseus-classic-${campaignId}`,
-      `demo-pc-theseus-obsidian-${campaignId}`,
-      `demo-pc-jim-classic-${campaignId}`,
-      `demo-pc-jim-obsidian-${campaignId}`,
-      `demo-pc-lakelong-classic-${campaignId}`,
-      `demo-pc-lakelong-obsidian-${campaignId}`,
+      `demo-pc-van-helsing-${campaignId}`,
+      `demo-pc-theseus-${campaignId}`,
+      `demo-pc-jim-${campaignId}`,
+      `demo-pc-lakelong-${campaignId}`,
       `demo-npc-${campaignId}`,
       `demo-danger-${campaignId}`,
     ],
@@ -374,7 +370,7 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
 
   repo.setPreviewRole("player");
   const playerLoaded = await repo.load();
-  assert.equal(playerLoaded.sheets.length, 11);
+  assert.equal(playerLoaded.sheets.length, 7);
   assert.ok(playerLoaded.sheets.every((s) => s.visibility !== "gm_only"));
   assert.ok(playerLoaded.sheets.every((s) => s.secretOverlay === undefined));
   await assert.rejects(
@@ -419,61 +415,61 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
   assert.equal(hiddenAgain.secretOverlay.secretCore.name, "灯塔潮汐之主");
   assert.equal(hiddenAgain.secretOverlay.secretCore.intro, "已公开后的现场补充");
 
-  const classicVh = gmLoaded.sheets.find(
-    (s) => s.id === `demo-pc-van-helsing-classic-${campaignId}`,
+  const vhDossier = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-van-helsing-${campaignId}`,
   );
-  const obsidianVh = gmLoaded.sheets.find(
-    (s) => s.id === `demo-pc-van-helsing-obsidian-${campaignId}`,
+  assert.equal(vhDossier.name, "范海辛");
+  assert.equal(vhDossier.coreData.xid, "X-6767");
+  assert.equal(vhDossier.coreData.dossierSystem, "cain");
+  assert.deepEqual(
+    vhDossier.coreData.issuedCards.map((c) => c.style),
+    ["cain-classic", "cain-obsidian"],
   );
-  assert.equal(classicVh.name, "范海辛");
-  assert.equal(classicVh.coreData.xid, "X-6767");
-  assert.equal(classicVh.coreData.builtinPortraitUrl, "/portraits/van-helsing.webp");
-  assert.equal(classicVh.coreData.cainIdCard.variant, "classic");
-  assert.equal(obsidianVh.coreData.cainIdCard.variant, "obsidian");
-  assert.equal(classicVh.modules.generic_attributes.items.stress.max, 6);
+  assert.equal(vhDossier.coreData.builtinPortraitUrl, "/portraits/van-helsing.webp");
+  assert.equal(vhDossier.modules.generic_attributes.items.stress.max, 6);
 
-  const classicTheseus = gmLoaded.sheets.find(
-    (s) => s.id === `demo-pc-theseus-classic-${campaignId}`,
+  const theseusDossier = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-theseus-${campaignId}`,
   );
-  const obsidianTheseus = gmLoaded.sheets.find(
-    (s) => s.id === `demo-pc-theseus-obsidian-${campaignId}`,
+  assert.equal(theseusDossier.name, "忒修斯");
+  assert.equal(theseusDossier.coreData.xid, "X-1754");
+  assert.equal(theseusDossier.coreData.builtinPortraitUrl, "/portraits/theseus.webp");
+  assert.equal(theseusDossier.coreData.cainIdCard.category, "III");
+  assert.equal(theseusDossier.coreData.cainIdCard.blasphemy, "vector");
+  assert.deepEqual(
+    theseusDossier.coreData.issuedCards.map((c) => c.style),
+    ["cain-classic", "cain-obsidian"],
   );
-  assert.equal(classicTheseus.name, "忒修斯");
-  assert.equal(classicTheseus.coreData.xid, "X-1754");
-  assert.equal(classicTheseus.coreData.builtinPortraitUrl, "/portraits/theseus.webp");
-  assert.equal(classicTheseus.coreData.cainIdCard.category, "III");
-  assert.equal(classicTheseus.coreData.cainIdCard.blasphemy, "vector");
-  assert.equal(obsidianTheseus.coreData.cainIdCard.variant, "obsidian");
-  assert.equal(classicTheseus.modules.generic_attributes.items.stress.max, 6);
+  assert.equal(theseusDossier.modules.generic_attributes.items.stress.max, 6);
 
-  const classicJim = gmLoaded.sheets.find(
-    (s) => s.id === `demo-pc-jim-classic-${campaignId}`,
+  const jimDossier = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-jim-${campaignId}`,
   );
-  const obsidianJim = gmLoaded.sheets.find(
-    (s) => s.id === `demo-pc-jim-obsidian-${campaignId}`,
+  assert.equal(jimDossier.name, "吉姆");
+  assert.equal(jimDossier.coreData.xid, "X-0916");
+  assert.equal(jimDossier.coreData.builtinPortraitUrl, "/portraits/jim.webp");
+  assert.equal(jimDossier.coreData.cainIdCard.category, "III");
+  assert.equal(jimDossier.coreData.cainIdCard.blasphemy, "whisper");
+  assert.deepEqual(
+    jimDossier.coreData.issuedCards.map((c) => c.style),
+    ["cain-classic", "cain-obsidian"],
   );
-  assert.equal(classicJim.name, "吉姆");
-  assert.equal(classicJim.coreData.xid, "X-0916");
-  assert.equal(classicJim.coreData.builtinPortraitUrl, "/portraits/jim.webp");
-  assert.equal(classicJim.coreData.cainIdCard.category, "III");
-  assert.equal(classicJim.coreData.cainIdCard.blasphemy, "whisper");
-  assert.equal(obsidianJim.coreData.cainIdCard.variant, "obsidian");
-  assert.equal(classicJim.modules.generic_attributes.items.stress.max, 7);
+  assert.equal(jimDossier.modules.generic_attributes.items.stress.max, 7);
 
-  const classicLakelong = gmLoaded.sheets.find(
-    (s) => s.id === `demo-pc-lakelong-classic-${campaignId}`,
+  const lakelongDossier = gmLoaded.sheets.find(
+    (s) => s.id === `demo-pc-lakelong-${campaignId}`,
   );
-  const obsidianLakelong = gmLoaded.sheets.find(
-    (s) => s.id === `demo-pc-lakelong-obsidian-${campaignId}`,
+  assert.equal(lakelongDossier.name, "拉克隆");
+  assert.equal(lakelongDossier.coreData.xid, "X-7777");
+  assert.equal(lakelongDossier.coreData.builtinPortraitUrl, undefined);
+  assert.equal(lakelongDossier.coreData.cainIdCard.category, "III");
+  assert.equal(lakelongDossier.coreData.cainIdCard.blasphemy, "gate");
+  assert.equal(lakelongDossier.coreData.cainIdCard.latinName, "");
+  assert.deepEqual(
+    lakelongDossier.coreData.issuedCards.map((c) => c.style),
+    ["cain-classic", "cain-obsidian"],
   );
-  assert.equal(classicLakelong.name, "拉克隆");
-  assert.equal(classicLakelong.coreData.xid, "X-7777");
-  assert.equal(classicLakelong.coreData.builtinPortraitUrl, undefined);
-  assert.equal(classicLakelong.coreData.cainIdCard.category, "III");
-  assert.equal(classicLakelong.coreData.cainIdCard.blasphemy, "gate");
-  assert.equal(classicLakelong.coreData.cainIdCard.latinName, "");
-  assert.equal(obsidianLakelong.coreData.cainIdCard.variant, "obsidian");
-  assert.equal(classicLakelong.modules.generic_attributes.items.stress.max, 6);
+  assert.equal(lakelongDossier.modules.generic_attributes.items.stress.max, 6);
 
   const legacyStorage = makeMemoryStorage();
   legacyStorage.setItem(
@@ -511,29 +507,21 @@ test("localSheetRepository seeds deterministic fixtures, filters preview roles, 
     backfilled.sheets.map((s) => s.id),
     [
       `demo-crew-${campaignId}`,
-      `demo-pc-van-helsing-classic-${campaignId}`,
-      `demo-pc-van-helsing-obsidian-${campaignId}`,
-      `demo-pc-theseus-classic-${campaignId}`,
-      `demo-pc-theseus-obsidian-${campaignId}`,
-      `demo-pc-jim-classic-${campaignId}`,
-      `demo-pc-jim-obsidian-${campaignId}`,
-      `demo-pc-lakelong-classic-${campaignId}`,
-      `demo-pc-lakelong-obsidian-${campaignId}`,
+      `demo-pc-van-helsing-${campaignId}`,
+      `demo-pc-theseus-${campaignId}`,
+      `demo-pc-jim-${campaignId}`,
+      `demo-pc-lakelong-${campaignId}`,
     ],
   );
-  await legacyRepo.deleteSheet(`demo-pc-van-helsing-classic-${campaignId}`);
+  await legacyRepo.deleteSheet(`demo-pc-van-helsing-${campaignId}`);
   const afterDelete = await legacyRepo.load();
   assert.deepEqual(
     afterDelete.sheets.map((s) => s.id),
     [
       `demo-crew-${campaignId}`,
-      `demo-pc-van-helsing-obsidian-${campaignId}`,
-      `demo-pc-theseus-classic-${campaignId}`,
-      `demo-pc-theseus-obsidian-${campaignId}`,
-      `demo-pc-jim-classic-${campaignId}`,
-      `demo-pc-jim-obsidian-${campaignId}`,
-      `demo-pc-lakelong-classic-${campaignId}`,
-      `demo-pc-lakelong-obsidian-${campaignId}`,
+      `demo-pc-theseus-${campaignId}`,
+      `demo-pc-jim-${campaignId}`,
+      `demo-pc-lakelong-${campaignId}`,
     ],
   );
 

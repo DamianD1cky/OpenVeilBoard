@@ -13,8 +13,19 @@ import {
 import { computeIdCardPartingOffsets } from "../domain/idCardParting";
 import { playSound } from "../../audio/audioEngine.js";
 import type { IndentRect } from "../../../ui/PaperDialog";
+import { getPcCardStyleLabel } from "../domain/cardStyle";
+import {
+  DOSSIER_SYSTEM_LIST,
+  flattenIssuedCards,
+  getDossierSystemMeta,
+  type IssuedIdCardInstance,
+} from "../domain/dossier";
 import { getIdCardIdentity, ID_CARD_KINDS } from "../domain/idCard";
-import type { SheetEnvelope, SheetKind } from "../domain/types";
+import type {
+  DossierSystemId,
+  SheetEnvelope,
+  SheetKind,
+} from "../domain/types";
 import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import { useTabletopLighting } from "./tabletopLightingContext";
 
@@ -28,7 +39,8 @@ interface CardAvoidanceOffset {
 }
 
 export function PhysicalArchiveIdCards({
-  sheets,
+  sheets = [],
+  cards,
   loading,
   error,
   onOpen,
@@ -36,19 +48,28 @@ export function PhysicalArchiveIdCards({
   avoidanceZone = null,
   avoidanceStageRect = null,
 }: {
-  sheets: SheetEnvelope[];
+  sheets?: SheetEnvelope[];
+  cards?: IssuedIdCardInstance[];
   loading: boolean;
   error: string;
-  onOpen: (sheetId: string) => void;
+  onOpen: (cardKeyOrSheetId: string) => void;
   focusSheetId?: string | null;
   avoidanceZone?: NormalizedRect | null;
   avoidanceStageRect?: IndentRect | null;
 }) {
+  const resolvedCards = useMemo<IssuedIdCardInstance[]>(
+    () => cards ?? flattenIssuedCards(sheets, "gm"),
+    [cards, sheets],
+  );
   const [query, setQuery] = useState("");
+  const [system, setSystem] = useState<DossierSystemId | "">("");
   const [kind, setKind] = useState<SheetKind | "">("");
   const [page, setPage] = useState(() => {
     if (!focusSheetId) return 0;
-    const idx = sheets.findIndex((sheet) => sheet.id === focusSheetId);
+    const idx = resolvedCards.findIndex(
+      (item) =>
+        item.instanceKey === focusSheetId || item.sheetId === focusSheetId,
+    );
     return idx >= 0 ? Math.floor(idx / PAGE_SIZE) : 0;
   });
   const { scene } = useTabletopLighting();
@@ -62,9 +83,11 @@ export function PhysicalArchiveIdCards({
 
   const filtered = useMemo(
     () =>
-      sheets.filter((sheet) => {
-        if (kind && sheet.kind !== kind) return false;
-        const card = getIdCardIdentity(sheet);
+      resolvedCards.filter((instance) => {
+        if (system && instance.system !== system) return false;
+        if (kind && instance.dossier.kind !== kind) return false;
+        const card = getIdCardIdentity(instance.projectedSheet);
+        const systemMeta = getDossierSystemMeta(instance.system);
         const cainSearch = card.cainCard
           ? `${card.cainCard.variant === "obsidian" ? "CAIN 黑卡 obsidian" : "CAIN 白卡 classic"} ${card.cainCard.latinName} ${card.cainCard.agenda} CAT ${card.cainCard.category} ${card.cainCard.blasphemy.roman} ${card.cainCard.blasphemy.zh} ${card.cainCard.blasphemy.en} ${card.cainCard.blasphemy.source}`
           : "";
@@ -74,11 +97,11 @@ export function PhysicalArchiveIdCards({
         const dndSearch = card.dndCard
           ? `${card.dndCard.variant === "obsidian" ? "D&D 2024 黑金 obsidian" : "D&D 2024 经典 parchment"} ${card.dndCard.derived.cls.zh} ${card.dndCard.derived.cls.en} ${card.dndCard.derived.species.zh} ${card.dndCard.derived.species.en} ${card.dndCard.derived.background.zh} ${card.dndCard.derived.background.en} ${card.dndCard.latinName}`
           : "";
-        return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${cainSearch} ${cocSearch} ${dndSearch}`
+        return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${systemMeta.label} ${getPcCardStyleLabel(instance.style)} ${cainSearch} ${cocSearch} ${dndSearch}`
           .toLowerCase()
           .includes(query.trim().toLowerCase());
       }),
-    [sheets, query, kind],
+    [resolvedCards, query, system, kind],
   );
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -87,12 +110,15 @@ export function PhysicalArchiveIdCards({
     currentPage * PAGE_SIZE,
     (currentPage + 1) * PAGE_SIZE,
   );
-  const pageIdsKey = pageItems.map((sheet) => sheet.id).join(",");
+  const pageIdsKey = pageItems.map((item) => item.instanceKey).join(",");
 
   useEffect(() => {
     if (!focusSheetId || focusSheetId === lastFocusedIdRef.current) return;
     lastFocusedIdRef.current = focusSheetId;
-    const idx = filtered.findIndex((sheet) => sheet.id === focusSheetId);
+    const idx = filtered.findIndex(
+      (item) =>
+        item.instanceKey === focusSheetId || item.sheetId === focusSheetId,
+    );
     if (idx >= 0) {
       setPage(Math.floor(idx / PAGE_SIZE));
     }
@@ -143,8 +169,8 @@ export function PhysicalArchiveIdCards({
       );
 
       const inputs: AvoidCardInput[] = [];
-      for (const sheet of pageItems) {
-        const el = cardRefs.current.get(sheet.id);
+      for (const item of pageItems) {
+        const el = cardRefs.current.get(item.instanceKey);
         if (!el) continue;
         const cardW = el.offsetWidth;
         const cardH = el.offsetHeight;
@@ -152,7 +178,7 @@ export function PhysicalArchiveIdCards({
         const restCenterX = gridRect.left + el.offsetLeft + cardW * 0.5;
         const restCenterY = gridRect.top + el.offsetTop + cardH * 0.5;
         inputs.push({
-          id: sheet.id,
+          id: item.instanceKey,
           x: (restCenterX - stageLeft) / stageWidth - 0.5,
           y: (restCenterY - stageTop) / stageHeight - 0.5,
           halfW: (cardW * 0.5) / stageWidth,
@@ -222,6 +248,21 @@ export function PhysicalArchiveIdCards({
           />
         </label>
         <select
+          aria-label="所属体系"
+          value={system}
+          onChange={(event) => {
+            setSystem(event.target.value as DossierSystemId | "");
+            setPage(0);
+          }}
+        >
+          <option value="">全部体系</option>
+          {DOSSIER_SYSTEM_LIST.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.shortLabel}
+            </option>
+          ))}
+        </select>
+        <select
           aria-label="证件类型"
           value={kind}
           onChange={(event) => {
@@ -245,12 +286,12 @@ export function PhysicalArchiveIdCards({
         {!loading && !error && !filtered.length && (
           <div className={`archive-id-empty${isAvoiding ? " is-receded" : ""}`}>
             <strong>
-              {sheets.length ? "没有匹配的证件" : "还没有可查看的证件"}
+              {resolvedCards.length ? "没有匹配的证件" : "还没有已签发的实体证件"}
             </strong>
             <p>
-              {sheets.length
-                ? "试试其他姓名或证件类型。"
-                : "GM 点击右上角「+ 新建」创建角色卡或档案后，证件会自动收录。"}
+              {resolvedCards.length
+                ? "试试其他姓名、体系或证件类型。"
+                : "先在主台面「档案」中新建角色档案，或点击右上角「+ 签发证件」从已有档案制证。"}
             </p>
           </div>
         )}
@@ -258,10 +299,10 @@ export function PhysicalArchiveIdCards({
           ref={gridRef}
           className={`archive-id-grid phys-id-grid${isAvoiding ? " is-avoiding" : ""}`}
         >
-          {pageItems.map((sheet, index) => {
-            const card = getIdCardIdentity(sheet);
+          {pageItems.map((instance, index) => {
+            const card = getIdCardIdentity(instance.projectedSheet);
             const baseRot = index % 2 === 0 ? -0.6 : 0.7;
-            const avoid = avoidOffsets[sheet.id];
+            const avoid = avoidOffsets[instance.instanceKey];
             const cardStyle = {
               "--card-base-rot": `${baseRot}deg`,
               "--avoid-x": `${avoid?.dxPx ?? 0}px`,
@@ -269,23 +310,29 @@ export function PhysicalArchiveIdCards({
               "--avoid-rot": `${avoid?.yawDeg ?? 0}deg`,
               "--avoid-scale": String(avoid?.scale ?? 1),
             } as CSSProperties;
+            const openTarget = cards ? instance.instanceKey : instance.sheetId;
             return (
               <button
-                key={sheet.id}
+                key={instance.instanceKey}
                 ref={(el) => {
-                  if (el) cardRefs.current.set(sheet.id, el);
-                  else cardRefs.current.delete(sheet.id);
+                  if (el) cardRefs.current.set(instance.instanceKey, el);
+                  else cardRefs.current.delete(instance.instanceKey);
                 }}
                 className={`archive-id-card-button phys-id-card-btn${avoid ? " is-parted" : ""}`}
-                data-sheet-id={sheet.id}
+                data-sheet-id={instance.sheetId}
+                data-card-id={instance.cardId}
+                data-card-style={instance.style}
                 data-card-rot={String(baseRot)}
                 data-avoid-parted={avoid ? "true" : undefined}
                 style={cardStyle}
                 type="button"
-                aria-label={`查阅${card.label}证件：${card.name}`}
-                onClick={() => onOpen(sheet.id)}
+                aria-label={`查阅${card.label}证件：${card.name}（${getPcCardStyleLabel(instance.style)}）`}
+                onClick={() => onOpen(openTarget)}
               >
-                <PhysicalPvcIdCard sheet={sheet} interactive={!isAvoiding} />
+                <PhysicalPvcIdCard
+                  sheet={instance.projectedSheet}
+                  interactive={!isAvoiding}
+                />
               </button>
             );
           })}
