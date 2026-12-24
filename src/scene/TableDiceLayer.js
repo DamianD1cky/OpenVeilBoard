@@ -559,7 +559,9 @@ export class TableDiceLayer {
               { ...d, sides: 100, value: Math.floor((d.value % 100) / 10) + 1 },
               { ...d, sides: 10, value: d.value % 10 || 10 },
             ]
-          : [d],
+          : d.sides === 3
+            ? [{ ...d, sides: 6, value: Math.max(1, Math.min(3, d.value)) }]
+            : [d],
       )
       .filter((d) => [4, 6, 8, 10, 12, 20, 100, "F"].includes(d.sides))
       .slice(0, 40);

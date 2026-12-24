@@ -867,6 +867,133 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
       true,
       "角色档案页应标注所属体系、展示已签发证件并提供同系增发按钮、属性掷骰与 GM 机密附页",
     );
+
+    const cocSpreadHtml = renderToStaticMarkup(
+      createElement(PhysicalDossierOverlay, {
+        store: dossierStoreStub,
+        userId: "u1",
+        role: "gm",
+        members: [],
+        demo: true,
+        readOnly: false,
+        initialLibraryView: "spread",
+        initialSystemFilter: "coc",
+        onRoll() {},
+        onClose() {},
+      }),
+    );
+    assert.equal(
+      cocSpreadHtml.includes("← 返回档案堆") &&
+        cocSpreadHtml.includes('aria-label="返回档案堆"'),
+      true,
+      "体系卷宗摊开页的左上返回与右上关闭均应指向返回上一级（档案堆）",
+    );
+
+    const cocDetailHtml = renderToStaticMarkup(
+      createElement(PhysicalDossierOverlay, {
+        store: dossierStoreStub,
+        userId: "u1",
+        role: "gm",
+        members: [],
+        demo: true,
+        readOnly: false,
+        initialSheetId: "sheet-cain-vh",
+        initialLibraryView: "spread",
+        initialSystemFilter: "coc",
+        onRoll() {},
+        onClose() {},
+      }),
+    );
+    assert.equal(
+      cocDetailHtml.includes("← 返回 CoC 7e 卷宗") &&
+        cocDetailHtml.includes('aria-label="返回上一级"'),
+      true,
+      "从体系卷宗进入的档案详情页，左上与右上关闭均应返回当前体系卷宗而非直接关闭到台面",
+    );
+
+    const fromCardDossierHtml = renderToStaticMarkup(
+      createElement(PhysicalDossierOverlay, {
+        store: dossierStoreStub,
+        userId: "u1",
+        role: "gm",
+        members: [],
+        demo: true,
+        readOnly: false,
+        initialSheetId: "sheet-cain-vh",
+        onReturnToCard() {},
+        onRoll() {},
+        onClose() {},
+      }),
+    );
+    assert.equal(
+      fromCardDossierHtml.includes("← 返回证件") &&
+        fromCardDossierHtml.includes('aria-label="返回证件"'),
+      true,
+      "从归档盒证件详情跳转查看原档案时，返回与关闭均应回到原证件页",
+    );
+
+    const { ArchiveDrawer } = await server.ssrLoadModule(
+      "/src/ui/ArchiveDrawer.tsx",
+    );
+    const { flattenIssuedCards } =
+      await server.ssrLoadModule("/src/features/sheets/domain/dossier.ts");
+    const firstCardKey = flattenIssuedCards([cainSheet], "gm")[0].instanceKey;
+    const archiveStoreStub = {
+      async patch() {},
+      subscribe() {
+        return () => {};
+      },
+      getSnapshot() {
+        return { notes: [], edges: [], members: [] };
+      },
+    };
+
+    const inspectedFromDossierHtml = renderToStaticMarkup(
+      createElement(ArchiveDrawer, {
+        store: archiveStoreStub,
+        sheetStore: dossierStoreStub,
+        notes: [],
+        userId: "u1",
+        role: "gm",
+        members: [],
+        demo: true,
+        readOnly: false,
+        initialCardKey: firstCardKey,
+        onReturnToDossier() {},
+        onRoll() {},
+        onClose() {},
+        onInspect() {},
+      }),
+    );
+    assert.equal(
+      inspectedFromDossierHtml.includes("← 返回原档案") &&
+        inspectedFromDossierHtml.includes('aria-label="返回原档案"'),
+      true,
+      "从档案详情页点击已签发证件进入端详时，左上返回与右上关闭均应返回原档案而非落入证件列表",
+    );
+
+    const inspectedFromArchiveHtml = renderToStaticMarkup(
+      createElement(ArchiveDrawer, {
+        store: archiveStoreStub,
+        sheetStore: dossierStoreStub,
+        notes: [],
+        userId: "u1",
+        role: "gm",
+        members: [],
+        demo: true,
+        readOnly: false,
+        initialCardKey: firstCardKey,
+        onRoll() {},
+        onClose() {},
+        onInspect() {},
+      }),
+    );
+    assert.equal(
+      inspectedFromArchiveHtml.includes("← 返回证件") &&
+        inspectedFromArchiveHtml.includes('aria-label="返回证件"'),
+      true,
+      "从归档盒证件列表进入端详时，左上返回与右上关闭均应返回上一级证件列表",
+    );
   } finally {
     await server.close();
   }

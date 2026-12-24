@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type CSSProperties,
+  type MutableRefObject,
 } from "react";
 import { normalizePortraitImage } from "../data/portraitImage";
 import {
@@ -122,6 +123,8 @@ export function PhysicalSheetDetailPanel({
   initialEditMode = false,
   issuedCard = null,
   onOpenDossier,
+  onEditModeChange,
+  exitEditRef,
 }: {
   store: SheetStore;
   sheet: SheetEnvelope;
@@ -136,6 +139,8 @@ export function PhysicalSheetDetailPanel({
   initialEditMode?: boolean;
   issuedCard?: IssuedIdCardRecord | null;
   onOpenDossier?: (sheetId: string) => void;
+  onEditModeChange?: (editing: boolean) => void;
+  exitEditRef?: MutableRefObject<(() => boolean) | null>;
 }) {
   void onRoll;
   const snapshot = useSyncExternalStore(
@@ -230,6 +235,23 @@ export function PhysicalSheetDetailPanel({
     setCardShowingBack(false);
     setEditMode(Boolean(initialEditMode && canEditActive));
   }, [sheet.id, issuedCard?.cardId, initialEditMode, canEditActive]);
+
+  useEffect(() => {
+    onEditModeChange?.(editMode);
+  }, [editMode, onEditModeChange]);
+
+  useEffect(() => {
+    if (!exitEditRef) return;
+    exitEditRef.current = editMode
+      ? () => {
+          setEditMode(false);
+          return true;
+        }
+      : null;
+    return () => {
+      exitEditRef.current = null;
+    };
+  }, [editMode, exitEditRef]);
 
   useDismissStackEntry(
     `id-card-face-edit-${editDismissId}`,

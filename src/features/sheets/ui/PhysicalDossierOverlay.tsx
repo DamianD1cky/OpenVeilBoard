@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -10,6 +11,7 @@ import {
   type ComponentType,
   type CSSProperties,
   type DragEvent,
+  type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { gsap } from "../../../shared/motion.js";
@@ -192,6 +194,16 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+export interface DossierReturnContext {
+  sheetId: string;
+  browseMode: "library" | "scanner";
+  libraryView: "piles" | "spread";
+  systemFilter: DossierSystemId | "";
+  kindFilter: SheetKind | "";
+  query: string;
+  libraryPage: number;
+}
+
 function PhysicalDossierContent({
   store,
   sheet,
@@ -205,6 +217,8 @@ function PhysicalDossierContent({
   onInspectCard,
   onDeleted,
   initialEditing = false,
+  onEditingChange,
+  exitEditRef,
 }: {
   store: SheetStore;
   sheet: SheetEnvelope;
@@ -218,6 +232,8 @@ function PhysicalDossierContent({
   onInspectCard?: (sheetId: string, cardId: string) => void;
   onDeleted: () => void;
   initialEditing?: boolean;
+  onEditingChange?: (editing: boolean) => void;
+  exitEditRef?: MutableRefObject<(() => boolean) | null>;
 }) {
   const snapshot = useSyncExternalStore(
     store.subscribe,
@@ -520,6 +536,26 @@ function PhysicalDossierContent({
     setConfirmDelete(false);
     setEditing(false);
   }
+
+  const cancelEditRef = useRef(handleCancelEdit);
+  cancelEditRef.current = handleCancelEdit;
+
+  useEffect(() => {
+    onEditingChange?.(isEditing);
+  }, [isEditing, onEditingChange]);
+
+  useEffect(() => {
+    if (!exitEditRef) return;
+    exitEditRef.current = isEditing
+      ? () => {
+          cancelEditRef.current();
+          return true;
+        }
+      : null;
+    return () => {
+      exitEditRef.current = null;
+    };
+  }, [isEditing, exitEditRef]);
 
   async function handlePortraitPick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -2746,7 +2782,15 @@ export function PhysicalDossierOverlay({
   initialSheetId = null,
   initialMode = "library",
   initialCreateOpen = false,
+  initialLibraryView = "piles",
+  initialSystemFilter = "",
+  initialKindFilter = "",
+  initialQuery = "",
+  initialLibraryPage = 0,
+  targetSeq,
   onInspectCard,
+  onReturnToCard,
+  returnCardLabel = "← 返回证件",
 }: {
   store: SheetStore;
   scene?: any;
@@ -2756,14 +2800,29 @@ export function PhysicalDossierOverlay({
   members: readonly SheetMemberOption[];
   demo: boolean;
   readOnly: boolean;
-  onRoll: (payload: SheetRollPayload) => void;
+  onRoll: (
+    payload: SheetRollPayload,
+    returnContext?: DossierReturnContext,
+  ) => void;
   onClose: () => void;
   indentRect?: IndentRect | null;
   exiting?: boolean;
   initialSheetId?: string | null;
   initialMode?: "library" | "scanner";
   initialCreateOpen?: boolean;
-  onInspectCard?: (sheetId: string, cardId: string) => void;
+  initialLibraryView?: "piles" | "spread";
+  initialSystemFilter?: DossierSystemId | "";
+  initialKindFilter?: SheetKind | "";
+  initialQuery?: string;
+  initialLibraryPage?: number;
+  targetSeq?: number;
+  onInspectCard?: (
+    sheetId: string,
+    cardId: string,
+    returnContext: DossierReturnContext,
+  ) => void;
+  onReturnToCard?: () => void;
+  returnCardLabel?: string;
 }) {
   const dismissId = useId();
   const hasDismissStack = useHasDismissStackProvider();
@@ -2776,8 +2835,14 @@ export function PhysicalDossierOverlay({
     "tabletop",
   );
   const spreadOriginPointRef = useRef<{ x: number; y: number } | null>(null);
+  const detailExitEditRef = useRef<(() => boolean) | null>(null);
+  const prevTargetSeqRef = useRef<number | undefined>(targetSeq);
+  const [detailEditing, setDetailEditing] = useState(false);
   const [selectedSheetId, setSelectedSheetId] = useState<string | null>(
     initialSheetId,
+  );
+  const [returnCardSheetId, setReturnCardSheetId] = useState<string | null>(
+    onReturnToCard ? initialSheetId : null,
   );
   const [editOnOpenSheetId, setEditOnOpenSheetId] = useState<string | null>(
     null,
@@ -2789,11 +2854,17 @@ export function PhysicalDossierOverlay({
     null,
   );
   const [dragOverSlot, setDragOverSlot] = useState(false);
-  const [query, setQuery] = useState("");
-  const [systemFilter, setSystemFilter] = useState<DossierSystemId | "">("");
-  const [kindFilter, setKindFilter] = useState<SheetKind | "">("");
-  const [libraryView, setLibraryView] = useState<"piles" | "spread">("piles");
-  const [libraryPage, setLibraryPage] = useState(0);
+  const [query, setQuery] = useState(initialQuery);
+  const [systemFilter, setSystemFilter] = useState<DossierSystemId | "">(
+    initialSystemFilter,
+  );
+  const [kindFilter, setKindFilter] = useState<SheetKind | "">(
+    initialKindFilter,
+  );
+  const [libraryView, setLibraryView] = useState<"piles" | "spread">(
+    initialLibraryView,
+  );
+  const [libraryPage, setLibraryPage] = useState(initialLibraryPage);
   const [pilesAnimSeq, setPilesAnimSeq] = useState(0);
   const [spreadAnimSeq, setSpreadAnimSeq] = useState(0);
   const [createOpen, setCreateOpen] = useState(
@@ -2809,6 +2880,35 @@ export function PhysicalDossierOverlay({
   const [createNotice, setCreateNotice] = useState("");
   const [creating, setCreating] = useState(false);
   const [creatingPresetId, setCreatingPresetId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (targetSeq === undefined || prevTargetSeqRef.current === targetSeq) {
+      return;
+    }
+    prevTargetSeqRef.current = targetSeq;
+    setDetailEditing(false);
+    setEditOnOpenSheetId(null);
+    setSelectedSheetId(initialSheetId);
+    setReturnCardSheetId(onReturnToCard ? initialSheetId : null);
+    setBrowseMode(initialMode);
+    setLibraryView(initialLibraryView);
+    setSystemFilter(initialSystemFilter);
+    setKindFilter(initialKindFilter);
+    setQuery(initialQuery);
+    setLibraryPage(initialLibraryPage);
+    setCreateOpen(Boolean(initialCreateOpen && !initialSheetId));
+  }, [
+    targetSeq,
+    initialSheetId,
+    initialMode,
+    initialLibraryView,
+    initialSystemFilter,
+    initialKindFilter,
+    initialQuery,
+    initialLibraryPage,
+    initialCreateOpen,
+    onReturnToCard,
+  ]);
 
   const snapshot = useSyncExternalStore(
     store.subscribe,
@@ -2888,6 +2988,13 @@ export function PhysicalDossierOverlay({
         : null,
     [cards, selectedSheetId],
   );
+
+  useEffect(() => {
+    if (!selectedSheet) {
+      setDetailEditing(false);
+      detailExitEditRef.current = null;
+    }
+  }, [selectedSheet]);
 
   useLayoutEffect(() => {
     if (
@@ -3283,19 +3390,65 @@ export function PhysicalDossierOverlay({
     };
   }, []);
 
+  const handleReturnToPiles = useCallback(() => {
+    pilesEntrySourceRef.current = "spread";
+    setPilesAnimSeq((seq) => seq + 1);
+    setLibraryView("piles");
+    setQuery("");
+    setKindFilter("");
+    setSystemFilter("");
+    setLibraryPage(0);
+  }, []);
+
+  const canReturnToCard = Boolean(
+    onReturnToCard &&
+      selectedSheet &&
+      returnCardSheetId &&
+      selectedSheet.id === returnCardSheetId,
+  );
+
+  const handleStepBack = useCallback(() => {
+    if (createOpen) {
+      setCreateOpen(false);
+      return;
+    }
+    if (selectedSheet) {
+      if (detailExitEditRef.current?.()) {
+        return;
+      }
+      if (canReturnToCard && onReturnToCard) {
+        onReturnToCard();
+        return;
+      }
+      setEditOnOpenSheetId(null);
+      if (browseMode === "library" && libraryView === "piles") {
+        pilesEntrySourceRef.current = "detail";
+        setPilesAnimSeq((seq) => seq + 1);
+      }
+      setSelectedSheetId(null);
+      return;
+    }
+    if (browseMode === "library" && libraryView === "spread") {
+      handleReturnToPiles();
+      return;
+    }
+    onClose();
+  }, [
+    createOpen,
+    selectedSheet,
+    canReturnToCard,
+    onReturnToCard,
+    browseMode,
+    libraryView,
+    handleReturnToPiles,
+    onClose,
+  ]);
+
   useDismissStackEntry(
     `phys-dossier-overlay-${dismissId}`,
     820,
     hasDismissStack && !exiting,
-    () => {
-      if (createOpen) {
-        setCreateOpen(false);
-      } else if (selectedSheet) {
-        setSelectedSheetId(null);
-      } else {
-        onClose();
-      }
-    },
+    handleStepBack,
   );
 
   useEffect(() => {
@@ -3303,18 +3456,12 @@ export function PhysicalDossierOverlay({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (createOpen) {
-          setCreateOpen(false);
-        } else if (selectedSheet) {
-          setSelectedSheetId(null);
-        } else {
-          onClose();
-        }
+        handleStepBack();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [exiting, hasDismissStack, createOpen, selectedSheet, onClose]);
+  }, [exiting, hasDismissStack, handleStepBack]);
 
   const tabletopLightingValue = useMemo(
     () => ({ scene, lighting }),
@@ -3465,6 +3612,40 @@ export function PhysicalDossierOverlay({
       ? "scanner"
       : "library";
 
+  const backButtonLabel = createOpen
+    ? "← 返回档案总库"
+    : selectedSheet
+      ? detailEditing
+        ? "← 退出编辑"
+        : canReturnToCard
+          ? returnCardLabel
+          : browseMode === "scanner"
+            ? "← 返回刷卡速查"
+            : libraryView === "spread"
+              ? systemFilter
+                ? `← 返回 ${getDossierSystemMeta(systemFilter).shortLabel} 卷宗`
+                : "← 返回卷宗列表"
+              : "← 返回档案总库"
+      : browseMode === "library" && libraryView === "spread"
+        ? "← 返回档案堆"
+        : "← 返回台面";
+
+  const closeButtonAriaLabel = createOpen
+    ? "取消建档"
+    : selectedSheet
+      ? detailEditing
+        ? "退出编辑"
+        : canReturnToCard
+          ? "返回证件"
+          : browseMode === "scanner"
+            ? "返回刷卡速查"
+            : libraryView === "spread"
+              ? "返回上一级"
+              : "返回档案总库"
+      : browseMode === "library" && libraryView === "spread"
+        ? "返回档案堆"
+        : "关闭档案";
+
   return (
     <div
       ref={stageRef}
@@ -3486,27 +3667,13 @@ export function PhysicalDossierOverlay({
     >
       <header className="in-frame-corners phys-dossier-corners">
         <div className="phys-dossier-corners-left">
-          {selectedSheet ? (
-            <button
-              type="button"
-              className="in-frame-back"
-              onClick={() => {
-                pilesEntrySourceRef.current = "detail";
-                setPilesAnimSeq((seq) => seq + 1);
-                setSelectedSheetId(null);
-              }}
-            >
-              ← 返回档案总库
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="in-frame-back"
-              onClick={onClose}
-            >
-              ← 返回台面
-            </button>
-          )}
+          <button
+            type="button"
+            className="in-frame-back"
+            onClick={handleStepBack}
+          >
+            {backButtonLabel}
+          </button>
         </div>
         {selectedSheet && selectedSystemMeta ? (
           <span className="phys-dossier-corners-tag">
@@ -3565,8 +3732,8 @@ export function PhysicalDossierOverlay({
           <button
             type="button"
             className="in-frame-close"
-            aria-label="关闭档案"
-            onClick={onClose}
+            aria-label={closeButtonAriaLabel}
+            onClick={handleStepBack}
           >
             <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <path
@@ -3593,17 +3760,44 @@ export function PhysicalDossierOverlay({
                 members={members}
                 demo={demo}
                 readOnly={readOnly}
-                onRoll={onRoll}
+                onRoll={(payload) =>
+                  onRoll(payload, {
+                    sheetId: selectedSheet.id,
+                    browseMode,
+                    libraryView,
+                    systemFilter,
+                    kindFilter,
+                    query,
+                    libraryPage: currentSpreadPage,
+                  })
+                }
                 onBackToLibrary={() => {
+                  setDetailEditing(false);
                   setEditOnOpenSheetId(null);
                   setSelectedSheetId(null);
                 }}
-                onInspectCard={onInspectCard}
+                onInspectCard={
+                  onInspectCard
+                    ? (sheetId, cardId) =>
+                        onInspectCard(sheetId, cardId, {
+                          sheetId,
+                          browseMode,
+                          libraryView,
+                          systemFilter,
+                          kindFilter,
+                          query,
+                          libraryPage: currentSpreadPage,
+                        })
+                    : undefined
+                }
                 onDeleted={() => {
+                  setDetailEditing(false);
                   setEditOnOpenSheetId(null);
                   setSelectedSheetId(null);
                 }}
                 initialEditing={editOnOpenSheetId === selectedSheet.id}
+                onEditingChange={setDetailEditing}
+                exitEditRef={detailExitEditRef}
               />
             ) : browseMode === "library" ? (
               <div
@@ -3830,15 +4024,7 @@ export function PhysicalDossierOverlay({
                       <button
                         type="button"
                         className="phys-dossier-back-pile-btn"
-                        onClick={() => {
-                          pilesEntrySourceRef.current = "spread";
-                          setPilesAnimSeq((seq) => seq + 1);
-                          setLibraryView("piles");
-                          setQuery("");
-                          setKindFilter("");
-                          setSystemFilter("");
-                          setLibraryPage(0);
-                        }}
+                        onClick={handleReturnToPiles}
                       >
                         ← 返回档案堆
                       </button>

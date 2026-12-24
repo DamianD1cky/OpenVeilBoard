@@ -27,8 +27,15 @@ import {
   preloadCainBlasphemyThumbs,
   preloadSheetCardAssets,
 } from "../features/sheets/ui/cainAssetPreload";
-import { PhysicalDossierOverlay } from "../features/sheets/ui/PhysicalDossierOverlay";
+import {
+  PhysicalDossierOverlay,
+  type DossierReturnContext,
+} from "../features/sheets/ui/PhysicalDossierOverlay";
 import { makeIssuedCardInstanceKey } from "../features/sheets/domain/dossier";
+import type {
+  DossierSystemId,
+  SheetKind,
+} from "../features/sheets/domain/types";
 import { resolveCainIdCard } from "../features/sheets/domain/cainIdCard";
 import { DismissStackProvider, useDismissStackEntry } from "./dismissStack";
 import { FallbackBoard2D, type BoardCallbacks } from "./FallbackBoard2D";
@@ -244,8 +251,21 @@ function BoardInner({
   const [dossierTarget, setDossierTarget] = useState<{
     sheetId: string | null;
     createOpen: boolean;
+    browseMode?: "library" | "scanner";
+    libraryView?: "piles" | "spread";
+    systemFilter?: DossierSystemId | "";
+    kindFilter?: SheetKind | "";
+    query?: string;
+    libraryPage?: number;
+    returnCardKey?: string | null;
+    seq: number;
   } | null>(null);
   const [archiveCardKey, setArchiveCardKey] = useState<string | null>(null);
+  const [archiveReturnDossier, setArchiveReturnDossier] =
+    useState<DossierReturnContext | null>(null);
+  const [rollReturnDossier, setRollReturnDossier] =
+    useState<DossierReturnContext | null>(null);
+  const [archiveOpenSeq, setArchiveOpenSeq] = useState(0);
   const [surfaceTab, setSurfaceTab] = useState<SurfaceDrawerTab>("surface");
   const [surfaceTheme, setSurfaceTheme] = useState<SurfaceTheme>(() =>
     loadThemeForRoomSurfaceMode(room.campaignId, room.surfaceMode ?? "physical"),
@@ -606,6 +626,7 @@ function BoardInner({
     setRollHistory([]);
     setDiceHistoryQuery("");
     setResult(null);
+    setRollReturnDossier(null);
     setArchiveDiceActive(false);
     archiveRollPendingRef.current = false;
     setFocusedNoteId(null);
@@ -662,6 +683,7 @@ function BoardInner({
     setDossierTarget(null);
     if (target !== "/archive") {
       setArchiveCardKey(null);
+      setArchiveReturnDossier(null);
     }
     setEdge(null);
     setRoomMenu(false);
@@ -702,10 +724,13 @@ function BoardInner({
     label = "",
     noteId?: string,
     fromCorner = false,
-    options?: { closeOverlay?: boolean },
+    options?: { closeOverlay?: boolean; preserveReturnDossier?: boolean },
   ): Promise<DiceRoll | null> {
     const inArchive = getBoardRoute().kind === "archive";
     const inSheetStage = inArchive || isDossierViewRef.current;
+    if (!options?.preserveReturnDossier) {
+      setRollReturnDossier(null);
+    }
     sourceNote.current = noteId;
     rollFromCorner.current = fromCorner;
     archiveRollPendingRef.current = inSheetStage;
@@ -1091,6 +1116,10 @@ function BoardInner({
     onRestore: (id) => safe(store.patch(id, { archivedAt: null })),
     onOpenArchive: () => {
       setOverlay(null);
+      setDossierTarget(null);
+      setArchiveCardKey(null);
+      setArchiveReturnDossier(null);
+      setArchiveOpenSeq((seq) => seq + 1);
       setEdge(null);
       setRoomMenu(false);
       setHovered(null);
@@ -1099,6 +1128,8 @@ function BoardInner({
     onCloseArchive: () => {
       setHovered(null);
       setArchivePullId(null);
+      setArchiveCardKey(null);
+      setArchiveReturnDossier(null);
       navigateBoard("/");
     },
     onArchivePull: (id) => {
@@ -1564,8 +1595,24 @@ function BoardInner({
       setRoomMenu(false);
       setEdge(null);
       setReaderNoteId(null);
-      setDossierTarget(null);
-      setOverlay(overlay === "dossier" ? null : "dossier");
+      if (overlay === "dossier") {
+        setDossierTarget(null);
+        setOverlay(null);
+      } else {
+        setDossierTarget((prev) => ({
+          sheetId: null,
+          createOpen: false,
+          browseMode: "library",
+          libraryView: "piles",
+          systemFilter: "",
+          kindFilter: "",
+          query: "",
+          libraryPage: 0,
+          returnCardKey: null,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+        setOverlay("dossier");
+      }
       return;
     }
     if (id === "map") {
@@ -2416,20 +2463,91 @@ function BoardInner({
           onRoll={({ notation, label }) => {
             void roll(notation, label, undefined, false, { closeOverlay: false });
           }}
-          onClose={close}
+          onClose={() => close()}
           onInspect={openReader}
           indentRect={activeIndentRect}
           exiting={archivePresence.state === "exiting"}
           initialCardKey={archiveCardKey}
-          onOpenDossier={(sheetId) => {
+          openSeq={archiveOpenSeq}
+          onReturnToDossier={
+            archiveReturnDossier
+              ? () => {
+                  const returnContext = archiveReturnDossier;
+                  setArchiveReturnDossier(null);
+                  setArchiveCardKey(null);
+                  setDossierTarget((prev) => ({
+                    sheetId: returnContext.sheetId,
+                    createOpen: false,
+                    browseMode: returnContext.browseMode,
+                    libraryView: returnContext.libraryView,
+                    systemFilter: returnContext.systemFilter,
+                    kindFilter: returnContext.kindFilter,
+                    query: returnContext.query,
+                    libraryPage: returnContext.libraryPage,
+                    returnCardKey: null,
+                    seq: (prev?.seq ?? 0) + 1,
+                  }));
+                  navigateBoard("/");
+                  setOverlay("dossier");
+                }
+              : undefined
+          }
+          onOpenDossier={(sheetId, fromCardKey) => {
+            if (
+              archiveReturnDossier &&
+              archiveReturnDossier.sheetId === sheetId
+            ) {
+              const returnContext = archiveReturnDossier;
+              setArchiveReturnDossier(null);
+              setArchiveCardKey(null);
+              setDossierTarget((prev) => ({
+                sheetId: returnContext.sheetId,
+                createOpen: false,
+                browseMode: returnContext.browseMode,
+                libraryView: returnContext.libraryView,
+                systemFilter: returnContext.systemFilter,
+                kindFilter: returnContext.kindFilter,
+                query: returnContext.query,
+                libraryPage: returnContext.libraryPage,
+                returnCardKey: null,
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+              navigateBoard("/");
+              setOverlay("dossier");
+              return;
+            }
+            setArchiveReturnDossier(null);
             setArchiveCardKey(null);
-            setDossierTarget({ sheetId, createOpen: false });
+            setDossierTarget((prev) => ({
+              sheetId,
+              createOpen: false,
+              browseMode: "library",
+              libraryView: "piles",
+              systemFilter: "",
+              kindFilter: "",
+              query: "",
+              libraryPage: 0,
+              returnCardKey: fromCardKey ?? null,
+              seq: (prev?.seq ?? 0) + 1,
+            }));
             navigateBoard("/");
             setOverlay("dossier");
           }}
           onOpenDossierCreate={() => {
+            setArchiveReturnDossier(null);
             setArchiveCardKey(null);
-            setDossierTarget({ sheetId: null, createOpen: true });
+            setDossierTarget((prev) => ({
+              sheetId: null,
+              createOpen: true,
+              browseMode: "library",
+              libraryView: "piles",
+              systemFilter: "",
+              kindFilter: "",
+              query: "",
+              libraryPage: 0,
+              returnCardKey: null,
+              seq: (prev?.seq ?? 0) + 1,
+            }));
             navigateBoard("/");
             setOverlay("dossier");
           }}
@@ -2445,9 +2563,18 @@ function BoardInner({
           members={state.members}
           demo={demo}
           readOnly={room.status !== "active"}
-          onRoll={({ notation, label }) => {
+          onRoll={({ notation, label }, returnContext) => {
+            setRollReturnDossier(returnContext ?? null);
+            isDossierViewRef.current = false;
+            archiveRollPendingRef.current = false;
+            archiveDiceActiveRef.current = false;
+            setArchiveDiceActive(false);
+            setOverlay(null);
+            setDossierTarget(null);
+            scene?.setRouteView?.(false);
             void roll(notation, label, undefined, false, {
               closeOverlay: false,
+              preserveReturnDossier: true,
             });
           }}
           onClose={() => {
@@ -2457,13 +2584,35 @@ function BoardInner({
           indentRect={activeIndentRect}
           exiting={dossierPresence.state === "exiting"}
           initialSheetId={dossierTarget?.sheetId ?? null}
+          initialMode={dossierTarget?.browseMode ?? "library"}
           initialCreateOpen={dossierTarget?.createOpen ?? false}
-          onInspectCard={(sheetId, cardId) => {
+          initialLibraryView={dossierTarget?.libraryView ?? "piles"}
+          initialSystemFilter={dossierTarget?.systemFilter ?? ""}
+          initialKindFilter={dossierTarget?.kindFilter ?? ""}
+          initialQuery={dossierTarget?.query ?? ""}
+          initialLibraryPage={dossierTarget?.libraryPage ?? 0}
+          targetSeq={dossierTarget?.seq}
+          onInspectCard={(sheetId, cardId, returnContext) => {
             setOverlay(null);
             setDossierTarget(null);
             setArchiveCardKey(makeIssuedCardInstanceKey(sheetId, cardId));
+            setArchiveReturnDossier(returnContext);
+            setArchiveOpenSeq((seq) => seq + 1);
             navigateBoard("/archive");
           }}
+          onReturnToCard={
+            dossierTarget?.returnCardKey
+              ? () => {
+                  const cardKey = dossierTarget.returnCardKey!;
+                  setOverlay(null);
+                  setDossierTarget(null);
+                  setArchiveReturnDossier(null);
+                  setArchiveCardKey(cardKey);
+                  setArchiveOpenSeq((seq) => seq + 1);
+                  navigateBoard("/archive");
+                }
+              : undefined
+          }
         />
       )}
       {readerPresence.mounted && readerShown && (
@@ -2937,6 +3086,49 @@ function BoardInner({
           {room.role !== "observer" && (
             <button
               type="button"
+              disabled={rolling}
+              onClick={() =>
+                void roll(
+                  resultShown.notation,
+                  resultShown.label || "",
+                  undefined,
+                  false,
+                  { preserveReturnDossier: Boolean(rollReturnDossier) },
+                )
+              }
+            >
+              重投
+            </button>
+          )}
+          {rollReturnDossier && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = rollReturnDossier;
+                setRollReturnDossier(null);
+                setResult(null);
+                scene?.dice.tidyToCorner();
+                setDossierTarget((prev) => ({
+                  sheetId: target.sheetId,
+                  createOpen: false,
+                  browseMode: target.browseMode,
+                  libraryView: target.libraryView,
+                  systemFilter: target.systemFilter,
+                  kindFilter: target.kindFilter,
+                  query: target.query,
+                  libraryPage: target.libraryPage,
+                  returnCardKey: null,
+                  seq: (prev?.seq ?? 0) + 1,
+                }));
+                setOverlay("dossier");
+              }}
+            >
+              返回档案
+            </button>
+          )}
+          {room.role !== "observer" && (
+            <button
+              type="button"
               disabled={savingRollNote}
               onClick={() => void saveRollAsPolaroid(resultShown)}
             >
@@ -2946,6 +3138,7 @@ function BoardInner({
           <button
             type="button"
             onClick={() => {
+              setRollReturnDossier(null);
               setResult(null);
               scene?.dice.tidyToCorner();
             }}

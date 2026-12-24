@@ -395,8 +395,11 @@ export function ArchiveDrawer({
   indentRect = null,
   exiting = false,
   initialCardKey = null,
+  openSeq,
   onOpenDossier,
   onOpenDossierCreate,
+  onReturnToDossier,
+  returnDossierLabel = "← 返回原档案",
 }: {
   store: BoardStore;
   sheetStore: SheetStore;
@@ -418,8 +421,11 @@ export function ArchiveDrawer({
   indentRect?: IndentRect | null;
   exiting?: boolean;
   initialCardKey?: string | null;
-  onOpenDossier?: (sheetId: string) => void;
+  openSeq?: number;
+  onOpenDossier?: (sheetId: string, fromCardKey?: string | null) => void;
   onOpenDossierCreate?: () => void;
+  onReturnToDossier?: () => void;
+  returnDossierLabel?: string;
 }) {
   const isTerminalShell = shellKind === "terminal2d";
   const use3dNotePile = Boolean(scene?.setArchiveView) && !isTerminalShell;
@@ -433,6 +439,7 @@ export function ArchiveDrawer({
     terminalPalette ?? scene?.ctx?.surfaceInk?.terminalPalette ?? null;
   const sheetSnapshot = useSyncExternalStore(
     sheetStore.subscribe,
+    sheetStore.getSnapshot,
     sheetStore.getSnapshot,
   );
   const effectiveSheetRole: SheetRole =
@@ -471,9 +478,15 @@ export function ArchiveDrawer({
   const [selectedCardKey, setSelectedCardKey] = useState<string | null>(
     initialCardKey,
   );
+  const [returnDossierCardKey, setReturnDossierCardKey] = useState<
+    string | null
+  >(() => (onReturnToDossier ? initialCardKey : null));
   const [focusSheetId, setFocusSheetId] = useState<string | null>(
     initialCardKey,
   );
+  const [cardEditMode, setCardEditMode] = useState(false);
+  const cardExitEditRef = useRef<(() => boolean) | null>(null);
+  const prevOpenSeqRef = useRef<number | undefined>(openSeq);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [hasFocusedInput, setHasFocusedInput] = useState(false);
@@ -600,8 +613,10 @@ export function ArchiveDrawer({
     }
     setSettingsOpen(false);
     setCreateOpen(false);
+    setCardEditMode(false);
     setSelectedSheetId(null);
     setSelectedCardKey(null);
+    setReturnDossierCardKey(null);
     setView("piles", from);
   };
 
@@ -625,12 +640,20 @@ export function ArchiveDrawer({
   );
 
   useEffect(() => {
+    if (!activeSheet) {
+      setCardEditMode(false);
+      cardExitEditRef.current = null;
+    }
+  }, [activeSheet]);
+
+  useEffect(() => {
     if (isTerminalShell && selectedSheetId && !activeSheet) {
       setSelectedSheetId(null);
     }
     if (!isTerminalShell && selectedCardKey && !activeIssuedCard) {
       setSelectedCardKey(null);
       setSelectedSheetId(null);
+      setReturnDossierCardKey(null);
     }
   }, [
     isTerminalShell,
@@ -643,12 +666,38 @@ export function ArchiveDrawer({
   useEffect(() => {
     if (!initialCardKey || isTerminalShell) return;
     const parsed = parseIssuedCardInstanceKey(initialCardKey);
+    setSettingsOpen(false);
+    setCreateOpen(false);
+    setCardEditMode(false);
     setView("ids", null);
     setSelectedCardKey(initialCardKey);
     setSelectedSheetId(parsed.sheetId);
     setFocusSheetId(initialCardKey);
+    setReturnDossierCardKey(onReturnToDossier ? initialCardKey : null);
     sheetStore.selectSheet(parsed.sheetId);
-  }, [initialCardKey, isTerminalShell, sheetStore]);
+  }, [initialCardKey, isTerminalShell, sheetStore, onReturnToDossier]);
+
+  useEffect(() => {
+    if (openSeq === undefined || prevOpenSeqRef.current === openSeq) return;
+    prevOpenSeqRef.current = openSeq;
+    setSettingsOpen(false);
+    setCreateOpen(false);
+    setCardEditMode(false);
+    if (initialCardKey && !isTerminalShell) {
+      const parsed = parseIssuedCardInstanceKey(initialCardKey);
+      setView("ids", null);
+      setSelectedCardKey(initialCardKey);
+      setSelectedSheetId(parsed.sheetId);
+      setFocusSheetId(initialCardKey);
+      setReturnDossierCardKey(onReturnToDossier ? initialCardKey : null);
+      sheetStore.selectSheet(parsed.sheetId);
+    } else if (!initialCardKey) {
+      setSelectedCardKey(null);
+      setSelectedSheetId(null);
+      setReturnDossierCardKey(null);
+      setView("piles", null);
+    }
+  }, [openSeq, initialCardKey, isTerminalShell, sheetStore, onReturnToDossier]);
 
   useEffect(() => {
     sheetStore.setDrawerOpen(!exiting && view === "ids");
@@ -1481,15 +1530,51 @@ export function ArchiveDrawer({
     },
   );
 
+  const canReturnToDossier = Boolean(
+    !isTerminalShell &&
+      onReturnToDossier &&
+      activeSheet &&
+      selectedCardKey &&
+      returnDossierCardKey &&
+      selectedCardKey === returnDossierCardKey,
+  );
+
+  const handleStepBackCardDetail = () => {
+    if (!isTerminalShell && cardExitEditRef.current?.()) {
+      return;
+    }
+    setSettingsOpen(false);
+    setCreateOpen(false);
+    if (canReturnToDossier && onReturnToDossier) {
+      onReturnToDossier();
+      return;
+    }
+    setSelectedSheetId(null);
+    setSelectedCardKey(null);
+    setReturnDossierCardKey(null);
+  };
+
+  const handlePhysicalIdsClose = () => {
+    if (settingsOpen) {
+      setSettingsOpen(false);
+      return;
+    }
+    if (createOpen) {
+      setCreateOpen(false);
+      return;
+    }
+    if (activeSheet) {
+      handleStepBackCardDetail();
+      return;
+    }
+    returnToPiles("ids");
+  };
+
   useDismissStackEntry(
     "archive-sheet-detail",
     800,
     hasDismissStack && !exiting && view === "ids" && Boolean(activeSheet),
-    () => {
-      setSettingsOpen(false);
-      setCreateOpen(false);
-      setSelectedSheetId(null);
-    },
+    handleStepBackCardDetail,
   );
 
   useDismissStackEntry(
@@ -1521,7 +1606,7 @@ export function ArchiveDrawer({
         return;
       }
       if (view === "ids" && activeSheet) {
-        setSelectedSheetId(null);
+        handleStepBackCardDetail();
         return;
       }
       if (view !== "piles") {
@@ -1540,6 +1625,8 @@ export function ArchiveDrawer({
     createOpen,
     view,
     activeSheet,
+    canReturnToDossier,
+    onReturnToDossier,
   ]);
 
   const restore = async (id: string) => {
@@ -2012,7 +2099,7 @@ export function ArchiveDrawer({
           <button
             type="button"
             className="archive-back-btn"
-            onClick={onClose}
+            onClick={() => onClose()}
           >
             ← 返回台面
           </button>
@@ -2024,7 +2111,7 @@ export function ArchiveDrawer({
               type="button"
               className="archive-close-btn"
               aria-label="关闭归档盒"
-              onClick={onClose}
+              onClick={() => onClose()}
             >
               <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
                 <path
@@ -2152,8 +2239,22 @@ export function ArchiveDrawer({
         <button
           type="button"
           className={isTerminalShell ? "archive-catalog-close" : "archive-close-btn"}
-          aria-label="关闭归档盒"
-          onClick={onClose}
+          aria-label={
+            isTerminalShell
+              ? "关闭归档盒"
+              : settingsOpen
+                ? "关闭设置"
+                : createOpen
+                  ? "取消签发"
+                  : activeSheet
+                    ? cardEditMode
+                      ? "返回端详"
+                      : canReturnToDossier
+                        ? "返回原档案"
+                        : "返回证件"
+                    : "返回归档盒"
+          }
+          onClick={isTerminalShell ? () => onClose() : handlePhysicalIdsClose}
         >
           {isTerminalShell ? (
             "×"
@@ -2381,14 +2482,13 @@ export function ArchiveDrawer({
             <button
               type="button"
               className="archive-back-btn"
-              onClick={() => {
-                setSettingsOpen(false);
-                setCreateOpen(false);
-                setSelectedSheetId(null);
-                setSelectedCardKey(null);
-              }}
+              onClick={handleStepBackCardDetail}
             >
-              ← 返回证件
+              {cardEditMode
+                ? "← 返回端详"
+                : canReturnToDossier
+                  ? returnDossierLabel
+                  : "← 返回证件"}
             </button>
           ) : (
             <button
@@ -2446,10 +2546,23 @@ export function ArchiveDrawer({
                       demo={demo}
                       readOnly={readOnly}
                       onRoll={onRoll}
-                      onOpenDossier={onOpenDossier}
+                      onOpenDossier={
+                        onOpenDossier
+                          ? (sheetId) => {
+                              if (canReturnToDossier && onReturnToDossier) {
+                                onReturnToDossier();
+                              } else {
+                                onOpenDossier(sheetId, selectedCardKey);
+                              }
+                            }
+                          : undefined
+                      }
+                      onEditModeChange={setCardEditMode}
+                      exitEditRef={cardExitEditRef}
                       onDeleted={() => {
                         setSelectedSheetId(null);
                         setSelectedCardKey(null);
+                        setReturnDossierCardKey(null);
                       }}
                       menuParted={Boolean(activeIdMenuZone)}
                     />
@@ -2895,8 +3008,8 @@ export function ArchiveDrawer({
           <button
             type="button"
             className="archive-close-btn"
-            aria-label="关闭归档盒"
-            onClick={onClose}
+            aria-label="返回归档盒"
+            onClick={() => returnToPiles("notes")}
           >
             <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <path
