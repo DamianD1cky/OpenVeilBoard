@@ -5445,6 +5445,15 @@ body:has(.note-lightbox-overlay) .corner-bar,
   gap: 2px;
   animation: fade-in 0.12s ease;
 }
+.notion-bubble-menu.is-fixed-portal {
+  position: fixed;
+  z-index: 1200;
+}
+.notion-slash-menu.is-fixed-portal {
+  position: fixed;
+  z-index: 1205;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.14);
+}
 .notion-slash-menu::-webkit-scrollbar {
   display: none;
 }

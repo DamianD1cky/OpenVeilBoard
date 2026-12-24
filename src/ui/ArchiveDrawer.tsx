@@ -2540,6 +2540,11 @@ export function ArchiveDrawer({
                       store={sheetStore}
                       sheet={activeSheet}
                       issuedCard={activeIssuedCard?.card ?? null}
+                      onSelectIssuedCard={(cardId) =>
+                        setSelectedCardKey(
+                          makeIssuedCardInstanceKey(activeSheet.id, cardId),
+                        )
+                      }
                       effectiveRole={effectiveSheetRole}
                       userId={userId}
                       members={members}

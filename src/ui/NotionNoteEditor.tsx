@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
@@ -38,10 +39,37 @@ interface BubbleState {
   y: number;
 }
 
+const PORTAL_TOKEN_KEYS = [
+  "--tray-select-bg",
+  "--tray-line-strong",
+  "--tray-ink-strong",
+  "--tray-ink",
+  "--tray-ink-muted",
+  "--tray-line",
+  "--tray-wash",
+  "--tray-frame-deboss",
+] as const;
+
+function readPortalThemeVars(el: HTMLElement | null): CSSProperties {
+  if (!el || typeof window === "undefined") return {};
+  const cs = window.getComputedStyle(el);
+  const vars: Record<string, string> = {};
+  for (const key of PORTAL_TOKEN_KEYS) {
+    const val = cs.getPropertyValue(key).trim();
+    if (val) vars[key] = val;
+  }
+  return vars as CSSProperties;
+}
+
 export function NotionNoteEditor({
   value,
   readonly = false,
   role = "player",
+  placeholder,
+  ariaLabel = "便签正文",
+  maxLength = MAX_NOTE_BODY_LENGTH,
+  className,
+  fixedFloatingMenus = false,
   onChange,
   onSave,
   onAddCapability,
@@ -49,6 +77,11 @@ export function NotionNoteEditor({
   value: string;
   readonly?: boolean;
   role?: string;
+  placeholder?: string;
+  ariaLabel?: string;
+  maxLength?: number;
+  className?: string;
+  fixedFloatingMenus?: boolean;
   onChange: (nextMarkdown: string) => void;
   onSave?: () => void;
   onAddCapability?: (type: CapabilityType) => void;
@@ -58,9 +91,11 @@ export function NotionNoteEditor({
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
   const onAddCapRef = useRef(onAddCapability);
+  const maxLengthRef = useRef(maxLength);
   onChangeRef.current = onChange;
   onSaveRef.current = onSave;
   onAddCapRef.current = onAddCapability;
+  maxLengthRef.current = maxLength;
 
   const [slash, setSlash] = useState<SlashState>({
     open: false,
@@ -213,6 +248,16 @@ export function NotionNoteEditor({
       try {
         const start = ed.view.coordsAtPos(from);
         const end = ed.view.coordsAtPos(to);
+        if (fixedFloatingMenus) {
+          const midX = (start.left + end.right) * 0.5;
+          const clampedX = Math.max(
+            110,
+            Math.min(window.innerWidth - 110, midX),
+          );
+          const y = Math.max(12, start.top - 42);
+          setBubble({ open: true, x: clampedX, y });
+          return;
+        }
         const midX = (start.left + end.right) * 0.5 - wrapRect.left;
         const clampedX = Math.max(
           92,
@@ -251,11 +296,23 @@ export function NotionNoteEditor({
     const slashFrom = from - slashOffset;
     try {
       const coords = ed.view.coordsAtPos(from);
-      const x = Math.max(
-        6,
-        Math.min(wrapRect.width - 216, coords.left - wrapRect.left),
-      );
-      const y = coords.bottom - wrapRect.top + 6;
+      let x: number;
+      let y: number;
+      if (fixedFloatingMenus) {
+        const menuW = 220;
+        const menuH = 248;
+        x = Math.max(12, Math.min(window.innerWidth - menuW - 12, coords.left));
+        const fitsBelow = coords.bottom + 8 + menuH <= window.innerHeight - 12;
+        y = fitsBelow
+          ? coords.bottom + 6
+          : Math.max(12, coords.top - menuH - 6);
+      } else {
+        x = Math.max(
+          6,
+          Math.min(wrapRect.width - 216, coords.left - wrapRect.left),
+        );
+        y = coords.bottom - wrapRect.top + 6;
+      }
       setSlash((prev) => ({
         open: true,
         query,
@@ -288,7 +345,8 @@ export function NotionNoteEditor({
       Placeholder.configure({
         placeholder: readonly
           ? "（无正文内容）"
-          : "直接书写线索… 输入 / 呼出指令，选中文字排版（Cmd/Ctrl+Enter 保存）",
+          : (placeholder ??
+            "直接书写线索… 输入 / 呼出指令，选中文字排版（Cmd/Ctrl+Enter 保存）"),
       }),
     ],
     content: markdownToTiptapHtml(value),
@@ -296,7 +354,7 @@ export function NotionNoteEditor({
     editorProps: {
       attributes: {
         class: "notion-editor-content",
-        "aria-label": "便签正文",
+        "aria-label": ariaLabel,
       },
       handleKeyDown: (view, event) => {
         if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -342,10 +400,9 @@ export function NotionNoteEditor({
     },
     onUpdate: ({ editor: ed }) => {
       const md = tiptapJsonToMarkdown(ed.getJSON());
+      const limit = maxLengthRef.current;
       const bounded =
-        md.length > MAX_NOTE_BODY_LENGTH
-          ? md.slice(0, MAX_NOTE_BODY_LENGTH)
-          : md;
+        md.length > limit ? md.slice(0, limit) : md;
       lastEmitted.current = bounded;
       onChangeRef.current(bounded);
       updateFloatingMenus(ed);
@@ -390,117 +447,137 @@ export function NotionNoteEditor({
   }, [editor, value]);
 
   const charCount = value.length;
-  const nearLimit = charCount >= MAX_NOTE_BODY_LENGTH - 150;
+  const nearLimit = charCount >= Math.max(0, maxLength - 150);
+  const canPortal =
+    fixedFloatingMenus && typeof document !== "undefined" && Boolean(document.body);
+  const portalThemeVars =
+    canPortal && (bubble.open || slash.open)
+      ? readPortalThemeVars(wrapRef.current)
+      : undefined;
+
+  const bubbleMenuNode =
+    bubble.open && editor && !readonly ? (
+      <div
+        className={`notion-bubble-menu${fixedFloatingMenus ? " is-fixed-portal" : ""}`}
+        role="toolbar"
+        aria-label="文字排版"
+        style={{
+          ...portalThemeVars,
+          left: `${bubble.x}px`,
+          top: `${bubble.y}px`,
+        }}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        <button
+          type="button"
+          title="加粗"
+          aria-pressed={editor.isActive("bold")}
+          onClick={() => editor.chain().focus().toggleBold().run()}
+        >
+          <strong>B</strong>
+        </button>
+        <button
+          type="button"
+          title="斜体"
+          aria-pressed={editor.isActive("italic")}
+          onClick={() => editor.chain().focus().toggleItalic().run()}
+        >
+          <em>I</em>
+        </button>
+        <button
+          type="button"
+          title="删除线"
+          aria-pressed={editor.isActive("strike")}
+          onClick={() => editor.chain().focus().toggleStrike().run()}
+        >
+          <s>S</s>
+        </button>
+        <button
+          type="button"
+          title="行内代码"
+          aria-pressed={editor.isActive("code")}
+          onClick={() => editor.chain().focus().toggleCode().run()}
+        >
+          <code>&lt;/&gt;</code>
+        </button>
+        <button
+          type="button"
+          title="红墨标记重点"
+          aria-pressed={editor.isActive("highlight")}
+          onClick={() => editor.chain().focus().toggleHighlight().run()}
+        >
+          重点
+        </button>
+        <button
+          type="button"
+          title="小标题"
+          aria-pressed={editor.isActive("heading", { level: 3 })}
+          onClick={() =>
+            editor.chain().focus().toggleHeading({ level: 3 }).run()
+          }
+        >
+          H
+        </button>
+      </div>
+    ) : null;
+
+  const slashMenuNode =
+    slash.open && editor && !readonly ? (
+      <div
+        className={`notion-slash-menu${fixedFloatingMenus ? " is-fixed-portal" : ""}`}
+        role="listbox"
+        aria-label="斜杠指令"
+        style={{
+          ...portalThemeVars,
+          left: `${slash.x}px`,
+          top: `${slash.y}px`,
+        }}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        {filteredCommands.length === 0 ? (
+          <div className="notion-slash-empty">没有匹配的指令</div>
+        ) : (
+          filteredCommands.map((cmd, idx) => (
+            <button
+              key={cmd.id}
+              type="button"
+              role="option"
+              aria-selected={idx === slash.index}
+              className={`notion-slash-item ${idx === slash.index ? "active" : ""} ${cmd.group === "capability" ? "is-cap" : ""}`}
+              onMouseEnter={() =>
+                setSlash((prev) => ({ ...prev, index: idx }))
+              }
+              onClick={() => executeSlashCommand(editor, cmd)}
+            >
+              <span className="notion-slash-badge">{cmd.badge}</span>
+              <span className="notion-slash-meta">
+                <strong>{cmd.title}</strong>
+                <small>{cmd.hint}</small>
+              </span>
+            </button>
+          ))
+        )}
+      </div>
+    ) : null;
 
   return (
     <div
       ref={wrapRef}
-      className={`notion-editor-wrap ${readonly ? "is-readonly" : "is-editable"}`}
+      className={`notion-editor-wrap ${readonly ? "is-readonly" : "is-editable"}${fixedFloatingMenus ? " is-fixed-menus" : ""}${className ? ` ${className}` : ""}`}
     >
-      {/* Floating Selection Bubble Menu */}
-      {bubble.open && editor && !readonly && (
-        <div
-          className="notion-bubble-menu"
-          role="toolbar"
-          aria-label="文字排版"
-          style={{ left: `${bubble.x}px`, top: `${bubble.y}px` }}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <button
-            type="button"
-            title="加粗"
-            aria-pressed={editor.isActive("bold")}
-            onClick={() => editor.chain().focus().toggleBold().run()}
-          >
-            <strong>B</strong>
-          </button>
-          <button
-            type="button"
-            title="斜体"
-            aria-pressed={editor.isActive("italic")}
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-          >
-            <em>I</em>
-          </button>
-          <button
-            type="button"
-            title="删除线"
-            aria-pressed={editor.isActive("strike")}
-            onClick={() => editor.chain().focus().toggleStrike().run()}
-          >
-            <s>S</s>
-          </button>
-          <button
-            type="button"
-            title="行内代码"
-            aria-pressed={editor.isActive("code")}
-            onClick={() => editor.chain().focus().toggleCode().run()}
-          >
-            <code>&lt;/&gt;</code>
-          </button>
-          <button
-            type="button"
-            title="红墨标记重点"
-            aria-pressed={editor.isActive("highlight")}
-            onClick={() => editor.chain().focus().toggleHighlight().run()}
-          >
-            重点
-          </button>
-          <button
-            type="button"
-            title="小标题"
-            aria-pressed={editor.isActive("heading", { level: 3 })}
-            onClick={() =>
-              editor.chain().focus().toggleHeading({ level: 3 }).run()
-            }
-          >
-            H
-          </button>
-        </div>
-      )}
+      {bubbleMenuNode &&
+        (canPortal ? createPortal(bubbleMenuNode, document.body) : bubbleMenuNode)}
 
       <EditorContent editor={editor} />
 
-      {/* Slash Command Menu (/) */}
-      {slash.open && editor && !readonly && (
-        <div
-          className="notion-slash-menu"
-          role="listbox"
-          aria-label="斜杠指令"
-          style={{ left: `${slash.x}px`, top: `${slash.y}px` }}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {filteredCommands.length === 0 ? (
-            <div className="notion-slash-empty">没有匹配的指令</div>
-          ) : (
-            filteredCommands.map((cmd, idx) => (
-              <button
-                key={cmd.id}
-                type="button"
-                role="option"
-                aria-selected={idx === slash.index}
-                className={`notion-slash-item ${idx === slash.index ? "active" : ""} ${cmd.group === "capability" ? "is-cap" : ""}`}
-                onMouseEnter={() =>
-                  setSlash((prev) => ({ ...prev, index: idx }))
-                }
-                onClick={() => executeSlashCommand(editor, cmd)}
-              >
-                <span className="notion-slash-badge">{cmd.badge}</span>
-                <span className="notion-slash-meta">
-                  <strong>{cmd.title}</strong>
-                  <small>{cmd.hint}</small>
-                </span>
-              </button>
-            ))
-          )}
-        </div>
-      )}
+      {slashMenuNode &&
+        (canPortal ? createPortal(slashMenuNode, document.body) : slashMenuNode)}
 
       {!readonly && nearLimit && (
         <span
-          className={`notion-char-count ${charCount >= MAX_NOTE_BODY_LENGTH ? "at-limit" : ""}`}
+          className={`notion-char-count ${charCount >= maxLength ? "at-limit" : ""}`}
         >
-          {charCount} / {MAX_NOTE_BODY_LENGTH}
+          {charCount} / {maxLength}
         </span>
       )}
     </div>

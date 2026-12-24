@@ -1,4 +1,5 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { NotionNoteEditor } from "../../../ui/NotionNoteEditor";
 import {
   COC_BACKGROUND_PILLARS,
   COC_DOSSIER_LONG_TEXT_MAX,
@@ -28,6 +29,7 @@ import {
   type CocDerivedStats,
   type CocIdCardDraft,
 } from "../domain/cocIdCard";
+import type { DossierBookItem } from "./DossierBookSpread";
 
 type CocEditorTabId =
   | "identity"
@@ -56,18 +58,23 @@ function parseIntOrFallback(raw: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+interface CocEditCommonProps {
+  draftCoc: CocIdCardDraft;
+  cocDerived: CocDerivedStats;
+  onChangeDraftCoc: (updater: (prev: CocIdCardDraft) => CocIdCardDraft) => void;
+  identityFields?: CocEditorIdentityFields;
+  bookOnlyTab?: CocEditorTabId;
+}
+
 export function CocDossierEditSections({
   draftCoc,
   cocDerived,
   onChangeDraftCoc,
   identityFields,
-}: {
-  draftCoc: CocIdCardDraft;
-  cocDerived: CocDerivedStats;
-  onChangeDraftCoc: (updater: (prev: CocIdCardDraft) => CocIdCardDraft) => void;
-  identityFields?: CocEditorIdentityFields;
-}) {
+  bookOnlyTab,
+}: CocEditCommonProps) {
   const [activeTab, setActiveTab] = useState<CocEditorTabId>("identity");
+  const currentTab: CocEditorTabId = bookOnlyTab ?? activeTab;
   const [selectedCatalogSkillId, setSelectedCatalogSkillId] = useState(
     COC_STANDARD_SKILLS[0]!.id,
   );
@@ -214,9 +221,9 @@ export function CocDossierEditSections({
 
   return (
     <div
-      className="phys-coc-workbench"
+      className={`phys-coc-workbench${bookOnlyTab ? " phys-coc-workbench--book" : ""}`}
       data-coc-editor="true"
-      data-coc-edit-tab={activeTab}
+      data-coc-edit-tab={currentTab}
       style={
         {
           "--trpg-form-accent":
@@ -224,34 +231,36 @@ export function CocDossierEditSections({
         } as CSSProperties
       }
     >
-      <nav
-        className="phys-coc-edit-tabs"
-        role="tablist"
-        aria-label="CoC 7e 调查员档案编辑分页"
-      >
-        {editorTabs.map((tab) => {
-          const selected = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              className={`phys-coc-edit-tab${selected ? " is-active" : ""}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <span className="phys-coc-edit-tab-num">{tab.num}</span>
-              <span className="phys-coc-edit-tab-label">{tab.label}</span>
-              {tab.badge !== undefined && (
-                <em className="phys-coc-edit-tab-badge">{tab.badge}</em>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      {!bookOnlyTab && (
+        <nav
+          className="phys-coc-edit-tabs"
+          role="tablist"
+          aria-label="CoC 7e 调查员档案编辑分页"
+        >
+          {editorTabs.map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                className={`phys-coc-edit-tab${selected ? " is-active" : ""}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span className="phys-coc-edit-tab-num">{tab.num}</span>
+                <span className="phys-coc-edit-tab-label">{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <em className="phys-coc-edit-tab-badge">{tab.badge}</em>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       <div className="phys-coc-edit-stage" role="tabpanel">
-        {activeTab === "identity" && (
+        {currentTab === "identity" && (
           <div className="phys-coc-edit-panel phys-coc-edit-panel--identity">
             <div className="phys-coc-toolbar-row">
               <div className="phys-coc-toolbar-group">
@@ -466,24 +475,25 @@ export function CocDossierEditSections({
             </div>
 
             {identityFields && (
-              <label className="phys-coc-field phys-coc-field--textarea">
+              <div className="phys-coc-field phys-coc-field--textarea">
                 <span>档案正文与人物简介 · INVESTIGATOR BIO（同步证件背面）</span>
-                <textarea
-                  aria-label="人物简介编辑"
-                  rows={4}
+                <NotionNoteEditor
+                  className="phys-dossier-notion-editor"
+                  ariaLabel="人物简介编辑"
                   value={identityFields.intro}
                   maxLength={800}
-                  placeholder="记录调查员履历、外貌印象与核心动机…"
-                  onChange={(event) =>
-                    identityFields.onChangeIntro(event.target.value)
+                  fixedFloatingMenus
+                  placeholder="记录调查员履历、外貌印象与核心动机… 输入 / 呼出指令"
+                  onChange={(nextMarkdown) =>
+                    identityFields.onChangeIntro(nextMarkdown)
                   }
                 />
-              </label>
+              </div>
             )}
           </div>
         )}
 
-        {activeTab === "stats" && (
+        {currentTab === "stats" && (
           <div className="phys-coc-edit-panel phys-coc-edit-panel--stats">
             <div className="phys-coc-section-caption">
               <span>八维属性 · CHARACTERISTICS</span>
@@ -738,7 +748,7 @@ export function CocDossierEditSections({
           </div>
         )}
 
-        {activeTab === "skills" && (
+        {currentTab === "skills" && (
           <div className="phys-coc-edit-panel phys-coc-edit-panel--skills">
             <div className="phys-coc-skills-toolbar">
               <div className="phys-coc-skill-add-bar">
@@ -915,7 +925,7 @@ export function CocDossierEditSections({
           </div>
         )}
 
-        {activeTab === "weapons" && (
+        {currentTab === "weapons" && (
           <div className="phys-coc-edit-panel phys-coc-edit-panel--weapons">
             <div className="phys-coc-toolbar-row">
               <span className="phys-coc-toolbar-label">
@@ -1097,7 +1107,7 @@ export function CocDossierEditSections({
           </div>
         )}
 
-        {activeTab === "backstory" && (
+        {currentTab === "backstory" && (
           <div className="phys-coc-edit-panel phys-coc-edit-panel--backstory">
             <div className="phys-coc-toolbar-row">
               <span className="phys-coc-toolbar-label">
@@ -1140,7 +1150,7 @@ export function CocDossierEditSections({
                   pillar.canBeKeyConnection &&
                   dossier.background.keyConnection === pillar.key;
                 return (
-                  <label
+                  <div
                     key={pillar.key}
                     className={`phys-coc-field phys-coc-field--textarea${isKey ? " is-key-connection" : ""}`}
                   >
@@ -1148,13 +1158,14 @@ export function CocDossierEditSections({
                       {isKey ? "★ " : ""}
                       {pillar.zh} · {pillar.en}
                     </span>
-                    <textarea
-                      rows={3}
+                    <NotionNoteEditor
+                      className="phys-dossier-notion-editor is-compact"
+                      ariaLabel={pillar.zh}
                       value={dossier.background[pillar.key]}
                       maxLength={COC_DOSSIER_LONG_TEXT_MAX}
-                      placeholder={pillar.placeholder}
-                      onChange={(event) => {
-                        const nextVal = event.target.value;
+                      fixedFloatingMenus
+                      placeholder={`${pillar.placeholder}（输入 / 呼出指令）`}
+                      onChange={(nextVal) => {
                         updateDossier((prev) => ({
                           ...prev,
                           background: {
@@ -1164,14 +1175,14 @@ export function CocDossierEditSections({
                         }));
                       }}
                     />
-                  </label>
+                  </div>
                 );
               })}
             </div>
           </div>
         )}
 
-        {activeTab === "ledger" && (
+        {currentTab === "ledger" && (
           <div className="phys-coc-edit-panel phys-coc-edit-panel--ledger">
             <div className="phys-coc-wealth-edit-strip">
               <label className="phys-coc-wealth-cr-box">
@@ -1230,103 +1241,144 @@ export function CocDossierEditSections({
             </div>
 
             <div className="phys-coc-backstory-edit-grid">
-              <label className="phys-coc-field phys-coc-field--textarea">
+              <div className="phys-coc-field phys-coc-field--textarea">
                 <span>随身装备与物品 · GEAR & POSSESSIONS</span>
-                <textarea
-                  rows={2}
+                <NotionNoteEditor
+                  className="phys-dossier-notion-editor is-compact"
+                  ariaLabel="随身装备与物品"
                   value={dossier.gear}
                   maxLength={COC_DOSSIER_LONG_TEXT_MAX}
-                  placeholder="笔记本、手电筒、相机、急救包、证件…"
-                  onChange={(event) => {
-                    const nextVal = event.target.value;
+                  fixedFloatingMenus
+                  placeholder="笔记本、手电筒、相机、急救包… 输入 / 呼出指令"
+                  onChange={(nextVal) => {
                     updateDossier((prev) => ({ ...prev, gear: nextVal }));
                   }}
                 />
-              </label>
-              <label className="phys-coc-field phys-coc-field--textarea">
+              </div>
+              <div className="phys-coc-field phys-coc-field--textarea">
                 <span>调查员同伴 · FELLOW INVESTIGATORS</span>
-                <textarea
-                  rows={2}
+                <NotionNoteEditor
+                  className="phys-dossier-notion-editor is-compact"
+                  ariaLabel="调查员同伴"
                   value={dossier.fellowInvestigators}
                   maxLength={COC_DOSSIER_LONG_TEXT_MAX}
-                  placeholder="同行队友姓名、职业与彼此关系…"
-                  onChange={(event) => {
-                    const nextVal = event.target.value;
+                  fixedFloatingMenus
+                  placeholder="同行队友姓名、职业与彼此关系… 输入 / 呼出指令"
+                  onChange={(nextVal) => {
                     updateDossier((prev) => ({
                       ...prev,
                       fellowInvestigators: nextVal,
                     }));
                   }}
                 />
-              </label>
-              <label className="phys-coc-field phys-coc-field--textarea">
+              </div>
+              <div className="phys-coc-field phys-coc-field--textarea">
                 <span>伤口与疤痕 · INJURIES & SCARS</span>
-                <textarea
-                  rows={2}
+                <NotionNoteEditor
+                  className="phys-dossier-notion-editor is-compact"
+                  ariaLabel="伤口与疤痕"
                   value={dossier.injuriesScars}
                   maxLength={COC_DOSSIER_LONG_TEXT_MAX}
-                  placeholder="记录重伤痕迹、手术疤痕与旧疾…"
-                  onChange={(event) => {
-                    const nextVal = event.target.value;
+                  fixedFloatingMenus
+                  placeholder="记录重伤痕迹、手术疤痕与旧疾… 输入 / 呼出指令"
+                  onChange={(nextVal) => {
                     updateDossier((prev) => ({
                       ...prev,
                       injuriesScars: nextVal,
                     }));
                   }}
                 />
-              </label>
-              <label className="phys-coc-field phys-coc-field--textarea">
+              </div>
+              <div className="phys-coc-field phys-coc-field--textarea">
                 <span>恐惧症与躁狂症 · PHOBIAS & MANIAS</span>
-                <textarea
-                  rows={2}
+                <NotionNoteEditor
+                  className="phys-dossier-notion-editor is-compact"
+                  ariaLabel="恐惧症与躁狂症"
                   value={dossier.phobiasManias}
                   maxLength={COC_DOSSIER_LONG_TEXT_MAX}
-                  placeholder="记录疯狂症状、恐惧源与强迫症…"
-                  onChange={(event) => {
-                    const nextVal = event.target.value;
+                  fixedFloatingMenus
+                  placeholder="记录疯狂症状、恐惧源与强迫症… 输入 / 呼出指令"
+                  onChange={(nextVal) => {
                     updateDossier((prev) => ({
                       ...prev,
                       phobiasManias: nextVal,
                     }));
                   }}
                 />
-              </label>
-              <label className="phys-coc-field phys-coc-field--textarea">
+              </div>
+              <div className="phys-coc-field phys-coc-field--textarea">
                 <span>神话典籍、法术与造物 · TOMES & SPELLS</span>
-                <textarea
-                  rows={2}
+                <NotionNoteEditor
+                  className="phys-dossier-notion-editor is-compact"
+                  ariaLabel="神话典籍、法术与造物"
                   value={dossier.mythosTomesSpells}
                   maxLength={COC_DOSSIER_LONG_TEXT_MAX}
-                  placeholder="记录已阅读的禁忌古籍、习得法术与神秘造物…"
-                  onChange={(event) => {
-                    const nextVal = event.target.value;
+                  fixedFloatingMenus
+                  placeholder="记录已阅读的禁忌古籍、习得法术与神秘造物… 输入 / 呼出指令"
+                  onChange={(nextVal) => {
                     updateDossier((prev) => ({
                       ...prev,
                       mythosTomesSpells: nextVal,
                     }));
                   }}
                 />
-              </label>
-              <label className="phys-coc-field phys-coc-field--textarea">
+              </div>
+              <div className="phys-coc-field phys-coc-field--textarea">
                 <span>第三类接触 · STRANGE ENCOUNTERS</span>
-                <textarea
-                  rows={2}
+                <NotionNoteEditor
+                  className="phys-dossier-notion-editor is-compact"
+                  ariaLabel="第三类接触"
                   value={dossier.encounters}
                   maxLength={COC_DOSSIER_LONG_TEXT_MAX}
-                  placeholder="记录遭遇过的神话生物与异界现象…"
-                  onChange={(event) => {
-                    const nextVal = event.target.value;
+                  fixedFloatingMenus
+                  placeholder="记录遭遇过的神话生物与异界现象… 输入 / 呼出指令"
+                  onChange={(nextVal) => {
                     updateDossier((prev) => ({
                       ...prev,
                       encounters: nextVal,
                     }));
                   }}
                 />
-              </label>
+              </div>
             </div>
           </div>
         )}
       </div>
     </div>
   );
+}
+
+const COC_BOOK_EDIT_PAGES: Array<{
+  tab: CocEditorTabId;
+  chapter: string;
+  pageBreakBefore?: boolean;
+}> = [
+  { tab: "identity", chapter: "编辑 · 身份与年代" },
+  { tab: "stats", chapter: "编辑 · 八维与状态", pageBreakBefore: true },
+  { tab: "skills", chapter: "编辑 · 技能分配", pageBreakBefore: true },
+  { tab: "weapons", chapter: "编辑 · 武器与战斗", pageBreakBefore: true },
+  { tab: "backstory", chapter: "编辑 · 背景故事", pageBreakBefore: true },
+  { tab: "ledger", chapter: "编辑 · 资产与创伤", pageBreakBefore: true },
+];
+
+export function buildCocEditBookItems({
+  draftCoc,
+  cocDerived,
+  onChangeDraftCoc,
+  identityFields,
+}: Omit<CocEditCommonProps, "bookOnlyTab">): DossierBookItem[] {
+  return COC_BOOK_EDIT_PAGES.map(({ tab, chapter, pageBreakBefore }) => ({
+    id: `coc-edit-${tab}`,
+    chapter,
+    pageBreakBefore,
+    node: (
+      <CocDossierEditSections
+        draftCoc={draftCoc}
+        cocDerived={cocDerived}
+        onChangeDraftCoc={onChangeDraftCoc}
+        identityFields={identityFields}
+        bookOnlyTab={tab}
+      />
+    ) as ReactNode,
+  }));
 }

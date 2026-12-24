@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { NotionNoteEditor } from "../../../ui/NotionNoteEditor";
+import { RichMarkdownView } from "../../../ui/RichMarkdownView";
 import {
   CITY_OF_MIST_CORE_MOVES,
   CITY_OF_MIST_EVOLUTION_MOMENTS,
@@ -32,6 +34,8 @@ import {
   buildShenZhiweiDossierInput,
 } from "../domain/characterPresets";
 import type { SheetRollPayload } from "../domain/pluginRegistry";
+import type { DossierBookItem } from "./DossierBookSpread";
+import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
 
 function makeLocalId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random()
@@ -273,19 +277,7 @@ export function CityOfMistFolderCoverBand({
   );
 }
 
-export function CityOfMistDossierReadSheet({
-  characterName,
-  subtitle,
-  serial,
-  portraitUrl,
-  intro,
-  ownerName,
-  isGmOnly,
-  dossier,
-  canEdit,
-  onRequestEdit,
-  onRoll,
-}: {
+export interface CityOfMistReadProps {
   characterName: string;
   subtitle: string;
   serial: string;
@@ -297,6 +289,23 @@ export function CityOfMistDossierReadSheet({
   canEdit: boolean;
   onRequestEdit: () => void;
   onRoll: (payload: SheetRollPayload) => void;
+}
+
+function useCityOfMistReadSections({
+  characterName,
+  subtitle,
+  serial,
+  portraitUrl,
+  intro,
+  ownerName,
+  isGmOnly,
+  dossier,
+  canEdit,
+  onRequestEdit,
+  onRoll,
+  onJumpToRollerSpread,
+}: CityOfMistReadProps & {
+  onJumpToRollerSpread?: () => void;
 }) {
   const normalized = useMemo(
     () => normalizeCityOfMistDossier(dossier),
@@ -540,33 +549,14 @@ export function CityOfMistDossierReadSheet({
           },
         ];
 
-  return (
-    <div className="phys-com-noir-stage" data-com-dossier="read">
-      <span className="phys-com-stage-cross is-tl" aria-hidden="true">
-        +
-      </span>
-      <span className="phys-com-stage-cross is-tr" aria-hidden="true">
-        +
-      </span>
-      <span className="phys-com-stage-cross is-bl" aria-hidden="true">
-        +
-      </span>
-      <span className="phys-com-stage-cross is-br" aria-hidden="true">
-        +
-      </span>
+  const activeTagCount =
+    selectedPowerTagIds.length +
+    selectedWeaknessIds.length +
+    Object.keys(selectedStoryTagModes).length +
+    selectedStatusIds.length;
 
-      <div className="phys-com-stage-micro" aria-hidden="true">
-        <span>UNAUTHORIZED COPYING AND REPLICATION PROHIBITED</span>
-        <span>CITY OF MIST // TARGET ARCHIVE</span>
-      </div>
-
-      <div className="phys-com-paper-stack">
-        <div className="phys-com-paper-backing is-back-1" aria-hidden="true" />
-        <div className="phys-com-paper-backing is-back-2" aria-hidden="true" />
-
-        <article className="phys-com-target-sheet">
-          <span className="phys-com-brass-tack" aria-hidden="true" />
-
+  const coverSection = (
+    <>
           <header className="phys-com-sheet-header">
             <div className="phys-com-sheet-title-row">
               <div className="phys-com-sheet-title-left">
@@ -650,11 +640,7 @@ export function CityOfMistDossierReadSheet({
                 <span className="phys-com-ruled-label">ABOUT · 关于目标</span>
                 <div className="phys-com-ruled-val is-multiline">
                   {intro.trim() ? (
-                    intro
-                      .split(/\n+/)
-                      .map((line) => line.trim())
-                      .filter(Boolean)
-                      .map((paragraph, idx) => <p key={idx}>{paragraph}</p>)
+                    <RichMarkdownView text={intro} />
                   ) : (
                     <p className="is-muted">
                       暂无目标履历记录
@@ -684,6 +670,7 @@ export function CityOfMistDossierReadSheet({
                       <small>SUBJECT // {serial}</small>
                     </div>
                   )}
+                  <TabletopCardLightLayer surface="light" />
                 </div>
                 <div className="phys-com-photo-caption">
                   <span>TARGET &gt; {normalized.alias || characterName}</span>
@@ -731,7 +718,10 @@ export function CityOfMistDossierReadSheet({
               </div>
             </section>
           )}
+    </>
+  );
 
+  const rollerSection = (
           <section
             className="phys-com-section phys-com-roller-box"
             aria-label="核心动作与效力掷骰台"
@@ -847,26 +837,44 @@ export function CityOfMistDossierReadSheet({
               </div>
             </div>
           </section>
+  );
 
-          <section className="phys-com-section" aria-label="四大主题卡">
+  const renderThemesSection = (
+    themesSlice: CityOfMistThemeCard[],
+    startIdx: number,
+    heading: string,
+  ) => (
+          <section className="phys-com-section" aria-label={heading}>
             <div className="phys-com-section-head">
               <h4 className="phys-com-blue-head">
                 <span className="phys-com-blue-dot" aria-hidden="true" />
-                THEMES · 四大主题卡（点击标签即可计入上方效力）
+                {heading}
               </h4>
-              {canEdit && (
-                <button
-                  type="button"
-                  className="phys-com-mini-btn"
-                  onClick={onRequestEdit}
-                >
-                  编辑主题卡
-                </button>
-              )}
+              <div className="phys-com-roller-switches">
+                {onJumpToRollerSpread && activeTagCount > 0 && (
+                  <button
+                    type="button"
+                    className="phys-com-mini-btn is-active"
+                    onClick={onJumpToRollerSpread}
+                  >
+                    已选 {activeTagCount} 项 · 翻回 P.02 掷骰
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="phys-com-mini-btn"
+                    onClick={onRequestEdit}
+                  >
+                    编辑主题卡
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="phys-com-themes-grid">
-              {normalized.themes.map((theme, idx) => {
+            <div className={`phys-com-themes-grid${themesSlice.length <= 2 ? " is-pair" : ""}`}>
+              {themesSlice.map((theme, localIdx) => {
+                const idx = startIdx + localIdx;
                 const typeMeta = getCityOfMistThemeTypeOption(theme.type);
                 const isMythos = theme.category === "mythos";
                 return (
@@ -1018,7 +1026,9 @@ export function CityOfMistDossierReadSheet({
               })}
             </div>
           </section>
+  );
 
+  const statusResourcesSection = (
           <section
             className="phys-com-section phys-com-two-col"
             aria-label="状态、故事标签与调查资源"
@@ -1189,7 +1199,9 @@ export function CityOfMistDossierReadSheet({
               )}
             </div>
           </section>
+  );
 
+  const pinboardSection = (
           <section
             className="phys-com-section phys-com-pinboard"
             aria-label="蓝线案件线索墙"
@@ -1248,7 +1260,10 @@ export function CityOfMistDossierReadSheet({
               </div>
             </div>
           </section>
+  );
 
+  const evolutionAndFooterSection = (
+    <>
           <section
             className="phys-com-section phys-com-evolution"
             aria-label="成长与进化时刻"
@@ -1312,17 +1327,175 @@ export function CityOfMistDossierReadSheet({
               <span>MIST ARCHIVE</span>
             </div>
           </footer>
+    </>
+  );
+
+  return {
+    normalized,
+    coverSection,
+    rollerSection,
+    renderThemesSection,
+    statusResourcesSection,
+    pinboardSection,
+    evolutionAndFooterSection,
+  };
+}
+
+export function CityOfMistDossierReadSheet(props: CityOfMistReadProps) {
+  const {
+    normalized,
+    coverSection,
+    rollerSection,
+    renderThemesSection,
+    statusResourcesSection,
+    pinboardSection,
+    evolutionAndFooterSection,
+  } = useCityOfMistReadSections(props);
+
+  return (
+    <div className="phys-com-noir-stage" data-com-dossier="read">
+      <span className="phys-com-stage-cross is-tl" aria-hidden="true">
+        +
+      </span>
+      <span className="phys-com-stage-cross is-tr" aria-hidden="true">
+        +
+      </span>
+      <span className="phys-com-stage-cross is-bl" aria-hidden="true">
+        +
+      </span>
+      <span className="phys-com-stage-cross is-br" aria-hidden="true">
+        +
+      </span>
+
+      <div className="phys-com-stage-micro" aria-hidden="true">
+        <span>UNAUTHORIZED COPYING AND REPLICATION PROHIBITED</span>
+        <span>CITY OF MIST // TARGET ARCHIVE</span>
+      </div>
+
+      <div className="phys-com-paper-stack">
+        <div className="phys-com-paper-backing is-back-1" aria-hidden="true" />
+        <div className="phys-com-paper-backing is-back-2" aria-hidden="true" />
+
+        <article className="phys-com-target-sheet">
+          <span className="phys-com-brass-tack" aria-hidden="true" />
+          {coverSection}
+          {rollerSection}
+          {renderThemesSection(
+            normalized.themes,
+            0,
+            "THEMES · 四大主题卡（点击标签即可计入上方效力）",
+          )}
+          {statusResourcesSection}
+          {pinboardSection}
+          {evolutionAndFooterSection}
         </article>
       </div>
     </div>
   );
 }
 
-export function CityOfMistDossierEditSections({
-  draft,
-  onChangeDraft,
-  onApplyPresetIdentity,
-}: {
+export function useCityOfMistReadBookItems(
+  props: CityOfMistReadProps & {
+    enabled: boolean;
+    onJumpToRollerSpread?: () => void;
+  },
+): DossierBookItem[] {
+  const {
+    normalized,
+    coverSection,
+    rollerSection,
+    renderThemesSection,
+    statusResourcesSection,
+    pinboardSection,
+    evolutionAndFooterSection,
+  } = useCityOfMistReadSections(props);
+
+  if (!props.enabled) return [];
+
+  const wrapNoirPage = (content: ReactNode, extraClass = "") => (
+    <div className={`phys-com-book-page-wrap${extraClass ? ` ${extraClass}` : ""}`} data-com-dossier="read">
+      <article className="phys-com-target-sheet phys-com-target-sheet--book">
+        {content}
+      </article>
+    </div>
+  );
+
+  const firstThemes = normalized.themes.slice(0, 2);
+  const restThemes = normalized.themes.slice(2);
+
+  const items: DossierBookItem[] = [
+    {
+      id: "com-read-cover",
+      chapter: "目标档案首页",
+      node: wrapNoirPage(coverSection, "is-cover"),
+    },
+    {
+      id: "com-read-roller",
+      chapter: "核心动作与掷骰",
+      pageBreakBefore: true,
+      node: wrapNoirPage(rollerSection),
+    },
+    {
+      id: "com-read-themes-a",
+      chapter: "主题卡 I–II",
+      pageBreakBefore: true,
+      node: wrapNoirPage(
+        renderThemesSection(
+          firstThemes,
+          0,
+          "THEMES I–II · 主题卡（点击标签计入效力）",
+        ),
+      ),
+    },
+  ];
+
+  if (restThemes.length > 0) {
+    items.push({
+      id: "com-read-themes-b",
+      chapter: "主题卡 III–IV",
+      pageBreakBefore: true,
+      node: wrapNoirPage(
+        renderThemesSection(
+          restThemes,
+          2,
+          "THEMES III–IV · 主题卡（点击标签计入效力）",
+        ),
+      ),
+    });
+  }
+
+  items.push(
+    {
+      id: "com-read-status-resources",
+      chapter: "状态与调查资源",
+      pageBreakBefore: true,
+      node: wrapNoirPage(statusResourcesSection),
+    },
+    {
+      id: "com-read-pinboard",
+      chapter: "蓝线线索墙",
+      pageBreakBefore: true,
+      node: wrapNoirPage(pinboardSection),
+    },
+    {
+      id: "com-read-evolution",
+      chapter: "成长与进化",
+      node: wrapNoirPage(evolutionAndFooterSection),
+    },
+  );
+
+  return items;
+}
+
+type CityOfMistEditBookSection =
+  | "basics"
+  | "themesA"
+  | "themesB"
+  | "statuses"
+  | "pinboard"
+  | "resources";
+
+interface CityOfMistEditCommonProps {
   draft: CityOfMistDossierData;
   onChangeDraft: (
     updater: (prev: CityOfMistDossierData) => CityOfMistDossierData,
@@ -1332,7 +1505,15 @@ export function CityOfMistDossierEditSections({
     subtitle: string;
     intro: string;
   }) => void;
-}) {
+  bookOnlySection?: CityOfMistEditBookSection;
+}
+
+export function CityOfMistDossierEditSections({
+  draft,
+  onChangeDraft,
+  onApplyPresetIdentity,
+  bookOnlySection,
+}: CityOfMistEditCommonProps) {
   const normalized = useMemo(() => normalizeCityOfMistDossier(draft), [draft]);
   const awakening = useMemo(
     () => computeCityOfMistAwakening(normalized.themes),
@@ -1381,7 +1562,11 @@ export function CityOfMistDossierEditSections({
   }
 
   return (
-    <div className="phys-com-editor" data-com-dossier="edit">
+    <div
+      className={`phys-com-editor${bookOnlySection ? " phys-com-editor--book" : ""}`}
+      data-com-dossier="edit"
+    >
+      {(!bookOnlySection || bookOnlySection === "basics") && (
       <div className="phys-com-edit-banner">
         <div>
           <strong>TARGET ARCHIVE · 迷雾之城档案编辑器</strong>
@@ -1407,7 +1592,9 @@ export function CityOfMistDossierEditSections({
           </button>
         </div>
       </div>
+      )}
 
+      {(!bookOnlySection || bookOnlySection === "basics") && (
       <section className="phys-com-edit-card">
         <h4 className="phys-com-blue-head">
           <span className="phys-com-blue-dot" aria-hidden="true" />
@@ -1495,51 +1682,64 @@ export function CityOfMistDossierEditSections({
         </div>
 
         <div className="phys-com-edit-grid-3">
-          <label className="sheet-field phys-ruled-field">
+          <div className="sheet-field phys-ruled-field">
             <span>FAVS · 偏好与执念</span>
-            <textarea
-              rows={2}
+            <NotionNoteEditor
+              className="phys-dossier-notion-editor is-compact"
+              ariaLabel="偏好与执念"
               value={normalized.favs}
               maxLength={240}
-              placeholder="喜欢的事物、习惯或心头好…"
-              onChange={(event) =>
-                update((prev) => ({ ...prev, favs: event.target.value }))
+              fixedFloatingMenus
+              placeholder="喜欢的事物、习惯或心头好… 输入 / 呼出指令"
+              onChange={(nextVal) =>
+                update((prev) => ({ ...prev, favs: nextVal }))
               }
             />
-          </label>
-          <label className="sheet-field phys-ruled-field">
+          </div>
+          <div className="sheet-field phys-ruled-field">
             <span>DISLIKES · 忌讳与雷区</span>
-            <textarea
-              rows={2}
+            <NotionNoteEditor
+              className="phys-dossier-notion-editor is-compact"
+              ariaLabel="忌讳与雷区"
               value={normalized.dislikes}
               maxLength={240}
-              placeholder="厌恶的事物、底线或逆鳞…"
-              onChange={(event) =>
-                update((prev) => ({ ...prev, dislikes: event.target.value }))
+              fixedFloatingMenus
+              placeholder="厌恶的事物、底线或逆鳞… 输入 / 呼出指令"
+              onChange={(nextVal) =>
+                update((prev) => ({ ...prev, dislikes: nextVal }))
               }
             />
-          </label>
-          <label className="sheet-field phys-ruled-field">
+          </div>
+          <div className="sheet-field phys-ruled-field">
             <span>OTHERS · 其他侧写备注</span>
-            <textarea
-              rows={2}
+            <NotionNoteEditor
+              className="phys-dossier-notion-editor is-compact"
+              ariaLabel="其他侧写备注"
               value={normalized.others}
               maxLength={320}
-              placeholder="体征、异象细节或秘密备注…"
-              onChange={(event) =>
-                update((prev) => ({ ...prev, others: event.target.value }))
+              fixedFloatingMenus
+              placeholder="体征、异象细节或秘密备注… 输入 / 呼出指令"
+              onChange={(nextVal) =>
+                update((prev) => ({ ...prev, others: nextVal }))
               }
             />
-          </label>
+          </div>
         </div>
       </section>
+      )}
 
+      {(!bookOnlySection ||
+        bookOnlySection === "themesA" ||
+        bookOnlySection === "themesB") && (
       <section className="phys-com-edit-card">
         <div className="phys-com-section-head">
           <h4 className="phys-com-blue-head">
             <span className="phys-com-blue-dot" aria-hidden="true" />
-            四大主题卡编辑 ({normalized.themes.length}/{CITY_OF_MIST_MAX_THEMES}
-            )
+            {bookOnlySection === "themesA"
+              ? "主题卡编辑 I–II"
+              : bookOnlySection === "themesB"
+                ? "主题卡编辑 III–IV"
+                : `四大主题卡编辑 (${normalized.themes.length}/${CITY_OF_MIST_MAX_THEMES})`}
           </h4>
           {normalized.themes.length < CITY_OF_MIST_MAX_THEMES && (
             <button
@@ -1562,6 +1762,8 @@ export function CityOfMistDossierEditSections({
 
         <div className="phys-com-edit-themes-grid">
           {normalized.themes.map((theme, themeIdx) => {
+            if (bookOnlySection === "themesA" && themeIdx >= 2) return null;
+            if (bookOnlySection === "themesB" && themeIdx < 2) return null;
             const isMythos = theme.category === "mythos";
             const typeOptions = isMythos
               ? CITY_OF_MIST_MYTHOS_TYPES
@@ -1927,7 +2129,9 @@ export function CityOfMistDossierEditSections({
           })}
         </div>
       </section>
+      )}
 
+      {(!bookOnlySection || bookOnlySection === "statuses") && (
       <section className="phys-com-edit-card">
         <div className="phys-com-section-head">
           <h4 className="phys-com-blue-head">
@@ -2154,7 +2358,9 @@ export function CityOfMistDossierEditSections({
           </div>
         ))}
       </section>
+      )}
 
+      {(!bookOnlySection || bookOnlySection === "pinboard") && (
       <section className="phys-com-edit-card">
         <div className="phys-com-section-head">
           <h4 className="phys-com-blue-head">
@@ -2262,7 +2468,9 @@ export function CityOfMistDossierEditSections({
           </div>
         ))}
       </section>
+      )}
 
+      {(!bookOnlySection || bookOnlySection === "resources") && (
       <section className="phys-com-edit-card">
         <div className="phys-com-section-head">
           <h4 className="phys-com-blue-head">
@@ -2610,6 +2818,33 @@ export function CityOfMistDossierEditSections({
           })}
         </div>
       </section>
+      )}
     </div>
   );
+}
+
+const COM_BOOK_EDIT_PAGES: Array<{
+  section: CityOfMistEditBookSection;
+  chapter: string;
+  pageBreakBefore?: boolean;
+}> = [
+  { section: "basics", chapter: "编辑 · 断层者概念", pageBreakBefore: true },
+  { section: "themesA", chapter: "编辑 · 主题卡 I–II", pageBreakBefore: true },
+  { section: "themesB", chapter: "编辑 · 主题卡 III–IV", pageBreakBefore: true },
+  { section: "statuses", chapter: "编辑 · 状态与故事标签", pageBreakBefore: true },
+  { section: "pinboard", chapter: "编辑 · 蓝线线索墙", pageBreakBefore: true },
+  { section: "resources", chapter: "编辑 · 资源与进化", pageBreakBefore: true },
+];
+
+export function buildCityOfMistEditBookItems(
+  props: Omit<CityOfMistEditCommonProps, "bookOnlySection">,
+): DossierBookItem[] {
+  return COM_BOOK_EDIT_PAGES.map(({ section, chapter, pageBreakBefore }) => ({
+    id: `com-edit-${section}`,
+    chapter,
+    pageBreakBefore,
+    node: (
+      <CityOfMistDossierEditSections {...props} bookOnlySection={section} />
+    ) as ReactNode,
+  }));
 }

@@ -815,31 +815,11 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
         libraryHtml.includes('data-dossier-library="true"') &&
         libraryHtml.includes('data-dossier-id="sheet-cain-vh"') &&
         libraryHtml.includes("档案总库") &&
-        libraryHtml.includes("刷卡速查") &&
+        !libraryHtml.includes("刷卡速查") &&
+        !libraryHtml.includes("phys-scanner-stage") &&
         libraryHtml.includes("+ 新建档案"),
       true,
-      "主台面独立档案入口默认应进入丝印档案总库，并提供四体系筛选、新建档案与刷卡速查切换",
-    );
-
-    const scannerHtml = renderToStaticMarkup(
-      createElement(PhysicalDossierOverlay, {
-        store: dossierStoreStub,
-        userId: "u1",
-        role: "gm",
-        members: [],
-        demo: true,
-        readOnly: false,
-        initialMode: "scanner",
-        onRoll() {},
-        onClose() {},
-      }),
-    );
-    assert.equal(
-      scannerHtml.includes("phys-scanner-stage") &&
-        scannerHtml.includes('data-scanner-slot="true"') &&
-        scannerHtml.includes('data-scan-sheet-id="sheet-cain-vh"'),
-      true,
-      "切换至刷卡速查模式后应呈现丝印读卡扫描台并列出已签发的 PVC 证件",
+      "主台面独立档案入口应直接进入丝印档案总库，提供体系卷宗与新建档案且不再渲染刷卡速查",
     );
 
     const dossierHtml = renderToStaticMarkup(
@@ -858,14 +838,26 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     assert.equal(
       dossierHtml.includes("phys-dossier-view") &&
         dossierHtml.includes('data-dossier-system="cain"') &&
+        dossierHtml.includes('data-dossier-book="true"') &&
+        dossierHtml.includes('data-book-page="left"') &&
+        dossierHtml.includes('data-book-page="right"') &&
+        !dossierHtml.includes("phys-dossier-topbar") &&
+        dossierHtml.includes('data-dossier-page-actions="true"') &&
+        dossierHtml.includes("phys-dossier-brief-name") &&
+        dossierHtml.includes('data-book-nav="true"') &&
+        !dossierHtml.includes("phys-dossier-book-nav") &&
+        dossierHtml.includes("phys-dossier-page-turn-btn is-prev") &&
+        dossierHtml.includes("phys-dossier-page-turn-btn is-next") &&
         dossierHtml.includes('data-issued-cards-panel="true"') &&
+        dossierHtml.includes("phys-paperclip-wire--front") &&
+        !dossierHtml.includes("phys-paperclip-popover") &&
+        dossierHtml.includes("进入 360° 观察") &&
         dossierHtml.includes("属性与掷骰") &&
         dossierHtml.includes("自动同步至证件卡面") &&
         dossierHtml.includes("← 返回档案总库") &&
-        dossierHtml.includes("+ 签发 CAIN 白卡") &&
         dossierHtml.includes("GM 机密备注"),
       true,
-      "角色档案页应标注所属体系、展示已签发证件并提供同系增发按钮、属性掷骰与 GM 机密附页",
+      "角色档案页应呈现左右页脚翻页按钮、首页别针证件点击直达 360° 观察（无弹窗）、属性掷骰与 GM 机密附页",
     );
 
     const cocSpreadHtml = renderToStaticMarkup(
@@ -996,5 +988,93 @@ test("归档盒证件页移除底部自动收录说明，且居中丝印菜单�
     );
   } finally {
     await server.close();
+  }
+});
+
+test("DossierBook3D 物理建模保持左右曲页正向法线、五套体系材质、动态纸叠厚度与 3D 翻页收尾", async () => {
+  const { DossierBook3D } = await import("../src/scene/DossierBook3D.js");
+  let invalidations = 0;
+  const fakeCtx = {
+    counter: {
+      get: () => ({
+        floorY: 0,
+        layout: { indentWidth: 2.6, indentHeight: 1.8 },
+      }),
+      subscribe: () => () => {},
+    },
+    app: {
+      size: { width: 1440, height: 900 },
+      canvas: null,
+      camera: null,
+      stores: { size: { subscribe: () => () => {} } },
+      onFrame: () => () => {},
+      invalidate: () => {
+        invalidations += 1;
+      },
+    },
+  };
+
+  const book = new DossierBook3D(fakeCtx);
+  try {
+    // Verify BOTH left & right curved page meshes have strictly upward (+Y) vertex normals
+    for (const [label, geo] of [
+      ["left", book.leftPageGeo],
+      ["right", book.rightPageGeo],
+    ]) {
+      const norm = geo.attributes.normal;
+      assert.ok(norm && norm.count > 0, `${label} curved page must have normals`);
+      for (let i = 0; i < norm.count; i++) {
+        assert.ok(
+          norm.getY(i) > 0.7,
+          `${label} curved page vertex ${i} normal.y=${norm.getY(i)} must point upward (+Y)`,
+        );
+      }
+    }
+
+    // Activate & switch across all 5 systems
+    for (const sys of ["generic", "cain", "coc", "dnd", "city_of_mist"]) {
+      book.setState({
+        active: true,
+        system: sys,
+        spreadIndex: 0,
+        spreadCount: 3,
+      });
+      assert.equal(book.system, sys);
+      assert.equal(book.isVisible(), true);
+    }
+
+    // Stack thickness progression: spread 0 has thicker right stack; spread 2 has thicker left stack
+    book.setState({ active: true, system: "coc", spreadIndex: 0, spreadCount: 3 });
+    const s0LeftH = book.leftStackMesh.scale.y;
+    const s0RightH = book.rightStackMesh.scale.y;
+    assert.ok(s0RightH > s0LeftH, "首页右侧未翻页叠应厚于左侧");
+
+    book.setState({
+      active: true,
+      system: "coc",
+      spreadIndex: 2,
+      spreadCount: 3,
+      turnDirection: 1,
+      turnSeq: 1,
+    });
+    const s2LeftH = book.leftStackMesh.scale.y;
+    const s2RightH = book.rightStackMesh.scale.y;
+    assert.ok(s2LeftH > s2RightH, "末页左侧已翻页叠应厚于右侧");
+    assert.equal(book.turnState.active, true, "翻页应激活 3D 弯曲翻页纸网格");
+
+    // Advance turn animation past completion
+    book.turnState.startedAt = performance.now() - 1000;
+    book.frame();
+    assert.equal(book.turnState.active, false, "翻页结束后应关闭 3D 翻页状态并隐藏翻页纸");
+    assert.equal(book.turnPageMesh.visible, false);
+    assert.ok(invalidations > 0);
+
+    // Deactivate
+    book.setState(null);
+    book.openStartedAt = performance.now() - 1000;
+    book.frame();
+    assert.equal(book.isVisible(), false, "关闭档案后应干净隐藏 3D 卷宗");
+  } finally {
+    book.dispose();
   }
 });

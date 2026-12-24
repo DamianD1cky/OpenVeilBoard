@@ -3986,48 +3986,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  overflow: hidden;
-  animation: dossier-imprint-enter 0.22s ease-out;
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 2px 2px 10px;
-  border-bottom: 1px solid var(--tray-line-strong);
-  box-shadow: var(--dossier-rule-deboss, none);
-  mix-blend-mode: var(--tray-blend);
-  opacity: var(--tray-ui-opacity);
-  color: var(--tray-ink);
-  text-shadow: var(--tray-halo);
-  -webkit-mask-image: var(--dossier-ink-grain, none);
-  mask-image: var(--dossier-ink-grain, none);
-  -webkit-mask-repeat: repeat;
-  mask-repeat: repeat;
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  overflow: visible;
+  animation: none;
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-eyebrow {
@@ -4036,33 +3996,6 @@
   gap: 7px;
   font: 600 10px/1.2 var(--font-mono, monospace);
   letter-spacing: 0.14em;
-  color: var(--tray-ink-muted);
-}
-
-:root:not([data-terminal-mode]) .phys-cain-eyebrow-crest {
-  width: 9px;
-  height: 15px;
-  flex-shrink: 0;
-  color: var(--tray-ink-strong);
-  opacity: 0.88;
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-name {
-  margin: 0;
-  font-family: var(--font-display, serif);
-  font-size: clamp(20px, 2.2vw, 28px);
-  font-weight: 700;
-  line-height: 1.15;
-  color: var(--tray-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-sub {
-  font-family: var(--font-sans, sans-serif);
-  font-size: 13px;
-  font-weight: 500;
   color: var(--tray-ink-muted);
 }
 
@@ -4329,6 +4262,19 @@
   background: var(--tray-hover, rgba(20, 32, 26, 0.08));
 }
 
+:root:not([data-terminal-mode]) .phys-card-inspect-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  border-right: 1px solid var(--tray-line);
+}
+
+:root:not([data-terminal-mode]) .phys-card-inspect-btn--active {
+  border-bottom-color: var(--tray-ink);
+  font-weight: 700;
+}
+
 :root:not([data-terminal-mode]) .phys-card-edit-stage {
   flex: 1;
   min-height: 0;
@@ -4584,6 +4530,17 @@
   white-space: nowrap;
 }
 
+:root:not([data-terminal-mode]) .phys-dossier-corners-title {
+  font-family: var(--font-body);
+  font-size: var(--phys-topbar-font-size, 15px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-strong);
+  text-shadow: var(--tray-halo);
+  white-space: nowrap;
+}
+
 :root:not([data-terminal-mode]) .phys-dossier-overlay-body {
   flex: 1;
   min-height: 0;
@@ -4591,169 +4548,6 @@
   flex-direction: column;
   padding: 16px var(--phys-topbar-inset-x, 28px) clamp(18px, 2.8vh, 28px);
   overflow: hidden;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-stage {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(16px, 2.4vh, 24px);
-  overflow: hidden;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-slot {
-  position: relative;
-  width: min(460px, 88%);
-  min-height: clamp(152px, 22vh, 206px);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px 24px;
-  border: 1px dashed var(--tray-line-strong);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: var(--dossier-frame-deboss, none);
-  color: var(--tray-ink);
-  text-shadow: var(--tray-halo);
-  mix-blend-mode: var(--tray-blend);
-  opacity: var(--tray-ui-opacity);
-  -webkit-mask-image: var(--dossier-ink-grain, none);
-  mask-image: var(--dossier-ink-grain, none);
-  -webkit-mask-repeat: repeat;
-  mask-repeat: repeat;
-  transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-slot.is-drag-over {
-  border-style: solid;
-  border-color: var(--phys-stamp-red, #a32c24);
-  background: rgba(163, 44, 36, 0.06);
-  transform: scale(1.015);
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-slot.is-scanning {
-  mix-blend-mode: normal;
-  opacity: 1;
-  text-shadow: none;
-  -webkit-mask-image: none;
-  mask-image: none;
-  border-style: solid;
-  border-color: rgba(214, 58, 42, 0.72);
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-corner {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: var(--tray-ink);
-  border-style: solid;
-  border-width: 0;
-  pointer-events: none;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-corner--tl {
-  top: 7px;
-  left: 7px;
-  border-top-width: 2px;
-  border-left-width: 2px;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-corner--tr {
-  top: 7px;
-  right: 7px;
-  border-top-width: 2px;
-  border-right-width: 2px;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-corner--bl {
-  bottom: 7px;
-  left: 7px;
-  border-bottom-width: 2px;
-  border-left-width: 2px;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-corner--br {
-  bottom: 7px;
-  right: 7px;
-  border-bottom-width: 2px;
-  border-right-width: 2px;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-idle {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-led {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--phys-stamp-red, #a32c24);
-  box-shadow: 0 0 8px rgba(163, 44, 36, 0.55);
-  margin-bottom: 2px;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-code {
-  font: 600 10px/1.2 var(--font-mono, monospace);
-  letter-spacing: 0.18em;
-  color: var(--tray-ink-muted);
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-title {
-  font-family: var(--font-display, serif);
-  font-size: clamp(15px, 1.55vw, 19px);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--tray-ink);
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-sub {
-  font: 500 11.5px/1.4 var(--font-sans, sans-serif);
-  color: var(--tray-ink-muted);
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-seated-card {
-  position: relative;
-  width: min(300px, 76%);
-  border-radius: 11px;
-  overflow: hidden;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-deck {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow: hidden;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-deck-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--tray-line);
-  color: var(--tray-ink);
-  text-shadow: var(--tray-halo);
-  mix-blend-mode: var(--tray-blend);
-  opacity: var(--tray-ui-opacity);
-  flex-shrink: 0;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-deck-count {
-  font: 600 11px/1.2 var(--font-mono, monospace);
-  letter-spacing: 0.14em;
-  color: var(--tray-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-scanner-search {
@@ -4769,45 +4563,6 @@
 
 :root:not([data-terminal-mode]) .phys-scanner-search::placeholder {
   color: var(--tray-ink-muted);
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-grid {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
-  gap: clamp(14px, 1.8vw, 22px);
-  align-content: start;
-  padding: 8px 6px 24px;
-  scrollbar-width: thin;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-card-btn {
-  appearance: none;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  cursor: grab;
-  width: 100%;
-  max-width: 268px;
-  justify-self: center;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-card-btn:hover:not(:disabled) {
-  transform: translateY(-4px);
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-card-btn:active:not(:disabled) {
-  cursor: grabbing;
-  transform: scale(0.985);
-}
-
-:root:not([data-terminal-mode]) .phys-scanner-card-btn:disabled {
-  opacity: 0.55;
-  cursor: wait;
 }
 
 :root:not([data-terminal-mode]) .phys-scanner-empty {
@@ -4832,49 +4587,6 @@
 }
 
 /* ─── Silkscreen Dossier Library & Same-System Multi-Card Issuance ─── */
-
-:root:not([data-terminal-mode]) .phys-dossier-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-mode-tab {
-  display: inline-flex;
-  align-items: center;
-  height: var(--phys-topbar-height, 28px);
-  box-sizing: border-box;
-  appearance: none;
-  border: 0;
-  border-top: 1.5px solid transparent;
-  border-bottom: 1.5px solid transparent;
-  background: transparent;
-  color: var(--tray-ink-muted);
-  text-shadow: var(--tray-halo);
-  font-family: var(--font-body);
-  font-size: var(--phys-topbar-font-size, 15px);
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  padding: 0 2px;
-  border-radius: 0;
-  cursor: pointer;
-  transition: color 0.16s ease, border-color 0.16s ease;
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-mode-tab:hover {
-  color: var(--tray-ink-strong);
-}
-
-:root:not([data-terminal-mode]) .phys-dossier-mode-tab.is-active {
-  color: var(--tray-ink-strong);
-  font-weight: 600;
-  background: transparent;
-  border-bottom-color: var(--tray-line-strong);
-}
 
 :root:not([data-terminal-mode]) .phys-dossier-create-toggle {
   display: inline-flex;
@@ -6580,16 +6292,28 @@
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-view {
-  animation: physDossierUnfold 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: none;
 }
 
-:root:not([data-terminal-mode]) .phys-dossier-view.is-reading .phys-dossier-name {
-  cursor: default;
+:root:not([data-terminal-mode]) .phys-dossier-brief-name {
+  margin: 6px 0 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-family: var(--font-display, serif);
+  font-size: clamp(19px, 1.85vw, 24px);
+  font-weight: 700;
+  line-height: 1.18;
+  color: var(--book-ink-strong);
 }
 
-:root:not([data-terminal-mode]) .phys-dossier-edit-trigger {
-  min-width: 72px;
-  letter-spacing: 0.14em;
+:root:not([data-terminal-mode]) .phys-dossier-brief-sub {
+  font-family: var(--font-sans, sans-serif);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--book-ink-muted);
 }
 
 :root:not([data-terminal-mode]) .phys-dossier-brief-sheet {
@@ -10550,5 +10274,4455 @@
 
   :root:not([data-terminal-mode]) .phys-com-target-sheet {
     padding: 20px 14px 18px;
+  }
+}
+
+/* ============================================================================
+   Two-Page Book Spread Dossier & Paperclipped Page-1 ID Cards
+   ============================================================================ */
+
+:root:not([data-terminal-mode]) .phys-dossier-book {
+  --book-board-bg: #a99067;
+  --book-board-rim: rgba(255, 248, 232, 0.24);
+  --book-board-accent: rgba(138, 44, 32, 0.4);
+  --book-page-bg: #f1e9d7;
+  --book-page-tint-top: rgba(255, 252, 244, 0.42);
+  --book-page-tint-bot: rgba(210, 194, 164, 0.28);
+  --book-page-tex: var(--folder-insert-tex);
+  --book-page-tex-size: 380px auto;
+  --book-rough-opacity: 0.09;
+  --book-edge-1: #dfd3bc;
+  --book-edge-2: #cfc1a6;
+  --book-edge-3: #c1b194;
+  --book-ink: #241b12;
+  --book-ink-strong: #17110b;
+  --book-ink-muted: #5d4c3a;
+  --book-ink-subtle: rgba(46, 34, 22, 0.62);
+  --book-rule: rgba(48, 34, 20, 0.2);
+  --book-rule-strong: rgba(48, 34, 20, 0.42);
+  --book-field-bg: rgba(255, 252, 245, 0.56);
+  --book-select-bg: #f4eee0;
+  --book-hover: rgba(48, 34, 20, 0.065);
+  --book-wash: rgba(48, 34, 20, 0.045);
+  --book-wash-active: rgba(138, 44, 32, 0.12);
+  --book-danger: #9a241b;
+  --book-stamp-ink: #8a2c20;
+  --book-stamp-strong: #6e1e15;
+  --book-stamp-muted: rgba(138, 44, 32, 0.56);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: visible;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-dossier-system="cain"] {
+  --book-board-bg: #1a1c21;
+  --book-board-rim: rgba(255, 255, 255, 0.12);
+  --book-board-accent: rgba(184, 34, 30, 0.78);
+  --book-page-bg: #edeee9;
+  --book-page-tint-top: rgba(255, 255, 252, 0.46);
+  --book-page-tint-bot: rgba(212, 214, 206, 0.34);
+  --book-page-tex: var(--folder-insert-tex);
+  --book-page-tex-size: 400px auto;
+  --book-rough-opacity: 0.08;
+  --book-edge-1: #d8d9d2;
+  --book-edge-2: #c5c6be;
+  --book-edge-3: #b3b5ac;
+  --book-ink: #16181d;
+  --book-ink-strong: #0d0f13;
+  --book-ink-muted: #4b4f58;
+  --book-ink-subtle: rgba(26, 28, 34, 0.6);
+  --book-rule: rgba(20, 22, 28, 0.2);
+  --book-rule-strong: rgba(20, 22, 28, 0.44);
+  --book-field-bg: rgba(255, 255, 255, 0.58);
+  --book-select-bg: #f3f4f0;
+  --book-hover: rgba(20, 22, 28, 0.06);
+  --book-wash: rgba(20, 22, 28, 0.045);
+  --book-wash-active: rgba(184, 34, 30, 0.12);
+  --book-danger: #b8221e;
+  --book-stamp-ink: #b8221e;
+  --book-stamp-strong: #8f1815;
+  --book-stamp-muted: rgba(184, 34, 30, 0.58);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-dossier-system="coc"] {
+  --book-board-bg: #454a2c;
+  --book-board-rim: rgba(240, 232, 206, 0.2);
+  --book-board-accent: rgba(127, 41, 30, 0.58);
+  --book-page-bg: #e7d9bc;
+  --book-page-tint-top: rgba(252, 245, 224, 0.44);
+  --book-page-tint-bot: rgba(196, 174, 134, 0.34);
+  --book-page-tex: var(--folder-insert-tex);
+  --book-page-tex-size: 400px auto;
+  --book-rough-opacity: 0.1;
+  --book-edge-1: #d7c5a1;
+  --book-edge-2: #c5b18b;
+  --book-edge-3: #b39d76;
+  --book-ink: #271c12;
+  --book-ink-strong: #19110a;
+  --book-ink-muted: #5f4a33;
+  --book-ink-subtle: rgba(54, 36, 18, 0.64);
+  --book-rule: rgba(56, 38, 18, 0.22);
+  --book-rule-strong: rgba(56, 38, 18, 0.46);
+  --book-field-bg: rgba(252, 246, 232, 0.52);
+  --book-select-bg: #efe3c8;
+  --book-hover: rgba(54, 36, 18, 0.068);
+  --book-wash: rgba(54, 36, 18, 0.048);
+  --book-wash-active: rgba(127, 41, 30, 0.13);
+  --book-danger: #8f2419;
+  --book-stamp-ink: #7f291e;
+  --book-stamp-strong: #601d14;
+  --book-stamp-muted: rgba(127, 41, 30, 0.58);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-dossier-system="dnd"] {
+  --book-board-bg: #54341e;
+  --book-board-rim: rgba(235, 198, 132, 0.26);
+  --book-board-accent: rgba(186, 144, 72, 0.55);
+  --book-page-bg: #eee0c5;
+  --book-page-tint-top: rgba(255, 249, 234, 0.44);
+  --book-page-tint-bot: rgba(206, 184, 142, 0.34);
+  --book-page-tex: var(--folder-insert-tex);
+  --book-page-tex-size: 400px auto;
+  --book-rough-opacity: 0.1;
+  --book-edge-1: #dcc9a5;
+  --book-edge-2: #cab58d;
+  --book-edge-3: #b8a178;
+  --book-ink: #2a1b10;
+  --book-ink-strong: #1b1008;
+  --book-ink-muted: #624932;
+  --book-ink-subtle: rgba(62, 38, 18, 0.64);
+  --book-rule: rgba(88, 52, 26, 0.22);
+  --book-rule-strong: rgba(88, 52, 26, 0.46);
+  --book-field-bg: rgba(255, 250, 238, 0.54);
+  --book-select-bg: #f3e8d0;
+  --book-hover: rgba(88, 52, 26, 0.068);
+  --book-wash: rgba(88, 52, 26, 0.048);
+  --book-wash-active: rgba(124, 36, 29, 0.13);
+  --book-danger: #8e231a;
+  --book-stamp-ink: #7c241d;
+  --book-stamp-strong: #5e1812;
+  --book-stamp-muted: rgba(124, 36, 29, 0.58);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-dossier-system="city_of_mist"] {
+  --book-board-bg: #171920;
+  --book-board-rim: rgba(255, 255, 255, 0.12);
+  --book-board-accent: rgba(26, 86, 219, 0.62);
+  --book-page-bg: #f5f6f7;
+  --book-page-tint-top: rgba(255, 255, 255, 0.5);
+  --book-page-tint-bot: rgba(226, 230, 238, 0.26);
+  --book-page-tex: var(--folder-insert-tex);
+  --book-page-tex-size: 420px auto;
+  --book-rough-opacity: 0.07;
+  --book-edge-1: #e1e4e9;
+  --book-edge-2: #ced3dc;
+  --book-edge-3: #bcc2ce;
+  --book-ink: #14171f;
+  --book-ink-strong: #0a0c12;
+  --book-ink-muted: #4b5263;
+  --book-ink-subtle: rgba(20, 23, 31, 0.62);
+  --book-rule: rgba(20, 23, 31, 0.18);
+  --book-rule-strong: rgba(20, 23, 31, 0.4);
+  --book-field-bg: rgba(255, 255, 255, 0.78);
+  --book-select-bg: #f7f8fa;
+  --book-hover: rgba(20, 23, 31, 0.055);
+  --book-wash: rgba(20, 23, 31, 0.04);
+  --book-wash-active: rgba(26, 86, 219, 0.11);
+  --book-danger: #c62828;
+  --book-stamp-ink: #1a56db;
+  --book-stamp-strong: #133fa3;
+  --book-stamp-muted: rgba(26, 86, 219, 0.58);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-spread {
+  --tray-ink: var(--book-ink);
+  --tray-ink-strong: var(--book-ink-strong);
+  --tray-ink-muted: var(--book-ink-muted);
+  --tray-ink-subtle: var(--book-ink-subtle);
+  --tray-line: var(--book-rule);
+  --tray-line-strong: var(--book-rule-strong);
+  --tray-field-bg: var(--book-field-bg);
+  --tray-select-bg: var(--book-select-bg);
+  --tray-hover: var(--book-hover);
+  --tray-wash: var(--book-wash);
+  --tray-wash-active: var(--book-wash-active);
+  --tray-danger: var(--book-danger);
+  --tray-stamp-ink: var(--book-stamp-ink);
+  --tray-stamp-strong: var(--book-stamp-strong);
+  --tray-stamp-muted: var(--book-stamp-muted);
+  --tray-halo: none;
+  --tray-blend: normal;
+  --tray-ui-opacity: 1;
+  --tray-rule-deboss: none;
+  --dossier-ink-grain: none;
+  --dossier-rule-deboss: none;
+  --dossier-frame-deboss: none;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
+  align-items: stretch;
+  position: relative;
+  padding: 9px 13px 11px;
+  border-radius: 5px;
+  background-color: var(--book-board-bg);
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.14) 100%),
+    var(--folder-back-tex);
+  background-size: 100% 100%, 420px auto;
+  background-position: center, center;
+  box-shadow:
+    inset 0 1px 0 var(--book-board-rim),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.42),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.24),
+    0 20px 48px rgba(0, 0, 0, 0.38),
+    0 6px 16px rgba(0, 0, 0, 0.24);
+  overflow: visible;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-dossier-system="cain"] .phys-dossier-book-spread {
+  box-shadow:
+    inset 0 2px 0 var(--book-board-accent),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.56),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 20px 48px rgba(0, 0, 0, 0.46),
+    0 6px 16px rgba(0, 0, 0, 0.28);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-dossier-system="city_of_mist"] .phys-dossier-book-spread {
+  box-shadow:
+    inset 0 2px 0 var(--book-board-accent),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.56),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 20px 48px rgba(0, 0, 0, 0.46),
+    0 6px 16px rgba(0, 0, 0, 0.28);
+}
+
+/* When WebGPU DossierBook3D is active, DOM renders pure transparent printed ink directly over the 3D modeled folder & pages */
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] {
+  gap: 0;
+  padding: 0;
+  flex: 1;
+  width: min(100%, 980px);
+  max-height: min(100%, 668px);
+  margin: auto;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-spread {
+  padding: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  border: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-spread::before {
+  display: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-page {
+  z-index: auto;
+  background: transparent;
+  background-image: none;
+  border: 0;
+  box-shadow: none;
+  padding: 16px 22px 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-page.is-left {
+  padding-left: 22px;
+  padding-right: 24px;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-page.is-right {
+  padding-left: 24px;
+  padding-right: 22px;
+  box-shadow: none;
+}
+
+/* Real ink-into-paper light multiplication: DOM typography & rules absorb 3D tabletop tree shadows & spine crease */
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-page-inner:not(.is-plain-surface) {
+  z-index: auto;
+  mix-blend-mode: multiply;
+  opacity: 0.94;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-page-actions,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-page-folio {
+  z-index: auto;
+  mix-blend-mode: multiply;
+  opacity: 0.92;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-page::before {
+  display: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-spine {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-spine-crease,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-spine-stitch {
+  display: none;
+}
+
+/* Center cloth/leather spine strip running behind the open pages */
+:root:not([data-terminal-mode]) .phys-dossier-book-spread::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 44px;
+  transform: translateX(-50%);
+  background-image:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.26) 0%, rgba(0, 0, 0, 0.06) 28%, rgba(255, 255, 255, 0.08) 50%, rgba(0, 0, 0, 0.06) 72%, rgba(0, 0, 0, 0.26) 100%),
+    var(--folder-spine-tex);
+  background-size: 100% 100%, cover;
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 13px 20px 8px;
+  background-color: var(--book-page-bg);
+  color: var(--book-ink);
+  text-shadow: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.56);
+  border-bottom: 1px solid rgba(36, 24, 12, 0.16);
+}
+
+/* Real Poly Haven paper fiber roughness layer on every page */
+:root:not([data-terminal-mode]) .phys-dossier-book-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--folder-rough-tex);
+  background-size: 512px 640px;
+  background-repeat: repeat;
+  mix-blend-mode: multiply;
+  opacity: var(--book-rough-opacity);
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page.is-left {
+  padding-left: 20px;
+  padding-right: 22px;
+  border-radius: 2px 0 0 2px;
+  border-left: 1px solid rgba(36, 24, 12, 0.18);
+  background-image:
+    linear-gradient(to left, rgba(22, 15, 8, 0.16) 0%, rgba(22, 15, 8, 0.05) 14px, transparent 42px),
+    linear-gradient(168deg, var(--book-page-tint-top) 0%, transparent 46%, var(--book-page-tint-bot) 100%),
+    var(--book-page-tex);
+  background-size: 100% 100%, 100% 100%, var(--book-page-tex-size);
+  background-position: center, center, center;
+  box-shadow:
+    -2px 0 0 var(--book-edge-1),
+    -3px 0 0 rgba(20, 14, 8, 0.16),
+    0 2px 0 var(--book-edge-1),
+    0 4px 10px rgba(0, 0, 0, 0.22);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-has-prev="true"] .phys-dossier-book-page.is-left {
+  box-shadow:
+    -2px 0 0 var(--book-edge-1),
+    -3px 0 0 rgba(20, 14, 8, 0.18),
+    -5px 0 0 var(--book-edge-2),
+    -6px 0 0 rgba(20, 14, 8, 0.16),
+    -8px 0 0 var(--book-edge-3),
+    -9px 0 0 rgba(20, 14, 8, 0.15),
+    0 2px 0 var(--book-edge-1),
+    0 4px 12px rgba(0, 0, 0, 0.26);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page.is-right {
+  padding-left: 22px;
+  padding-right: 20px;
+  border-radius: 0 2px 2px 0;
+  border-right: 1px solid rgba(36, 24, 12, 0.18);
+  background-image:
+    linear-gradient(to right, rgba(22, 15, 8, 0.16) 0%, rgba(22, 15, 8, 0.05) 14px, transparent 42px),
+    linear-gradient(192deg, var(--book-page-tint-top) 0%, transparent 46%, var(--book-page-tint-bot) 100%),
+    var(--book-page-tex);
+  background-size: 100% 100%, 100% 100%, var(--book-page-tex-size);
+  background-position: center, center, center;
+  box-shadow:
+    2px 0 0 var(--book-edge-1),
+    3px 0 0 rgba(20, 14, 8, 0.16),
+    0 2px 0 var(--book-edge-1),
+    0 4px 10px rgba(0, 0, 0, 0.22);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-has-next="true"] .phys-dossier-book-page.is-right {
+  box-shadow:
+    2px 0 0 var(--book-edge-1),
+    3px 0 0 rgba(20, 14, 8, 0.18),
+    5px 0 0 var(--book-edge-2),
+    6px 0 0 rgba(20, 14, 8, 0.16),
+    8px 0 0 var(--book-edge-3),
+    9px 0 0 rgba(20, 14, 8, 0.15),
+    0 2px 0 var(--book-edge-1),
+    0 4px 12px rgba(0, 0, 0, 0.26);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page-inner {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  padding-bottom: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page-inner:not(.is-plain-surface) {
+  color: var(--book-ink);
+  text-shadow: none;
+  mix-blend-mode: normal;
+  opacity: 1;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page-inner .phys-dossier-intro-block {
+  mix-blend-mode: normal;
+  opacity: 1;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page-inner.is-single-block-overflow {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-item {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-item:only-child {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-item:last-child .phys-dossier-block {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+/* Center book spine crease & binding stitches */
+:root:not([data-terminal-mode]) .phys-dossier-book-spine {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(20, 13, 6, 0.2) 0%,
+    rgba(16, 10, 4, 0.42) 45%,
+    rgba(255, 250, 238, 0.22) 52%,
+    rgba(16, 10, 4, 0.36) 58%,
+    rgba(20, 13, 6, 0.16) 100%
+  );
+  box-shadow:
+    0 2px 0 rgba(16, 10, 4, 0.24),
+    0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-spine-crease {
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(18, 12, 6, 0.45) 6%,
+    rgba(18, 12, 6, 0.45) 94%,
+    transparent 100%
+  );
+  opacity: 0.85;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-spine-stitch {
+  position: absolute;
+  left: 50%;
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    180deg,
+    #eef1f4 0%,
+    #9aa1aa 48%,
+    #585e66 100%
+  );
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.8);
+  opacity: 0.92;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-dossier-system="dnd"] .phys-dossier-spine-stitch,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-dossier-system="coc"] .phys-dossier-spine-stitch {
+  background: linear-gradient(
+    180deg,
+    #f0d89c 0%,
+    #b48a3e 50%,
+    #6e4d1a 100%
+  );
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-spine-stitch.is-top {
+  top: 16%;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-spine-stitch.is-bottom {
+  bottom: 16%;
+}
+
+/* In-paper right-page header actions bar */
+:root:not([data-terminal-mode]) .phys-dossier-page-actions {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-bottom: 5px;
+  margin-bottom: 7px;
+  border-bottom: 1px dashed var(--book-rule);
+  mix-blend-mode: normal;
+  opacity: 1;
+  color: var(--book-ink);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 3px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--book-ink-muted);
+  font: 600 10.5px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn:hover:not(:disabled) {
+  background: transparent;
+  border-bottom-color: var(--book-ink-strong);
+  color: var(--book-ink-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn:focus-visible {
+  outline: 1.5px solid var(--book-stamp-ink);
+  outline-offset: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn:disabled {
+  opacity: 0.44;
+  cursor: default;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn.is-primary {
+  padding: 2px 7px;
+  border: 1.25px solid var(--book-stamp-ink);
+  background: transparent;
+  color: var(--book-stamp-ink);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn.is-primary.is-dirty {
+  border-color: var(--book-stamp-ink);
+  background: rgba(169, 31, 27, 0.09);
+  color: var(--book-stamp-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn.is-primary:hover:not(:disabled) {
+  background: rgba(169, 31, 27, 0.12);
+  border-color: var(--book-stamp-ink);
+  color: var(--book-stamp-strong);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn.is-danger {
+  color: var(--book-danger);
+  border-bottom-color: transparent;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn.is-danger:hover:not(:disabled),
+:root:not([data-terminal-mode]) .phys-dossier-paper-btn.is-danger.is-confirm {
+  background: transparent;
+  border-bottom-color: var(--book-danger);
+  color: var(--book-danger);
+}
+
+/* Page folio footers */
+:root:not([data-terminal-mode]) .phys-dossier-page-folio {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--book-rule);
+  font: 600 10px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--book-ink-muted);
+  mix-blend-mode: normal;
+  opacity: 0.94;
+  user-select: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-folio-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-folio-num {
+  color: var(--book-ink);
+  font-weight: 700;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-endpage-seal {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--tray-ink-muted);
+  opacity: 0.62;
+  user-select: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-endpage-seal strong {
+  font: 700 11px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.24em;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-endpage-seal span {
+  font: 500 10px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-endpage-rule {
+  width: 56px;
+  height: 1px;
+  background: var(--tray-line-strong);
+}
+
+/* Dossier rich-text Notion slash-command editor & Markdown reading view */
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor {
+  width: 100%;
+  min-height: 118px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 0;
+  border-top: 1px solid var(--book-rule);
+  border-bottom: 1px solid var(--book-rule-strong);
+  background: var(--book-field-bg);
+  scrollbar-width: thin;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor.is-compact {
+  min-height: 68px;
+  max-height: 136px;
+  padding: 6px 8px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor .notion-editor-content {
+  min-height: 96px;
+  font-size: 13px;
+  line-height: 1.62;
+  color: var(--book-ink);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor.is-compact .notion-editor-content {
+  min-height: 52px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor .notion-editor-content p.is-editor-empty:first-child::before {
+  font-size: 12.5px;
+  color: var(--book-ink-subtle);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--book-ink);
+  font-size: 13px;
+  line-height: 1.68;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-p,
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-heading,
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-list {
+  margin: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-heading {
+  font-weight: 700;
+  color: var(--book-ink-strong);
+  margin-top: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-heading.level-2 {
+  font-size: 14.5px;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--book-rule);
+  padding-bottom: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-heading.level-3 {
+  font-size: 13.5px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-list {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding-left: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-bullet {
+  flex-shrink: 0;
+  color: var(--book-ink-muted);
+  font-weight: 700;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-task input[type="checkbox"] {
+  margin-top: 4px;
+  accent-color: var(--book-ink-strong);
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-task.checked span {
+  text-decoration: line-through;
+  color: var(--book-ink-muted);
+  opacity: 0.72;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-quote {
+  margin: 2px 0;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--book-rule-strong);
+  color: var(--book-ink-muted);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-hr {
+  border: 0;
+  border-top: 1px solid var(--book-rule-strong);
+  margin: 6px 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md .reader-md-spacer {
+  height: 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md mark {
+  background: rgba(184, 34, 30, 0.14);
+  color: inherit;
+  padding: 0 3px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-md code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.9em;
+  padding: 1px 4px;
+  background: var(--book-wash);
+  border-radius: 2px;
+}
+
+/* In-footer organic page-corner turn trigger (invisible when unavailable — no boxy web pagination) */
+:root:not([data-terminal-mode]) .phys-dossier-page-turn-btn {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--book-ink);
+  font: 600 10px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-page-turn-btn:hover:not(:disabled) {
+  color: var(--book-stamp-ink);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-page-turn-btn .phys-dossier-corner-fold {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-style: solid;
+  border-color: transparent;
+  transition: transform 0.18s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-page-turn-btn.is-prev .phys-dossier-corner-fold {
+  border-width: 11px 11px 0 0;
+  border-top-color: rgba(20, 22, 28, 0.24);
+  transform: rotate(180deg);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-page-turn-btn.is-next .phys-dossier-corner-fold {
+  border-width: 0 0 11px 11px;
+  border-bottom-color: rgba(20, 22, 28, 0.24);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-page-turn-btn:hover:not(:disabled) .phys-dossier-corner-fold {
+  transform: scale(1.22);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-page-turn-btn.is-prev:hover:not(:disabled) .phys-dossier-corner-fold {
+  transform: rotate(180deg) scale(1.22);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-page-turn-btn:disabled {
+  opacity: 0;
+  pointer-events: none;
+  cursor: default;
+}
+
+/* Paperclipped ID Cards on Page 1 top-right (non-blended physical PVC layer) */
+:root:not([data-terminal-mode]) .phys-dossier-firstpage-clip-slot {
+  position: absolute;
+  top: -8px;
+  right: 16px;
+  z-index: 30;
+  isolation: isolate;
+  mix-blend-mode: normal;
+  opacity: 1;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page.has-paperclip .phys-dossier-page1-clip-clearance {
+  padding-right: 176px;
+  min-height: 94px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page.has-paperclip .phys-dossier-brief-layout {
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 14px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page.has-paperclip .phys-dossier-brief-photo {
+  width: 108px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book-page.has-paperclip .phys-coc-edit-panel--identity .phys-coc-toolbar-row {
+  padding-right: 168px;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-cards {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-trigger {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  padding: 6px 4px 2px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  text-align: left;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-trigger:focus-visible {
+  outline: 2px solid rgba(196, 154, 78, 0.85);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-wire {
+  position: absolute;
+  top: -16px;
+  right: 22px;
+  width: 22px;
+  height: 46px;
+  pointer-events: none;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-wire--back {
+  z-index: 1;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-wire--front {
+  z-index: 8;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.32));
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-stack {
+  position: relative;
+  z-index: 4;
+  width: 152px;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-card-layer {
+  width: 152px;
+  aspect-ratio: 85.6 / 54;
+  border-radius: 6px;
+  overflow: hidden;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease, box-shadow 0.24s ease;
+  transform-origin: 78% 12%;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-card-scale {
+  width: 304px;
+  aspect-ratio: 85.6 / 54;
+  transform: scale(0.5);
+  transform-origin: top left;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-card-layer.is-slot-0 {
+  position: relative;
+  z-index: 4;
+  transform: rotate(-2.4deg);
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.3),
+    0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-card-layer.is-slot-1 {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  z-index: 3;
+  transform: translate(8px, 8px) rotate(4.2deg);
+  filter: brightness(0.92);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.24);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-card-layer.is-slot-2 {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  z-index: 2;
+  transform: translate(15px, 14px) rotate(8.6deg);
+  filter: brightness(0.85);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-trigger:hover:not(:disabled) .phys-paperclip-card-layer.is-slot-0 {
+  transform: translateY(-2px) rotate(-3.2deg);
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.34),
+    0 3px 8px rgba(0, 0, 0, 0.22);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-trigger:hover:not(:disabled) .phys-paperclip-card-layer.is-slot-1 {
+  transform: translate(13px, 11px) rotate(6.6deg);
+  filter: brightness(0.96);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-trigger:hover:not(:disabled) .phys-paperclip-wire {
+  transform: translateY(-1px) rotate(-2deg);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-count-badge {
+  position: absolute;
+  bottom: -6px;
+  left: -8px;
+  z-index: 9;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(20, 21, 25, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f4efe6;
+  font: 700 10px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-ghost-card {
+  width: 148px;
+  aspect-ratio: 85.6 / 54;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 8px;
+  border-radius: 6px;
+  border: 1.5px dashed rgba(130, 122, 108, 0.62);
+  background: rgba(246, 241, 232, 0.72);
+  color: #2f2a24;
+  transform: rotate(-2.2deg);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-trigger:hover .phys-paperclip-ghost-card {
+  transform: translateY(-2px) rotate(-3deg);
+  background: rgba(250, 246, 238, 0.88);
+  border-color: rgba(130, 122, 108, 0.88);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-ghost-code {
+  font: 700 9px/1 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+  opacity: 0.65;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-ghost-card strong {
+  font: 700 11.5px/1.2 var(--font-body, sans-serif);
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-ghost-card small {
+  font: 500 9.5px/1.2 var(--font-body, sans-serif);
+  opacity: 0.72;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-hint {
+  font: 600 9.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(20, 21, 25, 0.76);
+  color: #f3eee5;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-paperclip-trigger:hover:not(:disabled) .phys-paperclip-hint {
+  opacity: 0.94;
+  transform: translateY(0);
+}
+
+/* Compact book-page adjustments for CoC & City of Mist */
+:root:not([data-terminal-mode]) .phys-coc-workbench--book {
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-coc-workbench--book .phys-coc-edit-stage {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+:root:not([data-terminal-mode]) .phys-com-book-page-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-com-target-sheet--book {
+  padding: 2px 4px 4px;
+  gap: 9px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .phys-com-book-page-wrap.is-cover .phys-com-sheet-header {
+  padding-right: 164px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-target-sheet--book .phys-com-themes-grid.is-pair {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .phys-com-editor--book {
+  gap: 10px;
+}
+
+/* 3D book page spine-gully shadow overlay sitting ABOVE ink so text bends into the crease */
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-page.is-left::after {
+  background: linear-gradient(
+    to left,
+    rgba(16, 13, 10, 0.24) 0%,
+    rgba(16, 13, 10, 0.08) 18px,
+    rgba(16, 13, 10, 0.02) 44px,
+    transparent 86px
+  );
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-dossier-book-page.is-right::after {
+  background: linear-gradient(
+    to right,
+    rgba(16, 13, 10, 0.24) 0%,
+    rgba(16, 13, 10, 0.08) 18px,
+    rgba(16, 13, 10, 0.02) 44px,
+    transparent 86px
+  );
+}
+
+/* ============================================================================
+   CAIN CASTLE // FORM C664 Physical Printed Paper Dossier (Read & Edit)
+   ============================================================================ */
+
+:root:not([data-terminal-mode]) .cain-form-sheet {
+  --cain-ink: #17191f;
+  --cain-ink-soft: rgba(23, 25, 31, 0.68);
+  --cain-ink-faint: rgba(23, 25, 31, 0.42);
+  --cain-rule: rgba(23, 25, 31, 0.28);
+  --cain-rule-heavy: #17191f;
+  --cain-paper-rev: #e6e2d8;
+  --cain-red: #a71e1a;
+  --cain-red-soft: rgba(167, 30, 26, 0.14);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  color: var(--cain-ink);
+  font-family: var(--font-body, sans-serif);
+}
+
+:root:not([data-terminal-mode]) .cain-form-sheet.is-editing {
+  gap: 10px;
+}
+
+:root:not([data-terminal-mode]) .cain-form-masthead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .cain-form-top-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-top: 2.5px solid var(--cain-rule-heavy);
+  border-bottom: 1px solid var(--cain-rule-heavy);
+  padding-top: 4px;
+}
+
+:root:not([data-terminal-mode]) .cain-form-castle-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-form-castle-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  background: var(--cain-ink);
+  color: var(--cain-paper-rev);
+  font: 800 10px/1 var(--font-mono, monospace);
+  text-transform: lowercase;
+}
+
+:root:not([data-terminal-mode]) .cain-form-castle-word {
+  font: 800 9.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.2em;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-form-docref {
+  font: 600 8.5px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.11em;
+  color: var(--cain-ink-soft);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .cain-form-subject-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid var(--cain-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .cain-form-subject-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--cain-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .cain-form-xid-box {
+  padding: 1.5px 5px;
+  border: 1.25px solid var(--cain-red);
+  color: var(--cain-red);
+  font: 700 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+}
+
+:root:not([data-terminal-mode]) .cain-form-subject-name {
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-family: "CAIN Display", "CAIN Serif", var(--font-display, serif);
+  font-size: clamp(22px, 2.2vw, 27px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-form-latin-name {
+  font: 700 11px/1 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+  color: var(--cain-ink-soft);
+  text-transform: uppercase;
+}
+
+/* Hero row: taped monochrome photograph + heavy-ruled registration ledger */
+:root:not([data-terminal-mode]) .cain-form-hero-grid {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+:root:not([data-terminal-mode]) .cain-form-photo-well {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 6px 6px;
+  border: 1px dashed var(--cain-rule);
+}
+
+:root:not([data-terminal-mode]) .cain-form-photo-mount {
+  position: relative;
+  width: 102px;
+  transform: rotate(-1.35deg);
+}
+
+:root:not([data-terminal-mode]) .cain-form-photo-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  padding: 3px;
+  background: #dedad0;
+  border: 1.25px solid #1e2026;
+  box-shadow: 0 2px 6px rgba(12, 10, 8, 0.24);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root:not([data-terminal-mode]) .cain-form-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  filter: grayscale(1) contrast(1.22) sepia(0.08) brightness(0.95);
+}
+
+:root:not([data-terminal-mode]) .cain-form-photo-empty {
+  font: 700 8.5px/1.35 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--cain-ink-faint);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .cain-form-tape {
+  position: absolute;
+  width: 28px;
+  height: 9px;
+  background: rgba(214, 203, 173, 0.62);
+  border-top: 0.5px solid rgba(255, 252, 240, 0.45);
+  border-bottom: 0.5px solid rgba(90, 74, 48, 0.22);
+  z-index: 4;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .cain-form-tape.is-tl {
+  top: -3px;
+  left: -8px;
+  transform: rotate(-34deg);
+}
+
+:root:not([data-terminal-mode]) .cain-form-tape.is-br {
+  bottom: -2px;
+  right: -8px;
+  transform: rotate(-32deg);
+}
+
+:root:not([data-terminal-mode]) .cain-form-photo-seal {
+  position: absolute;
+  right: -10px;
+  bottom: -7px;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  opacity: 0.74;
+  transform: rotate(-14deg);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: 5;
+}
+
+:root:not([data-terminal-mode]) .cain-form-photo-note {
+  font: 600 6.5px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.05em;
+  color: var(--cain-ink-faint);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .cain-form-ledger-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1.5px solid var(--cain-rule-heavy);
+  align-content: stretch;
+}
+
+:root:not([data-terminal-mode]) .cain-ledger-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--cain-rule);
+  border-right: 1px solid var(--cain-rule);
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-ledger-cell.is-full {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-ledger-cell:nth-child(4) {
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-ledger-cell.is-footnote {
+  border-bottom: 0;
+  padding: 3.5px 8px;
+  background: rgba(23, 25, 31, 0.045);
+}
+
+:root:not([data-terminal-mode]) .cain-ledger-cell dt {
+  margin: 0;
+  font: 700 7.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.13em;
+  color: var(--cain-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .cain-ledger-cell dd {
+  margin: 0;
+  font: 600 12px/1.28 var(--font-mono, monospace), var(--font-body, sans-serif);
+  color: var(--cain-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .cain-ledger-cell dd.is-muted {
+  color: var(--cain-ink-faint);
+  font-weight: 500;
+}
+
+:root:not([data-terminal-mode]) .cain-ledger-cell.is-footnote dd {
+  font: 600 8.5px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--cain-ink-soft);
+}
+
+/* Inverted-ink section bars (authentic CASTLE form look) */
+:root:not([data-terminal-mode]) .cain-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-form-section.is-grow {
+  flex: 1;
+  min-height: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-form-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 7px;
+  background: var(--cain-ink);
+  color: var(--cain-paper-rev);
+  font: 700 8.5px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+}
+
+:root:not([data-terminal-mode]) .cain-form-bar strong {
+  font: 700 8.5px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--cain-paper-rev);
+}
+
+:root:not([data-terminal-mode]) .cain-form-bar em {
+  font-style: normal;
+  font: 500 8px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: rgba(230, 226, 216, 0.78);
+}
+
+/* SEC.02 Category Rating Scale */
+:root:not([data-terminal-mode]) .cain-form-cat-box {
+  padding: 7px 8px;
+  border: 1.5px solid var(--cain-rule-heavy);
+  border-top: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-cell,
+:root:not([data-terminal-mode]) .cain-form-cat-btn {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-btn {
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-tri {
+  width: 30px;
+  height: 26px;
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-tri polygon {
+  fill: transparent;
+  stroke: var(--cain-ink);
+  transition: fill 0.14s ease, stroke 0.14s ease;
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-num {
+  position: absolute;
+  bottom: 4px;
+  font: 800 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: -0.02em;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-cell.is-active .cain-form-cat-tri polygon,
+:root:not([data-terminal-mode]) .cain-form-cat-btn.is-active .cain-form-cat-tri polygon,
+:root:not([data-terminal-mode]) .phys-dossier-overlay-stage .cain-form-cat-btn.is-active .cain-form-cat-tri polygon,
+:root:not([data-terminal-mode]) .phys-dossier-overlay-stage .cain-form-cat-btn[aria-pressed="true"] .cain-form-cat-tri polygon {
+  fill: var(--cain-red);
+  stroke: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-cell.is-active .cain-form-cat-num,
+:root:not([data-terminal-mode]) .cain-form-cat-btn.is-active .cain-form-cat-num,
+:root:not([data-terminal-mode]) .phys-dossier-overlay-stage .cain-form-cat-btn.is-active .cain-form-cat-num,
+:root:not([data-terminal-mode]) .phys-dossier-overlay-stage .cain-form-cat-btn[aria-pressed="true"] .cain-form-cat-num {
+  color: var(--cain-paper-rev);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-overlay-stage .cain-form-cat-btn {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .cain-form-cat-btn:hover:not(.is-active) .cain-form-cat-tri polygon {
+  fill: rgba(167, 30, 26, 0.16);
+  stroke: var(--cain-red);
+}
+
+/* SEC.03 Registered Blasphemy etched plate */
+:root:not([data-terminal-mode]) .cain-form-blsph-box {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  border: 1.5px solid var(--cain-rule-heavy);
+  border-top: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-etch {
+  position: relative;
+  padding: 6px;
+  border-right: 1.5px solid var(--cain-rule-heavy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(23, 25, 31, 0.04);
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-etch img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  display: block;
+  filter: grayscale(1) contrast(1.42) brightness(1.02);
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-roman {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font: 800 8px/1 var(--font-mono, monospace);
+  color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-copy {
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-title strong {
+  font-family: "CAIN Serif", var(--font-display, serif);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-title span {
+  font: 700 10px/1 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+  color: var(--cain-red);
+  text-transform: uppercase;
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-form-blsph-foot {
+  margin-top: 2px;
+  font: 600 7px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--cain-ink-faint);
+}
+
+/* Page-1 bottom CASTLE Authorization & Registry Endorsement Strip */
+:root:not([data-terminal-mode]) .cain-form-endorsement {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 0.95fr;
+  border: 1.5px solid var(--cain-rule-heavy);
+  background: rgba(23, 25, 31, 0.025);
+}
+
+:root:not([data-terminal-mode]) .cain-endorse-cell {
+  padding: 6px 8px;
+  border-right: 1px solid var(--cain-rule);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-endorse-cell:last-child {
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-endorse-k {
+  font: 700 7px/1 var(--font-mono, monospace);
+  letter-spacing: 0.11em;
+  color: var(--cain-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .cain-endorse-v {
+  font: 700 9.5px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-endorse-barcode {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 15px;
+  opacity: 0.78;
+}
+
+:root:not([data-terminal-mode]) .cain-endorse-barcode i {
+  display: block;
+  background: var(--cain-ink);
+  height: 100%;
+}
+
+:root:not([data-terminal-mode]) .cain-endorse-stamp {
+  align-self: flex-start;
+  padding: 2px 5px;
+  border: 1.25px solid var(--cain-red);
+  color: var(--cain-red);
+  font: 800 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  transform: rotate(-1.5deg);
+}
+
+/* SEC.04 Field Telemetry — Paper Ink Checkbox Tracks (Zero Web Steppers!) */
+:root:not([data-terminal-mode]) .cain-telemetry-ledger {
+  border: 1.5px solid var(--cain-rule-heavy);
+  border-top: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+:root:not([data-terminal-mode]) .cain-track-row {
+  display: grid;
+  grid-template-columns: minmax(108px, 1.05fr) minmax(0, 1.6fr) 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--cain-rule);
+}
+
+:root:not([data-terminal-mode]) .cain-track-row:last-child {
+  border-bottom: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-track-roll-head {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-track-code {
+  font: 700 7.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--cain-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .cain-track-name {
+  font: 700 12px/1.15 var(--font-body, sans-serif);
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-track-dice-hint {
+  font: 700 7.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--cain-red);
+  opacity: 0.55;
+  transition: opacity 0.14s ease;
+}
+
+:root:not([data-terminal-mode]) .cain-track-roll-head:hover .cain-track-name,
+:root:not([data-terminal-mode]) .cain-affliction-head:hover .cain-track-name {
+  color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-track-roll-head:hover .cain-track-dice-hint {
+  opacity: 1;
+}
+
+:root:not([data-terminal-mode]) .cain-track-boxes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--cain-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--cain-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box.is-sm {
+  width: 15px;
+  height: 15px;
+  border-width: 1.35px;
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box.is-sm svg {
+  width: 11px;
+  height: 11px;
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box.is-critical {
+  border-color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box.is-marked {
+  background: rgba(23, 25, 31, 0.14);
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box.is-critical.is-marked {
+  background: var(--cain-red-soft);
+  color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box:hover:not(:disabled) {
+  background: rgba(167, 30, 26, 0.12);
+  border-color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-ink-box:disabled {
+  cursor: default;
+}
+
+:root:not([data-terminal-mode]) .cain-track-tally-adj {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 3px;
+}
+
+:root:not([data-terminal-mode]) .cain-tally-step {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cain-ink-soft);
+  font: 700 13px/1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .cain-tally-step:hover:not(:disabled) {
+  color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-tally-step:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+:root:not([data-terminal-mode]) .cain-track-readout {
+  font: 700 11px/1 var(--font-mono, monospace);
+  color: var(--cain-ink);
+  text-align: right;
+}
+
+:root:not([data-terminal-mode]) .cain-afflictions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid var(--cain-rule);
+}
+
+:root:not([data-terminal-mode]) .cain-afflictions-grid:last-child {
+  border-bottom: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-affliction-cell {
+  padding: 6px 7px;
+  border-right: 1px solid var(--cain-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .cain-affliction-cell:last-child {
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-affliction-head {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  cursor: pointer;
+  text-align: left;
+}
+
+:root:not([data-terminal-mode]) .cain-affliction-boxes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .cain-affliction-val {
+  margin-left: auto;
+  font: 700 10px/1 var(--font-mono, monospace);
+  color: var(--cain-ink-soft);
+}
+
+/* SEC.05 Ruled typewriter paper (zero white boxes) */
+:root:not([data-terminal-mode]) .cain-ruled-paper {
+  padding: 6px 8px 8px;
+  min-height: 112px;
+  border: 1.5px solid var(--cain-rule-heavy);
+  border-top: 0;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 23px,
+    rgba(23, 25, 31, 0.14) 23px,
+    rgba(23, 25, 31, 0.14) 24px
+  );
+  background-position: 0 5px;
+}
+
+:root:not([data-terminal-mode]) .cain-ruled-paper.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .cain-ruled-paper.is-audit {
+  border: 0;
+  min-height: 54px;
+  padding: 4px 2px 2px;
+}
+
+:root:not([data-terminal-mode]) .cain-typewriter-md {
+  font-family: var(--font-mono, monospace), var(--font-body, sans-serif);
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .cain-form-empty-line {
+  margin: 0;
+  font: 500 11.5px/24px var(--font-mono, monospace), var(--font-body, sans-serif);
+  color: var(--cain-ink-faint);
+}
+
+/* SEC.06 GM Classified Audit Slip */
+:root:not([data-terminal-mode]) .cain-form-audit-slip {
+  position: relative;
+  padding: 7px 9px 8px;
+  border: 1.25px dashed var(--cain-red);
+  border-top: 0;
+  background: transparent;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+:root:not([data-terminal-mode]) .cain-form-audit-slip.is-grow {
+  flex: 1;
+  min-height: 108px;
+}
+
+:root:not([data-terminal-mode]) .cain-form-audit-slip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--cain-red) 0 6px,
+    transparent 6px 12px
+  );
+  opacity: 0.78;
+}
+
+:root:not([data-terminal-mode]) .cain-form-audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  margin-bottom: 3px;
+  font: 700 8.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-form-audit-head em {
+  font-style: normal;
+  font-size: 7.5px;
+  opacity: 0.76;
+}
+
+:root:not([data-terminal-mode]) .cain-form-audit-stamp {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  width: 78px;
+  height: auto;
+  opacity: 0.34;
+  transform: rotate(-13deg);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .cain-audit-save-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--cain-red);
+  font: 700 9px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .cain-form-colophon {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--cain-rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.15em;
+  color: var(--cain-ink-faint);
+}
+
+/* CAIN Paper Revision Mode (Transparent underline fields + ruled Notion editor + 4x4 etched directory) */
+:root:not([data-terminal-mode]) .cain-edit-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+:root:not([data-terminal-mode]) .cain-edit-fields-grid.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+:root:not([data-terminal-mode]) .cain-line-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-line-field > span:first-child {
+  font: 700 7.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: var(--cain-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .cain-line-input,
+:root:not([data-terminal-mode]) .cain-line-select {
+  width: 100%;
+  box-sizing: border-box;
+  appearance: none;
+  border: 0;
+  border-bottom: 1.4px solid var(--cain-rule-heavy);
+  border-radius: 0;
+  background: transparent;
+  padding: 3px 2px 4px;
+  color: var(--cain-ink);
+  font: 600 12.5px/1.25 var(--font-mono, monospace), var(--font-body, sans-serif);
+  outline: none;
+  transition: border-color 0.14s ease;
+}
+
+:root:not([data-terminal-mode]) .cain-line-input.is-title {
+  font-family: "CAIN Display", "CAIN Serif", var(--font-display, serif);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+:root:not([data-terminal-mode]) .cain-line-input.is-mono {
+  font-family: var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+}
+
+:root:not([data-terminal-mode]) .cain-line-input.is-mini {
+  font-size: 11px;
+  padding: 2px 2px;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--cain-rule);
+}
+
+:root:not([data-terminal-mode]) .cain-line-input.is-cap {
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .cain-line-input:focus,
+:root:not([data-terminal-mode]) .cain-line-select:focus {
+  border-bottom-color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-line-static {
+  padding: 4px 2px;
+  border-bottom: 1px dashed var(--cain-rule);
+  font: 600 12px/1.2 var(--font-mono, monospace);
+  color: var(--cain-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor.cain-ruled-editor {
+  background: transparent;
+  border: 1.5px solid var(--cain-rule-heavy);
+  border-top: 0;
+  padding: 4px 8px 6px;
+  min-height: 92px;
+  max-height: 220px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 21px,
+    rgba(23, 25, 31, 0.13) 21px,
+    rgba(23, 25, 31, 0.13) 22px
+  );
+  background-position: 0 3px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor.cain-ruled-editor.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor.cain-ruled-editor.is-compact {
+  border: 0;
+  flex: 1;
+  min-height: 76px;
+  max-height: 170px;
+  padding: 2px 2px 4px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor.cain-ruled-editor .notion-editor-content {
+  min-height: 76px;
+  font-family: var(--font-mono, monospace), var(--font-body, sans-serif);
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--cain-ink);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-notion-editor.cain-ruled-editor.is-compact .notion-editor-content {
+  min-height: 44px;
+  font-size: 11.5px;
+  line-height: 22px;
+}
+
+/* 4x4 Black-and-white printed Blasphemy Directory */
+:root:not([data-terminal-mode]) .cain-blsph-directory {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1.5px solid var(--cain-rule-heavy);
+  border-top: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell {
+  position: relative;
+  appearance: none;
+  border: 0;
+  border-right: 1px solid var(--cain-rule);
+  border-bottom: 1px solid var(--cain-rule);
+  background: transparent;
+  padding: 5px 5px 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--cain-ink);
+  transition: background-color 0.12s ease;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell:nth-child(4n) {
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell:nth-last-child(-n + 4) {
+  border-bottom: 0;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell:hover {
+  background: rgba(23, 25, 31, 0.06);
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell.is-active {
+  background: var(--cain-red-soft);
+  box-shadow: inset 0 0 0 1.5px var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell-roman {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font: 700 7px/1 var(--font-mono, monospace);
+  color: var(--cain-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell.is-active .cain-blsph-cell-roman {
+  color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell-etch {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: grayscale(1) contrast(1.45);
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell.is-active .cain-blsph-cell-etch {
+  filter: grayscale(0.2) contrast(1.2);
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell-names {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell-names strong {
+  font: 700 11px/1.1 var(--font-body, sans-serif);
+  color: var(--cain-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell.is-active .cain-blsph-cell-names strong {
+  color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-blsph-cell-names span {
+  font: 600 7px/1 var(--font-mono, monospace);
+  letter-spacing: 0.05em;
+  color: var(--cain-ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Edit attributes compact printed ledger */
+:root:not([data-terminal-mode]) .cain-edit-attr-list {
+  border: 1.5px solid var(--cain-rule-heavy);
+  border-top: 0;
+  padding: 4px 7px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+:root:not([data-terminal-mode]) .cain-edit-attr-row {
+  display: grid;
+  grid-template-columns: 62px 34px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .cain-edit-attr-name {
+  font: 700 11px/1.2 var(--font-body, sans-serif);
+  color: var(--cain-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .cain-edit-attr-val {
+  font: 700 10.5px/1 var(--font-mono, monospace);
+  color: var(--cain-ink-soft);
+  text-align: right;
+}
+
+:root:not([data-terminal-mode]) .cain-edit-attr-del {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--cain-ink-faint);
+  font: 700 13px/1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .cain-edit-attr-del:hover {
+  color: var(--cain-red);
+}
+
+:root:not([data-terminal-mode]) .cain-edit-attr-add {
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--cain-rule);
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .cain-edit-attr-add-btn {
+  appearance: none;
+  border: 1px solid var(--cain-ink);
+  background: transparent;
+  padding: 2px 6px;
+  color: var(--cain-ink);
+  font: 700 9.5px/1.1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .cain-edit-attr-add-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+:root:not([data-terminal-mode]) .cain-form-inline-error {
+  margin: 4px 0 0;
+  font: 600 10.5px/1.3 var(--font-mono, monospace);
+  color: var(--cain-red);
+}
+
+/* ============================================================================
+   GENERIC ARCHIVE REGISTRY // Physical Printed Paper Dossier (Read & Edit)
+   ============================================================================ */
+
+:root:not([data-terminal-mode]) .gen-form-sheet {
+  --gen-ink: #1e1a14;
+  --gen-ink-soft: rgba(30, 26, 20, 0.7);
+  --gen-ink-faint: rgba(30, 26, 20, 0.44);
+  --gen-rule: rgba(30, 26, 20, 0.28);
+  --gen-rule-heavy: #1e1a14;
+  --gen-paper-rev: #ede5d4;
+  --gen-accent: #22413a;
+  --gen-hazard: #96241b;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--gen-ink);
+  font-family: var(--font-body, sans-serif);
+}
+
+:root:not([data-terminal-mode]) .gen-form-sheet.is-hazard {
+  --gen-accent: #96241b;
+}
+
+:root:not([data-terminal-mode]) .gen-form-masthead {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .gen-form-top-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 5px;
+  border-top: 2.5px solid var(--gen-rule-heavy);
+  border-bottom: 1px solid var(--gen-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .gen-form-bureau {
+  font: 800 9px/1 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+  color: var(--gen-ink);
+}
+
+:root:not([data-terminal-mode]) .gen-form-docref {
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.11em;
+  color: var(--gen-ink-soft);
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .gen-form-subject-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid var(--gen-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .gen-form-subject-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--gen-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .gen-form-serial-box {
+  padding: 1.5px 5px;
+  border: 1.25px solid var(--gen-accent);
+  color: var(--gen-accent);
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+}
+
+:root:not([data-terminal-mode]) .gen-form-subject-name {
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-family: var(--font-display, serif);
+  font-size: clamp(21px, 2.1vw, 26px);
+  font-weight: 700;
+  line-height: 1.12;
+  color: var(--gen-ink);
+}
+
+:root:not([data-terminal-mode]) .gen-form-threat-badge {
+  padding: 1px 6px;
+  border: 1.25px solid var(--gen-hazard);
+  color: var(--gen-hazard);
+  font: 700 10px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+}
+
+:root:not([data-terminal-mode]) .gen-form-hero-grid {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 11px;
+  align-items: stretch;
+}
+
+:root:not([data-terminal-mode]) .gen-form-photo-well {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 5px 5px;
+  border: 1px dashed var(--gen-rule);
+}
+
+:root:not([data-terminal-mode]) .gen-form-photo-mount {
+  position: relative;
+  width: 96px;
+  transform: rotate(-1.2deg);
+}
+
+:root:not([data-terminal-mode]) .gen-form-photo-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  padding: 3px;
+  background: #e2d8c5;
+  border: 1.25px solid #262119;
+  box-shadow: 0 2px 5px rgba(14, 11, 7, 0.22);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root:not([data-terminal-mode]) .gen-form-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  filter: sepia(0.18) contrast(1.06) brightness(0.96);
+}
+
+:root:not([data-terminal-mode]) .gen-form-photo-empty {
+  font: 700 8.5px/1.35 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: var(--gen-ink-faint);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .gen-form-tape {
+  position: absolute;
+  width: 26px;
+  height: 8px;
+  background: rgba(214, 200, 166, 0.65);
+  border-top: 0.5px solid rgba(255, 252, 240, 0.45);
+  border-bottom: 0.5px solid rgba(86, 68, 42, 0.24);
+  z-index: 4;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .gen-form-tape.is-tl {
+  top: -3px;
+  left: -7px;
+  transform: rotate(-32deg);
+}
+
+:root:not([data-terminal-mode]) .gen-form-tape.is-br {
+  bottom: -2px;
+  right: -7px;
+  transform: rotate(-30deg);
+}
+
+:root:not([data-terminal-mode]) .gen-form-photo-note {
+  font: 600 6.5px/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.05em;
+  color: var(--gen-ink-faint);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .gen-form-ledger-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1.5px solid var(--gen-rule-heavy);
+  border-left: 1.5px solid var(--gen-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .gen-ledger-cell {
+  padding: 5px 7px;
+  border-right: 1px solid var(--gen-rule-heavy);
+  border-bottom: 1px solid var(--gen-rule);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .gen-ledger-cell.is-full {
+  grid-column: 1 / -1;
+}
+
+:root:not([data-terminal-mode]) .gen-ledger-cell.is-hazard-cell dd {
+  color: var(--gen-hazard);
+}
+
+:root:not([data-terminal-mode]) .gen-ledger-cell.is-footnote {
+  border-bottom: 1.5px solid var(--gen-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .gen-ledger-cell dt {
+  font: 700 7px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--gen-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .gen-ledger-cell dd {
+  margin: 0;
+  font: 600 11.5px/1.25 var(--font-body, sans-serif);
+  color: var(--gen-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .gen-ledger-cell dd.is-muted {
+  color: var(--gen-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .gen-form-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:root:not([data-terminal-mode]) .gen-form-section.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .gen-form-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3.5px 7px;
+  background: var(--gen-ink);
+  color: var(--gen-paper-rev);
+  font: 700 8.5px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+}
+
+:root:not([data-terminal-mode]) .gen-form-bar em {
+  font-style: normal;
+  opacity: 0.78;
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+}
+
+:root:not([data-terminal-mode]) .gen-ruled-paper,
+:root:not([data-terminal-mode]) .gen-ruled-editor-wrap {
+  border: 1.5px solid var(--gen-rule-heavy);
+  border-top: 0;
+  padding: 7px 9px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 21px,
+    rgba(30, 26, 20, 0.16) 21px,
+    rgba(30, 26, 20, 0.16) 22px
+  );
+  background-position: 0 6px;
+  min-height: 76px;
+  overflow-y: auto;
+}
+
+:root:not([data-terminal-mode]) .gen-ruled-paper.is-grow,
+:root:not([data-terminal-mode]) .gen-ruled-editor-wrap.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .gen-ruled-paper.is-audit,
+:root:not([data-terminal-mode]) .gen-ruled-editor-wrap.is-audit {
+  border: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 21px,
+    rgba(150, 36, 27, 0.16) 21px,
+    rgba(150, 36, 27, 0.16) 22px
+  );
+}
+
+:root:not([data-terminal-mode]) .gen-typewriter-md {
+  font: 500 12px/22px var(--font-body, sans-serif);
+  color: var(--gen-ink);
+}
+
+:root:not([data-terminal-mode]) .gen-typewriter-md p {
+  margin: 0 0 6px;
+}
+
+:root:not([data-terminal-mode]) .gen-form-empty {
+  margin: 0;
+  font: 500 11px/22px var(--font-body, sans-serif);
+  color: var(--gen-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .gen-form-addendum-line {
+  margin: 0 0 4px;
+  font: 500 11px/22px var(--font-body, sans-serif);
+  color: var(--gen-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .gen-form-endorsement {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr 1fr;
+  border: 1.5px solid var(--gen-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-cell {
+  padding: 5px 7px;
+  border-right: 1px solid var(--gen-rule);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-cell:last-child {
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-cell.is-sign {
+  align-items: flex-end;
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-k {
+  font: 700 6.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--gen-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-v {
+  font: 700 8.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--gen-ink);
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-barcode {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 1.5px;
+  height: 14px;
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-barcode i {
+  display: block;
+  background: var(--gen-ink);
+  opacity: 0.78;
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-stamp {
+  padding: 2px 5px;
+  border: 1.35px solid var(--gen-accent);
+  color: var(--gen-accent);
+  font: 800 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.09em;
+  transform: rotate(-1.5deg);
+}
+
+:root:not([data-terminal-mode]) .gen-endorse-stamp.is-hazard {
+  border-color: var(--gen-hazard);
+  color: var(--gen-hazard);
+}
+
+/* Generic Attributes Ledger: clickable plaques & ink-box tracks */
+:root:not([data-terminal-mode]) .gen-attr-ledger {
+  border: 1.5px solid var(--gen-rule-heavy);
+  border-top: 0;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque {
+  position: relative;
+  border: 1.25px solid var(--gen-rule-heavy);
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque:hover {
+  background: rgba(34, 65, 58, 0.06);
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque-roll {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 6px 6px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  color: var(--gen-ink);
+  width: 100%;
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque-name {
+  font: 700 10.5px/1.15 var(--font-body, sans-serif);
+  color: var(--gen-ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque-val {
+  font: 800 19px/1.05 var(--font-mono, monospace);
+  color: var(--gen-accent);
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque-formula {
+  font: 600 7.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+  color: var(--gen-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque-adj {
+  display: flex;
+  border-top: 1px dashed var(--gen-rule);
+  opacity: 0.62;
+  transition: opacity 140ms ease;
+}
+
+:root:not([data-terminal-mode]) .gen-stat-plaque:hover .gen-stat-plaque-adj,
+:root:not([data-terminal-mode]) .gen-stat-plaque:focus-within .gen-stat-plaque-adj {
+  opacity: 1;
+}
+
+:root:not([data-terminal-mode]) .gen-ink-step {
+  appearance: none;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 1.5px 0;
+  color: var(--gen-ink);
+  font: 700 11px/1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .gen-ink-step + .gen-ink-step {
+  border-left: 1px dashed var(--gen-rule);
+}
+
+:root:not([data-terminal-mode]) .gen-ink-step:hover {
+  background: rgba(30, 26, 20, 0.09);
+}
+
+:root:not([data-terminal-mode]) .gen-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .gen-track-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 32px;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px dashed var(--gen-rule);
+}
+
+:root:not([data-terminal-mode]) .gen-track-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+:root:not([data-terminal-mode]) .gen-track-roll-head {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--gen-ink);
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .gen-track-name {
+  font: 700 11.5px/1.2 var(--font-body, sans-serif);
+  color: var(--gen-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .gen-track-dice-hint {
+  font: 700 7.5px/1 var(--font-mono, monospace);
+  color: var(--gen-ink-faint);
+  letter-spacing: 0.06em;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+:root:not([data-terminal-mode]) .gen-track-roll-head:hover .gen-track-dice-hint {
+  opacity: 1;
+  color: var(--gen-accent);
+}
+
+:root:not([data-terminal-mode]) .gen-track-boxes {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+:root:not([data-terminal-mode]) .gen-ink-box {
+  appearance: none;
+  width: 19px;
+  height: 19px;
+  padding: 1px;
+  border: 1.4px solid var(--gen-ink);
+  background: transparent;
+  color: var(--gen-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .gen-ink-box:disabled {
+  cursor: default;
+}
+
+:root:not([data-terminal-mode]) .gen-ink-box:hover:not(:disabled) {
+  background: rgba(34, 65, 58, 0.1);
+}
+
+:root:not([data-terminal-mode]) .gen-ink-box svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+:root:not([data-terminal-mode]) .gen-track-readout {
+  font: 700 10px/1 var(--font-mono, monospace);
+  color: var(--gen-ink-soft);
+  text-align: right;
+}
+
+:root:not([data-terminal-mode]) .gen-form-audit-slip {
+  border: 1.5px dashed var(--gen-hazard);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+
+:root:not([data-terminal-mode]) .gen-form-audit-slip.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .gen-form-audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(150, 36, 27, 0.45);
+  font: 700 8.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--gen-hazard);
+}
+
+:root:not([data-terminal-mode]) .gen-form-audit-head em {
+  font-style: normal;
+  opacity: 0.78;
+  font-size: 7.5px;
+}
+
+:root:not([data-terminal-mode]) .gen-dirty-tag {
+  color: var(--gen-hazard);
+  font-weight: 800;
+}
+
+:root:not([data-terminal-mode]) .gen-audit-save-btn {
+  appearance: none;
+  border: 1px solid var(--gen-hazard);
+  background: transparent;
+  color: var(--gen-hazard);
+  padding: 2px 7px;
+  font: 700 9px/1.1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .gen-audit-save-btn.is-dirty {
+  background: var(--gen-hazard);
+  color: var(--gen-paper-rev);
+}
+
+:root:not([data-terminal-mode]) .gen-form-colophon {
+  margin-top: auto;
+  padding-top: 5px;
+  border-top: 1px solid var(--gen-rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 7.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: var(--gen-ink-faint);
+}
+
+/* Generic Edit Mode underline inputs & attribute editor */
+:root:not([data-terminal-mode]) .gen-edit-grid {
+  border: 1.5px solid var(--gen-rule-heavy);
+  border-top: 0;
+  padding: 8px 9px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 11px;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-field.is-full {
+  grid-column: 1 / -1;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-field > span {
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--gen-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .gen-line-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1.25px solid var(--gen-rule-heavy);
+  border-radius: 0;
+  background: transparent;
+  padding: 3px 2px;
+  font: 600 12px/1.3 var(--font-body, sans-serif);
+  color: var(--gen-ink);
+  outline: none;
+}
+
+:root:not([data-terminal-mode]) .gen-line-input:focus {
+  border-bottom-color: var(--gen-accent);
+  background: rgba(34, 65, 58, 0.06);
+}
+
+:root:not([data-terminal-mode]) .gen-line-input.is-mini {
+  font: 600 11px/1.2 var(--font-mono, monospace);
+  padding: 2px 2px;
+}
+
+:root:not([data-terminal-mode]) .gen-line-input.is-num {
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .gen-notion-editor {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-list {
+  border: 1.5px solid var(--gen-rule-heavy);
+  border-top: 0;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-row {
+  display: grid;
+  grid-template-columns: 64px 40px 40px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-name {
+  font: 700 11px/1.2 var(--font-body, sans-serif);
+  color: var(--gen-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-cap {
+  font: 600 9.5px/1 var(--font-mono, monospace);
+  color: var(--gen-ink-faint);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-del {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--gen-ink-faint);
+  font: 700 14px/1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-del:hover {
+  color: var(--gen-hazard);
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-add {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--gen-rule);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-add-btn {
+  appearance: none;
+  border: 1.2px solid var(--gen-ink);
+  background: transparent;
+  padding: 2px 6px;
+  color: var(--gen-ink);
+  font: 700 9.5px/1.1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .gen-edit-attr-add-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+:root:not([data-terminal-mode]) .gen-form-inline-error {
+  margin: 4px 0 0;
+  font: 600 10.5px/1.3 var(--font-mono, monospace);
+  color: var(--gen-hazard);
+}
+
+/* ============================================================================
+   D&D 2024 ADVENTURER'S CHARTER // Physical Printed Paper Dossier (Read & Edit)
+   ============================================================================ */
+
+:root:not([data-terminal-mode]) .dnd-form-sheet {
+  --dnd-ink: #231912;
+  --dnd-ink-soft: rgba(35, 25, 18, 0.72);
+  --dnd-ink-faint: rgba(35, 25, 18, 0.45);
+  --dnd-rule: rgba(44, 30, 18, 0.3);
+  --dnd-rule-heavy: #2a1d13;
+  --dnd-paper-rev: #eee1c6;
+  --dnd-accent: var(--dnd-form-accent, #7e251a);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: var(--dnd-ink);
+  font-family: var(--font-body, sans-serif);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-sheet.is-editing {
+  gap: 8px;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-masthead {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-top-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 4px;
+  border-top: 2.5px solid var(--dnd-rule-heavy);
+  border-bottom: 1px solid var(--dnd-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-guild {
+  font: 800 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--dnd-accent);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-serial {
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--dnd-ink-soft);
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-subject-block {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding-bottom: 5px;
+  border-bottom: 1.5px solid var(--dnd-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-subject-name {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  font-family: var(--font-display, serif);
+  font-size: clamp(20px, 2vw, 25px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--dnd-ink);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-latin-name {
+  font: 700 10px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--dnd-ink-soft);
+  text-transform: uppercase;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-subject-meta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 8.5px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--dnd-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-class-plate {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 1.25px solid var(--dnd-accent);
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-class-plate img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: sepia(0.35) contrast(1.15);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-hero-grid {
+  display: grid;
+  grid-template-columns: 106px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-photo-well {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px 4px;
+  border: 1px dashed var(--dnd-rule);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-photo-mount {
+  position: relative;
+  width: 90px;
+  transform: rotate(-1.1deg);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-photo-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  padding: 3px;
+  background: #e4d5b7;
+  border: 1.25px solid #2a1d13;
+  box-shadow: 0 2px 5px rgba(18, 12, 6, 0.22);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  filter: sepia(0.22) contrast(1.06);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-tape {
+  position: absolute;
+  width: 24px;
+  height: 8px;
+  background: rgba(212, 194, 156, 0.65);
+  border-top: 0.5px solid rgba(255, 248, 232, 0.45);
+  border-bottom: 0.5px solid rgba(86, 62, 34, 0.25);
+  z-index: 4;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-tape.is-tl {
+  top: -3px;
+  left: -6px;
+  transform: rotate(-30deg);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-tape.is-br {
+  bottom: -2px;
+  right: -6px;
+  transform: rotate(-30deg);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-photo-note {
+  font: 600 6.5px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.05em;
+  color: var(--dnd-ink-faint);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-ledger {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1.5px solid var(--dnd-rule-heavy);
+  border-left: 1.5px solid var(--dnd-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .dnd-ledger-cell {
+  padding: 4px 6px;
+  border-right: 1px solid var(--dnd-rule-heavy);
+  border-bottom: 1px solid var(--dnd-rule);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-ledger-cell.is-full {
+  grid-column: 1 / -1;
+}
+
+:root:not([data-terminal-mode]) .dnd-ledger-cell.is-footnote {
+  border-bottom: 1.5px solid var(--dnd-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .dnd-ledger-cell dt {
+  font: 700 6.8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.09em;
+  color: var(--dnd-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .dnd-ledger-cell dd {
+  margin: 0;
+  font: 600 11px/1.2 var(--font-body, sans-serif);
+  color: var(--dnd-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-section.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3.5px 7px;
+  background: var(--dnd-rule-heavy);
+  color: var(--dnd-paper-rev);
+  font: 700 8px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-bar em {
+  font-style: normal;
+  opacity: 0.78;
+  font-size: 7.5px;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-sheet.is-left-page:not(.is-editing) .dnd-form-section {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .dnd-abilities-grid {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  padding: 10px 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1;
+  align-content: stretch;
+}
+
+:root:not([data-terminal-mode]) .dnd-ability-plate {
+  appearance: none;
+  border: 1.25px solid var(--dnd-rule-heavy);
+  background: transparent;
+  padding: 9px 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  color: var(--dnd-ink);
+  transition: background-color 140ms ease;
+}
+
+:root:not([data-terminal-mode]) .dnd-ability-plate:hover {
+  background: rgba(126, 37, 26, 0.08);
+}
+
+:root:not([data-terminal-mode]) .dnd-ability-plate.is-save-prof {
+  border-color: var(--dnd-accent);
+}
+
+:root:not([data-terminal-mode]) .dnd-ability-code {
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--dnd-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .dnd-ability-mod {
+  font: 800 18px/1.05 var(--font-mono, monospace);
+  color: var(--dnd-accent);
+}
+
+:root:not([data-terminal-mode]) .dnd-ability-score {
+  font: 700 9.5px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink);
+}
+
+:root:not([data-terminal-mode]) .dnd-ability-save {
+  font: 600 7.5px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .dnd-ability-plate.is-save-prof .dnd-ability-save {
+  color: var(--dnd-accent);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-endorsement {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1.5px solid var(--dnd-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .dnd-endorse-cell {
+  padding: 5px 7px;
+  border-right: 1px solid var(--dnd-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root:not([data-terminal-mode]) .dnd-endorse-cell:last-child {
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-endorse-k {
+  font: 700 6.8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.09em;
+  color: var(--dnd-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .dnd-endorse-v {
+  font: 600 10px/1.2 var(--font-body, sans-serif);
+  color: var(--dnd-ink);
+}
+
+/* D&D Right Page: Combat Ribbon, Death Saves, Mastery, Chronicle */
+:root:not([data-terminal-mode]) .dnd-combat-ribbon {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell {
+  appearance: none;
+  border: 0;
+  border-right: 1px solid var(--dnd-rule);
+  background: transparent;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--dnd-ink);
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell:last-child {
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell.is-roll {
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell.is-roll:hover {
+  background: rgba(126, 37, 26, 0.08);
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell span {
+  font: 700 7px/1 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+  color: var(--dnd-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell strong {
+  font: 800 14.5px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink);
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell.is-ac strong,
+:root:not([data-terminal-mode]) .dnd-combat-cell.is-hp strong {
+  color: var(--dnd-accent);
+}
+
+:root:not([data-terminal-mode]) .dnd-combat-cell small {
+  font: 600 8.5px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .dnd-death-mastery-row {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  padding: 6px 8px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-death-saves {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 9px;
+  border-right: 1px dashed var(--dnd-rule);
+}
+
+:root:not([data-terminal-mode]) .dnd-sub-k {
+  font: 700 7px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  color: var(--dnd-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .dnd-death-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 700 8.5px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .dnd-save-pip {
+  width: 9px;
+  height: 9px;
+  border: 1.25px solid var(--dnd-rule-heavy);
+  border-radius: 50%;
+  display: inline-block;
+}
+
+:root:not([data-terminal-mode]) .dnd-save-pip.is-pass {
+  background: #2b5a3c;
+  border-color: #2b5a3c;
+}
+
+:root:not([data-terminal-mode]) .dnd-save-pip.is-fail {
+  background: var(--dnd-accent);
+  border-color: var(--dnd-accent);
+}
+
+:root:not([data-terminal-mode]) .dnd-mastery-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-mastery-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .dnd-mastery-seal {
+  padding: 1.5px 5px;
+  border: 1px solid var(--dnd-rule-heavy);
+  font: 700 9.5px/1.15 var(--font-body, sans-serif);
+  color: var(--dnd-ink);
+}
+
+:root:not([data-terminal-mode]) .dnd-mastery-seal em {
+  font-style: normal;
+  font: 600 8px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .dnd-mastery-empty {
+  font: 500 10px/1.2 var(--font-body, sans-serif);
+  color: var(--dnd-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .dnd-ruled-paper {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  padding: 7px 9px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 20px,
+    rgba(44, 30, 18, 0.16) 20px,
+    rgba(44, 30, 18, 0.16) 21px
+  );
+  background-position: 0 5px;
+  min-height: 70px;
+  overflow-y: auto;
+}
+
+:root:not([data-terminal-mode]) .dnd-ruled-paper.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .dnd-ruled-paper.is-audit {
+  border: 0;
+  min-height: 54px;
+  max-height: 118px;
+}
+
+:root:not([data-terminal-mode]) .dnd-typewriter-md {
+  font: 500 11.5px/21px var(--font-body, sans-serif);
+  color: var(--dnd-ink);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-empty {
+  margin: 0;
+  font: 500 10.5px/21px var(--font-body, sans-serif);
+  color: var(--dnd-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-audit-slip {
+  border: 1.5px dashed var(--dnd-accent);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-audit-slip.is-grow {
+  flex: 1;
+  min-height: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(126, 37, 26, 0.4);
+  font: 700 8px/1.1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--dnd-accent);
+}
+
+:root:not([data-terminal-mode]) .dnd-form-audit-head em {
+  font-style: normal;
+  opacity: 0.78;
+}
+
+:root:not([data-terminal-mode]) .dnd-audit-save-link {
+  appearance: none;
+  border: 1px solid var(--dnd-accent);
+  background: transparent;
+  color: var(--dnd-accent);
+  padding: 1.5px 6px;
+  font: 700 8.5px/1.1 var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .dnd-form-colophon {
+  margin-top: auto;
+  padding-top: 4px;
+  border-top: 1px solid var(--dnd-rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 7.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: var(--dnd-ink-faint);
+}
+
+/* D&D Edit Mode: etched class directory, underline inputs, ink toggles */
+:root:not([data-terminal-mode]) .dnd-edit-grid-2,
+:root:not([data-terminal-mode]) .dnd-edit-grid-3,
+:root:not([data-terminal-mode]) .dnd-edit-grid-4 {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  padding: 6px 8px;
+  display: grid;
+  gap: 6px 9px;
+}
+
+:root:not([data-terminal-mode]) .dnd-edit-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:root:not([data-terminal-mode]) .dnd-edit-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+:root:not([data-terminal-mode]) .dnd-edit-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+:root:not([data-terminal-mode]) .dnd-line-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .dnd-line-field > span {
+  font: 700 7.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+  color: var(--dnd-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .dnd-line-input,
+:root:not([data-terminal-mode]) .dnd-line-select {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1.25px solid var(--dnd-rule-heavy);
+  border-radius: 0;
+  background: transparent;
+  padding: 2.5px 2px;
+  font: 600 11.5px/1.25 var(--font-body, sans-serif);
+  color: var(--dnd-ink);
+  outline: none;
+}
+
+:root:not([data-terminal-mode]) .dnd-line-input.is-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+:root:not([data-terminal-mode]) .dnd-line-input.is-num {
+  font-family: var(--font-mono, monospace);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .dnd-line-input:focus,
+:root:not([data-terminal-mode]) .dnd-line-select:focus {
+  border-bottom-color: var(--dnd-accent);
+  background: rgba(126, 37, 26, 0.06);
+}
+
+:root:not([data-terminal-mode]) .dnd-class-directory {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  padding: 5px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .dnd-class-cell {
+  appearance: none;
+  border: 1px solid var(--dnd-rule);
+  background: transparent;
+  padding: 3px 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--dnd-ink);
+}
+
+:root:not([data-terminal-mode]) .dnd-class-cell.is-active {
+  border: 1.5px solid var(--dnd-accent);
+  background: rgba(126, 37, 26, 0.09);
+}
+
+:root:not([data-terminal-mode]) .dnd-class-etch {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: sepia(0.3) contrast(1.15);
+}
+
+:root:not([data-terminal-mode]) .dnd-class-names {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+:root:not([data-terminal-mode]) .dnd-class-names strong {
+  font: 700 10px/1.1 var(--font-body, sans-serif);
+  color: var(--dnd-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .dnd-class-names span {
+  font: 600 6.8px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:not([data-terminal-mode]) .dnd-edit-stats-6 {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  padding: 6px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .dnd-edit-stat-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+:root:not([data-terminal-mode]) .dnd-edit-stat-cell span {
+  font: 700 8px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .dnd-tactical-box {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .dnd-tactical-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+:root:not([data-terminal-mode]) .dnd-inline-mini-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 700 8.5px/1 var(--font-mono, monospace);
+  color: var(--dnd-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .dnd-inline-mini-field .dnd-line-input {
+  width: 32px;
+}
+
+:root:not([data-terminal-mode]) .dnd-mastery-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+:root:not([data-terminal-mode]) .dnd-ink-toggle {
+  appearance: none;
+  border: 1px solid var(--dnd-rule-heavy);
+  background: transparent;
+  padding: 2px 6px;
+  font: 700 9.5px/1.15 var(--font-body, sans-serif);
+  color: var(--dnd-ink);
+  cursor: pointer;
+}
+
+:root:not([data-terminal-mode]) .dnd-ink-toggle.is-active {
+  background: var(--dnd-accent);
+  border-color: var(--dnd-accent);
+  color: var(--dnd-paper-rev);
+}
+
+:root:not([data-terminal-mode]) .dnd-ruled-editor {
+  border: 1.5px solid var(--dnd-rule-heavy);
+  border-top: 0;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 20px,
+    rgba(44, 30, 18, 0.16) 20px,
+    rgba(44, 30, 18, 0.16) 21px
+  );
+  padding: 6px 8px;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .dnd-ruled-editor.is-grow {
+  flex: 1;
+  min-height: 78px;
+}
+
+:root:not([data-terminal-mode]) .dnd-ruled-editor.is-compact {
+  border: 0;
+  min-height: 62px;
+  padding: 4px 2px;
+}
+
+/* ============================================================================
+   CoC 7e MISKATONIC / BUREAU PRINTED COVER + 3D BOOK PAPER OVERRIDES
+   ============================================================================ */
+
+:root:not([data-terminal-mode]) .coc-form-sheet {
+  --coc-ink: #1f1b15;
+  --coc-ink-soft: rgba(31, 27, 21, 0.72);
+  --coc-ink-faint: rgba(31, 27, 21, 0.45);
+  --coc-rule: rgba(31, 27, 21, 0.28);
+  --coc-rule-heavy: #1f1b15;
+  --coc-paper-rev: #ece0c4;
+  --coc-accent: #7a231c;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--coc-ink);
+  font-family: var(--font-body, sans-serif);
+}
+
+:root:not([data-terminal-mode]) .coc-form-sheet[data-coc-era="modern"] {
+  --coc-ink: #171f28;
+  --coc-ink-soft: rgba(23, 31, 40, 0.72);
+  --coc-ink-faint: rgba(23, 31, 40, 0.45);
+  --coc-rule: rgba(23, 31, 40, 0.28);
+  --coc-rule-heavy: #171f28;
+  --coc-accent: #1d4468;
+}
+
+:root:not([data-terminal-mode]) .coc-form-masthead {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .coc-form-top-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 2.5px solid var(--coc-rule-heavy);
+  border-bottom: 1px solid var(--coc-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .coc-form-bureau {
+  font: 800 8.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--coc-ink);
+}
+
+:root:not([data-terminal-mode]) .coc-form-subject-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 5px;
+  border-bottom: 1.5px solid var(--coc-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .coc-form-subject-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.13em;
+  color: var(--coc-ink-soft);
+}
+
+:root:not([data-terminal-mode]) .coc-form-serial-box {
+  padding: 1.5px 5px;
+  border: 1.25px solid var(--coc-accent);
+  color: var(--coc-accent);
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.11em;
+}
+
+:root:not([data-terminal-mode]) .coc-form-subject-name {
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  font-family: var(--font-display, serif);
+  font-size: clamp(20px, 2vw, 25px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--coc-ink);
+}
+
+:root:not([data-terminal-mode]) .coc-form-latin-name {
+  font: 700 10px/1 var(--font-mono, monospace);
+  letter-spacing: 0.15em;
+  color: var(--coc-ink-soft);
+  text-transform: uppercase;
+}
+
+:root:not([data-terminal-mode]) .coc-form-hero-grid {
+  display: grid;
+  grid-template-columns: 106px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+:root:not([data-terminal-mode]) .coc-form-photo-well {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px 4px;
+  border: 1px dashed var(--coc-rule);
+}
+
+:root:not([data-terminal-mode]) .coc-form-photo-mount {
+  position: relative;
+  width: 90px;
+  transform: rotate(-1.3deg);
+}
+
+:root:not([data-terminal-mode]) .coc-form-photo-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  padding: 3px;
+  background: #dfd2b5;
+  border: 1.25px solid #231e17;
+  box-shadow: 0 2px 5px rgba(15, 11, 7, 0.24);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root:not([data-terminal-mode]) .coc-form-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  filter: sepia(0.5) grayscale(0.45) contrast(1.12);
+}
+
+:root:not([data-terminal-mode]) .coc-form-photo-empty {
+  font: 700 8px/1.35 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  color: var(--coc-ink-faint);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .coc-form-tape {
+  position: absolute;
+  width: 24px;
+  height: 8px;
+  background: rgba(212, 195, 158, 0.65);
+  border-top: 0.5px solid rgba(255, 250, 236, 0.45);
+  border-bottom: 0.5px solid rgba(86, 66, 38, 0.24);
+  z-index: 4;
+  pointer-events: none;
+}
+
+:root:not([data-terminal-mode]) .coc-form-tape.is-tl {
+  top: -3px;
+  left: -6px;
+  transform: rotate(-32deg);
+}
+
+:root:not([data-terminal-mode]) .coc-form-tape.is-br {
+  bottom: -2px;
+  right: -6px;
+  transform: rotate(-32deg);
+}
+
+:root:not([data-terminal-mode]) .coc-form-photo-note {
+  font: 600 6.5px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.04em;
+  color: var(--coc-ink-faint);
+  text-align: center;
+}
+
+:root:not([data-terminal-mode]) .coc-form-ledger-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1.5px solid var(--coc-rule-heavy);
+  border-left: 1.5px solid var(--coc-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .coc-ledger-cell {
+  padding: 4px 6px;
+  border-right: 1px solid var(--coc-rule-heavy);
+  border-bottom: 1px solid var(--coc-rule);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .coc-ledger-cell.is-full {
+  grid-column: 1 / -1;
+}
+
+:root:not([data-terminal-mode]) .coc-ledger-cell.is-footnote {
+  border-bottom: 1.5px solid var(--coc-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .coc-ledger-cell dt {
+  font: 700 6.8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.09em;
+  color: var(--coc-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .coc-ledger-cell dd {
+  margin: 0;
+  font: 600 11px/1.2 var(--font-body, sans-serif);
+  color: var(--coc-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .coc-ledger-cell dd.is-muted {
+  color: var(--coc-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .coc-form-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:root:not([data-terminal-mode]) .coc-form-section.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .coc-form-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3.5px 7px;
+  background: var(--coc-rule-heavy);
+  color: var(--coc-paper-rev);
+  font: 700 8px/1.15 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+}
+
+:root:not([data-terminal-mode]) .coc-form-bar em {
+  font-style: normal;
+  opacity: 0.78;
+  font-size: 7.5px;
+}
+
+:root:not([data-terminal-mode]) .coc-form-vitals-wrap {
+  border: 1.5px solid var(--coc-rule-heavy);
+  border-top: 0;
+  padding: 6px 7px;
+}
+
+:root:not([data-terminal-mode]) .coc-ruled-paper {
+  border: 1.5px solid var(--coc-rule-heavy);
+  border-top: 0;
+  padding: 6px 8px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 20px,
+    rgba(31, 27, 21, 0.16) 20px,
+    rgba(31, 27, 21, 0.16) 21px
+  );
+  background-position: 0 5px;
+  min-height: 60px;
+  overflow-y: auto;
+}
+
+:root:not([data-terminal-mode]) .coc-ruled-paper.is-grow {
+  flex: 1;
+}
+
+:root:not([data-terminal-mode]) .coc-typewriter-md {
+  font: 500 11.5px/21px var(--font-body, sans-serif);
+  color: var(--coc-ink);
+}
+
+:root:not([data-terminal-mode]) .coc-form-empty {
+  margin: 0;
+  font: 500 10.5px/21px var(--font-body, sans-serif);
+  color: var(--coc-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .coc-form-endorsement {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  border: 1.5px solid var(--coc-rule-heavy);
+}
+
+:root:not([data-terminal-mode]) .coc-endorse-cell {
+  padding: 4px 7px;
+  border-right: 1px solid var(--coc-rule);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+:root:not([data-terminal-mode]) .coc-endorse-cell:last-child {
+  border-right: 0;
+}
+
+:root:not([data-terminal-mode]) .coc-endorse-cell.is-sign {
+  align-items: flex-end;
+}
+
+:root:not([data-terminal-mode]) .coc-endorse-k {
+  font: 700 6.5px/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  color: var(--coc-ink-faint);
+}
+
+:root:not([data-terminal-mode]) .coc-endorse-v {
+  font: 700 8.5px/1.1 var(--font-mono, monospace);
+  color: var(--coc-ink);
+}
+
+:root:not([data-terminal-mode]) .coc-endorse-stamp {
+  padding: 1.5px 5px;
+  border: 1.3px solid var(--coc-accent);
+  color: var(--coc-accent);
+  font: 800 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  transform: rotate(-1.5deg);
+}
+
+/* Strip web-app white cards / rounded pills inside 3D Book for CoC 7e */
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-vital-box,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-char-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-wealth-cell,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-skill-row,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-weapon-row,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-bg-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-note-box {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  border-color: rgba(31, 27, 21, 0.36);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-vital-box--rollable:hover,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-char-card:hover,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-skill-row:hover {
+  background: rgba(122, 35, 28, 0.07);
+  border-color: rgba(122, 35, 28, 0.65);
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-derived-strip {
+  background: transparent;
+  border-radius: 0;
+  border-top: 1px dashed rgba(31, 27, 21, 0.34);
+  border-bottom: 0;
+  border-left: 0;
+  border-right: 0;
+  padding: 5px 0 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-stamp-pill {
+  background: transparent;
+  border-radius: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel input:not([type="checkbox"]),
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel select,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel textarea {
+  background: transparent;
+  border: 0;
+  border-bottom: 1.25px solid rgba(31, 27, 21, 0.55);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-edit-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-stat-edit-cell,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-skill-edit-row,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-weapon-edit-row,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-budget-chip,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-btn,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-chip-btn {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-chip-btn[aria-pressed="true"],
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-btn.is-primary {
+  background: #1f1b15;
+  color: #ece0c4;
+  border-color: #1f1b15;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .coc-form-vitals-wrap .phys-coc-vitals-grid {
+  gap: 5px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .coc-form-vitals-wrap .phys-coc-vital-box {
+  padding: 5px 6px;
+  gap: 2px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .coc-form-vitals-wrap .phys-coc-vital-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .coc-form-vitals-wrap .phys-coc-vital-head span {
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .coc-form-vitals-wrap .phys-coc-vital-head em {
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .coc-form-vitals-wrap .phys-coc-vital-num {
+  font-size: 16px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-stat-edit-card {
+  padding: 6px 7px;
+  gap: 4px;
+  background: transparent;
+  border-radius: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-stat-edit-body {
+  grid-template-columns: minmax(36px, 1fr) 44px;
+  gap: 4px;
+  align-items: center;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-stat-edit-body input {
+  padding: 2px 0;
+  font-size: 16px;
+  min-width: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-coc-stat-edit-thresholds {
+  gap: 1px;
+  font-size: 8.5px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .phys-dossier-notion-editor,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-coc-edit-panel .notion-editor {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid rgba(31, 27, 21, 0.28);
+  border-bottom: 1px solid rgba(31, 27, 21, 0.28);
+  border-radius: 0;
+  box-shadow: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 21px,
+    rgba(31, 27, 21, 0.14) 21px,
+    rgba(31, 27, 21, 0.14) 22px
+  );
+  padding: 4px 2px;
+}
+
+/* ============================================================================
+   CITY OF MIST NOIR DOSSIER // 3D Book Ink-Into-Paper De-Widget Overrides
+   ============================================================================ */
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-identity-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-meta-cell,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-brief-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-quote-slip,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-roller-panel,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-move-btn,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-theme-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-status-chip,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-resource-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-pin-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-evo-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-tag-btn {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-tag-btn.is-active,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-move-btn.is-active {
+  background: rgba(29, 75, 140, 0.14);
+  border-color: #1d4b8c;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-photo-frame {
+  background: #dde1e7;
+  border-radius: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-archive-heading {
+  font-size: 24px;
+  line-height: 1;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-sheet-header {
+  gap: 4px;
+  padding-bottom: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-hero-grid {
+  grid-template-columns: minmax(0, 1fr) 136px;
+  gap: 11px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-hero-fields {
+  gap: 6px;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-photo-box {
+  aspect-ratio: 3 / 3.6;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-about-body {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-core-roll-btn,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-power-box,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-toggle-chip,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-target-sheet--book .phys-com-clear-btn {
+  border-radius: 0;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-editor--book input:not([type="checkbox"]),
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-editor--book select,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-editor--book textarea {
+  background: transparent;
+  border: 0;
+  border-bottom: 1.25px solid rgba(22, 35, 59, 0.55);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-editor--book .phys-com-edit-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-editor--book .phys-com-edit-theme-card,
+:root:not([data-terminal-mode]) .phys-dossier-book[data-book-3d="true"] .phys-com-editor--book button {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (max-width: 960px) {
+  :root:not([data-terminal-mode]) .phys-dossier-book-spread {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  :root:not([data-terminal-mode]) .phys-dossier-book-spine {
+    display: none;
+  }
+  :root:not([data-terminal-mode]) .phys-dossier-book-page.is-left,
+  :root:not([data-terminal-mode]) .phys-dossier-book-page.is-right {
+    padding: 8px 4px;
+    box-shadow: none;
+  }
+  :root:not([data-terminal-mode]) .phys-dossier-book-page-inner {
+    overflow-y: auto;
   }
 }

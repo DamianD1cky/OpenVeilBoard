@@ -54,6 +54,7 @@ import {
 import {
   projectIssuedCardSheet,
   resolveDossierSystem,
+  resolveIssuedCards,
   revokeCardFromCoreData,
   type IssuedIdCardRecord,
 } from "../domain/dossier";
@@ -122,6 +123,7 @@ export function PhysicalSheetDetailPanel({
   menuParted = false,
   initialEditMode = false,
   issuedCard = null,
+  onSelectIssuedCard,
   onOpenDossier,
   onEditModeChange,
   exitEditRef,
@@ -138,6 +140,7 @@ export function PhysicalSheetDetailPanel({
   menuParted?: boolean;
   initialEditMode?: boolean;
   issuedCard?: IssuedIdCardRecord | null;
+  onSelectIssuedCard?: (cardId: string) => void;
   onOpenDossier?: (sheetId: string) => void;
   onEditModeChange?: (editing: boolean) => void;
   exitEditRef?: MutableRefObject<(() => boolean) | null>;
@@ -168,6 +171,7 @@ export function PhysicalSheetDetailPanel({
     () => (issuedCard ? projectIssuedCardSheet(sheet, issuedCard) : sheet),
     [sheet, issuedCard],
   );
+  const allIssuedCards = useMemo(() => resolveIssuedCards(sheet), [sheet]);
   const dossierSystem = useMemo(() => resolveDossierSystem(sheet), [sheet]);
 
   const canEditActive = canEditSheet(
@@ -602,6 +606,28 @@ export function PhysicalSheetDetailPanel({
             <span className="phys-card-inspect-side">
               {cardShowingBack ? "背面 · REVERSE" : "正面 · FRONT"}
             </span>
+            {allIssuedCards.length > 1 && onSelectIssuedCard && (
+              <div
+                className="phys-card-inspect-switcher"
+                role="group"
+                aria-label="切换同档案证件"
+              >
+                {allIssuedCards.map((card) => {
+                  const active = issuedCard?.cardId === card.cardId;
+                  return (
+                    <button
+                      key={card.cardId}
+                      type="button"
+                      className={`phys-card-inspect-btn${active ? " phys-card-inspect-btn--active" : ""}`}
+                      aria-pressed={active}
+                      onClick={() => onSelectIssuedCard(card.cardId)}
+                    >
+                      {getPcCardStyleLabel(card.style)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {onOpenDossier && (
               <button
                 type="button"

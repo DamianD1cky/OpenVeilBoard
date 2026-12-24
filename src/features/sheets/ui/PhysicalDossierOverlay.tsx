@@ -8,23 +8,20 @@ import {
   useState,
   useSyncExternalStore,
   type ChangeEvent,
-  type ComponentType,
   type CSSProperties,
-  type DragEvent,
   type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { gsap } from "../../../shared/motion.js";
 import { playSound } from "../../audio/audioEngine.js";
 import { normalizePortraitImage } from "../data/portraitImage";
+import { NotionNoteEditor } from "../../../ui/NotionNoteEditor";
+import { RichMarkdownView } from "../../../ui/RichMarkdownView";
 
 const tweenEngine = gsap as any;
 import {
-  CAIN_BLASPHEMIES,
   CAIN_CATEGORIES,
-  CAIN_LATIN_NAME_MAX_LENGTH,
   extractSavedCainIdCard,
-  getCainBlasphemy,
   getCainCategoryTitle,
   mergeCainIdCardIntoCoreData,
   type CainCategory,
@@ -37,27 +34,16 @@ import {
   mergeCocIdCardIntoCoreData,
   type CocIdCardDraft,
 } from "../domain/cocIdCard";
-import { normalizeCocDossier } from "../domain/cocDossier";
 import {
   extractSavedCityOfMistDossier,
   mergeCityOfMistDossierIntoCoreData,
   type CityOfMistDossierData,
 } from "../domain/cityOfMistDossier";
 import {
-  DND_ABILITIES,
-  DND_ALIGNMENTS,
-  DND_BACKGROUNDS,
-  DND_CLASSES,
-  DND_SPECIES,
-  DND_TEXT_MAX_LENGTH,
-  DND_WEAPON_MASTERIES,
   computeDndDerived,
   extractSavedDndIdCard,
-  formatSignedMod,
   mergeDndIdCardIntoCoreData,
-  type DndBackgroundId,
   type DndIdCardDraft,
-  type DndSpeciesId,
 } from "../domain/dndIdCard";
 import {
   getPcCardStyleLabel,
@@ -70,14 +56,11 @@ import {
 import {
   buildCoreDataForDossier,
   DOSSIER_SYSTEM_LIST,
-  flattenIssuedCards,
   getAllowedCardStylesForDossier,
   getDossierSystemMeta,
   issueCardIntoCoreData,
-  projectIssuedCardSheet,
   resolveDossierSystem,
   resolveIssuedCards,
-  revokeCardFromCoreData,
 } from "../domain/dossier";
 import {
   getIdCardIdentity,
@@ -90,9 +73,7 @@ import {
   hasCoreDraftChanges,
 } from "../domain/physicalPreview";
 import {
-  getSheetPlugin,
   getSheetPluginCore,
-  type SheetPluginViewProps,
   type SheetRollPayload,
 } from "../domain/pluginRegistry";
 import type { SheetStore } from "../domain/sheetStore";
@@ -114,7 +95,6 @@ import {
 import type { SheetMemberOption } from "./SheetDetailPanel";
 import {
   preloadAllCainBlasphemyArt,
-  preloadCainBlasphemyArt,
 } from "./cainAssetPreload";
 import {
   CAIN_DOSSIER_RED_NOTCHED_SEAL_URL,
@@ -122,29 +102,45 @@ import {
 } from "./cainDossierAssets";
 import { CAIN_OBSIDIAN_ASSETS } from "./cainObsidianAssets";
 import { getDossierMaterialStyle } from "./dossierMaterialAssets";
-import { PhysicalPvcIdCard } from "./PhysicalPvcIdCard";
 import { PhysicalSheetProvider } from "./physicalSheetContext";
 import { TabletopCardLightLayer } from "./TabletopCardLightLayer";
 import {
   TabletopLightingProvider,
   useTabletopLighting,
 } from "./tabletopLightingContext";
-import { COC_7E_ASSETS, DND_2024_ASSETS } from "./trpgCardAssets";
+import { COC_7E_ASSETS } from "./trpgCardAssets";
 import {
   CocArchiveMark,
-  CocDossierBriefMetrics,
-  CocDossierEditSections,
-  CocDossierReadSheet,
   CocElderCrest,
+  buildCocCoverBookItem,
+  buildCocEditBookItems,
+  buildCocReadBookItems,
 } from "./CocDossierSections";
 import {
   CityOfMistArchiveMark,
-  CityOfMistDossierEditSections,
-  CityOfMistDossierReadSheet,
   CityOfMistFolderCoverBand,
   CityOfMistFolderCoverDecor,
   CityOfMistSquareMark,
+  buildCityOfMistEditBookItems,
+  useCityOfMistReadBookItems,
 } from "./CityOfMistDossierSections";
+import {
+  DossierBookSpread,
+  type DossierBookItem,
+} from "./DossierBookSpread";
+import {
+  buildCainEditBookItems,
+  buildCainReadBookItems,
+} from "./CainDossierSections";
+import {
+  buildDndEditBookItems,
+  buildDndReadBookItems,
+} from "./DndDossierSections";
+import {
+  buildGenericEditBookItems,
+  buildGenericReadBookItems,
+} from "./GenericDossierSections";
+import { PaperclippedIdCards } from "./PaperclippedIdCards";
 import "./physicalSheets.css";
 
 function isOwnPc(sheet: SheetEnvelope, userId: string, demo: boolean): boolean {
@@ -181,12 +177,6 @@ function readGmNotes(sheet: SheetEnvelope): string {
   return typeof secretCore.gmNotes === "string" ? secretCore.gmNotes : "";
 }
 
-function parseIntOrFallback(raw: string, fallback: number): number {
-  if (raw.trim() === "") return fallback;
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return false;
@@ -196,7 +186,6 @@ function prefersReducedMotion(): boolean {
 
 export interface DossierReturnContext {
   sheetId: string;
-  browseMode: "library" | "scanner";
   libraryView: "piles" | "spread";
   systemFilter: DossierSystemId | "";
   kindFilter: SheetKind | "";
@@ -213,7 +202,7 @@ function PhysicalDossierContent({
   demo,
   readOnly,
   onRoll,
-  onBackToLibrary,
+  onBackToLibrary: _onBackToLibrary,
   onInspectCard,
   onDeleted,
   initialEditing = false,
@@ -241,13 +230,16 @@ function PhysicalDossierContent({
     store.getSnapshot,
   );
   const portraitInputRef = useRef<HTMLInputElement>(null);
+  const [bookJumpRequest, setBookJumpRequest] = useState<{
+    spreadIndex: number;
+    seq: number;
+  } | null>(null);
   const [editing, setEditing] = useState(initialEditing);
   const [savingCore, setSavingCore] = useState(false);
   const [justSavedCore, setJustSavedCore] = useState(false);
   const [savingGmNotes, setSavingGmNotes] = useState(false);
   const [uploadingPortrait, setUploadingPortrait] = useState(false);
   const [issuingStyle, setIssuingStyle] = useState<PcCardStyleKey | null>(null);
-  const [revokingCardId, setRevokingCardId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
 
@@ -290,7 +282,6 @@ function PhysicalDossierContent({
   ]);
 
   const pluginCore = getSheetPluginCore(snapshot.ruleSystem);
-  const plugin = getSheetPlugin(snapshot.ruleSystem);
   const activeIsSecretMode = sheet.visibility === "gm_only";
 
   const normalized = useMemo(() => {
@@ -381,15 +372,7 @@ function PhysicalDossierContent({
 
   const identity = getIdCardIdentity(previewSheet);
   const savedCore = extractSavedCoreFields(sheet);
-  const selectedDraftBlasphemy = useMemo(
-    () => getCainBlasphemy(draftCain.blasphemy),
-    [draftCain.blasphemy],
-  );
   const cocDerived = useMemo(() => computeCocDerived(draftCoc), [draftCoc]);
-  const cocDossier = useMemo(
-    () => normalizeCocDossier(draftCoc.dossier),
-    [draftCoc.dossier],
-  );
   const dndDerived = useMemo(() => computeDndDerived(draftDnd), [draftDnd]);
 
   const dossierSystem = useMemo(() => resolveDossierSystem(sheet), [sheet]);
@@ -407,18 +390,11 @@ function PhysicalDossierContent({
     [allowedCardStyles, issuedCards],
   );
 
-  const hasCardStyleDetails =
-    sheet.kind === "pc" && dossierSystem !== "generic";
   const isCocPcEditing =
     isEditing &&
     dossierSystem === "coc" &&
     sheet.kind === "pc" &&
     canEditActive;
-  const hasGenericAttributes =
-    Object.keys(normalized.modules.generic_attributes.items).length > 0;
-  const showGenericModuleSection =
-    !isCocPcEditing &&
-    !(dossierSystem === "coc" && sheet.kind === "pc" && !hasGenericAttributes);
 
   const ownerName = useMemo(() => {
     if (!sheet.ownerUserId) return "";
@@ -514,7 +490,6 @@ function PhysicalDossierContent({
       }
       setJustSavedCore(true);
       setEditing(false);
-      setLocalNotice("档案已保存并同步至已签发证件。");
     } catch {
       setLocalNotice("保存失败，请重试。");
     } finally {
@@ -546,12 +521,13 @@ function PhysicalDossierContent({
 
   useEffect(() => {
     if (!exitEditRef) return;
-    exitEditRef.current = isEditing
-      ? () => {
-          cancelEditRef.current();
-          return true;
-        }
-      : null;
+    exitEditRef.current = () => {
+      if (isEditing) {
+        cancelEditRef.current();
+        return true;
+      }
+      return false;
+    };
     return () => {
       exitEditRef.current = null;
     };
@@ -577,7 +553,6 @@ function PhysicalDossierContent({
         },
         uploaded.path,
       );
-      setLocalNotice("档案立绘已更新并同步至所有已签发证件。");
     } catch (cause) {
       setLocalNotice(
         cause instanceof Error && cause.message
@@ -597,7 +572,7 @@ function PhysicalDossierContent({
       const mergedSheet: SheetEnvelope = coreDirty
         ? buildPhysicalPreviewSheet(sheet, draftCore)
         : sheet;
-      const { coreData, alreadyIssued } = issueCardIntoCoreData(
+      const { coreData } = issueCardIntoCoreData(
         mergedSheet,
         style,
       );
@@ -610,11 +585,6 @@ function PhysicalDossierContent({
         coreData,
         expectedVersion: sheet.version,
       });
-      setLocalNotice(
-        alreadyIssued
-          ? `${getPcCardStyleLabel(style)}已签发。`
-          : `已签发「${getPcCardStyleLabel(style)}」，并收录至归档盒。`,
-      );
     } catch (cause) {
       setLocalNotice(
         cause instanceof Error && cause.message
@@ -626,41 +596,12 @@ function PhysicalDossierContent({
     }
   }
 
-  async function handleRevokeCard(cardId: string, style: PcCardStyleKey) {
-    if (!canEditActive || revokingCardId) return;
-    setRevokingCardId(cardId);
-    setLocalNotice("");
-    try {
-      const mergedSheet: SheetEnvelope = coreDirty
-        ? buildPhysicalPreviewSheet(sheet, draftCore)
-        : sheet;
-      const coreData = revokeCardFromCoreData(mergedSheet, cardId);
-      const portraitPath = activeIsSecretMode
-        ? (sheet.secretOverlay?.secretPortraitPath ?? null)
-        : sheet.portraitPath;
-      await store.saveCore(sheet.id, {
-        name: draftName.trim() || sheet.name,
-        portraitPath,
-        coreData,
-        expectedVersion: sheet.version,
-      });
-      setLocalNotice(`已吊销「${getPcCardStyleLabel(style)}」（档案本体已保留）。`);
-    } catch {
-      setLocalNotice("吊销证件失败，请重试。");
-    } finally {
-      setRevokingCardId(null);
-    }
-  }
-
   async function handleToggleVisibility() {
     if (effectiveRole !== "gm" || readOnly || sheet.kind === "crew") return;
     const nextVis: SheetVisibility =
       sheet.visibility === "gm_only" ? "revealed" : "gm_only";
     try {
       await store.revealSheet(sheet.id, nextVis);
-      setLocalNotice(
-        nextVis === "revealed" ? "档案已对全队公开。" : "档案已转为仅 GM 可见。",
-      );
     } catch {
       setLocalNotice("切换可见性失败，请重试。");
     }
@@ -696,7 +637,6 @@ function PhysicalDossierContent({
         },
         secretModules: prevSecModules,
       });
-      setLocalNotice("GM 机密备注已保存。");
     } catch {
       setLocalNotice("保存机密备注失败，请重试。");
     } finally {
@@ -728,6 +668,560 @@ function PhysicalDossierContent({
       setLocalNotice("保存机密模块失败，请重试。");
     }
   }
+
+  const isCityOfMistPcRead =
+    !isEditing && dossierSystem === "city_of_mist" && sheet.kind === "pc";
+
+  const handleJumpToRollerSpread = useCallback(() => {
+    setBookJumpRequest((prev) => ({
+      spreadIndex: 0,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, []);
+
+  const cityOfMistReadItems = useCityOfMistReadBookItems({
+    enabled: isCityOfMistPcRead,
+    characterName: draftName.trim() || previewSheet.name,
+    subtitle: savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label,
+    serial: identity.serial,
+    portraitUrl: identity.portraitUrl,
+    intro: savedCore.intro || "",
+    ownerName,
+    isGmOnly: sheet.visibility === "gm_only",
+    dossier: draftCityOfMist,
+    canEdit: canEditActive,
+    onRequestEdit: () => setEditing(true),
+    onRoll,
+    onJumpToRollerSpread: handleJumpToRollerSpread,
+  });
+
+  const gmSecretBookItem: DossierBookItem | null =
+    effectiveRole === "gm" && !readOnly && sheet.kind !== "crew"
+      ? {
+          id: "dossier-gm-secret",
+          chapter: "GM 机密附页",
+          node: (
+            <div className="phys-desk-controls">
+              <section
+                className="sheet-gm-secret-section phys-gm-sealed-slip"
+                aria-label="GM 机密备注附页"
+              >
+                {dossierSystem === "cain" && (
+                  <img
+                    className="phys-cain-gm-audit-stamp"
+                    src={CAIN_DOSSIER_TEMERITY_STAMP_URL}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                  />
+                )}
+                <div className="sheet-section-head phys-sealed-head">
+                  <span className="phys-sealed-title">
+                    GM 机密备注
+                    {isEditing && gmNotesDirty && (
+                      <span className="sheet-secret-pill phys-sealed-pill">
+                        未保存
+                      </span>
+                    )}
+                  </span>
+                  {isEditing ? (
+                    <button
+                      type="button"
+                      className={`sheet-secondary-btn phys-sealed-save-btn ${gmNotesDirty ? "is-dirty" : ""}`}
+                      disabled={savingGmNotes}
+                      onClick={() => void handleSaveGmNotes()}
+                    >
+                      {savingGmNotes ? "保存中…" : "保存"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="phys-dossier-inline-edit-link"
+                      onClick={() => setEditing(true)}
+                    >
+                      编辑
+                    </button>
+                  )}
+                </div>
+                {isEditing ? (
+                  <NotionNoteEditor
+                    className="phys-dossier-notion-editor"
+                    ariaLabel="GM 机密备注"
+                    role={effectiveRole}
+                    value={draftGmNotes}
+                    maxLength={800}
+                    fixedFloatingMenus
+                    placeholder="暗线弱点、幕后动机或未公开提示… 输入 / 呼出标题、待办、列表与引用"
+                    onChange={(nextMarkdown) => setDraftGmNotes(nextMarkdown)}
+                    onSave={() => void handleSaveGmNotes()}
+                  />
+                ) : (
+                  readGmNotes(sheet).trim() ? (
+                    <RichMarkdownView
+                      text={readGmNotes(sheet)}
+                      className="phys-gm-sealed-readonly"
+                    />
+                  ) : (
+                    <p className="phys-gm-sealed-readonly">
+                      暂无 GM 机密备注（仅主持人可见，点击编辑可补充暗线提示）。
+                    </p>
+                  )
+                )}
+              </section>
+            </div>
+          ),
+        }
+      : null;
+
+  const editIdentityBookItem: DossierBookItem = {
+    id: "dossier-edit-identity",
+    chapter: "编辑 · 基本档案",
+    node: (
+      <section
+        className="phys-dossier-block phys-dossier-identity-strip"
+        aria-label="档案基本身份"
+      >
+        <div className="phys-dossier-page1-clip-clearance">
+          <div className="sheet-section-head phys-section-head">
+            <span>基本身份与立绘</span>
+            <em className="phys-dossier-sync-badge">自动同步至证件卡面</em>
+          </div>
+          <div className="phys-card-edit-grid-2">
+            <label className="sheet-field phys-ruled-field">
+              <span>
+                {sheet.kind === "pc" || sheet.kind === "npc" ? "姓名" : "名称"}
+              </span>
+              <input
+                type="text"
+                aria-label="档案名称"
+                value={draftName}
+                maxLength={60}
+                placeholder="输入角色姓名或代号…"
+                onChange={(event) => {
+                  setDraftName(event.target.value);
+                  setJustSavedCore(false);
+                }}
+              />
+            </label>
+            <label className="sheet-field phys-ruled-field">
+              <span>身份 / 头衔</span>
+              <input
+                type="text"
+                aria-label="身份头衔"
+                value={draftSubtitle}
+                maxLength={32}
+                placeholder={
+                  sheet.kind === "danger"
+                    ? "例如：高危异常体"
+                    : dossierSystem === "cain"
+                      ? "例如：驱魔人 · 城堡部认证"
+                      : dossierSystem === "coc"
+                        ? "例如：阿卡姆调查员"
+                        : dossierSystem === "dnd"
+                          ? "例如：边境冒险者"
+                          : dossierSystem === "city_of_mist"
+                            ? "例如：夜班证物摄影师 · 临界者"
+                            : "例如：私家侦探"
+                }
+                onChange={(event) => {
+                  setDraftSubtitle(event.target.value);
+                  setJustSavedCore(false);
+                }}
+              />
+            </label>
+          </div>
+        </div>
+        {sheet.kind === "danger" && (
+          <label className="sheet-field phys-ruled-field phys-ruled-field--danger">
+            <span>风险标记</span>
+            <input
+              type="text"
+              value={draftThreatTag}
+              maxLength={24}
+              placeholder="例如：高危 / 仪式体"
+              onChange={(event) => {
+                setDraftThreatTag(event.target.value);
+                setJustSavedCore(false);
+              }}
+            />
+          </label>
+        )}
+        {effectiveRole === "gm" && !readOnly && sheet.kind === "pc" && (
+          <label className="sheet-field phys-ruled-field">
+            <span>归属玩家</span>
+            <select
+              aria-label="归属玩家"
+              value={sheet.ownerUserId ?? ""}
+              onChange={(event) => {
+                void store.assignOwner(sheet.id, event.target.value || null);
+              }}
+            >
+              <option value="">未分配</option>
+              {members.map((member) => (
+                <option key={member.userId} value={member.userId}>
+                  {member.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </section>
+    ),
+  };
+
+  const editIntroBookItem: DossierBookItem = {
+    id: "dossier-edit-intro",
+    chapter: "编辑 · 基本档案",
+    node: (
+      <section
+        className="phys-intro-wrap phys-dossier-intro-block"
+        aria-label="人物简介与背景"
+      >
+        <div className="sheet-section-head phys-section-head">
+          <span>人物简介与背景</span>
+        </div>
+        <NotionNoteEditor
+          className="phys-dossier-notion-editor phys-intro-editor"
+          ariaLabel="人物简介编辑"
+          role={effectiveRole}
+          value={draftIntro}
+          maxLength={800}
+          fixedFloatingMenus
+          placeholder="记录人物背景、外貌特征与经历… 输入 / 呼出指令，选中文字排版（Cmd/Ctrl+Enter 保存）"
+          onChange={(nextMarkdown) => {
+            setDraftIntro(nextMarkdown);
+            setJustSavedCore(false);
+          }}
+          onSave={() => void handleSaveCore()}
+        />
+      </section>
+    ),
+  };
+
+  const bookItems: DossierBookItem[] = [];
+
+  if (!isEditing) {
+    if (isCityOfMistPcRead) {
+      bookItems.push(...cityOfMistReadItems);
+      if (gmSecretBookItem) {
+        bookItems.push({ ...gmSecretBookItem, pageBreakBefore: true });
+      }
+    } else if (dossierSystem === "cain" && sheet.kind === "pc") {
+      bookItems.push(
+        ...buildCainReadBookItems({
+          sheet,
+          normalized,
+          characterName: draftName.trim() || previewSheet.name,
+          subtitle: savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label,
+          serial: identity.serial,
+          portraitUrl: identity.portraitUrl,
+          intro: savedCore.intro || "",
+          ownerName,
+          cain: draftCain,
+          canEdit: canEditActive,
+          effectiveRole,
+          readOnly,
+          isSecretMode: activeIsSecretMode,
+          gmNotes: readGmNotes(sheet),
+          onRequestEdit: () => setEditing(true),
+          onPatchModule: handlePatchModule,
+          onSaveSecretModules: handleSaveSecretModules,
+          onRoll,
+        }),
+      );
+    } else if (dossierSystem === "dnd" && sheet.kind === "pc") {
+      bookItems.push(
+        ...buildDndReadBookItems({
+          sheet,
+          characterName: draftName.trim() || previewSheet.name,
+          subtitle: savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label,
+          serial: identity.serial,
+          portraitUrl: identity.portraitUrl,
+          intro: savedCore.intro || "",
+          ownerName,
+          dnd: draftDnd,
+          derived: dndDerived,
+          canEdit: canEditActive,
+          effectiveRole,
+          readOnly,
+          gmNotes: readGmNotes(sheet),
+          onRequestEdit: () => setEditing(true),
+          onRoll,
+        }),
+      );
+    } else if (dossierSystem === "coc" && sheet.kind === "pc") {
+      bookItems.push(
+        buildCocCoverBookItem({
+          investigatorName: draftName.trim() || previewSheet.name,
+          subtitle: savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label,
+          serial: identity.serial,
+          portraitUrl: identity.portraitUrl,
+          intro: savedCore.intro || "",
+          ownerName,
+          isGmOnly: sheet.visibility === "gm_only",
+          coc: draftCoc,
+          derived: cocDerived,
+          canEdit: canEditActive,
+          onRequestEdit: () => setEditing(true),
+          onRoll,
+        }),
+      );
+      const cocReadItems = buildCocReadBookItems({
+        investigatorName: draftName.trim() || previewSheet.name,
+        coc: draftCoc,
+        derived: cocDerived,
+        canEdit: canEditActive,
+        onRequestEdit: () => setEditing(true),
+        onRoll,
+      });
+      if (cocReadItems.length > 0) {
+        cocReadItems[0] = { ...cocReadItems[0]!, pageBreakBefore: true };
+      }
+      bookItems.push(...cocReadItems);
+      if (gmSecretBookItem) {
+        bookItems.push(gmSecretBookItem);
+      }
+    } else {
+      bookItems.push(
+        ...buildGenericReadBookItems({
+          sheet,
+          normalized,
+          systemLabel: systemMeta.label,
+          characterName: draftName.trim() || previewSheet.name,
+          subtitle: savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label,
+          threatTag: savedCore.threatTag || "",
+          serial: identity.serial,
+          portraitUrl: identity.portraitUrl,
+          intro: savedCore.intro || "",
+          ownerName,
+          canEdit: canEditActive,
+          effectiveRole,
+          readOnly,
+          isSecretMode: activeIsSecretMode,
+          gmNotes: readGmNotes(sheet),
+          issuedCardCount: issuedCards.length,
+          onRequestEdit: () => setEditing(true),
+          onPatchModule: handlePatchModule,
+          onSaveSecretModules: handleSaveSecretModules,
+          onRoll,
+        }),
+      );
+    }
+  } else if (isCocPcEditing) {
+    bookItems.push(
+      ...buildCocEditBookItems({
+        draftCoc,
+        cocDerived,
+        onChangeDraftCoc: (updater) => {
+          setDraftCoc(updater);
+          setJustSavedCore(false);
+        },
+        identityFields: {
+          name: draftName,
+          subtitle: draftSubtitle,
+          intro: draftIntro,
+          onChangeName: (value) => {
+            setDraftName(value);
+            setJustSavedCore(false);
+          },
+          onChangeSubtitle: (value) => {
+            setDraftSubtitle(value);
+            setJustSavedCore(false);
+          },
+          onChangeIntro: (value) => {
+            setDraftIntro(value);
+            setJustSavedCore(false);
+          },
+          canAssignOwner:
+            effectiveRole === "gm" && !readOnly && sheet.kind === "pc",
+          ownerUserId: sheet.ownerUserId,
+          members,
+          onAssignOwner: (userId) => {
+            void store.assignOwner(sheet.id, userId);
+          },
+        },
+      }),
+    );
+    if (gmSecretBookItem) {
+      bookItems.push({ ...gmSecretBookItem, pageBreakBefore: true });
+    }
+  } else if (dossierSystem === "cain" && sheet.kind === "pc" && canEditActive) {
+    bookItems.push(
+      ...buildCainEditBookItems({
+        sheet,
+        normalized,
+        serial: identity.serial,
+        draftName,
+        draftSubtitle,
+        draftIntro,
+        draftCain,
+        draftGmNotes,
+        gmNotesDirty,
+        savingGmNotes,
+        effectiveRole,
+        readOnly,
+        canEdit: canEditActive,
+        isSecretMode: activeIsSecretMode,
+        members,
+        onChangeName: (value) => {
+          setDraftName(value);
+          setJustSavedCore(false);
+        },
+        onChangeSubtitle: (value) => {
+          setDraftSubtitle(value);
+          setJustSavedCore(false);
+        },
+        onChangeIntro: (value) => {
+          setDraftIntro(value);
+          setJustSavedCore(false);
+        },
+        onChangeDraftCain: (updater) => {
+          setDraftCain(updater);
+          setJustSavedCore(false);
+        },
+        onChangeGmNotes: (value) => setDraftGmNotes(value),
+        onSaveCore: () => void handleSaveCore(),
+        onSaveGmNotes: () => void handleSaveGmNotes(),
+        onAssignOwner: (userId) => {
+          void store.assignOwner(sheet.id, userId);
+        },
+        onPatchModule: handlePatchModule,
+        onSaveSecretModules: handleSaveSecretModules,
+      }),
+    );
+  } else if (dossierSystem === "dnd" && sheet.kind === "pc" && canEditActive) {
+    bookItems.push(
+      ...buildDndEditBookItems({
+        sheet,
+        serial: identity.serial,
+        draftName,
+        draftSubtitle,
+        draftIntro,
+        draftDnd,
+        derived: dndDerived,
+        draftGmNotes,
+        gmNotesDirty,
+        savingGmNotes,
+        effectiveRole,
+        readOnly,
+        members,
+        onChangeName: (value) => {
+          setDraftName(value);
+          setJustSavedCore(false);
+        },
+        onChangeSubtitle: (value) => {
+          setDraftSubtitle(value);
+          setJustSavedCore(false);
+        },
+        onChangeIntro: (value) => {
+          setDraftIntro(value);
+          setJustSavedCore(false);
+        },
+        onChangeDraftDnd: (updater) => {
+          setDraftDnd(updater);
+          setJustSavedCore(false);
+        },
+        onChangeGmNotes: (value) => setDraftGmNotes(value),
+        onSaveCore: () => void handleSaveCore(),
+        onSaveGmNotes: () => void handleSaveGmNotes(),
+        onAssignOwner: (userId) => {
+          void store.assignOwner(sheet.id, userId);
+        },
+      }),
+    );
+  } else if (
+    dossierSystem === "city_of_mist" &&
+    sheet.kind === "pc" &&
+    canEditActive
+  ) {
+    bookItems.push(editIdentityBookItem, editIntroBookItem);
+    bookItems.push(
+      ...buildCityOfMistEditBookItems({
+        draft: draftCityOfMist,
+        onChangeDraft: (updater) => {
+          setDraftCityOfMist(updater);
+          setJustSavedCore(false);
+        },
+        onApplyPresetIdentity: ({ name, subtitle, intro }) => {
+          setDraftName(name);
+          setDraftSubtitle(subtitle);
+          setDraftIntro(intro);
+          setJustSavedCore(false);
+        },
+      }),
+    );
+    if (gmSecretBookItem) {
+      bookItems.push({ ...gmSecretBookItem, pageBreakBefore: true });
+    }
+  } else {
+    bookItems.push(
+      ...buildGenericEditBookItems({
+        sheet,
+        normalized,
+        serial: identity.serial,
+        draftName,
+        draftSubtitle,
+        draftThreatTag,
+        draftIntro,
+        draftGmNotes,
+        gmNotesDirty,
+        savingGmNotes,
+        effectiveRole,
+        readOnly,
+        canEdit: canEditActive,
+        isSecretMode: activeIsSecretMode,
+        members,
+        onChangeName: (value) => {
+          setDraftName(value);
+          setJustSavedCore(false);
+        },
+        onChangeSubtitle: (value) => {
+          setDraftSubtitle(value);
+          setJustSavedCore(false);
+        },
+        onChangeThreatTag: (value) => {
+          setDraftThreatTag(value);
+          setJustSavedCore(false);
+        },
+        onChangeIntro: (value) => {
+          setDraftIntro(value);
+          setJustSavedCore(false);
+        },
+        onChangeGmNotes: (value) => setDraftGmNotes(value),
+        onSaveCore: () => void handleSaveCore(),
+        onSaveGmNotes: () => void handleSaveGmNotes(),
+        onAssignOwner: (userId) => {
+          void store.assignOwner(sheet.id, userId);
+        },
+        onPatchModule: handlePatchModule,
+        onSaveSecretModules: handleSaveSecretModules,
+      }),
+    );
+  }
+
+  const paperclippedIdCardsNode = (
+    <PaperclippedIdCards
+      sheet={sheet}
+      previewSheet={previewSheet}
+      systemShortLabel={systemMeta.shortLabel}
+      issuedCards={issuedCards}
+      unissuedStyles={unissuedStyles}
+      canEdit={canEditActive}
+      coreDirty={coreDirty}
+      issuingStyle={issuingStyle}
+      onInspectCard={onInspectCard}
+      onIssueCard={(style) => void handleIssueCard(style)}
+    />
+  );
+
+  const colophonLabel =
+    dossierSystem === "cain"
+      ? "CASTLE // DOCREF XX0015"
+      : dossierSystem === "coc"
+        ? "MISKATONIC ARCHIVES // 7E"
+        : dossierSystem === "city_of_mist"
+          ? `TARGET ARCHIVE // NO. ${draftCityOfMist.archiveNo}`
+          : `${systemMeta.stampCode} // XID ${identity.serial}`;
 
   return (
     <section
@@ -804,1525 +1298,126 @@ function PhysicalDossierContent({
         </div>
       )}
 
-      <header className="phys-dossier-topbar">
-        <div className="phys-dossier-topbar-left">
-          <div className="phys-dossier-title-group">
-            <span className="phys-dossier-eyebrow">
-              {dossierSystem === "cain" ? (
-                <>
-                  <CainTwinTriangleMark className="phys-cain-eyebrow-crest" />
-                  <span>
-                    CASTLE // FORM C664 · DOCREF XX0015 · XID {identity.serial}
-                  </span>
-                </>
-              ) : dossierSystem === "coc" ? (
-                <>
-                  <CocElderCrest className="phys-coc-eyebrow-crest" />
-                  <span>
-                    {draftCoc.era === "modern"
-                      ? `BUREAU CASE FILE // MODERN-7E · CASE ${identity.serial}`
-                      : `MISKATONIC ARCHIVES // FORM 1920-7E · CASE ${identity.serial}`}
-                  </span>
-                </>
-              ) : dossierSystem === "city_of_mist" ? (
-                <>
-                  <CityOfMistSquareMark className="phys-com-eyebrow-mark" />
-                  <span>
-                    TARGET ARCHIVE // CITY OF MIST · NO.{" "}
-                    {draftCityOfMist.archiveNo} · XID {identity.serial}
-                  </span>
-                </>
-              ) : (
-                <>
-                  {systemMeta.stampCode} // XID {identity.serial}
-                </>
-              )}
-              {` · ${ID_CARD_KINDS[sheet.kind].label}`}
-              {ownerName ? ` · 归属 ${ownerName}` : ""}
-              {isEditing ? " · 编辑中" : ""}
-            </span>
-            <h2
-              className="phys-dossier-name"
-              title={!isEditing && canEditActive ? "双击进入编辑页" : undefined}
-              onDoubleClick={() => {
-                if (!isEditing && canEditActive) setEditing(true);
-              }}
-            >
-              {draftName.trim() || previewSheet.name}
-              {(draftSubtitle || savedCore.subtitle) && (
-                <span className="phys-dossier-sub">
-                  {" "}
-                  · {isEditing ? draftSubtitle : savedCore.subtitle}
-                </span>
-              )}
-            </h2>
-          </div>
-        </div>
-        <div className="phys-dossier-topbar-right">
-          {!isEditing &&
-            effectiveRole === "gm" &&
-            !readOnly &&
-            sheet.kind !== "crew" && (
-              <button
-                type="button"
-                className="phys-stage-drawer-toggle"
-                onClick={() => void handleToggleVisibility()}
-              >
-                {sheet.visibility === "gm_only" ? "公开给全队" : "仅 GM 可见"}
-              </button>
-            )}
-          {!isEditing && canEditActive && (
-            <button
-              type="button"
-              className="phys-stage-save-btn is-dirty phys-dossier-edit-trigger"
-              title="进入档案编辑页 (E)"
-              onClick={() => setEditing(true)}
-            >
-              编辑
-            </button>
-          )}
-          {isEditing && (
+      <DossierBookSpread
+        items={bookItems}
+        resetKey={`${sheet.id}:${isEditing ? "edit" : "read"}`}
+        system={dossierSystem}
+        firstPageClip={paperclippedIdCardsNode}
+        rightPageHeaderActions={
+          isEditing ||
+          canEditActive ||
+          (effectiveRole === "gm" && !readOnly && sheet.kind !== "crew") ? (
             <>
-              <button
-                type="button"
-                className="phys-stage-drawer-toggle"
-                disabled={uploadingPortrait}
-                onClick={() => portraitInputRef.current?.click()}
-              >
-                {uploadingPortrait ? "上传中…" : "更换立绘"}
-              </button>
-              <input
-                ref={portraitInputRef}
-                className="sr-only"
-                type="file"
-                accept="image/*"
-                aria-label="上传档案立绘"
-                onChange={(event) => void handlePortraitPick(event)}
-              />
-            </>
-          )}
-          {isEditing &&
-            effectiveRole === "gm" &&
-            !readOnly &&
-            sheet.kind !== "crew" && (
-            <>
-              <button
-                type="button"
-                className="phys-stage-drawer-toggle"
-                onClick={() => void handleToggleVisibility()}
-              >
-                {sheet.visibility === "gm_only" ? "公开给全队" : "仅 GM 可见"}
-              </button>
-              <button
-                type="button"
-                className={`phys-stage-drawer-toggle${confirmDelete ? " is-danger" : ""}`}
-                onClick={() => void handleDeleteDossier()}
-                onBlur={() => setConfirmDelete(false)}
-              >
-                {confirmDelete ? "确认删除档案" : "删除档案"}
-              </button>
-            </>
-          )}
-          {isEditing && (
-            <>
-              <button
-                type="button"
-                className="phys-stage-drawer-toggle"
-                onClick={handleCancelEdit}
-              >
-                {coreDirty || gmNotesDirty ? "放弃修改" : "完成"}
-              </button>
-              <button
-                type="button"
-                className={`phys-stage-save-btn${coreDirty || gmNotesDirty ? " is-dirty" : ""}`}
-                disabled={savingCore || (!coreDirty && !gmNotesDirty)}
-                onClick={() => void handleSaveCore()}
-              >
-                {savingCore
-                  ? "保存中…"
-                  : coreDirty || gmNotesDirty
-                    ? "保存档案"
-                    : justSavedCore
-                      ? "已同步卡面"
-                      : "已保存"}
-              </button>
-            </>
-          )}
-        </div>
-      </header>
-
-      <div
-        className={`phys-dossier-grid${isCocPcEditing ? " phys-dossier-grid--coc-edit" : ""}`}
-      >
-        <div
-          className={`phys-dossier-main${isCocPcEditing ? " phys-dossier-main--coc-edit" : ""}`}
-        >
-          {!isEditing &&
-            !(dossierSystem === "city_of_mist" && sheet.kind === "pc") && (
-            <section
-              className="phys-dossier-block phys-dossier-brief-sheet"
-              aria-label="档案说明摘要"
-            >
-              <div className="phys-dossier-brief-layout">
-                <div className="phys-dossier-brief-photo-col">
-                  <div
-                    className={`phys-dossier-brief-photo${identity.portraitUrl ? "" : " is-empty"}`}
-                  >
-                    {identity.portraitUrl ? (
-                      <img
-                        src={identity.portraitUrl}
-                        alt={`${previewSheet.name} 档案证件照`}
-                        decoding="async"
-                        draggable={false}
-                      />
-                    ) : (
-                      <span className="phys-dossier-brief-photo-empty">
-                        {dossierSystem === "cain" ? "NO PHOTO" : "暂无立绘"}
-                      </span>
-                    )}
-                    {dossierSystem === "cain" && (
-                      <span className="phys-dossier-brief-photo-caption">
-                        do not cover eyes when affixing photo
-                      </span>
-                    )}
-                    {dossierSystem === "coc" && (
-                      <span className="phys-dossier-brief-photo-caption">
-                        {draftCoc.era === "modern"
-                          ? "BUREAU FIELD CREDENTIAL // 7E"
-                          : "INVESTIGATOR DOSSIER // 1920s"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="phys-dossier-brief-spec">
-                  <div className="sheet-section-head phys-section-head phys-dossier-brief-head">
-                    <span>
-                      {dossierSystem === "cain"
-                        ? "REGISTERED EXORCIST · 驱魔人档案说明"
-                        : dossierSystem === "coc"
-                          ? "INVESTIGATOR LEDGER · CoC 7e 调查员档案"
-                          : `${systemMeta.label} · 档案说明`}
-                    </span>
-                    <em className="phys-dossier-sync-badge">
-                      自动同步至证件卡面
-                    </em>
-                  </div>
-
-                  <dl className="phys-dossier-spec-grid">
-                    <div className="phys-dossier-spec-cell">
-                      <dt>归档编号</dt>
-                      <dd>XID {identity.serial}</dd>
-                    </div>
-                    <div className="phys-dossier-spec-cell">
-                      <dt>规则体系</dt>
-                      <dd>{systemMeta.label}</dd>
-                    </div>
-                    <div className="phys-dossier-spec-cell">
-                      <dt>身份 / 头衔</dt>
-                      <dd>
-                        {savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label}
-                      </dd>
-                    </div>
-                    <div className="phys-dossier-spec-cell">
-                      <dt>阅览权限</dt>
-                      <dd>
-                        {sheet.visibility === "gm_only"
-                          ? "GM 绝密档案"
-                          : ownerName
-                            ? `公开 · 归属 ${ownerName}`
-                            : "全队公开"}
-                      </dd>
-                    </div>
-                    {dossierSystem === "cain" && draftCain.latinName && (
-                      <div className="phys-dossier-spec-cell">
-                        <dt>外文代号</dt>
-                        <dd>{draftCain.latinName}</dd>
-                      </div>
-                    )}
-                    {dossierSystem === "coc" && sheet.kind === "pc" && (
-                      <>
-                        <div className="phys-dossier-spec-cell">
-                          <dt>调查员职业</dt>
-                          <dd>{draftCoc.occupation || "调查员"}</dd>
-                        </div>
-                        <div className="phys-dossier-spec-cell">
-                          <dt>年代 / 年龄与性别</dt>
-                          <dd>
-                            {draftCoc.era === "modern"
-                              ? "现代局证"
-                              : "1920s 经典"}{" "}
-                            · {draftCoc.age}岁
-                            {draftCoc.genderOrPronoun
-                              ? ` · ${draftCoc.genderOrPronoun}`
-                              : ""}
-                          </dd>
-                        </div>
-                        {(draftCoc.residence || cocDossier.birthplace) &&
-                          (() => {
-                            const residence = draftCoc.residence.trim();
-                            const birthplace = cocDossier.birthplace.trim();
-                            const locations =
-                              residence &&
-                              birthplace &&
-                              residence.toLowerCase() ===
-                                birthplace.toLowerCase()
-                                ? [residence]
-                                : [residence, birthplace].filter(Boolean);
-                            return (
-                              <div className="phys-dossier-spec-cell">
-                                <dt>居住地 / 出身地</dt>
-                                <dd>{locations.join(" · ")}</dd>
-                              </div>
-                            );
-                          })()}
-                        {draftCoc.latinName && (
-                          <div className="phys-dossier-spec-cell">
-                            <dt>外文姓名</dt>
-                            <dd>{draftCoc.latinName}</dd>
-                          </div>
-                        )}
-                      </>
-                    )}
-                    {sheet.kind === "danger" && savedCore.threatTag && (
-                      <div className="phys-dossier-spec-cell is-danger">
-                        <dt>风险标记</dt>
-                        <dd>{savedCore.threatTag}</dd>
-                      </div>
-                    )}
-                  </dl>
-
-                  {dossierSystem === "cain" && sheet.kind === "pc" && (
-                    <div className="phys-dossier-cain-brief">
-                      <div className="phys-dossier-cain-cat-summary">
-                        <div className="phys-dossier-cain-cat-meta">
-                          <span>CATEGORY RATING SYSTEM</span>
-                          <strong>
-                            CAT {draftCain.category} ·{" "}
-                            {getCainCategoryTitle(draftCain.category)}
-                          </strong>
-                        </div>
-                        <CainCatTriangleScale category={draftCain.category} />
-                      </div>
-
-                      <div className="phys-dossier-cain-blsph-card">
-                        <img
-                          className="phys-dossier-cain-blsph-thumb"
-                          src={
-                            CAIN_OBSIDIAN_ASSETS[selectedDraftBlasphemy.id]
-                              .thumb
-                          }
-                          alt=""
-                          aria-hidden="true"
-                          decoding="async"
-                          draggable={false}
-                        />
-                        <div className="phys-dossier-cain-blsph-info">
-                          <div className="phys-dossier-cain-blsph-top">
-                            <strong>
-                              {selectedDraftBlasphemy.roman}{" "}
-                              {selectedDraftBlasphemy.zh} ·{" "}
-                              {selectedDraftBlasphemy.en}
-                            </strong>
-                            <span>
-                              {selectedDraftBlasphemy.source} · p.
-                              {selectedDraftBlasphemy.page}
-                            </span>
-                          </div>
-                          <p className="phys-dossier-cain-blsph-ability">
-                            {selectedDraftBlasphemy.ability}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {dossierSystem === "coc" && sheet.kind === "pc" && (
-                    <CocDossierBriefMetrics
-                      investigatorName={draftName.trim() || previewSheet.name}
-                      coc={draftCoc}
-                      derived={cocDerived}
-                      onRoll={onRoll}
-                    />
-                  )}
-
-                  {dossierSystem === "dnd" && sheet.kind === "pc" && (
-                    <div className="phys-dossier-trpg-brief">
-                      <div className="phys-dossier-trpg-stat-row">
-                        <span>
-                          LV {dndDerived.level} {dndDerived.species.zh} ·{" "}
-                          {dndDerived.cls.zh}
-                        </span>
-                        <span>
-                          背景：
-                          {DND_BACKGROUNDS.find(
-                            (item) => item.id === draftDnd.backgroundId,
-                          )?.zh ?? draftDnd.backgroundId}
-                        </span>
-                        <span>AC {dndDerived.ac}</span>
-                        <span>
-                          HP {dndDerived.hpCurrent}/{dndDerived.hpMax}
-                        </span>
-                        <span>PB +{dndDerived.pb}</span>
-                        <span>先攻 {formatSignedMod(dndDerived.init)}</span>
-                        <span>速度 {dndDerived.speed}ft</span>
-                        <span>被动察觉 {dndDerived.passivePerception}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </section>
-          )}
-
-          {!isEditing &&
-            !(dossierSystem === "city_of_mist" && sheet.kind === "pc") && (
-            <section
-              className="phys-intro-wrap phys-dossier-intro-block phys-dossier-narrative"
-              aria-label="档案说明与背景"
-            >
-              <div className="sheet-section-head phys-section-head">
-                <span>档案正文与背景记录</span>
-                {canEditActive && (
+              {!isEditing &&
+                effectiveRole === "gm" &&
+                !readOnly &&
+                sheet.kind !== "crew" && (
                   <button
                     type="button"
-                    className="phys-dossier-inline-edit-link"
-                    onClick={() => setEditing(true)}
+                    className="phys-dossier-paper-btn"
+                    onClick={() => void handleToggleVisibility()}
                   >
-                    编辑档案
+                    {sheet.visibility === "gm_only"
+                      ? "公开给全队"
+                      : "仅 GM 可见"}
                   </button>
                 )}
-              </div>
-              {savedCore.intro?.trim() ? (
-                <div
-                  className="phys-dossier-narrative-body"
-                  title={canEditActive ? "双击进入编辑页" : undefined}
-                  onDoubleClick={() => {
-                    if (canEditActive) setEditing(true);
-                  }}
+              {!isEditing && canEditActive && (
+                <button
+                  type="button"
+                  className="phys-dossier-paper-btn is-primary"
+                  title="进入档案编辑页 (E)"
+                  onClick={() => setEditing(true)}
                 >
-                  {savedCore.intro
-                    .split(/\n+/)
-                    .map((line) => line.trim())
-                    .filter(Boolean)
-                    .map((paragraph, idx) => (
-                      <p key={idx}>{paragraph}</p>
-                    ))}
-                </div>
-              ) : (
-                <p className="phys-intro-readonly phys-dossier-narrative-empty">
-                  暂无档案背景说明
-                  {canEditActive
-                    ? "，点击右上角「编辑」补充人物经历与档案备注。"
-                    : "。"}
-                </p>
+                  编辑
+                </button>
               )}
-            </section>
-          )}
-
-          {!isEditing && dossierSystem === "coc" && sheet.kind === "pc" && (
-            <CocDossierReadSheet
-              investigatorName={draftName.trim() || previewSheet.name}
-              coc={draftCoc}
-              derived={cocDerived}
-              canEdit={canEditActive}
-              onRequestEdit={() => setEditing(true)}
-              onRoll={onRoll}
-            />
-          )}
-
-          {!isEditing &&
-            dossierSystem === "city_of_mist" &&
-            sheet.kind === "pc" && (
-              <CityOfMistDossierReadSheet
-                characterName={draftName.trim() || previewSheet.name}
-                subtitle={savedCore.subtitle || ID_CARD_KINDS[sheet.kind].label}
-                serial={identity.serial}
-                portraitUrl={identity.portraitUrl}
-                intro={savedCore.intro || ""}
-                ownerName={ownerName}
-                isGmOnly={sheet.visibility === "gm_only"}
-                dossier={draftCityOfMist}
-                canEdit={canEditActive}
-                onRequestEdit={() => setEditing(true)}
-                onRoll={onRoll}
-              />
-            )}
-
-          {isCocPcEditing && (
-            <CocDossierEditSections
-              draftCoc={draftCoc}
-              cocDerived={cocDerived}
-              onChangeDraftCoc={(updater) => {
-                setDraftCoc(updater);
-                setJustSavedCore(false);
-              }}
-              identityFields={{
-                name: draftName,
-                subtitle: draftSubtitle,
-                intro: draftIntro,
-                onChangeName: (value) => {
-                  setDraftName(value);
-                  setJustSavedCore(false);
-                },
-                onChangeSubtitle: (value) => {
-                  setDraftSubtitle(value);
-                  setJustSavedCore(false);
-                },
-                onChangeIntro: (value) => {
-                  setDraftIntro(value);
-                  setJustSavedCore(false);
-                },
-                canAssignOwner:
-                  effectiveRole === "gm" && !readOnly && sheet.kind === "pc",
-                ownerUserId: sheet.ownerUserId,
-                members,
-                onAssignOwner: (userId) => {
-                  void store.assignOwner(sheet.id, userId);
-                },
-              }}
-            />
-          )}
-
-          {isEditing && !isCocPcEditing && (
-            <section
-              className="phys-dossier-block phys-dossier-identity-strip"
-              aria-label="档案基本身份"
-            >
-              <div className="phys-card-edit-grid-2">
-                <label className="sheet-field phys-ruled-field">
-                  <span>{sheet.kind === "pc" || sheet.kind === "npc" ? "姓名" : "名称"}</span>
-                  <input
-                    type="text"
-                    aria-label="档案名称"
-                    value={draftName}
-                    maxLength={60}
-                    placeholder="输入角色姓名或代号…"
-                    onChange={(event) => {
-                      setDraftName(event.target.value);
-                      setJustSavedCore(false);
-                    }}
-                  />
-                </label>
-                <label className="sheet-field phys-ruled-field">
-                  <span>身份 / 头衔</span>
-                  <input
-                    type="text"
-                    aria-label="身份头衔"
-                    value={draftSubtitle}
-                    maxLength={32}
-                    placeholder={
-                      sheet.kind === "danger"
-                        ? "例如：高危异常体"
-                        : dossierSystem === "cain"
-                          ? "例如：驱魔人 · 城堡部认证"
-                          : dossierSystem === "coc"
-                            ? "例如：阿卡姆调查员"
-                            : dossierSystem === "dnd"
-                              ? "例如：边境冒险者"
-                              : dossierSystem === "city_of_mist"
-                                ? "例如：夜班证物摄影师 · 临界者"
-                              : "例如：私家侦探"
-                    }
-                    onChange={(event) => {
-                      setDraftSubtitle(event.target.value);
-                      setJustSavedCore(false);
-                    }}
-                  />
-                </label>
-              </div>
-              {sheet.kind === "danger" && (
-                <label className="sheet-field phys-ruled-field phys-ruled-field--danger">
-                  <span>风险标记</span>
-                  <input
-                    type="text"
-                    value={draftThreatTag}
-                    maxLength={24}
-                    placeholder="例如：高危 / 仪式体"
-                    onChange={(event) => {
-                      setDraftThreatTag(event.target.value);
-                      setJustSavedCore(false);
-                    }}
-                  />
-                </label>
-              )}
-              {effectiveRole === "gm" && !readOnly && sheet.kind === "pc" && (
-                <label className="sheet-field phys-ruled-field">
-                  <span>归属玩家</span>
-                  <select
-                    aria-label="归属玩家"
-                    value={sheet.ownerUserId ?? ""}
-                    onChange={(event) => {
-                      void store.assignOwner(
-                        sheet.id,
-                        event.target.value || null,
-                      );
-                    }}
-                  >
-                    <option value="">未分配</option>
-                    {members.map((member) => (
-                      <option key={member.userId} value={member.userId}>
-                        {member.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </section>
-          )}
-
-          {showGenericModuleSection && (
-            <section className="sheet-module-section phys-module-section phys-dossier-block">
-              <div className="sheet-section-head phys-section-head">
-                <span>属性与掷骰</span>
-                <span className="sheet-rule-badge">{pluginCore.label}</span>
-              </div>
-              {plugin &&
-                (() => {
-                  const PluginView = (
-                    isEditing ? plugin.FullView : plugin.CompactView
-                  ) as ComponentType<SheetPluginViewProps>;
-                  return (
-                    <PluginView
-                      key={`${sheet.id}-${isEditing ? "edit" : "read"}`}
-                      sheet={sheet}
-                      normalized={normalized}
-                      canEdit={canEditActive}
-                      isSecretMode={activeIsSecretMode}
-                      onPatchModule={handlePatchModule}
-                      onSaveSecretModules={handleSaveSecretModules}
-                      onRoll={onRoll}
-                    />
-                  );
-                })()}
-            </section>
-          )}
-
-          {isEditing && hasCardStyleDetails && !isCocPcEditing && (
-            <div className="phys-dossier-block">
-              <section
-                className="sheet-core-section phys-core-section phys-dossier-sync-section"
-                aria-label="规则档案参数"
-              >
-                <div className="sheet-section-head phys-section-head phys-dossier-sync-head">
-                  <span>
-                    {systemMeta.label} · 规则档案参数
-                  </span>
-                  <em className="phys-dossier-sync-badge">
-                    自动同步至证件卡面
-                  </em>
-                </div>
-
-                {canEditActive ? (
-                  <div className="sheet-core-grid phys-ledger-grid">
-                    {dossierSystem === "cain" && (
-                      <div
-                        className={`phys-cain-fields${
-                          draftCain.variant === "obsidian"
-                            ? " phys-cain-fields--obsidian"
-                            : ""
-                        }`}
-                        style={
-                          {
-                            "--cain-form-accent":
-                              draftCain.variant === "obsidian"
-                                ? selectedDraftBlasphemy.obsidian.accent
-                                : selectedDraftBlasphemy.print,
-                          } as CSSProperties
-                        }
-                      >
-                        <div
-                          className={`phys-cain-meta-row${
-                            draftCain.variant === "obsidian"
-                              ? " phys-cain-meta-row--obsidian"
-                              : ""
-                          }`}
-                        >
-                          {draftCain.variant !== "obsidian" && (
-                            <label className="sheet-field phys-ruled-field">
-                              <span>外文名</span>
-                              <input
-                                type="text"
-                                value={draftCain.latinName}
-                                maxLength={CAIN_LATIN_NAME_MAX_LENGTH}
-                                placeholder="可选，如 LIN ZHEN"
-                                onChange={(event) => {
-                                  const nextValue = event.target.value;
-                                  setDraftCain((prev) => ({
-                                    ...prev,
-                                    latinName: nextValue,
-                                  }));
-                                  setJustSavedCore(false);
-                                }}
-                              />
-                            </label>
-                          )}
-                          <div className="sheet-field phys-ruled-field phys-cain-cat-field">
-                            <div className="phys-cain-cat-head">
-                              <span>能级</span>
-                              <em>
-                                CAT {draftCain.category} ·{" "}
-                                {getCainCategoryTitle(draftCain.category)}
-                              </em>
-                            </div>
-                            <div
-                              className="phys-cain-cat-grid"
-                              role="group"
-                              aria-label="CAT 能级"
-                            >
-                              {CAIN_CATEGORIES.map((category) => {
-                                const active = draftCain.category === category;
-                                const title = getCainCategoryTitle(category);
-                                return (
-                                  <button
-                                    key={category}
-                                    type="button"
-                                    className={`phys-cain-cat-btn${active ? " is-active" : ""}`}
-                                    aria-pressed={active}
-                                    aria-label={`能级 CAT ${category} ${title}`}
-                                    title={`CAT ${category} · ${title}`}
-                                    onClick={() => {
-                                      setDraftCain((prev) => ({
-                                        ...prev,
-                                        category,
-                                      }));
-                                      setJustSavedCore(false);
-                                    }}
-                                  >
-                                    <svg
-                                      className="phys-cain-cat-btn-tri"
-                                      viewBox="0 0 32 28"
-                                      aria-hidden="true"
-                                    >
-                                      <polygon
-                                        points="16,2 30,26 2,26"
-                                        fill={active ? "currentColor" : "none"}
-                                        stroke="currentColor"
-                                        strokeWidth="1.6"
-                                      />
-                                    </svg>
-                                    <span className="phys-cain-cat-btn-num">
-                                      {category}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="phys-cain-blsph-picker">
-                          <div className="phys-cain-blsph-head">
-                            <span>主显亵渎</span>
-                            <em>
-                              {selectedDraftBlasphemy.roman}{" "}
-                              {selectedDraftBlasphemy.zh} ·{" "}
-                              {selectedDraftBlasphemy.en}
-                            </em>
-                          </div>
-                          <div
-                            className="phys-cain-mark-grid"
-                            role="group"
-                            aria-label="选择主显亵渎印鉴"
-                          >
-                            {CAIN_BLASPHEMIES.map((item) => {
-                              const active =
-                                item.id === selectedDraftBlasphemy.id;
-                              const obsidianMode =
-                                draftCain.variant === "obsidian";
-                              return (
-                                <button
-                                  key={item.id}
-                                  type="button"
-                                  className={[
-                                    "phys-cain-mark-btn",
-                                    obsidianMode
-                                      ? "phys-cain-mark-btn--obsidian"
-                                      : "",
-                                    active ? "is-active" : "",
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" ")}
-                                  aria-pressed={active}
-                                  title={`${item.roman} ${item.zh} ${item.en}：${item.ability}（${item.source} p.${item.page}）`}
-                                  style={
-                                    {
-                                      "--cain-item-accent": obsidianMode
-                                        ? item.obsidian.accent
-                                        : item.accent,
-                                    } as CSSProperties
-                                  }
-                                  onClick={() => {
-                                    setDraftCain((prev) => ({
-                                      ...prev,
-                                      blasphemy: item.id,
-                                    }));
-                                    setJustSavedCore(false);
-                                  }}
-                                  onMouseEnter={() => {
-                                    preloadCainBlasphemyArt(
-                                      item.id,
-                                      obsidianMode,
-                                    );
-                                  }}
-                                  onFocus={() => {
-                                    preloadCainBlasphemyArt(
-                                      item.id,
-                                      obsidianMode,
-                                    );
-                                  }}
-                                >
-                                  <span className="phys-cain-mark-roman">
-                                    {item.roman}
-                                  </span>
-                                  {item.source === "GFF3" && (
-                                    <span className="phys-cain-mark-gff3">
-                                      GFF3
-                                    </span>
-                                  )}
-                                  <img
-                                    className={
-                                      obsidianMode
-                                        ? "phys-cain-obs-thumb"
-                                        : "phys-cain-classic-thumb"
-                                    }
-                                    src={CAIN_OBSIDIAN_ASSETS[item.id].thumb}
-                                    alt=""
-                                    decoding="async"
-                                    draggable={false}
-                                  />
-                                  <span className="phys-cain-mark-zh">
-                                    {item.zh}
-                                  </span>
-                                  <span className="phys-cain-mark-en">
-                                    {item.en}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {dossierSystem === "city_of_mist" && (
-                      <CityOfMistDossierEditSections
-                        draft={draftCityOfMist}
-                        onChangeDraft={(updater) => {
-                          setDraftCityOfMist(updater);
-                          setJustSavedCore(false);
-                        }}
-                        onApplyPresetIdentity={({ name, subtitle, intro }) => {
-                          setDraftName(name);
-                          setDraftSubtitle(subtitle);
-                          setDraftIntro(intro);
-                          setJustSavedCore(false);
-                        }}
-                      />
-                    )}
-
-                    {dossierSystem === "dnd" && (
-                      <div
-                        className="phys-trpg-fields"
-                        data-dnd-editor="true"
-                        style={
-                          {
-                            "--trpg-form-accent": dndDerived.cls.print,
-                          } as CSSProperties
-                        }
-                      >
-                        <div className="phys-trpg-head-bar">
-                          <span>职业</span>
-                          <span>
-                            {dndDerived.cls.zh} · {dndDerived.cls.en}（
-                            {dndDerived.cls.subclassZh} · d
-                            {dndDerived.cls.hitDie}）
-                          </span>
-                        </div>
-
-                        <div
-                          className="phys-dnd-class-grid"
-                          role="group"
-                          aria-label="选择 D&D 2024 职业"
-                        >
-                          {DND_CLASSES.map((cls) => {
-                            const active = cls.id === draftDnd.classId;
-                            return (
-                              <button
-                                key={cls.id}
-                                type="button"
-                                className="phys-dnd-class-btn"
-                                aria-pressed={active}
-                                title={`${cls.zh} ${cls.en} · ${cls.subclassZh}`}
-                                style={
-                                  {
-                                    "--dnd-item-accent": cls.accent,
-                                  } as CSSProperties
-                                }
-                                onClick={() => {
-                                  setDraftDnd((prev) => {
-                                    const nextStats = { ...cls.defaultStats };
-                                    const nextDerived = computeDndDerived({
-                                      classId: cls.id,
-                                      speciesId: prev.speciesId,
-                                      backgroundId: prev.backgroundId,
-                                      level: prev.level,
-                                      hasShield: prev.hasShield,
-                                      stats: nextStats,
-                                      hpCurrent: 999,
-                                      perceptionProf: prev.perceptionProf,
-                                    });
-                                    return {
-                                      ...prev,
-                                      classId: cls.id,
-                                      stats: nextStats,
-                                      masteries: [...cls.defaultMasteries],
-                                      hpCurrent: nextDerived.hpMax,
-                                    };
-                                  });
-                                  setJustSavedCore(false);
-                                }}
-                              >
-                                <img
-                                  className="phys-dnd-class-thumb"
-                                  src={DND_2024_ASSETS[cls.id].art}
-                                  alt=""
-                                  draggable={false}
-                                />
-                                <span className="phys-dnd-class-zh">
-                                  {cls.zh}
-                                </span>
-                                <span className="phys-dnd-class-en">
-                                  {cls.en}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="phys-trpg-grid-3">
-                          <label className="sheet-field phys-ruled-field">
-                            <span>外文名</span>
-                            <input
-                              type="text"
-                              value={draftDnd.latinName}
-                              maxLength={DND_TEXT_MAX_LENGTH}
-                              placeholder="如 ELARA VANE"
-                              onChange={(event) => {
-                                const nextValue = event.target.value;
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  latinName: nextValue,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>种族</span>
-                            <select
-                              aria-label="D&D 种族"
-                              value={draftDnd.speciesId}
-                              onChange={(event) => {
-                                const nextSpecies = event.target
-                                  .value as DndSpeciesId;
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  speciesId: nextSpecies,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            >
-                              {DND_SPECIES.map((sp) => (
-                                <option key={sp.id} value={sp.id}>
-                                  {sp.zh} · {sp.en}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>背景</span>
-                            <select
-                              aria-label="D&D 背景"
-                              value={draftDnd.backgroundId}
-                              onChange={(event) => {
-                                const nextBg = event.target
-                                  .value as DndBackgroundId;
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  backgroundId: nextBg,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            >
-                              {DND_BACKGROUNDS.map((bg) => (
-                                <option key={bg.id} value={bg.id}>
-                                  {bg.zh} · {bg.featZh}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-
-                        <div className="phys-trpg-stats-6">
-                          <label className="phys-trpg-num-field">
-                            <span>等级</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={20}
-                              value={draftDnd.level}
-                              onChange={(event) => {
-                                const nextLv = parseIntOrFallback(
-                                  event.target.value,
-                                  draftDnd.level,
-                                );
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  level: nextLv,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>阵营</span>
-                            <select
-                              aria-label="D&D 阵营"
-                              value={draftDnd.alignment}
-                              onChange={(event) => {
-                                const nextAlign = event.target.value;
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  alignment: nextAlign,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            >
-                              {DND_ALIGNMENTS.map((align) => (
-                                <option key={align} value={align}>
-                                  {align}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>HP /{dndDerived.hpMax}</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={dndDerived.hpMax}
-                              value={draftDnd.hpCurrent}
-                              onChange={(event) => {
-                                const nextHp = parseIntOrFallback(
-                                  event.target.value,
-                                  draftDnd.hpCurrent,
-                                );
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  hpCurrent: nextHp,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>豁免成功</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={3}
-                              value={draftDnd.deathPass}
-                              onChange={(event) => {
-                                const nextPass = parseIntOrFallback(
-                                  event.target.value,
-                                  draftDnd.deathPass,
-                                );
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  deathPass: nextPass,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>豁免失败</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={3}
-                              value={draftDnd.deathFail}
-                              onChange={(event) => {
-                                const nextFail = parseIntOrFallback(
-                                  event.target.value,
-                                  draftDnd.deathFail,
-                                );
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  deathFail: nextFail,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            />
-                          </label>
-                          <label className="phys-trpg-num-field">
-                            <span>察觉熟练</span>
-                            <select
-                              aria-label="察觉熟练度"
-                              value={draftDnd.perceptionProf}
-                              onChange={(event) => {
-                                const nextProf = Number(event.target.value) as
-                                  | 0
-                                  | 1
-                                  | 2;
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  perceptionProf: nextProf,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            >
-                              <option value={0}>无</option>
-                              <option value={1}>熟练</option>
-                              <option value={2}>专精</option>
-                            </select>
-                          </label>
-                        </div>
-
-                        <div className="phys-trpg-stats-6">
-                          {DND_ABILITIES.map((abilitySpec) => (
-                            <label
-                              key={abilitySpec.key}
-                              className="phys-trpg-num-field"
-                            >
-                              <span>
-                                {abilitySpec.label}{" "}
-                                {formatSignedMod(
-                                  dndDerived.mods[abilitySpec.key],
-                                )}
-                              </span>
-                              <input
-                                type="number"
-                                min={3}
-                                max={20}
-                                value={draftDnd.stats[abilitySpec.key]}
-                                onChange={(event) => {
-                                  const nextScore = parseIntOrFallback(
-                                    event.target.value,
-                                    draftDnd.stats[abilitySpec.key],
-                                  );
-                                  setDraftDnd((prev) => ({
-                                    ...prev,
-                                    stats: {
-                                      ...prev.stats,
-                                      [abilitySpec.key]: nextScore,
-                                    },
-                                  }));
-                                  setJustSavedCore(false);
-                                }}
-                              />
-                            </label>
-                          ))}
-                        </div>
-
-                        <div className="phys-trpg-head-bar">
-                          <span>战术状态</span>
-                          <div className="phys-trpg-presets">
-                            <button
-                              type="button"
-                              className="phys-trpg-chip-btn"
-                              aria-pressed={draftDnd.hasShield}
-                              onClick={() => {
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  hasShield: !prev.hasShield,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            >
-                              持盾 (+2 AC)
-                            </button>
-                            <button
-                              type="button"
-                              className="phys-trpg-chip-btn"
-                              aria-pressed={draftDnd.heroicInspiration}
-                              onClick={() => {
-                                setDraftDnd((prev) => ({
-                                  ...prev,
-                                  heroicInspiration: !prev.heroicInspiration,
-                                }));
-                                setJustSavedCore(false);
-                              }}
-                            >
-                              英勇激励
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="phys-trpg-head-bar">
-                          <span>武器精通（≤4）</span>
-                          <div
-                            className="phys-trpg-presets"
-                            role="group"
-                            aria-label="D&D 2024 武器精通"
-                          >
-                            {DND_WEAPON_MASTERIES.map((mastery) => {
-                              const active = draftDnd.masteries.includes(
-                                mastery.id,
-                              );
-                              return (
-                                <button
-                                  key={mastery.id}
-                                  type="button"
-                                  className="phys-trpg-chip-btn"
-                                  aria-pressed={active}
-                                  onClick={() => {
-                                    setDraftDnd((prev) => {
-                                      if (prev.masteries.includes(mastery.id)) {
-                                        return {
-                                          ...prev,
-                                          masteries: prev.masteries.filter(
-                                            (entry) => entry !== mastery.id,
-                                          ),
-                                        };
-                                      }
-                                      if (prev.masteries.length >= 4) {
-                                        return prev;
-                                      }
-                                      return {
-                                        ...prev,
-                                        masteries: [
-                                          ...prev.masteries,
-                                          mastery.id,
-                                        ],
-                                      };
-                                    });
-                                    setJustSavedCore(false);
-                                  }}
-                                >
-                                  {mastery.id} {mastery.zh}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <p className="phys-trpg-derived-note">
-                          PB +{dndDerived.pb} · AC {dndDerived.ac}（
-                          {dndDerived.cls.armorNote}）· HP{" "}
-                          {dndDerived.hpCurrent}/{dndDerived.hpMax} · 先攻{" "}
-                          {formatSignedMod(dndDerived.init)} · 速度{" "}
-                          {dndDerived.speed}ft · 被动察觉{" "}
-                          {dndDerived.passivePerception}
-                          {dndDerived.spellDc !== null &&
-                          dndDerived.spellAtk !== null
-                            ? ` · 法术 DC ${dndDerived.spellDc} / 攻击 ${formatSignedMod(dndDerived.spellAtk)}`
-                            : ""}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="sheet-core-readonly phys-core-readonly">
-                    {identity.cainCard && (
-                      <div
-                        className={`phys-cain-readonly-band${
-                          identity.cainCard.variant === "obsidian"
-                            ? " phys-cain-readonly-band--obsidian"
-                            : ""
-                        }`}
-                      >
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">模板</span>
-                          <strong className="phys-readonly-val">
-                            {identity.cainCard.variant === "obsidian"
-                              ? `CAIN 黑卡 · CAT ${identity.cainCard.category} ${getCainCategoryTitle(identity.cainCard.category)}`
-                              : `CAIN 白卡 · CAT ${identity.cainCard.category} ${getCainCategoryTitle(identity.cainCard.category)}`}
-                          </strong>
-                        </div>
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">主显亵渎</span>
-                          <span className="phys-readonly-val">
-                            {identity.cainCard.blasphemy.roman}{" "}
-                            {identity.cainCard.blasphemy.zh}{" "}
-                            {identity.cainCard.blasphemy.en}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    {identity.cocCard && (
-                      <div className="phys-trpg-readonly-band">
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">模板</span>
-                          <strong className="phys-readonly-val">
-                            {identity.cocCard.era === "modern"
-                              ? "CoC 7e · 现代局证"
-                              : "CoC 7e · 1920s 铜版"}
-                          </strong>
-                        </div>
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">职业</span>
-                          <span className="phys-readonly-val">
-                            {identity.cocCard.occupation || "调查员"}
-                          </span>
-                        </div>
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">核心状态</span>
-                          <span className="phys-readonly-val">
-                            HP {identity.cocCard.derived.hpCurrent}/
-                            {identity.cocCard.derived.hpMax} · SAN{" "}
-                            {identity.cocCard.derived.sanCurrent}/
-                            {identity.cocCard.derived.sanMax} · LUCK{" "}
-                            {identity.cocCard.luck}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    {identity.dndCard && (
-                      <div className="phys-trpg-readonly-band">
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">模板</span>
-                          <strong className="phys-readonly-val">
-                            {identity.dndCard.variant === "obsidian"
-                              ? "D&D 2024 · 黑金烫印"
-                              : "D&D 2024 · 经典羊皮纸"}
-                          </strong>
-                        </div>
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">职业与种族</span>
-                          <span className="phys-readonly-val">
-                            LV {identity.dndCard.derived.level}{" "}
-                            {identity.dndCard.derived.species.zh} ·{" "}
-                            {identity.dndCard.derived.cls.zh}
-                          </span>
-                        </div>
-                        <div className="phys-readonly-item">
-                          <span className="phys-readonly-label">战斗面板</span>
-                          <span className="phys-readonly-val">
-                            AC {identity.dndCard.derived.ac} · HP{" "}
-                            {identity.dndCard.derived.hpCurrent}/
-                            {identity.dndCard.derived.hpMax} · PB +
-                            {identity.dndCard.derived.pb}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
-            </div>
-          )}
-
-          {isEditing && !isCocPcEditing && (
-            <section
-              className="phys-intro-wrap phys-dossier-intro-block"
-              aria-label="人物简介与背景"
-            >
-              <div className="sheet-section-head phys-section-head">
-                <span>人物简介与背景</span>
-              </div>
-              <textarea
-                className="phys-intro-textarea"
-                aria-label="人物简介编辑"
-                rows={4}
-                value={draftIntro}
-                maxLength={800}
-                placeholder="记录人物背景、外貌特征与经历（同步印于证件背面）…"
-                onChange={(event) => {
-                  setDraftIntro(event.target.value);
-                  setJustSavedCore(false);
-                }}
-              />
-            </section>
-          )}
-
-          {dossierSystem === "cain" && (
-            <footer className="phys-cain-detail-colophon" aria-hidden="true">
-              <CainCastleMark compact />
-              <span className="phys-cain-colophon-motto">
-                AS ABOVE, SO BELOW · DOCREF XX0015
-              </span>
-            </footer>
-          )}
-        </div>
-
-        <aside className="phys-dossier-side">
-          <div
-            className="phys-dossier-sync-card-wrap phys-dossier-issue-panel"
-            data-issued-cards-panel="true"
-          >
-            <div className="phys-dossier-sync-card-head">
-              <span>
-                已签发证件 · {systemMeta.shortLabel}（{issuedCards.length}）
-              </span>
-              <em>{coreDirty ? "预览更新" : "同系实时同步"}</em>
-            </div>
-
-            {issuedCards.length === 0 ? (
-              <div className="phys-dossier-issue-empty">
-                <strong>尚未签发实体证件</strong>
-                <p>
-                  此档案当前未生成任何 PVC 证件；仅可签发「{systemMeta.label}」体系下卡样。
-                </p>
-              </div>
-            ) : (
-              <div className="phys-dossier-issued-list">
-                {issuedCards.map((card) => {
-                  const projected = projectIssuedCardSheet(previewSheet, card);
-                  const revoking = revokingCardId === card.cardId;
-                  return (
-                    <div
-                      key={card.cardId}
-                      className="phys-dossier-issued-item"
-                      data-issued-style={card.style}
-                    >
+              {isEditing && (
+                <>
+                  {unissuedStyles.length > 0 &&
+                    unissuedStyles.map((style) => (
                       <button
+                        key={style}
                         type="button"
-                        className="phys-dossier-mini-card-btn"
-                        aria-label={`端详已签发的${getPcCardStyleLabel(card.style)}`}
-                        title={
-                          onInspectCard
-                            ? "点击前往归档盒 360° 端详与导出"
-                            : "已同步实体证件预览"
-                        }
-                        onClick={() => {
-                          if (onInspectCard) {
-                            onInspectCard(sheet.id, card.cardId);
-                          } else {
-                            onBackToLibrary();
-                          }
-                        }}
+                        className="phys-dossier-paper-btn"
+                        disabled={Boolean(issuingStyle)}
+                        onClick={() => void handleIssueCard(style)}
                       >
-                        <PhysicalPvcIdCard
-                          sheet={projected}
-                          interactive
-                          previewDraft={coreDirty}
-                        />
+                        {issuingStyle === style
+                          ? "签发中…"
+                          : `+ 签发 ${getPcCardStyleLabel(style)}`}
                       </button>
-                      <div className="phys-dossier-issued-meta">
-                        <span className="phys-dossier-issued-style">
-                          {getPcCardStyleLabel(card.style)}
-                        </span>
-                        <div className="phys-dossier-issued-actions">
-                          {onInspectCard && (
-                            <button
-                              type="button"
-                              className="phys-dossier-mini-action"
-                              onClick={() => onInspectCard(sheet.id, card.cardId)}
-                            >
-                              360° 端详
-                            </button>
-                          )}
-                          {isEditing && (
-                            <button
-                              type="button"
-                              className="phys-dossier-mini-action phys-dossier-mini-action--danger"
-                              disabled={revoking}
-                              onClick={() =>
-                                void handleRevokeCard(card.cardId, card.style)
-                              }
-                            >
-                              {revoking ? "吊销中…" : "吊销"}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {canEditActive && unissuedStyles.length > 0 && (
-              <div
-                className="phys-dossier-issue-bar"
-                role="group"
-                aria-label="签发同系实体证件"
-              >
-                {unissuedStyles.map((style) => {
-                  const busy = issuingStyle === style;
-                  return (
-                    <button
-                      key={style}
-                      type="button"
-                      className="phys-dossier-issue-btn"
-                      disabled={Boolean(issuingStyle)}
-                      onClick={() => void handleIssueCard(style)}
-                    >
-                      {busy
-                        ? `签发中：${getPcCardStyleLabel(style)}`
-                        : `+ 签发 ${getPcCardStyleLabel(style)}`}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {effectiveRole === "gm" && !readOnly && sheet.kind !== "crew" && (
-            <div className="phys-desk-controls">
-              <section
-                className="sheet-gm-secret-section phys-gm-sealed-slip"
-                aria-label="GM 机密备注附页"
-              >
-                {dossierSystem === "cain" && (
-                  <img
-                    className="phys-cain-gm-audit-stamp"
-                    src={CAIN_DOSSIER_TEMERITY_STAMP_URL}
-                    alt=""
-                    aria-hidden="true"
-                    draggable={false}
+                    ))}
+                  <button
+                    type="button"
+                    className="phys-dossier-paper-btn"
+                    disabled={uploadingPortrait}
+                    onClick={() => portraitInputRef.current?.click()}
+                  >
+                    {uploadingPortrait ? "上传中…" : "更换立绘"}
+                  </button>
+                  <input
+                    ref={portraitInputRef}
+                    className="sr-only"
+                    type="file"
+                    accept="image/*"
+                    aria-label="上传档案立绘"
+                    onChange={(event) => void handlePortraitPick(event)}
                   />
-                )}
-                <div className="sheet-section-head phys-sealed-head">
-                  <span className="phys-sealed-title">
-                    GM 机密备注
-                    {isEditing && gmNotesDirty && (
-                      <span className="sheet-secret-pill phys-sealed-pill">
-                        未保存
-                      </span>
+                  {effectiveRole === "gm" &&
+                    !readOnly &&
+                    sheet.kind !== "crew" && (
+                      <>
+                        <button
+                          type="button"
+                          className="phys-dossier-paper-btn"
+                          onClick={() => void handleToggleVisibility()}
+                        >
+                          {sheet.visibility === "gm_only"
+                            ? "公开给全队"
+                            : "仅 GM 可见"}
+                        </button>
+                        <button
+                          type="button"
+                          className={`phys-dossier-paper-btn is-danger${confirmDelete ? " is-confirm" : ""}`}
+                          onClick={() => void handleDeleteDossier()}
+                          onBlur={() => setConfirmDelete(false)}
+                        >
+                          {confirmDelete ? "确认删除档案" : "删除档案"}
+                        </button>
+                      </>
                     )}
-                  </span>
-                  {isEditing ? (
+                  {(coreDirty || gmNotesDirty) && (
                     <button
                       type="button"
-                      className={`sheet-secondary-btn phys-sealed-save-btn ${gmNotesDirty ? "is-dirty" : ""}`}
-                      disabled={savingGmNotes}
-                      onClick={() => void handleSaveGmNotes()}
+                      className="phys-dossier-paper-btn"
+                      onClick={handleCancelEdit}
                     >
-                      {savingGmNotes ? "保存中…" : "保存"}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="phys-dossier-inline-edit-link"
-                      onClick={() => setEditing(true)}
-                    >
-                      编辑
+                      放弃修改
                     </button>
                   )}
-                </div>
-                {isEditing ? (
-                  <textarea
-                    aria-label="GM 机密备注"
-                    rows={5}
-                    value={draftGmNotes}
-                    maxLength={800}
-                    placeholder="暗线弱点、幕后动机或未公开提示（玩家不可见）…"
-                    onChange={(event) => setDraftGmNotes(event.target.value)}
-                  />
-                ) : (
-                  <p className="phys-gm-sealed-readonly">
-                    {readGmNotes(sheet).trim() ||
-                      "暂无 GM 机密备注（仅主持人可见，点击编辑可补充暗线提示）。"}
-                  </p>
-                )}
-              </section>
-            </div>
-          )}
-        </aside>
-      </div>
+                  <button
+                    type="button"
+                    className={`phys-dossier-paper-btn is-primary${coreDirty || gmNotesDirty ? " is-dirty" : ""}`}
+                    disabled={savingCore || (!coreDirty && !gmNotesDirty)}
+                    onClick={() => void handleSaveCore()}
+                  >
+                    {savingCore
+                      ? "保存中…"
+                      : coreDirty || gmNotesDirty
+                        ? "保存档案"
+                        : justSavedCore
+                          ? "已同步卡面"
+                          : "已保存"}
+                  </button>
+                </>
+              )}
+            </>
+          ) : null
+        }
+        colophonLabel={colophonLabel}
+        jumpRequest={bookJumpRequest}
+      />
     </section>
   );
 }
@@ -2780,7 +1875,6 @@ export function PhysicalDossierOverlay({
   indentRect = null,
   exiting = false,
   initialSheetId = null,
-  initialMode = "library",
   initialCreateOpen = false,
   initialLibraryView = "piles",
   initialSystemFilter = "",
@@ -2808,7 +1902,6 @@ export function PhysicalDossierOverlay({
   indentRect?: IndentRect | null;
   exiting?: boolean;
   initialSheetId?: string | null;
-  initialMode?: "library" | "scanner";
   initialCreateOpen?: boolean;
   initialLibraryView?: "piles" | "spread";
   initialSystemFilter?: DossierSystemId | "";
@@ -2826,12 +1919,11 @@ export function PhysicalDossierOverlay({
 }) {
   const dismissId = useId();
   const hasDismissStack = useHasDismissStackProvider();
-  const scanTimerRef = useRef<number | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pilesStageRef = useRef<HTMLDivElement | null>(null);
   const spreadGridRef = useRef<HTMLDivElement | null>(null);
   const hasPlayedInitialEntryRef = useRef(false);
-  const pilesEntrySourceRef = useRef<"tabletop" | "spread" | "tab" | "detail">(
+  const pilesEntrySourceRef = useRef<"tabletop" | "spread" | "detail">(
     "tabletop",
   );
   const spreadOriginPointRef = useRef<{ x: number; y: number } | null>(null);
@@ -2847,13 +1939,6 @@ export function PhysicalDossierOverlay({
   const [editOnOpenSheetId, setEditOnOpenSheetId] = useState<string | null>(
     null,
   );
-  const [browseMode, setBrowseMode] = useState<"library" | "scanner">(
-    initialMode,
-  );
-  const [scanningInstanceKey, setScanningInstanceKey] = useState<string | null>(
-    null,
-  );
-  const [dragOverSlot, setDragOverSlot] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [systemFilter, setSystemFilter] = useState<DossierSystemId | "">(
     initialSystemFilter,
@@ -2890,7 +1975,6 @@ export function PhysicalDossierOverlay({
     setEditOnOpenSheetId(null);
     setSelectedSheetId(initialSheetId);
     setReturnCardSheetId(onReturnToCard ? initialSheetId : null);
-    setBrowseMode(initialMode);
     setLibraryView(initialLibraryView);
     setSystemFilter(initialSystemFilter);
     setKindFilter(initialKindFilter);
@@ -2900,7 +1984,6 @@ export function PhysicalDossierOverlay({
   }, [
     targetSeq,
     initialSheetId,
-    initialMode,
     initialLibraryView,
     initialSystemFilter,
     initialKindFilter,
@@ -2919,10 +2002,6 @@ export function PhysicalDossierOverlay({
     demo && snapshot.previewRole ? snapshot.previewRole : role;
   const cards = useMemo(
     () => visibleIdCards(snapshot.sheets, effectiveRole),
-    [snapshot.sheets, effectiveRole],
-  );
-  const issuedCardInstances = useMemo(
-    () => flattenIssuedCards(snapshot.sheets, effectiveRole),
     [snapshot.sheets, effectiveRole],
   );
 
@@ -2969,18 +2048,6 @@ export function PhysicalDossierOverlay({
     [filteredDossiers, currentSpreadPage],
   );
 
-  const filteredScanCards = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    if (!trimmed) return issuedCardInstances;
-    return issuedCardInstances.filter((instance) => {
-      const card = getIdCardIdentity(instance.projectedSheet);
-      const meta = getDossierSystemMeta(instance.system);
-      return `${card.name} ${card.serial} ${card.subtitle} ${card.intro} ${card.threatTag} ${meta.label} ${getPcCardStyleLabel(instance.style)}`
-        .toLowerCase()
-        .includes(trimmed);
-    });
-  }, [issuedCardInstances, query]);
-
   const selectedSheet = useMemo(
     () =>
       selectedSheetId
@@ -3000,7 +2067,6 @@ export function PhysicalDossierOverlay({
     if (
       exiting ||
       selectedSheet ||
-      browseMode !== "library" ||
       libraryView !== "piles" ||
       snapshot.loading ||
       prefersReducedMotion()
@@ -3028,7 +2094,7 @@ export function PhysicalDossierOverlay({
       pilesEntrySourceRef.current === "tabletop";
     hasPlayedInitialEntryRef.current = true;
     const entrySource = pilesEntrySourceRef.current;
-    pilesEntrySourceRef.current = "tab";
+    pilesEntrySourceRef.current = "detail";
 
     const baseDelay = isTabletopEntry ? 0.22 : 0.02;
     const stageRect = container.getBoundingClientRect();
@@ -3165,7 +2231,6 @@ export function PhysicalDossierOverlay({
   }, [
     exiting,
     selectedSheet,
-    browseMode,
     libraryView,
     snapshot.loading,
     pilesAnimSeq,
@@ -3175,7 +2240,6 @@ export function PhysicalDossierOverlay({
     if (
       exiting ||
       selectedSheet ||
-      browseMode !== "library" ||
       libraryView !== "spread" ||
       snapshot.loading ||
       prefersReducedMotion()
@@ -3249,7 +2313,6 @@ export function PhysicalDossierOverlay({
   }, [
     exiting,
     selectedSheet,
-    browseMode,
     libraryView,
     snapshot.loading,
     spreadAnimSeq,
@@ -3360,16 +2423,6 @@ export function PhysicalDossierOverlay({
     }
   }, [exiting]);
 
-  const scanningInstance = useMemo(
-    () =>
-      scanningInstanceKey
-        ? (issuedCardInstances.find(
-            (item) => item.instanceKey === scanningInstanceKey,
-          ) ?? null)
-        : null,
-    [issuedCardInstances, scanningInstanceKey],
-  );
-
   const createAllowedStyles = useMemo(
     () => getAllowedCardStylesForDossier(newSystem, newKind),
     [newSystem, newKind],
@@ -3380,15 +2433,6 @@ export function PhysicalDossierOverlay({
       prev.filter((style) => createAllowedStyles.includes(style)),
     );
   }, [createAllowedStyles]);
-
-  useEffect(() => {
-    return () => {
-      if (scanTimerRef.current !== null) {
-        window.clearTimeout(scanTimerRef.current);
-        scanTimerRef.current = null;
-      }
-    };
-  }, []);
 
   const handleReturnToPiles = useCallback(() => {
     pilesEntrySourceRef.current = "spread";
@@ -3421,14 +2465,14 @@ export function PhysicalDossierOverlay({
         return;
       }
       setEditOnOpenSheetId(null);
-      if (browseMode === "library" && libraryView === "piles") {
+      if (libraryView === "piles") {
         pilesEntrySourceRef.current = "detail";
         setPilesAnimSeq((seq) => seq + 1);
       }
       setSelectedSheetId(null);
       return;
     }
-    if (browseMode === "library" && libraryView === "spread") {
+    if (libraryView === "spread") {
       handleReturnToPiles();
       return;
     }
@@ -3438,7 +2482,6 @@ export function PhysicalDossierOverlay({
     selectedSheet,
     canReturnToCard,
     onReturnToCard,
-    browseMode,
     libraryView,
     handleReturnToPiles,
     onClose,
@@ -3535,56 +2578,6 @@ export function PhysicalDossierOverlay({
     }
   }
 
-  function triggerScan(instanceKeyOrSheetId: string) {
-    const target =
-      issuedCardInstances.find(
-        (item) => item.instanceKey === instanceKeyOrSheetId,
-      ) ??
-      issuedCardInstances.find(
-        (item) => item.sheetId === instanceKeyOrSheetId,
-      );
-    if (!target) return;
-    if (scanTimerRef.current !== null) {
-      window.clearTimeout(scanTimerRef.current);
-      scanTimerRef.current = null;
-    }
-    if (prefersReducedMotion()) {
-      setScanningInstanceKey(null);
-      setSelectedSheetId(target.sheetId);
-      return;
-    }
-    setScanningInstanceKey(target.instanceKey);
-    scanTimerRef.current = window.setTimeout(() => {
-      scanTimerRef.current = null;
-      setScanningInstanceKey(null);
-      setSelectedSheetId(target.sheetId);
-    }, 390);
-  }
-
-  function handleSlotDragOver(event: DragEvent<HTMLElement>) {
-    event.preventDefault();
-    if (!dragOverSlot) setDragOverSlot(true);
-  }
-
-  function handleSlotDragLeave(event: DragEvent<HTMLElement>) {
-    if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      return;
-    }
-    setDragOverSlot(false);
-  }
-
-  function handleSlotDrop(event: DragEvent<HTMLElement>) {
-    event.preventDefault();
-    setDragOverSlot(false);
-    const droppedKey =
-      event.dataTransfer.getData("text/veilboard-card-key") ||
-      event.dataTransfer.getData("text/veilboard-sheet-id") ||
-      event.dataTransfer.getData("text/plain");
-    if (droppedKey) {
-      triggerScan(droppedKey.trim());
-    }
-  }
-
   const stageStyle: CSSProperties = indentRect
     ? ({
         left: `${indentRect.left}px`,
@@ -3598,19 +2591,11 @@ export function PhysicalDossierOverlay({
       } as CSSProperties)
     : trayTopBarCssVars(null);
 
-  const scanningSerial = scanningInstance
-    ? getIdCardIdentity(scanningInstance.projectedSheet).serial
-    : "";
-
   const selectedSystemMeta = selectedSheet
     ? getDossierSystemMeta(resolveDossierSystem(selectedSheet))
     : null;
 
-  const stepAttr = selectedSheet
-    ? "dossier"
-    : browseMode === "scanner"
-      ? "scanner"
-      : "library";
+  const stepAttr = selectedSheet ? "dossier" : "library";
 
   const backButtonLabel = createOpen
     ? "← 返回档案总库"
@@ -3619,14 +2604,12 @@ export function PhysicalDossierOverlay({
         ? "← 退出编辑"
         : canReturnToCard
           ? returnCardLabel
-          : browseMode === "scanner"
-            ? "← 返回刷卡速查"
-            : libraryView === "spread"
-              ? systemFilter
-                ? `← 返回 ${getDossierSystemMeta(systemFilter).shortLabel} 卷宗`
-                : "← 返回卷宗列表"
-              : "← 返回档案总库"
-      : browseMode === "library" && libraryView === "spread"
+          : libraryView === "spread"
+            ? systemFilter
+              ? `← 返回 ${getDossierSystemMeta(systemFilter).shortLabel} 卷宗`
+              : "← 返回卷宗列表"
+            : "← 返回档案总库"
+      : libraryView === "spread"
         ? "← 返回档案堆"
         : "← 返回台面";
 
@@ -3637,12 +2620,10 @@ export function PhysicalDossierOverlay({
         ? "退出编辑"
         : canReturnToCard
           ? "返回证件"
-          : browseMode === "scanner"
-            ? "返回刷卡速查"
-            : libraryView === "spread"
-              ? "返回上一级"
-              : "返回档案总库"
-      : browseMode === "library" && libraryView === "spread"
+          : libraryView === "spread"
+            ? "返回上一级"
+            : "返回档案总库"
+      : libraryView === "spread"
         ? "返回档案堆"
         : "关闭档案";
 
@@ -3658,9 +2639,7 @@ export function PhysicalDossierOverlay({
       aria-label={
         selectedSheet
           ? `${selectedSheet.name} 角色档案`
-          : browseMode === "scanner"
-            ? "刷卡调档"
-            : "丝印档案总库"
+          : "丝印档案总库"
       }
       onPointerDown={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}
@@ -3681,43 +2660,14 @@ export function PhysicalDossierOverlay({
             {getIdCardIdentity(selectedSheet).serial}
           </span>
         ) : (
-          <div
-            className="phys-dossier-mode-switch"
-            role="tablist"
-            aria-label="档案入口模式"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={browseMode === "library"}
-              className={`phys-dossier-mode-tab${browseMode === "library" ? " is-active" : ""}`}
-              onClick={() => {
-                if (browseMode !== "library") {
-                  pilesEntrySourceRef.current = "tab";
-                  setPilesAnimSeq((seq) => seq + 1);
-                }
-                setBrowseMode("library");
-              }}
-            >
-              档案总库
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={browseMode === "scanner"}
-              className={`phys-dossier-mode-tab${browseMode === "scanner" ? " is-active" : ""}`}
-              onClick={() => {
-                setCreateOpen(false);
-                setBrowseMode("scanner");
-              }}
-            >
-              刷卡速查
-            </button>
-          </div>
+          <span className="phys-dossier-corners-title">
+            {libraryView === "spread" && systemFilter
+              ? `档案总库 · ${getDossierSystemMeta(systemFilter).shortLabel}`
+              : "档案总库"}
+          </span>
         )}
         <div className="phys-dossier-corners-right">
           {!selectedSheet &&
-            browseMode === "library" &&
             effectiveRole === "gm" &&
             !readOnly && (
               <button
@@ -3763,7 +2713,6 @@ export function PhysicalDossierOverlay({
                 onRoll={(payload) =>
                   onRoll(payload, {
                     sheetId: selectedSheet.id,
-                    browseMode,
                     libraryView,
                     systemFilter,
                     kindFilter,
@@ -3781,7 +2730,6 @@ export function PhysicalDossierOverlay({
                     ? (sheetId, cardId) =>
                         onInspectCard(sheetId, cardId, {
                           sheetId,
-                          browseMode,
                           libraryView,
                           systemFilter,
                           kindFilter,
@@ -3799,7 +2747,7 @@ export function PhysicalDossierOverlay({
                 onEditingChange={setDetailEditing}
                 exitEditRef={detailExitEditRef}
               />
-            ) : browseMode === "library" ? (
+            ) : (
               <div
                 className="phys-dossier-library"
                 data-dossier-library="true"
@@ -4298,149 +3246,6 @@ export function PhysicalDossierOverlay({
                     )}
                   </>
                 )}
-              </div>
-            ) : (
-              <div className="phys-scanner-stage">
-                <section
-                  className={`phys-scanner-slot${dragOverSlot ? " is-drag-over" : ""}${scanningInstance ? " is-scanning" : ""}`}
-                  data-scanner-slot="true"
-                  aria-label="证件读卡感应槽"
-                  onDragOver={handleSlotDragOver}
-                  onDragLeave={handleSlotDragLeave}
-                  onDrop={handleSlotDrop}
-                >
-                  <span
-                    className="phys-scanner-corner phys-scanner-corner--tl"
-                    aria-hidden="true"
-                  />
-                  <span
-                    className="phys-scanner-corner phys-scanner-corner--tr"
-                    aria-hidden="true"
-                  />
-                  <span
-                    className="phys-scanner-corner phys-scanner-corner--bl"
-                    aria-hidden="true"
-                  />
-                  <span
-                    className="phys-scanner-corner phys-scanner-corner--br"
-                    aria-hidden="true"
-                  />
-
-                  {scanningInstance ? (
-                    <div className="phys-scanner-seated-card">
-                      <PhysicalPvcIdCard
-                        sheet={scanningInstance.projectedSheet}
-                        interactive={false}
-                      />
-                      <div className="id3d-scan-overlay" aria-hidden="true">
-                        <span className="id3d-scan-beam" />
-                        <span className="id3d-scan-readout">
-                          SCANNING // {scanningSerial}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="phys-scanner-idle">
-                      <span className="phys-scanner-led" aria-hidden="true" />
-                      <span className="phys-scanner-code">
-                        OPTICAL READER // CR80 SLOT
-                      </span>
-                      <strong className="phys-scanner-title">
-                        {dragOverSlot
-                          ? "松手开始光学扫描"
-                          : "拖入证件至感应槽，或点击下方证件刷卡调档"}
-                      </strong>
-                      <span className="phys-scanner-sub">
-                        识别持证人编号 XID 后展开完整角色档案、属性与掷骰
-                      </span>
-                    </div>
-                  )}
-                </section>
-
-                <section
-                  className="phys-scanner-deck"
-                  aria-label="可扫描证件列表"
-                >
-                  <div className="phys-scanner-deck-bar">
-                    <span className="phys-scanner-deck-count">
-                      已签发证件 ·{" "}
-                      {String(filteredScanCards.length).padStart(2, "0")}
-                    </span>
-                    {issuedCardInstances.length > 0 && (
-                      <input
-                        type="search"
-                        className="phys-scanner-search"
-                        aria-label="筛选可扫描证件"
-                        placeholder="筛选姓名 / 编号 / 身份…"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                      />
-                    )}
-                  </div>
-
-                  {snapshot.loading && (
-                    <p className="phys-scanner-empty" role="status">
-                      正在同步房间证件…
-                    </p>
-                  )}
-                  {!snapshot.loading && issuedCardInstances.length === 0 && (
-                    <div className="phys-scanner-empty">
-                      <strong>暂无可扫描的证件</strong>
-                      <p>
-                        先在「档案总库」中新建档案并签发同系证件，即可在此刷卡调阅角色档案。
-                      </p>
-                    </div>
-                  )}
-                  {!snapshot.loading &&
-                    issuedCardInstances.length > 0 &&
-                    filteredScanCards.length === 0 && (
-                      <div className="phys-scanner-empty">
-                        <strong>没有匹配的证件</strong>
-                        <p>换一个关键词试试。</p>
-                      </div>
-                    )}
-
-                  {filteredScanCards.length > 0 && (
-                    <div className="phys-scanner-grid">
-                      {filteredScanCards.map((instance) => {
-                        const card = getIdCardIdentity(instance.projectedSheet);
-                        return (
-                          <button
-                            key={instance.instanceKey}
-                            type="button"
-                            draggable
-                            className="phys-scanner-card-btn"
-                            data-scan-sheet-id={instance.sheetId}
-                            data-scan-card-id={instance.cardId}
-                            aria-label={`刷卡调取${card.name}（${getPcCardStyleLabel(instance.style)}）的角色档案`}
-                            disabled={Boolean(scanningInstanceKey)}
-                            onDragStart={(event) => {
-                              event.dataTransfer.setData(
-                                "text/veilboard-card-key",
-                                instance.instanceKey,
-                              );
-                              event.dataTransfer.setData(
-                                "text/veilboard-sheet-id",
-                                instance.sheetId,
-                              );
-                              event.dataTransfer.setData(
-                                "text/plain",
-                                instance.instanceKey,
-                              );
-                              event.dataTransfer.effectAllowed = "move";
-                            }}
-                            onClick={() => triggerScan(instance.instanceKey)}
-                          >
-                            <PhysicalPvcIdCard
-                              sheet={instance.projectedSheet}
-                              interactive={!scanningInstanceKey}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
               </div>
             )}
           </TabletopLightingProvider>

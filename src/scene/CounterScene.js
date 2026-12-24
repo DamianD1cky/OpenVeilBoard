@@ -51,6 +51,7 @@ import {
   projectWorldPointToScrolledMapUv,
   resolveMapProjectionSceneRules,
 } from "./MapProjection3D.js";
+import { DossierBook3D } from "./DossierBook3D.js";
 import { Opening } from "./Opening.js";
 import { DustField } from "./DustField.js";
 import {
@@ -207,6 +208,8 @@ export class CounterScene {
     app.scene.add(this.projection.object);
     this.mapProjection = ctx.mapProjection = new MapProjection3D(ctx);
     app.scene.add(this.mapProjection.object);
+    this.dossierBook = ctx.dossierBook = new DossierBook3D(ctx);
+    app.scene.add(this.dossierBook.object);
     this.mapRaycaster = new Raycaster();
     this.mapPlane = new Plane(new Vector3(0, 1, 0), 0);
     this.mapHitPoint = new Vector3();
@@ -590,6 +593,13 @@ export class CounterScene {
       });
       this.mapProjection.setMounted?.(mapRules.mounted);
       this.mapProjection.object.visible = mapRules.projectionVisible;
+    }
+    if (this.dossierBook?.object) {
+      if (next) {
+        this.dossierBook.object.visible = false;
+      } else if (this.dossierBook.active) {
+        this.dossierBook.object.visible = true;
+      }
     }
     this.syncWellVisibility();
     if (this.counter?.slotModule?.object) this.counter.slotModule.object.visible = !next;
@@ -1361,6 +1371,16 @@ export class CounterScene {
     this.field?.setArchivePileTargets?.(cards);
     this.app.invalidate();
   }
+  setDossierBook(state) {
+    if (this.terminalOsMode) {
+      this.dossierBook?.setState(null);
+      this.syncWellVisibility();
+      return;
+    }
+    this.dossierBook?.setState(state);
+    this.syncWellVisibility();
+    this.app.invalidate();
+  }
   setUI(active, inspect = false, blur = inspect) {
     this.uiActive = Boolean(active);
     this.uiInspect = Boolean(inspect);
@@ -1401,6 +1421,7 @@ export class CounterScene {
       this.field.downState || this.rope.active.size || this.rope.snapping.size ||
       this.dice.state === "rolling" || this.dice.exiting.size ||
       this.mapProjection?.isAnimating?.() ||
+      this.dossierBook?.isAnimating?.() ||
       (clock.clock && !clock.routeHidden && clock.clock.segments - clock.clock.value === 1)) return true;
     for (const card of this.field.cards.values()) {
       if (card.hasMotion) return true;
@@ -1419,6 +1440,7 @@ export class CounterScene {
     const view = this.viewCam;
     return !this.opening.active && !this.field.downState && !this.lightingTween &&
       !this.projection.object.visible && !this.mapProjection?.isVisible?.() &&
+      !this.dossierBook?.isVisible?.() &&
       !this.rope.active.size && !this.rope.snapping.size &&
       this.dice.state !== "rolling" && !this.dice.exiting.size &&
       !this.clockAtmosphere?.isAnimating?.() &&
@@ -1428,6 +1450,7 @@ export class CounterScene {
     const view = this.viewCam;
     return !this.routeActive && !this.opening.active && !this.lightingTween &&
       !this.projection.object.visible && !this.mapProjection?.isVisible?.() &&
+      !this.dossierBook?.isVisible?.() &&
       (Boolean(this.field.downState?.card?.dragging) || this.dice.state === "rolling" || this.dice.exiting.size > 0) &&
       view.zoom === view.targetZoom && view.panX === view.targetPanX && view.panZ === view.targetPanZ;
   }
@@ -1572,6 +1595,7 @@ export class CounterScene {
     this.dice?.dispose();
     this.projection?.dispose();
     this.mapProjection?.dispose();
+    this.dossierBook?.dispose();
     this.rope?.dispose();
     this.field?.dispose();
     this.pins?.dispose();
@@ -1589,6 +1613,7 @@ export class CounterScene {
     this.app.dispose();
   }
   shouldHideWell() {
+    if (this.dossierBook?.isVisible?.()) return true;
     return resolveMapProjectionSceneRules({
       terminalOsMode: this.terminalOsMode,
       routeActive: this.routeActive,

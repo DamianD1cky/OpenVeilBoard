@@ -251,7 +251,6 @@ function BoardInner({
   const [dossierTarget, setDossierTarget] = useState<{
     sheetId: string | null;
     createOpen: boolean;
-    browseMode?: "library" | "scanner";
     libraryView?: "piles" | "spread";
     systemFilter?: DossierSystemId | "";
     kindFilter?: SheetKind | "";
@@ -1602,7 +1601,6 @@ function BoardInner({
         setDossierTarget((prev) => ({
           sheetId: null,
           createOpen: false,
-          browseMode: "library",
           libraryView: "piles",
           systemFilter: "",
           kindFilter: "",
@@ -2103,7 +2101,7 @@ function BoardInner({
             <button
               aria-pressed={overlay === "dossier"}
               onClick={() => handleSurfaceMenu("dossier")}
-              title="刷卡调取角色档案"
+              title="打开角色档案总库"
             >
               档案
             </button>
@@ -2478,7 +2476,6 @@ function BoardInner({
                   setDossierTarget((prev) => ({
                     sheetId: returnContext.sheetId,
                     createOpen: false,
-                    browseMode: returnContext.browseMode,
                     libraryView: returnContext.libraryView,
                     systemFilter: returnContext.systemFilter,
                     kindFilter: returnContext.kindFilter,
@@ -2503,7 +2500,6 @@ function BoardInner({
               setDossierTarget((prev) => ({
                 sheetId: returnContext.sheetId,
                 createOpen: false,
-                browseMode: returnContext.browseMode,
                 libraryView: returnContext.libraryView,
                 systemFilter: returnContext.systemFilter,
                 kindFilter: returnContext.kindFilter,
@@ -2521,7 +2517,6 @@ function BoardInner({
             setDossierTarget((prev) => ({
               sheetId,
               createOpen: false,
-              browseMode: "library",
               libraryView: "piles",
               systemFilter: "",
               kindFilter: "",
@@ -2539,7 +2534,6 @@ function BoardInner({
             setDossierTarget((prev) => ({
               sheetId: null,
               createOpen: true,
-              browseMode: "library",
               libraryView: "piles",
               systemFilter: "",
               kindFilter: "",
@@ -2584,7 +2578,6 @@ function BoardInner({
           indentRect={activeIndentRect}
           exiting={dossierPresence.state === "exiting"}
           initialSheetId={dossierTarget?.sheetId ?? null}
-          initialMode={dossierTarget?.browseMode ?? "library"}
           initialCreateOpen={dossierTarget?.createOpen ?? false}
           initialLibraryView={dossierTarget?.libraryView ?? "piles"}
           initialSystemFilter={dossierTarget?.systemFilter ?? ""}
@@ -3111,7 +3104,6 @@ function BoardInner({
                 setDossierTarget((prev) => ({
                   sheetId: target.sheetId,
                   createOpen: false,
-                  browseMode: target.browseMode,
                   libraryView: target.libraryView,
                   systemFilter: target.systemFilter,
                   kindFilter: target.kindFilter,
