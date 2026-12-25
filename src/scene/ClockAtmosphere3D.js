@@ -32,6 +32,7 @@ export class ClockAtmosphere3D {
     this.timeSec = 0;
     this.wasActive = false;
     this.cameraWasOffset = false;
+    this.allowDuringRoute = false;
     this.frameState = computePhysicalAtmosphereFrame({
       presetId: "storm",
       severity: "idle",
@@ -61,10 +62,12 @@ export class ClockAtmosphere3D {
     enabled = this.enabled,
     phase = this.phase,
     impulseNonce = this.lastImpulseNonce,
+    allowDuringRoute = false,
   } = {}) {
     this.clock = clock ?? null;
     this.presetId = normalizePhysicalPreset(presetId, "storm");
     this.enabled = Boolean(enabled);
+    this.allowDuringRoute = Boolean(allowDuringRoute);
     const nextPhase =
       phase === "panicking" || phase === "calming" || phase === "active"
         ? phase
@@ -95,7 +98,8 @@ export class ClockAtmosphere3D {
   isSuspended() {
     const scene = this.ctx.scene;
     if (!scene) return true;
-    if (scene.terminalOsMode || scene.routeActive) return true;
+    if (scene.terminalOsMode) return true;
+    if (scene.routeActive && !this.allowDuringRoute) return true;
     if (scene.mapProjectionState?.active) return true;
     if (scene.motionPreference?.matches) return true;
     return false;

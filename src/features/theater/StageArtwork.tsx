@@ -1,4 +1,30 @@
-import type { BackdropId, StickerKind } from "./ir.ts";
+import type { BackdropId, PropPresetIcon, StickerKind } from "./ir.ts";
+
+export function getPresetPropSvgDataUrl(kind: PropPresetIcon, _label?: string): string {
+  let inner = "";
+  switch (kind) {
+    case "key":
+      inner = `<g stroke="#2a1d12" stroke-width="4.5" stroke-linejoin="round"><circle cx="48" cy="60" r="24" fill="#cfa251"/><circle cx="48" cy="60" r="10" fill="none" stroke="#2a1d12" stroke-width="4.5"/><path d="M70 55 H138 V67 H124 V80 H112 V67 H98 V76 H86 V67 H70 Z" fill="#cfa251"/></g>`;
+      break;
+    case "lantern":
+      inner = `<g stroke="#261b14" stroke-width="4.5" stroke-linejoin="round"><path d="M58 26 C58 12 102 12 102 26" fill="none"/><rect x="54" y="26" width="52" height="14" rx="4" fill="#4f5659"/><path d="M50 40 H110 L116 98 H44 Z" fill="#f7cf74"/><path d="M70 52 Q80 40 90 52 Q95 72 80 84 Q65 72 70 52 Z" fill="#fff5d0" stroke="none"/><rect x="40" y="98" width="80" height="16" rx="4" fill="#43494c"/></g>`;
+      break;
+    case "revolver":
+      inner = `<g stroke="#221e1c" stroke-width="4.5" stroke-linejoin="round"><path d="M22 44 H122 V58 H88 L76 74 H62 L50 108 H28 L42 66 H22 Z" fill="#5e656d"/><rect x="54" y="48" width="26" height="20" rx="4" fill="#3e444a"/><path d="M30 106 L39 70 L53 72 L45 108 Z" fill="#7c4e2d"/></g>`;
+      break;
+    case "letter":
+      inner = `<g stroke="#32261b" stroke-width="4" stroke-linejoin="round"><rect x="20" y="26" width="120" height="76" rx="4" fill="#efe2c4"/><path d="M20 28 L80 72 L140 28" fill="none"/><circle cx="80" cy="70" r="13" fill="#9c2820" stroke="#5c1410"/></g>`;
+      break;
+    case "watch":
+      inner = `<g stroke="#2a1f14" stroke-width="4.5"><rect x="68" y="12" width="24" height="16" rx="4" fill="#cfa251"/><circle cx="80" cy="72" r="42" fill="#d4aa5b"/><circle cx="80" cy="72" r="33" fill="#f8f0dc"/><line x1="80" y1="72" x2="80" y2="50" stroke-linecap="round"/><line x1="80" y1="72" x2="98" y2="79" stroke-linecap="round"/><circle cx="80" cy="72" r="4" fill="#2a1f14"/></g>`;
+      break;
+    default:
+      inner = `<g stroke="#2a1d14" stroke-width="4.5" stroke-linejoin="round"><rect x="30" y="16" width="100" height="96" rx="6" fill="#5f2720"/><rect x="44" y="16" width="80" height="96" rx="4" fill="#753128"/><rect x="56" y="34" width="56" height="38" fill="none" stroke="#d8b46c" stroke-width="3.5"/><line x1="65" y1="53" x2="103" y2="53" stroke="#d8b46c" stroke-width="3.5"/></g>`;
+      break;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 124" width="160" height="124">${inner}</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
 
 export const BACKDROP_LABELS: Record<BackdropId, string> = {
   "rainy-alley": "雨夜旧巷",
@@ -350,13 +376,8 @@ export function ComicPaperSticker({
   kind: StickerKind;
   label?: string;
 }) {
-  const hanging = kind === "gloom" || kind === "fumble" || kind === "crit";
-
   return (
-    <div
-      className={`vt-sticker vt-sticker-${kind} ${hanging ? "vt-sticker-hanging" : ""}`}
-    >
-      {hanging && <span className="vt-sticker-string" aria-hidden="true" />}
+    <div className={`vt-sticker vt-sticker-${kind}`}>
       {kind === "sweat" && (
         <svg viewBox="0 0 64 76" width="44" height="52">
           <path

@@ -2,6 +2,7 @@ export type BoardRoute =
   | { kind: "home"; pathname: string }
   | { kind: "archive"; pathname: string }
   | { kind: "map"; pathname: string }
+  | { kind: "theater"; openDirector: boolean; pathname: string }
   | { kind: "new"; pathname: string }
   | { kind: "note"; noteId: string; pathname: string };
 
@@ -15,6 +16,12 @@ export function parseBoardRoute(pathname: string): BoardRoute {
   }
   if (clean === "/map") {
     return { kind: "map", pathname: "/map" };
+  }
+  if (clean === "/theater") {
+    return { kind: "theater", openDirector: false, pathname: "/theater" };
+  }
+  if (clean === "/theater-studio") {
+    return { kind: "theater", openDirector: true, pathname: "/theater-studio" };
   }
   if (clean === "/note/new") {
     return { kind: "new", pathname: "/note/new" };

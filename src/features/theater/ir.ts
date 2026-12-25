@@ -105,16 +105,53 @@ export type WeatherEffectId = (typeof WEATHER_EFFECT_IDS)[number];
 export const IMPULSE_KINDS = ["thunder", "gust", "tremor"] as const;
 export type StageImpulseKind = (typeof IMPULSE_KINDS)[number];
 
+export const PROP_PRESET_ICONS = [
+  "key",
+  "lantern",
+  "revolver",
+  "letter",
+  "watch",
+  "tome",
+] as const;
+export type PropPresetIcon = (typeof PROP_PRESET_ICONS)[number];
+
+export const PROP_LAYERS = ["front", "mid", "top"] as const;
+export type PropStageLayer = (typeof PROP_LAYERS)[number];
+
+export interface CustomLightingOverrides {
+  azimuth?: number;
+  elevation?: number;
+  warmth?: number;
+  brightness?: number;
+  contrast?: number;
+  goboOpacity?: number;
+  goboSoft?: number;
+  goboSway?: number;
+  clouds?: boolean;
+  dustEnabled?: boolean;
+}
+
+export interface StagePropAsset {
+  id: string;
+  name: string;
+  imageAsset?: string;
+  presetIcon?: PropPresetIcon;
+  style: "cutout" | "polaroid" | "raw";
+}
+
 export interface StageAtmosphereSpec {
   lightingPreset: LightingPresetId;
   goboPattern?: GoboPatternId;
   weather: WeatherEffectId;
   intensity?: number;
+  customLighting?: CustomLightingOverrides;
 }
 
 export function defaultAtmosphereForBackdrop(
   backdropId: BackdropId,
-): Required<StageAtmosphereSpec> {
+): Omit<Required<StageAtmosphereSpec>, "customLighting"> & {
+  customLighting?: CustomLightingOverrides;
+} {
   switch (backdropId) {
     case "rainy-alley":
       return {
@@ -206,7 +243,17 @@ export type StageAction =
       goboPattern?: GoboPatternId;
       weather?: WeatherEffectId;
       intensity?: number;
+      customLighting?: CustomLightingOverrides;
     }
+  | {
+      type: "prop_enter";
+      propId: string;
+      slot: PuppetSlot;
+      layer?: PropStageLayer;
+      scale?: number;
+      rotation?: number;
+    }
+  | { type: "prop_exit"; propId: string }
   | {
       type: "impulse";
       kind: StageImpulseKind;
@@ -249,6 +296,7 @@ export interface TheaterScript {
   recordedAt?: string;
   storytellerId: string;
   cast: CastMember[];
+  props?: StagePropAsset[];
   skits: TheaterSkit[];
 }
 
@@ -338,6 +386,37 @@ function optionalString(
   return trimmed ? trimmed.slice(0, maxLength) : undefined;
 }
 
+function validateCustomLighting(
+  raw: unknown,
+): CustomLightingOverrides | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: CustomLightingOverrides = {};
+  const clampNum = (v: unknown, lo: number, hi: number, digits = 2) =>
+    typeof v === "number" && Number.isFinite(v)
+      ? Number(Math.max(lo, Math.min(hi, v)).toFixed(digits))
+      : undefined;
+  const azimuth = clampNum(r.azimuth, -180, 180, 0);
+  const elevation = clampNum(r.elevation, 12, 85, 0);
+  const warmth = clampNum(r.warmth, 2200, 9000, 0);
+  const brightness = clampNum(r.brightness, 0.35, 1.5, 2);
+  const contrast = clampNum(r.contrast, 0.4, 1.8, 2);
+  const goboOpacity = clampNum(r.goboOpacity, 0, 1, 2);
+  const goboSoft = clampNum(r.goboSoft, 0, 2.5, 2);
+  const goboSway = clampNum(r.goboSway, 0, 1.4, 2);
+  if (azimuth !== undefined) out.azimuth = azimuth;
+  if (elevation !== undefined) out.elevation = elevation;
+  if (warmth !== undefined) out.warmth = warmth;
+  if (brightness !== undefined) out.brightness = brightness;
+  if (contrast !== undefined) out.contrast = contrast;
+  if (goboOpacity !== undefined) out.goboOpacity = goboOpacity;
+  if (goboSoft !== undefined) out.goboSoft = goboSoft;
+  if (goboSway !== undefined) out.goboSway = goboSway;
+  if (typeof r.clouds === "boolean") out.clouds = r.clouds;
+  if (typeof r.dustEnabled === "boolean") out.dustEnabled = r.dustEnabled;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function validateAtmosphereSpec(
   raw: unknown,
   path: string,
@@ -361,11 +440,13 @@ function validateAtmosphereSpec(
     typeof record.intensity === "number" && Number.isFinite(record.intensity)
       ? Math.max(0.1, Math.min(1, Number(record.intensity.toFixed(2))))
       : defaults.intensity;
+  const customLighting = validateCustomLighting(record.customLighting);
   return {
     lightingPreset: lightingRaw as LightingPresetId,
     goboPattern: (goboRaw as GoboPatternId | undefined) ?? defaults.goboPattern,
     weather: weatherRaw as WeatherEffectId,
     intensity,
+    ...(customLighting ? { customLighting } : {}),
   };
 }
 
@@ -543,12 +624,48 @@ function validateStageAction(raw: unknown, path: string): StageAction {
         typeof record.intensity === "number" && Number.isFinite(record.intensity)
           ? Math.max(0.1, Math.min(1, Number(record.intensity.toFixed(2))))
           : undefined;
+      const customLighting = validateCustomLighting(record.customLighting);
       return {
         type: "atmosphere",
         lightingPreset: lightingRaw as LightingPresetId | undefined,
         goboPattern: goboRaw as GoboPatternId | undefined,
         weather: weatherRaw as WeatherEffectId | undefined,
         intensity,
+        ...(customLighting ? { customLighting } : {}),
+      };
+    }
+    case "prop_enter": {
+      const slot = expectString(record.slot, `${path}.slot`, 20);
+      if (!SLOT_SET.has(slot)) {
+        throw new Error(`Invalid prop slot "${slot}" at ${path}`);
+      }
+      const layer =
+        record.layer === "front" ||
+        record.layer === "mid" ||
+        record.layer === "top"
+          ? record.layer
+          : "front";
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.4, Math.min(2.0, record.scale)).toFixed(2))
+          : 1;
+      const rotation =
+        typeof record.rotation === "number" && Number.isFinite(record.rotation)
+          ? Math.round(Math.max(-45, Math.min(45, record.rotation)))
+          : 0;
+      return {
+        type: "prop_enter",
+        propId: expectString(record.propId, `${path}.propId`, 80),
+        slot: slot as PuppetSlot,
+        layer,
+        scale,
+        rotation,
+      };
+    }
+    case "prop_exit": {
+      return {
+        type: "prop_exit",
+        propId: expectString(record.propId, `${path}.propId`, 80),
       };
     }
     case "impulse": {
@@ -722,6 +839,40 @@ export function validateTheaterScript(raw: unknown): TheaterScript {
     };
   });
 
+  const rawProps = Array.isArray(root.props) ? root.props : [];
+  const props: StagePropAsset[] | undefined =
+    rawProps.length > 0
+      ? rawProps.slice(0, 80).map((item, idx) => {
+          const pPath = `script.props[${idx}]`;
+          const rec = expectRecord(item, pPath);
+          const imageAsset = optionalString(rec.imageAsset, 200);
+          if (
+            imageAsset &&
+            (!imageAsset.startsWith("assets/props/") ||
+              imageAsset.includes(".."))
+          ) {
+            throw new Error(`Invalid prop imageAsset "${imageAsset}" at ${pPath}`);
+          }
+          const style =
+            rec.style === "polaroid" || rec.style === "raw"
+              ? rec.style
+              : "cutout";
+          const presetRaw = optionalString(rec.presetIcon, 24);
+          const presetIcon =
+            presetRaw &&
+            (PROP_PRESET_ICONS as readonly string[]).includes(presetRaw)
+              ? (presetRaw as PropPresetIcon)
+              : undefined;
+          return {
+            id: expectString(rec.id, `${pPath}.id`, 80),
+            name: expectString(rec.name, `${pPath}.name`, 48),
+            imageAsset,
+            presetIcon,
+            style,
+          };
+        })
+      : undefined;
+
   return {
     version: THEATER_SCRIPT_VERSION,
     id: expectString(root.id, "script.id", 80),
@@ -730,6 +881,7 @@ export function validateTheaterScript(raw: unknown): TheaterScript {
     recordedAt: optionalString(root.recordedAt, 64),
     storytellerId,
     cast,
+    ...(props ? { props } : {}),
     skits,
   };
 }

@@ -86,6 +86,7 @@ function isAllowedBundlePath(path: string): boolean {
   }
   if (
     path.startsWith("assets/puppets/") ||
+    path.startsWith("assets/props/") ||
     path.startsWith("assets/backdrops/") ||
     path.startsWith("assets/audio/")
   ) {

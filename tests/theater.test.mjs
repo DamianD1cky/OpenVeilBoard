@@ -135,3 +135,65 @@ test("logImporter parses timestamps, pose/sticker tags, dice rolls, OOC and stor
   assert.equal(beats[6].actions.some((a) => a.type === "storyteller"), true);
   assert.equal(beats[7].actions.some((a) => a.type === "curtain" && a.state === "slam"), true);
 });
+
+test("customLighting, props, prop_enter/prop_exit, and assets/props zip bundling work end-to-end", async () => {
+  const script = createDemoTheaterScript();
+  script.props = [
+    {
+      id: "prop-lantern",
+      name: "煤油提灯",
+      imageAsset: "assets/props/lantern.png",
+      style: "cutout",
+    },
+  ];
+  script.skits[0].atmosphere = {
+    lightingPreset: "desk_lamp",
+    goboPattern: "window",
+    weather: "breeze",
+    intensity: 0.65,
+    customLighting: {
+      azimuth: 112,
+      elevation: 36,
+      warmth: 3100,
+      brightness: 1.15,
+      contrast: 1.08,
+      goboOpacity: 0.44,
+      dustEnabled: true,
+    },
+  };
+  script.skits[0].beats[0].actions.push({
+    type: "prop_enter",
+    propId: "prop-lantern",
+    slot: "right",
+    layer: "front",
+    scale: 1.2,
+    rotation: -8,
+  });
+  script.skits[0].beats[1].actions.push({
+    type: "prop_exit",
+    propId: "prop-lantern",
+  });
+
+  const validated = validateTheaterScript(script);
+  const beat0 = computeStageState(validated, 0, 0);
+  assert.equal(beat0.propsOnStage.length, 1);
+  assert.equal(beat0.propsOnStage[0].propId, "prop-lantern");
+  assert.equal(beat0.propsOnStage[0].slot, "right");
+  assert.equal(beat0.propsOnStage[0].scale, 1.2);
+  assert.equal(beat0.atmosphere.customLighting?.warmth, 3100);
+  assert.equal(beat0.atmosphere.customLighting?.azimuth, 112);
+
+  const beat1 = computeStageState(validated, 0, 1);
+  assert.equal(beat1.propsOnStage.length, 0);
+
+  const fakePng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9, 8, 7, 6]);
+  const assets = new Map([
+    ["assets/props/lantern.png", { mime: "image/png", bytes: fakePng }],
+  ]);
+  const zipBytes = await packTheaterBundle(validated, assets);
+  const loaded = await unpackTheaterBundle(zipBytes);
+  assert.equal(loaded.script.props?.length, 1);
+  assert.equal(loaded.script.props?.[0].id, "prop-lantern");
+  assert.equal(loaded.script.skits[0].atmosphere?.customLighting?.warmth, 3100);
+  assert.deepEqual(loaded.assets.get("assets/props/lantern.png")?.bytes, fakePng);
+});

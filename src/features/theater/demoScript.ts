@@ -60,7 +60,7 @@ export function createDemoTheaterScript(): TheaterScript {
         atmosphere: {
           lightingPreset: "rainy_skylight",
           goboPattern: "window",
-          weather: "rain",
+          weather: "none",
           intensity: 0.72,
         },
         introAside:
@@ -167,7 +167,7 @@ export function createDemoTheaterScript(): TheaterScript {
                 type: "atmosphere",
                 lightingPreset: "rainy_skylight",
                 goboPattern: "window",
-                weather: "breeze",
+                weather: "none",
                 intensity: 0.55,
               },
               { type: "pose", castId: "lin", pose: "flop" },

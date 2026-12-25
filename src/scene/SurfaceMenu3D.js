@@ -13,7 +13,7 @@ import { FONT_WENKAI } from "../shared/fonts.js";
 
 const STAMP_HEIGHT = 0.085;
 const LEFT_WIDTH = 1.25;
-const RIGHT_WIDTH = 1.45;
+const RIGHT_WIDTH = 1.68;
 const CANVAS_H = 128;
 const TOP_BAR_FONT_RATIO = 0.64;
 const TOP_BAR_PAD_PX = 12;

@@ -52,6 +52,8 @@ import {
   resolveMapProjectionSceneRules,
 } from "./MapProjection3D.js";
 import { DossierBook3D } from "./DossierBook3D.js";
+import { TheaterCurtains3D } from "./TheaterCurtains3D.js";
+import { TheaterDialogueStamp3D } from "./TheaterDialogueStamp3D.js";
 import { Opening } from "./Opening.js";
 import { DustField } from "./DustField.js";
 import {
@@ -78,6 +80,7 @@ export class CounterScene {
     this.indentListeners = new Set();
     this.layoutCam = new PerspectiveCamera(32, 1, 0.1, 80);
     this.routeActive = false;
+    this.theaterHideTabletop = false;
     this.shellKind = "counter3d";
     this.uiActive = false;
     this.uiInspect = false;
@@ -210,6 +213,10 @@ export class CounterScene {
     app.scene.add(this.mapProjection.object);
     this.dossierBook = ctx.dossierBook = new DossierBook3D(ctx);
     app.scene.add(this.dossierBook.object);
+    this.theaterCurtains = ctx.theaterCurtains = new TheaterCurtains3D(ctx);
+    app.scene.add(this.theaterCurtains.object);
+    this.theaterDialogue = ctx.theaterDialogue = new TheaterDialogueStamp3D(ctx);
+    app.scene.add(this.theaterDialogue.object);
     this.mapRaycaster = new Raycaster();
     this.mapPlane = new Plane(new Vector3(0, 1, 0), 0);
     this.mapHitPoint = new Vector3();
@@ -347,6 +354,7 @@ export class CounterScene {
     this.clock?.refreshInk?.();
     this.surfaceMenu?.refreshInk?.();
     this.eventClock?.refreshInk?.();
+    this.theaterDialogue?.refreshInk?.();
     this.counter?.well?.refreshFonts?.();
     this.field?.refreshFonts?.();
     this.rope?.refreshFonts?.();
@@ -600,6 +608,16 @@ export class CounterScene {
       } else if (this.dossierBook.active) {
         this.dossierBook.object.visible = true;
       }
+    }
+    if (this.theaterCurtains?.object) {
+      if (next) {
+        this.theaterCurtains.object.visible = false;
+      } else if (this.theaterCurtains.active) {
+        this.theaterCurtains.object.visible = true;
+      }
+    }
+    if (this.theaterDialogue?.object && next) {
+      this.theaterDialogue.setDialogue(null);
     }
     this.syncWellVisibility();
     if (this.counter?.slotModule?.object) this.counter.slotModule.object.visible = !next;
@@ -1337,9 +1355,10 @@ export class CounterScene {
       this.callbacks.onZoomChange?.(vc.zoom);
     }
   }
-  setRouteView(activePage) {
+  setRouteView(activePage, options = {}) {
     this.app.invalidate();
     this.routeActive = Boolean(activePage);
+    const instantHide = Boolean(options?.instantHide);
     if (this.routeActive) {
       this.resetView();
     }
@@ -1354,9 +1373,37 @@ export class CounterScene {
     this.mapProjection?.setMounted?.(rules.mounted);
     const hideStamps =
       this.routeActive || (mapActive && !this.mapProjectionState.peek);
-    this.field.setSwept(rules.sweepField);
-    this.dice?.setSwept(rules.sweepDice);
-    this.rope.setVisible(!rules.sweepField);
+
+    if (instantHide && this.routeActive) {
+      // Entering theater behind opaque closed 3D curtains: hide tabletop objects
+      // instantaneously without triggering sweepOut (so notes never lift/fly into view!)
+      this.theaterHideTabletop = true;
+      if (this.field?.object) this.field.object.visible = false;
+      if (this.pins?.object) this.pins.object.visible = false;
+      if (this.rope?.object) this.rope.object.visible = false;
+      if (this.dice?.object) this.dice.object.visible = false;
+    } else if (this.theaterHideTabletop) {
+      // Exiting theater behind opaque closed 3D curtains: restore objects in-place
+      // instantaneously with zero sweepIn fly-through animation!
+      this.theaterHideTabletop = false;
+      const showBase = !this.terminalOsMode;
+      if (this.field?.object) this.field.object.visible = showBase;
+      if (this.pins?.object) this.pins.object.visible = showBase;
+      if (this.rope?.object) this.rope.object.visible = showBase && !rules.sweepField;
+      if (this.dice?.object) this.dice.object.visible = showBase;
+      if (rules.sweepField) {
+        this.field.setSwept(true);
+      }
+      if (rules.sweepDice) {
+        this.dice?.setSwept(true);
+      }
+      this.rope.setVisible(!rules.sweepField);
+    } else {
+      this.field.setSwept(rules.sweepField);
+      this.dice?.setSwept(rules.sweepDice);
+      this.rope.setVisible(!rules.sweepField);
+    }
+
     this.clock?.setRouteHidden?.(hideStamps);
     this.surfaceMenu?.setRouteHidden?.(hideStamps);
     this.eventClock?.setRouteHidden(hideStamps);
@@ -1379,6 +1426,22 @@ export class CounterScene {
     }
     this.dossierBook?.setState(state);
     this.syncWellVisibility();
+    this.app.invalidate();
+  }
+  setTheaterCurtains(state) {
+    if (this.terminalOsMode) {
+      this.theaterCurtains?.setState({ active: false });
+      return;
+    }
+    this.theaterCurtains?.setState(state ?? { active: false });
+    this.app.invalidate();
+  }
+  setTheaterDialogue(payload) {
+    if (this.terminalOsMode) {
+      this.theaterDialogue?.setDialogue(null);
+      return;
+    }
+    this.theaterDialogue?.setDialogue(payload ?? null);
     this.app.invalidate();
   }
   setUI(active, inspect = false, blur = inspect) {
@@ -1422,6 +1485,7 @@ export class CounterScene {
       this.dice.state === "rolling" || this.dice.exiting.size ||
       this.mapProjection?.isAnimating?.() ||
       this.dossierBook?.isAnimating?.() ||
+      this.theaterCurtains?.isAnimating?.() ||
       (clock.clock && !clock.routeHidden && clock.clock.segments - clock.clock.value === 1)) return true;
     for (const card of this.field.cards.values()) {
       if (card.hasMotion) return true;
@@ -1441,6 +1505,7 @@ export class CounterScene {
     return !this.opening.active && !this.field.downState && !this.lightingTween &&
       !this.projection.object.visible && !this.mapProjection?.isVisible?.() &&
       !this.dossierBook?.isVisible?.() &&
+      !this.theaterCurtains?.isVisible?.() &&
       !this.rope.active.size && !this.rope.snapping.size &&
       this.dice.state !== "rolling" && !this.dice.exiting.size &&
       !this.clockAtmosphere?.isAnimating?.() &&
@@ -1451,6 +1516,7 @@ export class CounterScene {
     return !this.routeActive && !this.opening.active && !this.lightingTween &&
       !this.projection.object.visible && !this.mapProjection?.isVisible?.() &&
       !this.dossierBook?.isVisible?.() &&
+      !this.theaterCurtains?.isVisible?.() &&
       (Boolean(this.field.downState?.card?.dragging) || this.dice.state === "rolling" || this.dice.exiting.size > 0) &&
       view.zoom === view.targetZoom && view.panX === view.targetPanX && view.panZ === view.targetPanZ;
   }
@@ -1596,6 +1662,8 @@ export class CounterScene {
     this.projection?.dispose();
     this.mapProjection?.dispose();
     this.dossierBook?.dispose();
+    this.theaterCurtains?.dispose();
+    this.theaterDialogue?.dispose();
     this.rope?.dispose();
     this.field?.dispose();
     this.pins?.dispose();

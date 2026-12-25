@@ -5,6 +5,7 @@ import {
   type DiceCardSpec,
   type PuppetSlot,
   type StageImpulseKind,
+  type StagePropAsset,
   type TheaterMemoryEntry,
   type TheaterMemorySeed,
   type TheaterScript,
@@ -14,11 +15,7 @@ import {
   bakePaperCutoutDataUrl,
   getPresetPuppetSvgDataUrl,
 } from "./cutoutBaker.ts";
-import {
-  BACKDROP_LABELS,
-  ComicPaperSticker,
-  LayeredCardboardBackdrop,
-} from "./StageArtwork.tsx";
+import { ComicPaperSticker, getPresetPropSvgDataUrl } from "./StageArtwork.tsx";
 import {
   StageAtmosphereLayer,
   THEATER_LIGHTING_META,
@@ -27,7 +24,21 @@ import {
 } from "./StageAtmosphereLayer.tsx";
 import { playTheaterSfx } from "./theaterAudio.ts";
 import type { BundleAsset } from "./zipBundle.ts";
+import { TabletopCardLightLayer } from "../sheets/ui/TabletopCardLightLayer";
 import "./theater.css";
+
+export interface StageViewportLayout {
+  originX: number;
+  originY: number;
+  fullW: number;
+  fullH: number;
+  viewLeft: number;
+  viewTop: number;
+  viewW: number;
+  viewH: number;
+  scale: number;
+  directorActive: boolean;
+}
 
 export interface TheaterStagePlayerProps {
   script: TheaterScript;
@@ -38,19 +49,33 @@ export interface TheaterStagePlayerProps {
   onSeek: (skitIndex: number, beatIndex: number) => void;
   autoPlay?: boolean;
   onAutoPlayChange?: (playing: boolean) => void;
-  compact?: boolean;
   onClose?: () => void;
+  directorOpen?: boolean;
+  onToggleDirector?: () => void;
+  onEnterDirector?: () => void;
+  qaOpen?: boolean;
+  onQaOpenChange?: (open: boolean) => void;
   liveImpulse?: StageImpulseKind;
   liveImpulseNonce?: number;
+  curtainFabricId?: string;
   sceneBridge?: OpenVeilBoardSceneBridge;
+  hasLive3dTabletop?: boolean;
+  exiting?: boolean;
+  onStageReadyChange?: (ready: boolean) => void;
+  stageLayout?: StageViewportLayout;
+  selectedActorId?: string;
+  onSelectActor?: (castId: string) => void;
+  onMoveActorSlot?: (slot: PuppetSlot) => void;
+  selectedPropId?: string;
+  onSelectProp?: (propId: string) => void;
 }
 
 const SLOT_LEFT_PCT: Record<PuppetSlot, number> = {
-  "far-left": 17,
-  left: 30,
+  "far-left": 18,
+  left: 31,
   center: 50,
-  right: 70,
-  "far-right": 83,
+  right: 69,
+  "far-right": 82,
 };
 
 const BADGE_TEXT: Record<DiceCardSpec["badge"], string> = {
@@ -130,12 +155,18 @@ function PuppetFigure({
   imageUrl,
   curtainSlammed,
   beatKey,
+  directorInteractive = false,
+  isSelected = false,
+  onSelectActor,
 }: {
   puppet: PuppetOnStage;
   member: CastMember;
   imageUrl: string;
   curtainSlammed: boolean;
   beatKey: string;
+  directorInteractive?: boolean;
+  isSelected?: boolean;
+  onSelectActor?: (castId: string) => void;
 }) {
   const leftPct = SLOT_LEFT_PCT[puppet.slot] ?? 50;
   const isFlipped = puppet.pose === "flip";
@@ -148,6 +179,8 @@ function PuppetFigure({
     puppet.speaking ? "is-speaking" : "",
     puppet.dimmed ? "is-dimmed" : "",
     isPeekingOverCurtain ? "is-over-curtain" : "",
+    directorInteractive ? "is-selectable" : "",
+    isSelected ? "is-director-selected" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -161,6 +194,15 @@ function PuppetFigure({
       }}
       data-cast-id={member.id}
       data-pose={puppet.pose}
+      onClick={
+        directorInteractive && onSelectActor
+          ? (event) => {
+              event.stopPropagation();
+              onSelectActor(member.id);
+            }
+          : undefined
+      }
+      title={directorInteractive ? `点击选中「${member.name}」进行调度` : undefined}
     >
       {puppet.sticker && (
         <div
@@ -175,15 +217,6 @@ function PuppetFigure({
       )}
 
       <div className="vt-puppet-pivot">
-        <div
-          className="vt-wooden-stick"
-          style={
-            member.stickTint
-              ? { backgroundColor: member.stickTint }
-              : undefined
-          }
-          aria-hidden="true"
-        />
         <div
           className={`vt-puppet-card-3d ${isFlipped ? "is-flipped" : ""} ${
             puppet.facing === "left" ? "face-left" : "face-right"
@@ -221,24 +254,41 @@ export function TheaterStagePlayer({
   onSeek,
   autoPlay: controlledAutoPlay,
   onAutoPlayChange,
-  compact = false,
   onClose,
+  directorOpen = false,
+  onToggleDirector,
+  onEnterDirector,
+  qaOpen: controlledQaOpen,
+  onQaOpenChange,
   liveImpulse,
   liveImpulseNonce = 0,
+  curtainFabricId = "velour_velvet",
   sceneBridge,
+  hasLive3dTabletop = true,
+  exiting = false,
+  onStageReadyChange,
+  stageLayout,
+  selectedActorId,
+  onSelectActor,
+  onMoveActorSlot,
+  selectedPropId,
+  onSelectProp,
 }: TheaterStagePlayerProps) {
   const [internalAutoPlay, setInternalAutoPlay] = useState(false);
+  const [internalQaOpen, setInternalQaOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [bakedUrls, setBakedUrls] = useState<Record<string, string>>({});
-  const [qaOpen, setQaOpen] = useState(false);
+  const [bakedPropUrls, setBakedPropUrls] = useState<Record<string, string>>(
+    {},
+  );
   const [qaQuery, setQaQuery] = useState("");
   const [qaSubmitted, setQaSubmitted] = useState<string>("");
-  const lastBeatKeyRef = useRef<string>("");
+  const lastPerformedBeatKeyRef = useRef<string>("");
   const stageViewportRef = useRef<HTMLDivElement | null>(null);
   const [beatImpulseNonce, setBeatImpulseNonce] = useState(0);
-  const [activeImpulse, setActiveImpulse] = useState<StageImpulseKind | undefined>(
-    undefined,
-  );
+  const [activeImpulse, setActiveImpulse] = useState<
+    StageImpulseKind | undefined
+  >(undefined);
 
   const autoPlay = controlledAutoPlay ?? internalAutoPlay;
   const setAutoPlay = (next: boolean) => {
@@ -246,9 +296,22 @@ export function TheaterStagePlayer({
     else setInternalAutoPlay(next);
   };
 
+  const qaOpen = controlledQaOpen ?? internalQaOpen;
+  const setQaOpen = (next: boolean) => {
+    if (onQaOpenChange) onQaOpenChange(next);
+    else setInternalQaOpen(next);
+  };
+
   const castMap = useMemo(
     () => new Map(script.cast.map((member) => [member.id, member])),
     [script.cast],
+  );
+  const propMap = useMemo(
+    () =>
+      new Map<string, StagePropAsset>(
+        (script.props ?? []).map((prop) => [prop.id, prop]),
+      ),
+    [script.props],
   );
   const effectiveMemory = useMemo(
     () => memorySeed ?? buildMemorySeed(script),
@@ -258,6 +321,48 @@ export function TheaterStagePlayer({
     () => computeStageState(script, skitIndex, beatIndex),
     [script, skitIndex, beatIndex],
   );
+
+  // Strict curtain-reveal gate: actors, dice, OOC notes, beat dialogue, beat SFX,
+  // and auto-play countdown NEVER start until the 3D curtains have 100% finished opening!
+  const curtainClosed =
+    snapshot.curtain === "closed" || snapshot.curtain === "slam";
+  const [curtainRevealed, setCurtainRevealed] = useState<boolean>(
+    () => !curtainClosed,
+  );
+  const prevCurtainClosedRef = useRef<boolean>(curtainClosed);
+
+  useEffect(() => {
+    if (curtainClosed) {
+      prevCurtainClosedRef.current = true;
+      setCurtainRevealed(false);
+      return;
+    }
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      prevCurtainClosedRef.current = false;
+      setCurtainRevealed(true);
+      return;
+    }
+    if (prevCurtainClosedRef.current || !curtainRevealed) {
+      prevCurtainClosedRef.current = false;
+      setCurtainRevealed(false);
+      // Matches TheaterCurtains3D's 880ms horizontal draw-open duration + settle margin
+      const timer = window.setTimeout(() => {
+        setCurtainRevealed(true);
+      }, 920);
+      return () => window.clearTimeout(timer);
+    }
+  }, [curtainClosed, curtainRevealed]);
+
+  const stageReady = !curtainClosed && curtainRevealed && !exiting;
+  const curtainOpening = !curtainClosed && !curtainRevealed && !exiting;
+
+  useEffect(() => {
+    onStageReadyChange?.(stageReady);
+  }, [stageReady, onStageReadyChange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -302,43 +407,120 @@ export function TheaterStagePlayer({
     };
   }, [script.cast, assets]);
 
+  // Bake user-imported & preset prop artwork (supports raw transparent PNG, white cutout, or polaroid)
+  useEffect(() => {
+    let cancelled = false;
+    const objectUrls: string[] = [];
+
+    const bakeProps = async () => {
+      const resolved: Record<string, string> = {};
+      for (const prop of script.props ?? []) {
+        const asset =
+          prop.imageAsset && assets ? assets.get(prop.imageAsset) : undefined;
+        if (asset) {
+          const blob = new Blob([asset.bytes as unknown as BlobPart], {
+            type: asset.mime,
+          });
+          const rawUrl = URL.createObjectURL(blob);
+          objectUrls.push(rawUrl);
+          if (prop.style === "raw") {
+            resolved[prop.id] = rawUrl;
+          } else {
+            try {
+              resolved[prop.id] = await bakePaperCutoutDataUrl(
+                rawUrl,
+                prop.style,
+              );
+            } catch {
+              resolved[prop.id] = rawUrl;
+            }
+          }
+        } else {
+          resolved[prop.id] = getPresetPropSvgDataUrl(
+            prop.presetIcon ?? "key",
+            prop.name,
+          );
+        }
+      }
+      if (!cancelled) {
+        setBakedPropUrls(resolved);
+      }
+    };
+
+    void bakeProps();
+    return () => {
+      cancelled = true;
+      for (const url of objectUrls) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [script.props, assets]);
+
   const beatKey = `${snapshot.skitIndex}:${snapshot.beatIndex}`;
   useEffect(() => {
-    if (lastBeatKeyRef.current === beatKey) return;
-    const isFirstMount = lastBeatKeyRef.current === "";
-    lastBeatKeyRef.current = beatKey;
-    if (isFirstMount) return;
+    if (!stageReady) return;
+    if (lastPerformedBeatKeyRef.current === beatKey) return;
+    lastPerformedBeatKeyRef.current = beatKey;
     for (const sfx of snapshot.pendingSfx) {
+      if (sfx === "curtain") continue;
       playTheaterSfx(sfx, muted);
     }
     if (snapshot.impulse) {
       setActiveImpulse(snapshot.impulse);
       setBeatImpulseNonce((prev) => prev + 1);
     }
-  }, [beatKey, snapshot.pendingSfx, snapshot.impulse, muted]);
+  }, [stageReady, beatKey, snapshot.pendingSfx, snapshot.impulse, muted]);
+
+  useEffect(() => {
+    if (snapshot.curtain === "slam") {
+      playTheaterSfx("slam", muted);
+    }
+  }, [snapshot.curtain, beatKey, muted]);
 
   useEffect(() => {
     if (!liveImpulse || liveImpulseNonce <= 0) return;
     setActiveImpulse(liveImpulse);
     setBeatImpulseNonce((prev) => prev + 1);
     if (liveImpulse === "thunder") playTheaterSfx("thunder", muted);
-    else if (liveImpulse === "gust") playTheaterSfx("wind", muted);
     else playTheaterSfx("slam", muted);
   }, [liveImpulse, liveImpulseNonce, muted]);
 
-  const goNext = () => {
+  const isAtFinalEnd =
+    snapshot.skitIndex >= script.skits.length - 1 &&
+    snapshot.beatIndex >= snapshot.totalBeats - 1;
+
+  const goNext = (fromAutoPlay = false) => {
+    if (curtainOpening || exiting) return;
     if (snapshot.beatIndex < snapshot.totalBeats - 1) {
+      if (curtainClosed) {
+        playTheaterSfx("curtain", muted);
+      }
       onSeek(snapshot.skitIndex, snapshot.beatIndex + 1);
       return;
     }
     if (snapshot.skitIndex < script.skits.length - 1) {
-      onSeek(snapshot.skitIndex + 1, -1);
+      if (curtainClosed && !fromAutoPlay) {
+        // Curtain is already closed at the end of this skit: clicking it opens directly into the next skit!
+        playTheaterSfx("curtain", muted);
+        onSeek(snapshot.skitIndex + 1, 0);
+      } else {
+        onSeek(snapshot.skitIndex + 1, -1);
+      }
       return;
     }
     setAutoPlay(false);
+    if (!fromAutoPlay) {
+      if (onClose) {
+        onClose();
+      } else if (curtainClosed) {
+        playTheaterSfx("curtain", muted);
+        onSeek(0, 0);
+      }
+    }
   };
 
   const goPrev = () => {
+    if (curtainOpening || exiting) return;
     if (snapshot.beatIndex > -1) {
       onSeek(snapshot.skitIndex, snapshot.beatIndex - 1);
       return;
@@ -351,29 +533,49 @@ export function TheaterStagePlayer({
 
   useEffect(() => {
     if (!autoPlay) return;
+    // Pause auto-play countdown strictly while the curtains are still opening
+    if (curtainOpening || exiting) return;
     const delay =
       snapshot.beatIndex < 0
         ? 2400
         : (snapshot.currentBeat?.autoAdvanceMs ?? 3600);
     const timer = window.setTimeout(() => {
-      goNext();
+      goNext(true);
     }, delay);
     return () => window.clearTimeout(timer);
   });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const tag = (event.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
       if (event.key === "ArrowRight") {
         event.preventDefault();
         goNext();
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         goPrev();
+      } else if (event.key === "Enter" && curtainClosed && !exiting) {
+        event.preventDefault();
+        goNext();
+      } else if (event.key === "Escape" && curtainClosed && !exiting && onClose) {
+        event.preventDefault();
+        onClose();
       } else if (event.key === " ") {
         event.preventDefault();
-        setAutoPlay(!autoPlay);
+        if (curtainClosed && !exiting) {
+          goNext();
+        } else {
+          setAutoPlay(!autoPlay);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -403,82 +605,273 @@ export function TheaterStagePlayer({
     [qaSubmitted, qaMatches],
   );
 
+  const useNative3dCurtains = Boolean(
+    hasLive3dTabletop && sceneBridge?.setTheaterCurtains,
+  );
+  // Real 3D WebGPU engraved tabletop dialogue stamp (identical PAINT_WEAR_WGSL craft
+  // as SurfaceEventClock3D) is active during full screening mode; in Director Mode,
+  // the scaled viewfinder renders a matching engraved silkscreen preview instead!
+  const useNative3dDialogue = Boolean(
+    hasLive3dTabletop &&
+      sceneBridge?.setTheaterDialogue &&
+      !stageLayout?.directorActive,
+  );
+  // Subtle natural velvet breath only (no exaggerated fake wind flapping)
+  const curtainWind =
+    snapshot.atmosphere.weather === "storm"
+      ? 0.24 * snapshot.atmosphere.intensity
+      : 0.06;
+
+  useEffect(() => {
+    if (!useNative3dCurtains) return;
+    sceneBridge?.setTheaterCurtains?.({
+      active: true,
+      curtain: snapshot.curtain,
+      wind: curtainWind,
+      fabricId: curtainFabricId,
+    });
+  }, [useNative3dCurtains, sceneBridge, snapshot.curtain, curtainWind, curtainFabricId]);
+
+  const speakingPuppet = snapshot.currentBeat?.speakerId
+    ? snapshot.puppets.find(
+        (puppet) => puppet.castId === snapshot.currentBeat?.speakerId,
+      )
+    : undefined;
+  const speakerSlotPct = speakingPuppet
+    ? (SLOT_LEFT_PCT[speakingPuppet.slot] ?? 50)
+    : undefined;
+
+  useEffect(() => {
+    if (!sceneBridge?.setTheaterDialogue) return;
+    if (!stageReady || !useNative3dDialogue) {
+      sceneBridge.setTheaterDialogue(null);
+      return;
+    }
+    sceneBridge.setTheaterDialogue({
+      visible: true,
+      speaker: speaker?.name,
+      title: speaker?.title,
+      text: snapshot.currentBeat?.text || "（舞台演出中）",
+      timestamp: snapshot.currentBeat?.sourceRef?.timestamp,
+      layer: snapshot.currentBeat?.layer,
+      beatNum: Math.max(1, snapshot.beatIndex + 1),
+      totalBeats: snapshot.totalBeats,
+      speakerSlotPct,
+    });
+  }, [
+    sceneBridge,
+    stageReady,
+    useNative3dDialogue,
+    speaker?.name,
+    speaker?.title,
+    snapshot.currentBeat?.text,
+    snapshot.currentBeat?.sourceRef?.timestamp,
+    snapshot.currentBeat?.layer,
+    snapshot.beatIndex,
+    snapshot.totalBeats,
+    speakerSlotPct,
+  ]);
+
   const curtainClass = `vt-curtains vt-curtain-${snapshot.curtain}`;
   const lightingLabel =
     THEATER_LIGHTING_META.find(
       (item) => item.id === snapshot.atmosphere.lightingPreset,
     )?.label ?? snapshot.atmosphere.lightingPreset;
-  const weatherLabel =
-    THEATER_WEATHER_META.find((item) => item.id === snapshot.atmosphere.weather)
-      ?.label ?? snapshot.atmosphere.weather;
+  const weatherMeta = THEATER_WEATHER_META.find(
+    (item) => item.id === snapshot.atmosphere.weather,
+  );
+  const weatherLabel = weatherMeta && weatherMeta.id !== "none" ? weatherMeta.label : "";
 
   return (
-    <div className={`vt-player-shell ${compact ? "is-compact" : ""}`}>
-      <div className="vt-player-header">
-        <div className="vt-skit-tabs" role="tablist" aria-label="幕间短剧列表">
-          {script.skits.map((skit, idx) => (
-            <button
-              key={skit.id}
-              type="button"
-              role="tab"
-              aria-selected={idx === snapshot.skitIndex}
-              className={`vt-skit-tab ${idx === snapshot.skitIndex ? "is-active" : ""}`}
-              onClick={() => {
-                setAutoPlay(false);
-                onSeek(idx, -1);
-              }}
-            >
-              <span className="vt-skit-tab-tag">{skit.chapterTag}</span>
-              <span className="vt-skit-tab-title">{skit.title}</span>
-            </button>
-          ))}
-        </div>
-        <div className="vt-header-actions">
-          <span className="vt-backdrop-pill">
-            {BACKDROP_LABELS[snapshot.backdropId]} · {lightingLabel} · {weatherLabel}
-          </span>
-          <button
-            type="button"
-            className="vt-icon-btn"
-            onClick={() => setMuted((prev) => !prev)}
-            title={muted ? "开启剧场音效" : "静音剧场音效"}
-          >
-            {muted ? "静音" : "声效开"}
-          </button>
-          {onClose && (
-            <button
-              type="button"
-              className="vt-icon-btn vt-close-btn"
-              onClick={onClose}
-            >
-              收起剧场
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="vt-theater-stage-row">
-        <div className="vt-proscenium-box">
-          <div className="vt-proscenium-top">
-            <div className="vt-brass-plaque">
-              <span className="vt-plaque-dot" />
-              <span className="vt-plaque-text">{script.title}</span>
-              <span className="vt-plaque-dot" />
+    <div
+      ref={stageViewportRef}
+      className={`vt-tabletop-viewport vt-weather-${snapshot.atmosphere.weather} vt-light-${snapshot.atmosphere.lightingPreset} ${
+        directorOpen && stageReady ? "has-director" : ""
+      } ${curtainClosed ? "is-curtain-closed" : ""} ${
+        hasLive3dTabletop ? "is-live-3d" : "is-fallback-2d"
+      }`}
+      aria-label={
+        curtainClosed
+          ? isAtFinalEnd
+            ? "点击红幕返回台面"
+            : "点击红幕进入剧场"
+          : undefined
+      }
+      onClick={(event) => {
+        if (exiting || curtainOpening) return;
+        if (
+          (event.target as HTMLElement).closest(
+            "button, input, textarea, select, form, .vt-storyteller-popover, .vt-bottom-dock, .vt-topbar, .vt-puppet-rig.is-selectable, .vt-slot-guides",
+          )
+        ) {
+          return;
+        }
+        if (stageLayout?.directorActive) {
+          return;
+        }
+        goNext();
+      }}
+    >
+      {/* Top Silkscreen Bar — strictly embedded inside tabletop felt, NEVER shown on closed/moving curtains */}
+      {stageReady && (
+        <header className="vt-topbar" aria-label="台面剧场控制条">
+          <div className="vt-topbar-left">
+            {onClose && (
+              <button
+                type="button"
+                className="vt-silk-btn vt-silk-back"
+                onClick={onClose}
+              >
+                ← 返回台面
+              </button>
+            )}
+            <span className="vt-topbar-divider" aria-hidden="true" />
+            <div className="vt-skit-tabs" role="tablist" aria-label="幕间短剧列表">
+              {script.skits.map((skit, idx) => (
+                <button
+                  key={skit.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={idx === snapshot.skitIndex}
+                  className={`vt-skit-tab ${idx === snapshot.skitIndex ? "is-active" : ""}`}
+                  onClick={() => {
+                    setAutoPlay(false);
+                    onSeek(idx, -1);
+                  }}
+                >
+                  <span className="vt-skit-tab-tag">{skit.chapterTag}</span>
+                  <span className="vt-skit-tab-title">{skit.title}</span>
+                </button>
+              ))}
             </div>
           </div>
 
+          <div className="vt-topbar-right">
+            <span className="vt-atmosphere-tag">
+              {weatherLabel ? `${lightingLabel} · ${weatherLabel}` : lightingLabel}
+            </span>
+            <button
+              type="button"
+              className={`vt-silk-btn ${muted ? "is-muted" : ""}`}
+              onClick={() => setMuted((prev) => !prev)}
+              title={muted ? "开启剧场音效" : "静音剧场音效"}
+            >
+              {muted ? "静音" : "声效"}
+            </button>
+            <button
+              type="button"
+              className={`vt-silk-btn ${qaOpen ? "is-active" : ""}`}
+              aria-expanded={qaOpen}
+              onClick={() => {
+                setAutoPlay(false);
+                setQaOpen(!qaOpen);
+              }}
+              title="向幕边说书人检索名场面并跳拍"
+            >
+              说书人
+            </button>
+            {onToggleDirector && (
+              <button
+                type="button"
+                className={`vt-silk-btn vt-silk-director ${directorOpen ? "is-active" : ""}`}
+                aria-expanded={directorOpen}
+                onClick={onToggleDirector}
+                title="打开或收起轻量化导演编排抽屉"
+              >
+                {directorOpen ? "收起导演台" : "导演台"}
+              </button>
+            )}
+          </div>
+        </header>
+      )}
+
+      {/* Native 3D tabletop lighting & atmosphere bridge (always mounted, renders null) */}
+      <StageAtmosphereLayer
+        atmosphere={snapshot.atmosphere}
+        impulse={activeImpulse}
+        impulseNonce={beatImpulseNonce}
+        stageRef={stageViewportRef}
+        sceneBridge={sceneBridge}
+        live3dTabletop={hasLive3dTabletop}
+      />
+
+      {/* Aspect-Locked Proportional Stage Area + Silkscreen Director Viewfinder Frame */}
+      {stageReady && (
+        <div
+          className={`vt-stage-frame-box ${
+            stageLayout?.directorActive ? "is-director-framed" : ""
+          }`}
+          style={
+            stageLayout
+              ? {
+                  left: `${stageLayout.viewLeft}px`,
+                  top: `${stageLayout.viewTop}px`,
+                  width: `${stageLayout.viewW}px`,
+                  height: `${stageLayout.viewH}px`,
+                }
+              : undefined
+          }
+        >
+          {/* Silkscreen Viewfinder Crop Frame shown around actual performance area when Director is open */}
+          {stageLayout?.directorActive && (
+            <div className="vt-viewfinder-overlay" aria-hidden="true">
+              <span className="vt-vf-corner vt-vf-tl" />
+              <span className="vt-vf-corner vt-vf-tr" />
+              <span className="vt-vf-corner vt-vf-bl" />
+              <span className="vt-vf-corner vt-vf-br" />
+              <span className="vt-vf-label">
+                演出安全区 · {stageLayout.fullW}×{stageLayout.fullH} ·{" "}
+                {Math.round(stageLayout.scale * 100)}%
+              </span>
+            </div>
+          )}
+
+          {/* Interactive 5-Slot Stage Floor Guides in Director Mode (click a slot to move selected actor!) */}
+          {stageLayout?.directorActive && onMoveActorSlot && (
+            <div className="vt-slot-guides" aria-label="舞台五站位快捷定位">
+              {(
+                [
+                  ["far-left", "极左"],
+                  ["left", "左"],
+                  ["center", "中"],
+                  ["right", "右"],
+                  ["far-right", "极右"],
+                ] as const
+              ).map(([slot, label]) => (
+                <button
+                  key={slot}
+                  type="button"
+                  className="vt-slot-guide-dot"
+                  style={{ left: `${SLOT_LEFT_PCT[slot]}%` }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onMoveActorSlot(slot);
+                  }}
+                  title={`将当前选中角色移至「${label}」站位`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* WYSIWYG 1:1 Aspect-Ratio-Locked Stage Canvas scaled uniformly by stageLayout.scale */}
           <div
-            ref={stageViewportRef}
-            className={`vt-stage-viewport vt-weather-${snapshot.atmosphere.weather} vt-light-${snapshot.atmosphere.lightingPreset}`}
-            onClick={(event) => {
-              if ((event.target as HTMLElement).closest("button")) return;
-              goNext();
-            }}
+            className="vt-stage-canvas"
+            style={
+              stageLayout
+                ? {
+                    width: `${stageLayout.fullW}px`,
+                    height: `${stageLayout.fullH}px`,
+                    transform:
+                      stageLayout.scale < 0.999
+                        ? `scale(${stageLayout.scale})`
+                        : "none",
+                  }
+                : undefined
+            }
           >
             <div className="vt-stage-camera">
-              <LayeredCardboardBackdrop backdropId={snapshot.backdropId} />
-              <div className="vt-paper-grain-veil" aria-hidden="true" />
-
               <div className="vt-puppets-layer">
                 {snapshot.puppets.map((puppet) => {
                   const member = castMap.get(puppet.castId);
@@ -491,22 +884,73 @@ export function TheaterStagePlayer({
                       puppet={puppet}
                       member={member}
                       imageUrl={imageUrl}
-                      curtainSlammed={snapshot.curtain === "slam"}
+                      curtainSlammed={false}
                       beatKey={beatKey}
+                      directorInteractive={Boolean(stageLayout?.directorActive)}
+                      isSelected={
+                        Boolean(stageLayout?.directorActive) &&
+                        selectedActorId === member.id
+                      }
+                      onSelectActor={onSelectActor}
                     />
                   );
                 })}
               </div>
 
-              <StageAtmosphereLayer
-                atmosphere={snapshot.atmosphere}
-                impulse={activeImpulse}
-                impulseNonce={beatImpulseNonce}
-                stageRef={stageViewportRef}
-                sceneBridge={sceneBridge}
-              />
+              {/* Custom & Preset Tabletop Props placed on stage */}
+              {snapshot.propsOnStage.length > 0 && (
+                <div className="vt-props-layer">
+                  {snapshot.propsOnStage.map((placed) => {
+                    const propAsset = propMap.get(placed.propId);
+                    if (!propAsset) return null;
+                    const propImg =
+                      bakedPropUrls[propAsset.id] ??
+                      getPresetPropSvgDataUrl(
+                        propAsset.presetIcon ?? "key",
+                        propAsset.name,
+                      );
+                    const leftPct = SLOT_LEFT_PCT[placed.slot] ?? 50;
+                    const isPropSelected =
+                      Boolean(stageLayout?.directorActive) &&
+                      selectedPropId === propAsset.id;
+                    return (
+                      <div
+                        key={propAsset.id}
+                        className={`vt-prop-item vt-prop-layer-${placed.layer} ${
+                          stageLayout?.directorActive ? "is-selectable" : ""
+                        } ${isPropSelected ? "is-director-selected" : ""}`}
+                        style={{
+                          left: `${leftPct}%`,
+                          transform: `translateX(-50%) scale(${placed.scale}) rotate(${placed.rotation}deg)`,
+                        }}
+                        onClick={
+                          stageLayout?.directorActive && onSelectProp
+                            ? (event) => {
+                                event.stopPropagation();
+                                onSelectProp(propAsset.id);
+                              }
+                            : undefined
+                        }
+                        title={
+                          stageLayout?.directorActive
+                            ? `点击选中道具「${propAsset.name}」`
+                            : propAsset.name
+                        }
+                      >
+                        <img
+                          src={propImg}
+                          alt={propAsset.name}
+                          className={`vt-prop-img ${propAsset.style === "raw" ? "is-raw" : ""}`}
+                          draggable={false}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
+            {/* Foreground Dice Cards — strictly shown after curtain reveals, no sticks */}
             {snapshot.activeDiceCards.length > 0 && (
               <div className="vt-dice-pit" key={`dice-${beatKey}`}>
                 {snapshot.groupCheckTitle && (
@@ -523,15 +967,10 @@ export function TheaterStagePlayer({
                         className={`vt-dice-stick-card vt-dice-${card.badge}`}
                         style={{ animationDelay: `${idx * 90}ms` }}
                       >
-                        <div
-                          className="vt-dice-mini-stick"
-                          aria-hidden="true"
-                        />
                         <div className="vt-dice-paper">
+                          <TabletopCardLightLayer />
                           {card.hiddenSpoiler && (
-                            <span className="vt-spoiler-ribbon">
-                              幕后暗骰彩蛋
-                            </span>
+                            <span className="vt-spoiler-ribbon">幕后暗骰彩蛋</span>
                           )}
                           <div className="vt-dice-meta">
                             <span>{actor?.name ?? card.actorId}</span>
@@ -550,6 +989,7 @@ export function TheaterStagePlayer({
               </div>
             )}
 
+            {/* OOC Sticky Notes tucked inside left stage edge */}
             {snapshot.oocNotes.length > 0 && (
               <div className="vt-ooc-rail" aria-label="场外吐槽便利贴">
                 {snapshot.oocNotes.map((note, idx) => (
@@ -568,262 +1008,319 @@ export function TheaterStagePlayer({
               </div>
             )}
 
-            <div className={curtainClass} aria-hidden="true">
-              <div className="vt-curtain-panel vt-curtain-left">
-                <div className="vt-curtain-velvet-weave" />
-                <div className="vt-curtain-pleats" />
-                <div className="vt-curtain-gold-trim" />
-              </div>
-              <div className="vt-curtain-panel vt-curtain-right">
-                <div className="vt-curtain-velvet-weave" />
-                <div className="vt-curtain-pleats" />
-                <div className="vt-curtain-gold-trim" />
-              </div>
-              <div className="vt-curtain-brass-rod" />
-              <div className="vt-curtain-valance" />
-            </div>
-
-            {snapshot.titleCardVisible && (
-              <div className="vt-title-card-overlay">
-                <div className="vt-title-card-paper">
-                  <div className="vt-title-chapter-stamp">
-                    {snapshot.skit.chapterTag}
-                  </div>
-                  <h2 className="vt-title-heading">{snapshot.skit.title}</h2>
-                  {snapshot.skit.subtitle && (
-                    <p className="vt-title-sub">{snapshot.skit.subtitle}</p>
-                  )}
-                  {snapshot.skit.campaignDate && (
-                    <div className="vt-title-date">
-                      档案日期 · {snapshot.skit.campaignDate}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    className="vt-pull-curtain-btn"
-                    onClick={() => {
-                      playTheaterSfx("curtain", muted);
-                      onSeek(snapshot.skitIndex, 0);
-                    }}
-                  >
-                    拉开红幕布 · 启幕
-                  </button>
+            {/* Lightweight Silkscreen Storyteller Aside when speaking */}
+            {snapshot.storyteller.active && !snapshot.titleCardVisible && !qaOpen && (
+              <button
+                type="button"
+                className="vt-storyteller-aside"
+                onClick={() => {
+                  setAutoPlay(false);
+                  setQaOpen(true);
+                }}
+                title="点击向说书人检索往期名场面"
+              >
+                <img
+                  src={storytellerImg}
+                  alt={storytellerMember.name}
+                  className="vt-storyteller-mini-avatar"
+                  draggable={false}
+                />
+                <div className="vt-storyteller-aside-body">
+                  <span className="vt-storyteller-aside-name">
+                    幕边说书人 · {storytellerMember.name}
+                  </span>
+                  <p className="vt-storyteller-aside-text">
+                    {snapshot.storyteller.text}
+                  </p>
                 </div>
-              </div>
+              </button>
             )}
 
-            <div className="vt-stage-apron" aria-hidden="true">
-              <div className="vt-footlight" />
-              <div className="vt-footlight" />
-              <div className="vt-footlight" />
-              <div className="vt-footlight" />
-              <div className="vt-footlight" />
-            </div>
-          </div>
-
-          <div className="vt-dialogue-plaque">
-            <div className="vt-dialogue-head">
-              {snapshot.titleCardVisible ? (
-                <span className="vt-speaker-badge vt-badge-narration">
-                  幕间标题卡
-                </span>
-              ) : speaker ? (
-                <span
-                  className="vt-speaker-badge"
-                  style={{ backgroundColor: speaker.accentColor }}
-                >
-                  {speaker.name}
-                  {speaker.title ? ` · ${speaker.title}` : ""}
-                </span>
-              ) : (
-                <span className="vt-speaker-badge vt-badge-narration">
-                  舞台旁白
-                </span>
-              )}
-
-              {snapshot.currentBeat?.layer === "ooc" && (
-                <span className="vt-layer-chip vt-chip-ooc">场外吐槽 OOC</span>
-              )}
-              {snapshot.currentBeat?.sourceRef?.timestamp && (
-                <span className="vt-source-chip">
-                  原话时间 {snapshot.currentBeat.sourceRef.timestamp}
-                </span>
-              )}
-              <span className="vt-beat-counter">
-                {snapshot.beatIndex < 0
-                  ? "标题卡"
-                  : `第 ${snapshot.beatIndex + 1} / ${snapshot.totalBeats} 拍`}
-              </span>
-            </div>
-            <p className="vt-dialogue-text">
-              {snapshot.titleCardVisible
-                ? snapshot.skit.introAside || "点击舞台或按右方向键拉开红幕布。"
-                : snapshot.currentBeat?.text || "（舞台演出中）"}
-            </p>
-          </div>
-
-          <div className="vt-transport-bar">
-            <div className="vt-transport-buttons">
-              <button
-                type="button"
-                className="vt-ctrl-btn"
-                onClick={() => {
-                  setAutoPlay(false);
-                  goPrev();
-                }}
-                disabled={snapshot.skitIndex === 0 && snapshot.beatIndex <= -1}
-              >
-                ← 上一拍
-              </button>
-              <button
-                type="button"
-                className={`vt-ctrl-btn vt-ctrl-primary ${autoPlay ? "is-playing" : ""}`}
-                onClick={() => setAutoPlay(!autoPlay)}
-              >
-                {autoPlay ? "暂停自动演" : "自动放映"}
-              </button>
-              <button
-                type="button"
-                className="vt-ctrl-btn"
-                onClick={() => {
-                  setAutoPlay(false);
-                  goNext();
-                }}
-              >
-                下一拍 →
-              </button>
-            </div>
-
-            <div className="vt-beat-dots" role="group" aria-label="节拍进度">
-              <button
-                type="button"
-                className={`vt-beat-dot vt-dot-title ${
-                  snapshot.beatIndex === -1 ? "is-current" : ""
-                }`}
-                title="标题卡"
-                onClick={() => {
-                  setAutoPlay(false);
-                  onSeek(snapshot.skitIndex, -1);
-                }}
-              />
-              {snapshot.skit.beats.map((beat, idx) => (
-                <button
-                  key={beat.id}
-                  type="button"
-                  className={`vt-beat-dot ${
-                    idx === snapshot.beatIndex
-                      ? "is-current"
-                      : idx < snapshot.beatIndex
-                        ? "is-past"
-                        : ""
+            {/* Engraved Event-Clock-Style Dialogue Preview (shown inside Director Viewfinder or 2D fallback;
+                in live 3D screening mode, TheaterDialogueStamp3D engraves this directly into the 3D felt!) */}
+            <footer
+              className={`vt-bottom-dock ${
+                stageLayout?.directorActive ? "is-preview-only" : ""
+              } ${useNative3dDialogue ? "is-transport-only" : "is-engraved-stamp"}`}
+              aria-label="台词与放映控制"
+            >
+              {!useNative3dDialogue && (
+                <div
+                  className={`vt-engraved-block ${
+                    speakerSlotPct != null ? "has-speaker-pointer" : ""
                   }`}
-                  title={`第 ${idx + 1} 拍：${beat.text?.slice(0, 20) ?? "舞台动作"}`}
-                  onClick={() => {
-                    setAutoPlay(false);
-                    onSeek(snapshot.skitIndex, idx);
-                  }}
-                />
-              ))}
-            </div>
+                  style={
+                    speakerSlotPct != null
+                      ? ({
+                          ["--vt-pointer-left" as string]: `${Math.max(8, Math.min(92, speakerSlotPct))}%`,
+                        } as React.CSSProperties)
+                      : undefined
+                  }
+                >
+                  {speakerSlotPct != null && (
+                    <span
+                      className="vt-engraved-pointer"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <div className="vt-dialogue-head">
+                    {speaker ? (
+                      <span className="vt-speaker-badge">
+                        <span className="vt-speaker-mark" aria-hidden="true">◆</span>
+                        {speaker.name}
+                        {speaker.title ? ` · ${speaker.title}` : ""}
+                      </span>
+                    ) : (
+                      <span className="vt-speaker-badge vt-badge-narration">
+                        ◆ 舞台旁白
+                      </span>
+                    )}
+
+                    {snapshot.currentBeat?.layer === "ooc" && (
+                      <span className="vt-layer-chip vt-chip-ooc">场外 OOC</span>
+                    )}
+                    {snapshot.currentBeat?.sourceRef?.timestamp && (
+                      <span className="vt-source-chip">
+                        {snapshot.currentBeat.sourceRef.timestamp}
+                      </span>
+                    )}
+                    <span className="vt-beat-counter">
+                      {String(Math.max(1, snapshot.beatIndex + 1)).padStart(2, "0")} /{" "}
+                      {String(snapshot.totalBeats).padStart(2, "0")}
+                    </span>
+                  </div>
+
+                  <p className="vt-dialogue-text">
+                    {snapshot.currentBeat?.text || "（舞台演出中）"}
+                  </p>
+                </div>
+              )}
+
+              {!stageLayout?.directorActive && (
+                <div className="vt-transport-row">
+                  <div className="vt-transport-buttons">
+                    <button
+                      type="button"
+                      className="vt-ctrl-btn"
+                      onClick={() => {
+                        setAutoPlay(false);
+                        goPrev();
+                      }}
+                      disabled={snapshot.skitIndex === 0 && snapshot.beatIndex <= -1}
+                    >
+                      ‹ 上一拍
+                    </button>
+                    <button
+                      type="button"
+                      className={`vt-ctrl-btn vt-ctrl-primary ${autoPlay ? "is-playing" : ""}`}
+                      onClick={() => setAutoPlay(!autoPlay)}
+                    >
+                      {autoPlay ? "暂停放映" : "自动放映"}
+                    </button>
+                    <button
+                      type="button"
+                      className="vt-ctrl-btn"
+                      onClick={() => {
+                        setAutoPlay(false);
+                        goNext();
+                      }}
+                    >
+                      下一拍 ›
+                    </button>
+                  </div>
+
+                  <div className="vt-beat-dots" role="group" aria-label="节拍进度">
+                    <button
+                      type="button"
+                      className={`vt-beat-dot vt-dot-title ${
+                        snapshot.beatIndex === -1 ? "is-current" : ""
+                      }`}
+                      title="闭幕"
+                      onClick={() => {
+                        setAutoPlay(false);
+                        onSeek(snapshot.skitIndex, -1);
+                      }}
+                    />
+                    {snapshot.skit.beats.map((beat, idx) => (
+                      <button
+                        key={beat.id}
+                        type="button"
+                        className={`vt-beat-dot ${
+                          idx === snapshot.beatIndex
+                            ? "is-current"
+                            : idx < snapshot.beatIndex
+                              ? "is-past"
+                              : ""
+                        }`}
+                        title={`第 ${idx + 1} 拍：${beat.text?.slice(0, 20) ?? "舞台动作"}`}
+                        onClick={() => {
+                          setAutoPlay(false);
+                          onSeek(snapshot.skitIndex, idx);
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </footer>
           </div>
         </div>
+      )}
 
+      {/* Embedded Silkscreen Storyteller Memory Panel — strictly when stage is open */}
+      {stageReady && qaOpen && (
         <aside
-          className={`vt-storyteller-booth ${snapshot.storyteller.active ? "is-speaking" : ""}`}
-          aria-label="幕边说书人包厢"
+          className="vt-storyteller-popover"
+          aria-label="说书人围炉记忆检索"
         >
-          <div className="vt-booth-lamp" aria-hidden="true" />
-          <div className="vt-booth-label">
-            幕边说书人 · {storytellerMember.name}
-          </div>
-
-          {snapshot.storyteller.active && !qaOpen && (
-            <div className="vt-storyteller-bubble">
-              {snapshot.storyteller.text}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="vt-storyteller-puppet-btn"
-            onClick={() => {
-              setAutoPlay(false);
-              setQaOpen((prev) => !prev);
-            }}
-            title="点击暂停，向说书人打听往期名场面"
-          >
-            <div className="vt-storyteller-stick" aria-hidden="true" />
-            <img
-              src={storytellerImg}
-              alt={storytellerMember.name}
-              className="vt-storyteller-img"
-              draggable={false}
-            />
-            <span className="vt-booth-cta">
-              {qaOpen ? "收起围炉" : "点我围炉问答"}
-            </span>
-          </button>
-
-          {qaOpen && (
-            <div className="vt-storyteller-qa">
-              <div className="vt-qa-head">
+          <div className="vt-qa-head">
+            <div className="vt-qa-head-left">
+              <img
+                src={storytellerImg}
+                alt={storytellerMember.name}
+                className="vt-qa-avatar"
+                draggable={false}
+              />
+              <div>
+                <strong>{storytellerMember.name}</strong>
                 <span>围炉记忆检索</span>
-                <span className="vt-qa-badge">Hindsight Seed 就绪</span>
               </div>
-              <p className="vt-qa-reply">{qaReply}</p>
-              <div className="vt-qa-chips">
-                {["踹门", "大失败", "理智", "暗骰", "场外"].map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    className="vt-qa-chip"
-                    onClick={() => {
-                      setQaQuery(chip);
-                      setQaSubmitted(chip);
-                    }}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-              <form
-                className="vt-qa-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setQaSubmitted(qaQuery.trim());
+
+              {/* Custom & Preset Tabletop Props placed on stage */}
+              {snapshot.propsOnStage.length > 0 && (
+                <div className="vt-props-layer">
+                  {snapshot.propsOnStage.map((placed) => {
+                    const propAsset = propMap.get(placed.propId);
+                    if (!propAsset) return null;
+                    const propImg =
+                      bakedPropUrls[propAsset.id] ??
+                      getPresetPropSvgDataUrl(
+                        propAsset.presetIcon ?? "key",
+                        propAsset.name,
+                      );
+                    const leftPct = SLOT_LEFT_PCT[placed.slot] ?? 50;
+                    const isPropSelected =
+                      Boolean(stageLayout?.directorActive) &&
+                      selectedPropId === propAsset.id;
+                    return (
+                      <div
+                        key={propAsset.id}
+                        className={`vt-prop-item vt-prop-layer-${placed.layer} ${
+                          stageLayout?.directorActive ? "is-selectable" : ""
+                        } ${isPropSelected ? "is-director-selected" : ""}`}
+                        style={{
+                          left: `${leftPct}%`,
+                          transform: `translateX(-50%) scale(${placed.scale}) rotate(${placed.rotation}deg)`,
+                        }}
+                        onClick={
+                          stageLayout?.directorActive && onSelectProp
+                            ? (event) => {
+                                event.stopPropagation();
+                                onSelectProp(propAsset.id);
+                              }
+                            : undefined
+                        }
+                        title={
+                          stageLayout?.directorActive
+                            ? `点击选中道具「${propAsset.name}」`
+                            : propAsset.name
+                        }
+                      >
+                        <img
+                          src={propImg}
+                          alt={propAsset.name}
+                          className={`vt-prop-img ${propAsset.style === "raw" ? "is-raw" : ""}`}
+                          draggable={false}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="vt-qa-close"
+              aria-label="收起说书人"
+              onClick={() => setQaOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+          <p className="vt-qa-reply">{qaReply}</p>
+          <div className="vt-qa-chips">
+            {["踹门", "大失败", "理智", "暗骰", "场外"].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                className="vt-qa-chip"
+                onClick={() => {
+                  setQaQuery(chip);
+                  setQaSubmitted(chip);
                 }}
               >
-                <input
-                  type="text"
-                  value={qaQuery}
-                  onChange={(event) => setQaQuery(event.target.value)}
-                  placeholder="问一句：上次谁踹门大失败？"
-                />
-                <button type="submit">打听</button>
-              </form>
-              <div className="vt-qa-anchors">
-                {qaMatches.map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    className="vt-qa-anchor-btn"
-                    onClick={() => {
-                      setAutoPlay(false);
-                      onSeek(entry.skitIndex, entry.beatIndex);
-                    }}
-                  >
-                    <span className="vt-anchor-meta">
-                      {entry.skitTitle} · 第 {entry.beatIndex + 1} 拍 ·{" "}
-                      {entry.speakerName}
-                    </span>
-                    <span className="vt-anchor-snippet">{entry.text}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+                {chip}
+              </button>
+            ))}
+          </div>
+          <form
+            className="vt-qa-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setQaSubmitted(qaQuery.trim());
+            }}
+          >
+            <input
+              type="text"
+              value={qaQuery}
+              onChange={(event) => setQaQuery(event.target.value)}
+              placeholder="问一句：上次谁踹门大失败？"
+            />
+            <button type="submit">打听</button>
+          </form>
+          <div className="vt-qa-anchors">
+            {qaMatches.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                className="vt-qa-anchor-btn"
+                onClick={() => {
+                  setAutoPlay(false);
+                  onSeek(entry.skitIndex, entry.beatIndex);
+                  setQaOpen(false);
+                }}
+              >
+                <span className="vt-anchor-meta">
+                  {entry.skitTitle} · 第 {entry.beatIndex + 1} 拍 ·{" "}
+                  {entry.speakerName}
+                </span>
+                <span className="vt-anchor-snippet">{entry.text}</span>
+              </button>
+            ))}
+          </div>
         </aside>
-      </div>
+      )}
+
+      {/* 2D CSS fallback velvet curtains only when WebGPU 3D curtains are unavailable */}
+      {!useNative3dCurtains && (
+        <div className={curtainClass} aria-hidden="true">
+          <div className="vt-curtain-panel vt-curtain-left">
+            <div className="vt-curtain-velvet-weave" />
+            <div className="vt-curtain-pleats" />
+            <div className="vt-curtain-sheen" />
+            <div className="vt-curtain-gold-trim" />
+            <div className="vt-curtain-tieback" />
+          </div>
+          <div className="vt-curtain-panel vt-curtain-right">
+            <div className="vt-curtain-velvet-weave" />
+            <div className="vt-curtain-pleats" />
+            <div className="vt-curtain-sheen" />
+            <div className="vt-curtain-gold-trim" />
+            <div className="vt-curtain-tieback" />
+          </div>
+          <div className="vt-curtain-brass-rod" />
+        </div>
+      )}
     </div>
   );
 }

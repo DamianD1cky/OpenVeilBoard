@@ -2,9 +2,11 @@ import {
   defaultAtmosphereForBackdrop,
   type BackdropId,
   type CurtainState,
+  type CustomLightingOverrides,
   type DiceCardSpec,
   type GoboPatternId,
   type LightingPresetId,
+  type PropStageLayer,
   type PuppetEnterStyle,
   type PuppetPose,
   type PuppetSlot,
@@ -16,6 +18,14 @@ import {
   type TheaterSkit,
   type WeatherEffectId,
 } from "./ir.ts";
+
+export interface PropOnStage {
+  propId: string;
+  slot: PuppetSlot;
+  layer: PropStageLayer;
+  scale: number;
+  rotation: number;
+}
 
 export interface PuppetOnStage {
   castId: string;
@@ -47,6 +57,7 @@ export interface ResolvedStageAtmosphere {
   goboPattern: GoboPatternId;
   weather: WeatherEffectId;
   intensity: number;
+  customLighting?: CustomLightingOverrides;
 }
 
 export interface StageSnapshot {
@@ -60,6 +71,7 @@ export interface StageSnapshot {
   atmosphere: ResolvedStageAtmosphere;
   impulse?: StageImpulseKind;
   puppets: PuppetOnStage[];
+  propsOnStage: PropOnStage[];
   activeDiceCards: DiceCardSpec[];
   groupCheckTitle?: string;
   oocNotes: OocStickyNote[];
@@ -75,6 +87,9 @@ function resolveInitialAtmosphere(skit: TheaterSkit): ResolvedStageAtmosphere {
     goboPattern: skit.atmosphere?.goboPattern ?? defaults.goboPattern,
     weather: skit.atmosphere?.weather ?? defaults.weather,
     intensity: skit.atmosphere?.intensity ?? defaults.intensity,
+    customLighting: skit.atmosphere?.customLighting
+      ? { ...skit.atmosphere.customLighting }
+      : undefined,
   };
 }
 
@@ -106,6 +121,7 @@ export function computeStageState(
       backdropId: skit.backdropId,
       atmosphere: resolveInitialAtmosphere(skit),
       puppets: [],
+      propsOnStage: [],
       activeDiceCards: [],
       oocNotes: [],
       storyteller: {
@@ -122,6 +138,7 @@ export function computeStageState(
   let atmosphere: ResolvedStageAtmosphere = resolveInitialAtmosphere(skit);
   let impulse: StageImpulseKind | undefined;
   const puppetMap = new Map<string, PuppetOnStage>();
+  const propMap = new Map<string, PropOnStage>();
   let activeDiceCards: DiceCardSpec[] = [];
   let groupCheckTitle: string | undefined;
   const oocNotes: OocStickyNote[] = [];
@@ -170,19 +187,40 @@ export function computeStageState(
         case "backdrop":
           backdropId = action.backdropId;
           break;
-        case "atmosphere":
+        case "atmosphere": {
+          const presetChanged =
+            Boolean(action.lightingPreset) &&
+            action.lightingPreset !== atmosphere.lightingPreset;
+          const baseCustom = presetChanged
+            ? undefined
+            : atmosphere.customLighting;
+          const mergedCustom = action.customLighting
+            ? { ...(baseCustom ?? {}), ...action.customLighting }
+            : baseCustom;
           atmosphere = {
             lightingPreset: action.lightingPreset ?? atmosphere.lightingPreset,
             goboPattern: action.goboPattern ?? atmosphere.goboPattern,
             weather: action.weather ?? atmosphere.weather,
             intensity: action.intensity ?? atmosphere.intensity,
+            customLighting: mergedCustom,
           };
           if (isFinalBeat) {
             if (action.weather === "storm") pendingSfx.push("thunder");
-            else if (action.weather === "breeze" || action.weather === "rain") {
-              pendingSfx.push("wind");
-            }
           }
+          break;
+        }
+        case "prop_enter":
+          propMap.set(action.propId, {
+            propId: action.propId,
+            slot: action.slot,
+            layer: action.layer ?? "front",
+            scale: action.scale ?? 1,
+            rotation: action.rotation ?? 0,
+          });
+          if (isFinalBeat) pendingSfx.push("clack");
+          break;
+        case "prop_exit":
+          propMap.delete(action.propId);
           break;
         case "impulse":
           if (isFinalBeat) {
@@ -335,6 +373,7 @@ export function computeStageState(
     atmosphere,
     impulse,
     puppets,
+    propsOnStage: Array.from(propMap.values()),
     activeDiceCards,
     groupCheckTitle,
     oocNotes,

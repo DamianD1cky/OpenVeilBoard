@@ -66,6 +66,8 @@ import { createLocalBlueprintRepository } from "../features/terminal-blueprint/l
 import { createSupabaseBlueprintRepository } from "../features/terminal-blueprint/supabaseBlueprintRepository";
 import type { BlueprintViewport } from "../features/terminal-blueprint/blueprintRenderer";
 import { PhysicalClockFxOverlay } from "./PhysicalClockFxOverlay";
+import type { OpenVeilBoardSceneBridge } from "../features/theater/StageAtmosphereLayer";
+import TabletopTheaterOverlay from "../features/theater/TabletopTheaterOverlay";
 import {
   normalizePhysicalPreset,
   type PhysicalClockPresetId,
@@ -1257,7 +1259,139 @@ function BoardInner({
     overlay,
   ]);
   const isArchiveView = route.kind === "archive";
+  const isTheaterView = route.kind === "theater";
   const isDossierView = overlay === "dossier" && shellKind === "counter3d";
+  const [theaterChoreography, setTheaterChoreography] = useState<
+    "idle" | "dropping" | "closing"
+  >("idle");
+  const theaterChoreographyRef = useRef<"idle" | "dropping" | "closing">("idle");
+  theaterChoreographyRef.current = theaterChoreography;
+  const theaterTimersRef = useRef<number[]>([]);
+  const clearTheaterTimers = useCallback(() => {
+    for (const id of theaterTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    theaterTimersRef.current = [];
+  }, []);
+  useEffect(() => clearTheaterTimers, [clearTheaterTimers]);
+  const theaterSceneBridge = useMemo<OpenVeilBoardSceneBridge | undefined>(() => {
+    if (!scene || shellKind !== "counter3d") return undefined;
+    return {
+      setLightingState: (nextLighting) => {
+        if (theaterChoreographyRef.current === "closing") return;
+        applyTrayInkTokens(surfaceTheme, nextLighting as unknown as LightingState);
+        scene.setLighting?.(nextLighting);
+      },
+      setClockAtmosphere: (payload) => {
+        if (theaterChoreographyRef.current === "closing") return;
+        scene.setClockAtmosphere?.({
+          ...payload,
+          allowDuringRoute: true,
+        });
+      },
+      setTheaterCurtains: (payload) => {
+        if (theaterChoreographyRef.current === "closing") return;
+        scene.setTheaterCurtains?.(payload);
+      },
+      setTheaterDialogue: (payload) => {
+        if (theaterChoreographyRef.current === "closing") return;
+        scene.setTheaterDialogue?.(payload);
+      },
+    };
+  }, [scene, shellKind, surfaceTheme]);
+  const wasTheaterViewRef = useRef(false);
+  useEffect(() => {
+    if (wasTheaterViewRef.current && !isTheaterView) {
+      applyTrayInkTokens(surfaceTheme, lighting);
+      scene?.setLighting?.(lighting);
+      scene?.setTheaterDialogue?.(null);
+      scene?.setClockAtmosphere?.({
+        clock: null,
+        presetId: "storm",
+        enabled: false,
+        phase: "idle",
+        impulseNonce: 0,
+        allowDuringRoute: false,
+      });
+      if (theaterChoreographyRef.current !== "closing") {
+        scene?.setTheaterCurtains?.({
+          active: false,
+          curtain: "open",
+          wind: 0.1,
+          mode: "exit",
+        });
+      }
+    }
+    wasTheaterViewRef.current = isTheaterView;
+  }, [isTheaterView, scene, surfaceTheme, lighting]);
+  const handleEnterTheater = useCallback(() => {
+    if (theaterChoreographyRef.current !== "idle") return;
+    clearTheaterTimers();
+    if (!scene || shellKind !== "counter3d") {
+      navigateBoard("/theater");
+      return;
+    }
+    setTheaterChoreography("dropping");
+    theaterChoreographyRef.current = "dropping";
+    playSound("scene.breeze", { volume: 0.34, rate: 0.86 });
+    scene.setTheaterCurtains?.({
+      active: true,
+      curtain: "closed",
+      wind: 0.14,
+      mode: "enter",
+    });
+    // Wait until both high-poly curtains have 100% finished closing together
+    // across the tabletop (960ms draw + settle buffer), then silently hide tabletop
+    // items behind the opaque closed curtain with zero note fly-out!
+    const swapTimer = window.setTimeout(() => {
+      navigateBoard("/theater");
+      setTheaterChoreography("idle");
+      theaterChoreographyRef.current = "idle";
+    }, 1000);
+    theaterTimersRef.current.push(swapTimer);
+  }, [scene, shellKind, clearTheaterTimers]);
+  const handleCloseTheater = useCallback(() => {
+    if (theaterChoreographyRef.current === "closing") return;
+    clearTheaterTimers();
+    if (!scene || shellKind !== "counter3d") {
+      navigateBoard("/");
+      return;
+    }
+    setTheaterChoreography("closing");
+    theaterChoreographyRef.current = "closing";
+    scene.setTheaterDialogue?.(null);
+    const curtainCtrl = scene.theaterCurtains;
+    const curtainClosedState =
+      curtainCtrl?.curtainState === "closed" ||
+      curtainCtrl?.curtainState === "slam";
+    const alreadySettledClosed =
+      curtainClosedState && !curtainCtrl?.tween && !curtainCtrl?.retractTween;
+    if (!curtainClosedState) {
+      playSound("scene.breeze", { volume: 0.28, rate: 0.92 });
+      scene.setTheaterCurtains?.({
+        active: true,
+        curtain: "closed",
+        wind: 0.08,
+      });
+    }
+    const closeDelay = alreadySettledClosed ? 120 : 940;
+    const restoreTimer = window.setTimeout(() => {
+      navigateBoard("/");
+      const exitTimer = window.setTimeout(() => {
+        playSound("scene.breeze", { volume: 0.26, rate: 1.04 });
+        scene.setTheaterCurtains?.({
+          active: false,
+          curtain: "open",
+          wind: 0.1,
+          mode: "exit",
+        });
+        setTheaterChoreography("idle");
+        theaterChoreographyRef.current = "idle";
+      }, 120);
+      theaterTimersRef.current.push(exitTimer);
+    }, closeDelay);
+    theaterTimersRef.current.push(restoreTimer);
+  }, [scene, shellKind, clearTheaterTimers]);
   isArchiveViewRef.current = isArchiveView;
   isDossierViewRef.current = isDossierView;
   archiveDiceActiveRef.current = archiveDiceActive;
@@ -1341,8 +1475,14 @@ function BoardInner({
   useEffect(() => {
     scene?.setUI(true, activeModal, false);
   }, [scene, activeModal]);
+  const prevRouteKindRef = useRef(route.kind);
   useEffect(() => {
-    scene?.setRouteView?.(route.kind !== "home" || isDossierView);
+    const instantHide =
+      route.kind === "theater" || prevRouteKindRef.current === "theater";
+    prevRouteKindRef.current = route.kind;
+    scene?.setRouteView?.(route.kind !== "home" || isDossierView, {
+      instantHide,
+    });
   }, [scene, route.kind, isDossierView]);
   useEffect(() => {
     if (!isArchiveView && !isDossierView) {
@@ -1479,6 +1619,7 @@ function BoardInner({
     route.kind === "archive" && !readerOpen,
     340,
   );
+  const theaterPresence = usePresence(isTheaterView, 280);
   const quickEdgeOpen = Boolean(quickEdge && !activeModal && room.role !== "observer");
   const quickEdgePresence = usePresence(quickEdgeOpen, 155);
   const quickEdgeShown = usePreservedValue(quickEdge, quickEdgeOpen);
@@ -1613,6 +1754,20 @@ function BoardInner({
       }
       return;
     }
+    if (id === "theater") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setOverlay(null);
+      setEdge(null);
+      setReaderNoteId(null);
+      setMapOpen(false);
+      if (isTheaterView) {
+        handleCloseTheater();
+      } else {
+        handleEnterTheater();
+      }
+      return;
+    }
     if (id === "map") {
       onCloseAccount?.();
       setRoomMenu(false);
@@ -1657,6 +1812,7 @@ function BoardInner({
       ...(shellKind === "counter3d"
         ? [{ id: "dossier", label: "档案", active: overlay === "dossier" }]
         : []),
+      { id: "theater", label: "剧场", active: isTheaterView },
       { id: "search", label: "检索", active: overlay === "search" },
       ...(shellKind === "terminal2d" ? [{ id: "map", label: "工程蓝图", active: cadMapOpen }] : []),
       { id: "surface", label: "台面", active: overlay === "surface" },
@@ -1665,7 +1821,7 @@ function BoardInner({
       list.push({ id: "account", label: "账号", active: accountOpen });
     }
     return list;
-  }, [room.role, overlay, accountOpen, demo, cadMapOpen, shellKind, surfaceCopy.noteNoun]);
+  }, [room.role, overlay, accountOpen, demo, cadMapOpen, shellKind, surfaceCopy.noteNoun, isTheaterView]);
   useEffect(() => {
     scene?.setSurfaceMenu?.({
       roomName: room.name,
@@ -2027,7 +2183,8 @@ function BoardInner({
         <PhysicalClockFxOverlay
           clock={activeFloorClock}
           scene={scene}
-          hidden={route.kind !== "home" || mapOpen}
+          hidden={route.kind !== "home" || mapOpen || isTheaterView}
+          suspended={isTheaterView}
           isDarkTray={isDarkTray}
           indentRect={indentRect}
           onOpenNote={(noteId) => {
@@ -2104,6 +2261,13 @@ function BoardInner({
               title="打开角色档案总库"
             >
               档案
+            </button>
+            <button
+              aria-pressed={isTheaterView}
+              onClick={() => handleSurfaceMenu("theater")}
+              title="在当前台面拉幕放映小剧场"
+            >
+              剧场
             </button>
             <button
               aria-pressed={overlay === "search"}
@@ -2440,6 +2604,24 @@ function BoardInner({
           onCreateNote={
             room.role !== "observer" ? handleQuickCreateNote : undefined
           }
+        />
+      )}
+      {theaterPresence.mounted && (
+        <TabletopTheaterOverlay
+          indentRect={activeIndentRect}
+          exiting={
+            theaterPresence.state === "exiting" ||
+            theaterChoreography === "closing"
+          }
+          initialDirectorOpen={
+            route.kind === "theater" ? route.openDirector : false
+          }
+          scene={shellKind === "counter3d" ? scene : null}
+          lighting={lighting}
+          sceneBridge={theaterSceneBridge}
+          hasLive3dTabletop={Boolean(scene && shellKind === "counter3d")}
+          roomName={room.name}
+          onClose={handleCloseTheater}
         />
       )}
       {archivePresence.mounted && (

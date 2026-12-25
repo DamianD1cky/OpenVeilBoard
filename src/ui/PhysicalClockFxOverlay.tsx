@@ -44,6 +44,7 @@ export function PhysicalClockFxOverlay({
   clock,
   scene,
   hidden,
+  suspended = false,
   isDarkTray,
   indentRect,
   onOpenNote,
@@ -51,6 +52,7 @@ export function PhysicalClockFxOverlay({
   clock: ActiveFloorClockInfo | null;
   scene: any;
   hidden: boolean;
+  suspended?: boolean;
   isDarkTray: boolean;
   indentRect: IndentRect | null;
   onOpenNote?: (noteId: string) => void;
@@ -261,7 +263,7 @@ export function PhysicalClockFxOverlay({
   }, [fxEnabled, phase]);
 
   useEffect(() => {
-    if (!scene?.setClockAtmosphere) return;
+    if (suspended || !scene?.setClockAtmosphere) return;
     scene.setClockAtmosphere({
       clock: hidden ? null : clock,
       presetId,
@@ -269,7 +271,7 @@ export function PhysicalClockFxOverlay({
       phase: fxEnabled ? phase : "idle",
       impulseNonce,
     });
-  }, [scene, clock, hidden, presetId, fxEnabled, phase, impulseNonce]);
+  }, [suspended, scene, clock, hidden, presetId, fxEnabled, phase, impulseNonce]);
 
   const vignetteOpacity = useMemo(() => {
     if (!fxEnabled) return 0;
