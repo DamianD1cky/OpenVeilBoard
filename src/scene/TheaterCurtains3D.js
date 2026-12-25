@@ -23,11 +23,11 @@ import {
 } from "../shared/counterGeometry.js";
 import { gsap, prefersReducedMotion, whenMotion } from "../shared/motion.js";
 
-// High-poly static cloth grid per curtain half:
-// 128 x 48 = 6,144 vertices / 11,938 smooth triangles per half (~23,876 triangles total!)
-// Driven entirely on the WebGPU GPU from the offline-baked physics VAT binary.
-const MESH_COLS = 128;
-const MESH_ROWS = 48;
+// Smooth static cloth grid per curtain half:
+// 96 x 32 = 3,072 vertices / 5,890 smooth triangles per half (~11,780 triangles total)
+// Bilinearly samples the full 128 x 48 offline-baked physics VAT on the WebGPU GPU.
+const MESH_COLS = 96;
+const MESH_ROWS = 32;
 const VAT_MAGIC = 0x56415431; // 'VAT1'
 const VAT_URL = "/models/theater-curtain-vat.bin";
 const FULLNESS_UV_SCALE = 1.48;
@@ -117,12 +117,6 @@ export const CURTAIN_FABRIC_PRESETS = Object.freeze({
     cavityColor: "#17120c",
     uvScale: 2.1,
   },
-});
-
-const BRASS_PBR_URLS = Object.freeze({
-  diffuse: "/textures/surfaces/brass_gold/diff-1k.webp",
-  normal: "/textures/surfaces/brass_gold/nor_gl-1k.webp",
-  roughness: "/textures/surfaces/brass_gold/rough-1k.webp",
 });
 
 // Tiny IEEE-754 float32 -> float16 helper for instant synchronous fallback VAT
@@ -431,18 +425,17 @@ fn evalSimulatedCloth(
   let sheenTerm = pow(1.0 - sheenNdotV, 2.8) * material.uSheen;
   surfColor = surfColor + material.uSheenColor * vec3f(sheenTerm * (0.35 + 0.65 * creaseAO));
 
-  // Razor-sharp woven antique-gold bullion edge piping along inner leading edge (s near 1.0)
+  // Razor-sharp procedural woven antique-gold bullion edge piping along inner leading edge
+  // (zero extra 1K PBR textures needed -> saves ~12 MB VRAM and 2 texture bindings)
   let edgeBand = smoothstep(0.982, 0.989, s) * (1.0 - smoothstep(0.997, 1.0, s));
   let innerPiping = smoothstep(0.973, 0.976, s) * (1.0 - smoothstep(0.978, 0.981, s));
   let trimMask = clamp(edgeBand + innerPiping * 0.58, 0.0, 1.0);
-  let brassUv = vec2f(s * 14.0, vTop * 11.0);
-  let brassDiff = textureSample(brassDiffTex, brassDiffTex_sampler, brassUv).rgb;
-  let brassRough = textureSample(brassRoughTex, brassRoughTex_sampler, brassUv).y;
-  let trimColor = brassDiff * vec3f(0.78, 0.65, 0.39);
+  let braid = 0.5 + 0.5 * sin(vTop * 420.0 + s * 160.0) * sin(vTop * 420.0 - s * 160.0);
+  let trimColor = mix(vec3f(0.58, 0.45, 0.22), vec3f(0.88, 0.75, 0.46), braid);
 
   let finalAlbedo = mix(surfColor, trimColor, trimMask);
   let clothRough = clamp(roughSample * material.uRough, 0.62, 1.0);
-  let trimRough = clamp(brassRough * 0.56, 0.22, 0.7);
+  let trimRough = mix(0.46, 0.24, braid);
 
   var out: ClothEval;
   out.albedo = finalAlbedo;
@@ -470,6 +463,14 @@ const CLOTH_VAT_VERTEX = `
     let rawN = select(cross(dPdv, dPdu), cross(dPdu, dPdv), material.uMotion.x > 0.0);
     let nLen = length(rawN);
     normalLocal = select(vec3f(0.0, 1.0, 0.0), rawN / nLen, nLen > 0.000001);
+    positionLocal = pC.xyz;
+    v.creaseAO = pC.w;
+  }
+`;
+
+const CLOTH_VAT_DEPTH_VERTEX = `
+  {
+    let pC = evalCurtainVertex(uv.x, uv.y);
     positionLocal = pC.xyz;
     v.creaseAO = pC.w;
   }
@@ -613,7 +614,7 @@ function createClothVatMaterial(preset, sideSign, initialVat) {
   const fallback = getFallbackPbr();
   material.clothUniforms = uniforms;
   material.hooks = {
-    key: "theater-highpoly-vat-cloth-v2",
+    key: "theater-highpoly-vat-cloth-v3",
     uniforms,
     varyings: {
       creaseAO: "f32",
@@ -623,11 +624,10 @@ function createClothVatMaterial(preset, sideSign, initialVat) {
       fabricDiffTex: fallback.diffuse,
       fabricRoughTex: fallback.roughness,
       fabricNormTex: fallback.normal,
-      brassDiffTex: fallback.diffuse,
-      brassRoughTex: fallback.roughness,
     },
     functions: CLOTH_VAT_FUNCTIONS_WGSL,
     vertex: CLOTH_VAT_VERTEX,
+    depthVertex: CLOTH_VAT_DEPTH_VERTEX,
     normal: CLOTH_PBR_NORMAL,
     color: CLOTH_PBR_COLOR,
     surface: CLOTH_PBR_SURFACE,
@@ -694,11 +694,18 @@ export class TheaterCurtains3D {
 
     this.object.add(this.leftMesh, this.rightMesh);
 
-    // Preload baked high-poly VAT + PBR maps immediately so opening 剧场 is instant
-    this.loadVatAsset();
-    this.loadBrassPbr();
-    this.applyFabricPreset(this.fabricId);
+    // Lazy-load baked VAT + 1K fabric PBR maps only when Theater is entered
+    // (0 extra startup network bandwidth and 0 extra VRAM on the main tabletop!)
+    this.assetsRequested = false;
+    this.applyFabricUniforms(this.fabricId);
     this.off = ctx.app.onFrame((dt) => this.frame(dt));
+  }
+
+  preloadAssets() {
+    if (this.assetsRequested || this.disposed) return;
+    this.assetsRequested = true;
+    this.loadVatAsset();
+    this.loadFabricTextures(this.fabricId);
   }
 
   loadVatAsset() {
@@ -755,21 +762,7 @@ export class TheaterCurtains3D {
     return { halfW, totalH, openSpanRatio, restY };
   }
 
-  loadBrassPbr() {
-    const promise = loadPbrTriplet("brass_gold", BRASS_PBR_URLS);
-    if (!promise) return;
-    promise.then((set) => {
-      if (!set || this.disposed) return;
-      for (const mat of [this.leftMat, this.rightMat]) {
-        mat.hooks.textures.brassDiffTex = set.diffuse;
-        mat.hooks.textures.brassRoughTex = set.roughness;
-        mat.needsUpdate = true;
-      }
-      this.ctx.app?.invalidate?.();
-    });
-  }
-
-  applyFabricPreset(nextFabricId) {
+  applyFabricUniforms(nextFabricId) {
     const preset =
       CURTAIN_FABRIC_PRESETS[nextFabricId] ??
       CURTAIN_FABRIC_PRESETS.velour_velvet;
@@ -786,7 +779,12 @@ export class TheaterCurtains3D {
       u.uNormalScale.value = preset.normalScale;
       mat.envMapIntensity = preset.envMapIntensity;
     }
+    return preset;
+  }
 
+  loadFabricTextures(fabricId) {
+    const preset =
+      CURTAIN_FABRIC_PRESETS[fabricId] ?? CURTAIN_FABRIC_PRESETS.velour_velvet;
     const expectedId = preset.id;
     const promise = loadPbrTriplet(`fabric:${preset.id}`, preset.maps);
     if (promise) {
@@ -801,6 +799,13 @@ export class TheaterCurtains3D {
         this.ctx.app?.invalidate?.();
       });
     }
+  }
+
+  applyFabricPreset(nextFabricId) {
+    const preset = this.applyFabricUniforms(nextFabricId);
+    if (this.assetsRequested) {
+      this.loadFabricTextures(preset.id);
+    }
     this.ctx.app?.invalidate?.();
   }
 
@@ -812,7 +817,9 @@ export class TheaterCurtains3D {
     if (!this.object.visible) return false;
     if (this.tween || this.retractTween) return true;
     if (prefersReducedMotion()) return false;
-    return this.windStrength > 0.04;
+    // Allow GPU to idle cleanly when curtains are fully parked on the outer wood bezel
+    // in calm lighting; animate continuously only during active storm wind or closed drape sway.
+    return this.windStrength > 0.12 || this.anim.open < 0.95;
   }
 
   killTweens() {
@@ -829,6 +836,9 @@ export class TheaterCurtains3D {
     fabricId,
     mode = "auto",
   } = {}) {
+    if (active) {
+      this.preloadAssets();
+    }
     if (fabricId && fabricId !== this.fabricId) {
       this.applyFabricPreset(fabricId);
     }

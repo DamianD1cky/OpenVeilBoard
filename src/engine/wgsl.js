@@ -450,7 +450,7 @@ ${attrNames.map((n) => `  attr.${n} = in.${n};`).join(`
   ${cfg.hasTangents ? `var tangentLocal = in.tangent.xyz;` : ``}
   let uv = ${has(`uv`) ? `in.uv` : `vec2f(0.0)`};
   ${skinning}
-  ${hooks.vertex ?? ``}
+  ${pass.kind === `depth` && hooks.depthVertex ? hooks.depthVertex : hooks.vertex ?? ``}
   let modelView = frame.view * object.model;
   let positionWorld = (object.model * vec4f(positionLocal, 1.0)).xyz;
   let positionView = (modelView * vec4f(positionLocal, 1.0)).xyz;
