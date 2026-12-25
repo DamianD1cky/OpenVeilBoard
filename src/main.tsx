@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useAuthSession } from "./features/access/hooks/useAuthSession";
 import type {
@@ -45,6 +45,17 @@ import {
 } from "./features/audio/audioPreferences.js";
 import { readRegisteredDiagnostics } from "./lib/diagnosticsRegistry";
 import "./ui/styles.css";
+
+const TheaterStudioPage = lazy(
+  () => import("./features/theater/TheaterStudioPage"),
+);
+
+function resolveTheaterRoute(): "studio" | "player" | null {
+  const clean = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/theater-studio") return "studio";
+  if (clean === "/theater") return "player";
+  return null;
+}
 declare global {
   interface Window {
     __webgpu: Promise<any>;
@@ -315,6 +326,30 @@ function AuthApplication() {
   return <Application {...auth} />;
 }
 function RootEntry() {
+  const theaterRoute = resolveTheaterRoute();
+  if (theaterRoute) {
+    return (
+      <Suspense
+        fallback={
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              display: "grid",
+              placeItems: "center",
+              background: "#152b1f",
+              color: "#f5efe2",
+              fontSize: "15px",
+            }}
+          >
+            正在拉开纸偶剧场红幕布……
+          </div>
+        }
+      >
+        <TheaterStudioPage initialMode={theaterRoute} />
+      </Suspense>
+    );
+  }
   const [gateState, setGateState] = useState<"checking" | "locked" | "open">(
     () => {
       if (!IS_ACCESS_GATE_ENABLED) return "open";

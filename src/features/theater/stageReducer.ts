@@ -1,0 +1,345 @@
+import {
+  defaultAtmosphereForBackdrop,
+  type BackdropId,
+  type CurtainState,
+  type DiceCardSpec,
+  type GoboPatternId,
+  type LightingPresetId,
+  type PuppetEnterStyle,
+  type PuppetPose,
+  type PuppetSlot,
+  type StageImpulseKind,
+  type StickerKind,
+  type TheaterBeat,
+  type TheaterScript,
+  type TheaterSfxKind,
+  type TheaterSkit,
+  type WeatherEffectId,
+} from "./ir.ts";
+
+export interface PuppetOnStage {
+  castId: string;
+  slot: PuppetSlot;
+  facing: "left" | "right";
+  pose: PuppetPose;
+  enterStyle: PuppetEnterStyle;
+  enteredAtBeat: number;
+  sticker?: StickerKind;
+  stickerLabel?: string;
+  speaking: boolean;
+  dimmed: boolean;
+}
+
+export interface OocStickyNote {
+  id: string;
+  author: string;
+  text: string;
+}
+
+export interface StorytellerBoxState {
+  active: boolean;
+  text: string;
+  mood: "wry" | "dramatic" | "warm";
+}
+
+export interface ResolvedStageAtmosphere {
+  lightingPreset: LightingPresetId;
+  goboPattern: GoboPatternId;
+  weather: WeatherEffectId;
+  intensity: number;
+}
+
+export interface StageSnapshot {
+  skit: TheaterSkit;
+  skitIndex: number;
+  beatIndex: number;
+  totalBeats: number;
+  titleCardVisible: boolean;
+  curtain: CurtainState;
+  backdropId: BackdropId;
+  atmosphere: ResolvedStageAtmosphere;
+  impulse?: StageImpulseKind;
+  puppets: PuppetOnStage[];
+  activeDiceCards: DiceCardSpec[];
+  groupCheckTitle?: string;
+  oocNotes: OocStickyNote[];
+  storyteller: StorytellerBoxState;
+  currentBeat?: TheaterBeat;
+  pendingSfx: TheaterSfxKind[];
+}
+
+function resolveInitialAtmosphere(skit: TheaterSkit): ResolvedStageAtmosphere {
+  const defaults = defaultAtmosphereForBackdrop(skit.backdropId);
+  return {
+    lightingPreset: skit.atmosphere?.lightingPreset ?? defaults.lightingPreset,
+    goboPattern: skit.atmosphere?.goboPattern ?? defaults.goboPattern,
+    weather: skit.atmosphere?.weather ?? defaults.weather,
+    intensity: skit.atmosphere?.intensity ?? defaults.intensity,
+  };
+}
+
+export function defaultFacingForSlot(slot: PuppetSlot): "left" | "right" {
+  return slot === "right" || slot === "far-right" ? "left" : "right";
+}
+
+export function computeStageState(
+  script: TheaterScript,
+  skitIndex: number,
+  beatIndex: number,
+): StageSnapshot {
+  const safeSkitIndex = Math.max(
+    0,
+    Math.min(script.skits.length - 1, skitIndex),
+  );
+  const skit = script.skits[safeSkitIndex];
+  const totalBeats = skit.beats.length;
+  const clampedBeatIndex = Math.max(-1, Math.min(totalBeats - 1, beatIndex));
+
+  if (clampedBeatIndex < 0) {
+    return {
+      skit,
+      skitIndex: safeSkitIndex,
+      beatIndex: -1,
+      totalBeats,
+      titleCardVisible: true,
+      curtain: "closed",
+      backdropId: skit.backdropId,
+      atmosphere: resolveInitialAtmosphere(skit),
+      puppets: [],
+      activeDiceCards: [],
+      oocNotes: [],
+      storyteller: {
+        active: Boolean(skit.introAside),
+        text: skit.introAside ?? "",
+        mood: "wry",
+      },
+      pendingSfx: ["clack"],
+    };
+  }
+
+  let curtain: CurtainState = "open";
+  let backdropId: BackdropId = skit.backdropId;
+  let atmosphere: ResolvedStageAtmosphere = resolveInitialAtmosphere(skit);
+  let impulse: StageImpulseKind | undefined;
+  const puppetMap = new Map<string, PuppetOnStage>();
+  let activeDiceCards: DiceCardSpec[] = [];
+  let groupCheckTitle: string | undefined;
+  const oocNotes: OocStickyNote[] = [];
+  let storyteller: StorytellerBoxState = {
+    active: false,
+    text: "",
+    mood: "wry",
+  };
+  let pendingSfx: TheaterSfxKind[] = [];
+
+  for (let idx = 0; idx <= clampedBeatIndex; idx += 1) {
+    const beat = skit.beats[idx];
+    const isFinalBeat = idx === clampedBeatIndex;
+
+    activeDiceCards = [];
+    groupCheckTitle = undefined;
+    oocNotes.length = 0;
+    storyteller = { active: false, text: "", mood: "wry" };
+    if (isFinalBeat) {
+      pendingSfx = [];
+      impulse = undefined;
+    }
+
+    for (const puppet of puppetMap.values()) {
+      if (
+        puppet.pose === "talk" ||
+        puppet.pose === "bounce" ||
+        puppet.pose === "shake"
+      ) {
+        puppet.pose = "idle";
+      }
+      if (puppet.sticker) {
+        puppet.sticker = undefined;
+        puppet.stickerLabel = undefined;
+      }
+    }
+
+    for (const action of beat.actions) {
+      switch (action.type) {
+        case "curtain":
+          curtain = action.state;
+          if (isFinalBeat) {
+            pendingSfx.push(action.state === "slam" ? "slam" : "curtain");
+          }
+          break;
+        case "backdrop":
+          backdropId = action.backdropId;
+          break;
+        case "atmosphere":
+          atmosphere = {
+            lightingPreset: action.lightingPreset ?? atmosphere.lightingPreset,
+            goboPattern: action.goboPattern ?? atmosphere.goboPattern,
+            weather: action.weather ?? atmosphere.weather,
+            intensity: action.intensity ?? atmosphere.intensity,
+          };
+          if (isFinalBeat) {
+            if (action.weather === "storm") pendingSfx.push("thunder");
+            else if (action.weather === "breeze" || action.weather === "rain") {
+              pendingSfx.push("wind");
+            }
+          }
+          break;
+        case "impulse":
+          if (isFinalBeat) {
+            impulse = action.kind;
+            if (action.kind === "thunder") pendingSfx.push("thunder");
+            else if (action.kind === "gust") pendingSfx.push("wind");
+            else pendingSfx.push("slam");
+          }
+          break;
+        case "enter": {
+          const facing = action.facing ?? defaultFacingForSlot(action.slot);
+          puppetMap.set(action.castId, {
+            castId: action.castId,
+            slot: action.slot,
+            facing,
+            pose: "bounce",
+            enterStyle: action.style ?? "pop",
+            enteredAtBeat: idx,
+            speaking: false,
+            dimmed: false,
+          });
+          if (isFinalBeat) {
+            pendingSfx.push("boing");
+          }
+          break;
+        }
+        case "exit":
+          puppetMap.delete(action.castId);
+          break;
+        case "move": {
+          const existing = puppetMap.get(action.castId);
+          if (existing) {
+            existing.slot = action.slot;
+          }
+          break;
+        }
+        case "pose": {
+          const existing = puppetMap.get(action.castId);
+          if (existing) {
+            existing.pose = action.pose;
+            if (isFinalBeat && action.pose === "flip") {
+              pendingSfx.push("flip");
+            }
+          }
+          break;
+        }
+        case "facing": {
+          const existing = puppetMap.get(action.castId);
+          if (existing) {
+            existing.facing = action.facing;
+          }
+          break;
+        }
+        case "sticker": {
+          const existing = puppetMap.get(action.castId);
+          if (existing) {
+            existing.sticker = action.sticker;
+            existing.stickerLabel = action.label;
+            if (
+              isFinalBeat &&
+              (action.sticker === "fumble" || action.sticker === "crit")
+            ) {
+              pendingSfx.push(action.sticker === "crit" ? "sparkle" : "stamp");
+            }
+          }
+          break;
+        }
+        case "clear_sticker": {
+          const existing = puppetMap.get(action.castId);
+          if (existing) {
+            existing.sticker = undefined;
+            existing.stickerLabel = undefined;
+          }
+          break;
+        }
+        case "dice":
+          activeDiceCards = [action.card];
+          if (isFinalBeat) {
+            pendingSfx.push(
+              action.card.badge === "crit" ? "sparkle" : "stamp",
+            );
+          }
+          break;
+        case "group_check":
+          groupCheckTitle = action.title;
+          activeDiceCards = action.cards.slice();
+          if (isFinalBeat) {
+            pendingSfx.push("stamp");
+          }
+          break;
+        case "ooc":
+          oocNotes.push({
+            id: `${beat.id}-ooc-${oocNotes.length}`,
+            author: action.author,
+            text: action.text,
+          });
+          if (oocNotes.length > 3) {
+            oocNotes.shift();
+          }
+          break;
+        case "storyteller":
+          storyteller = {
+            active: true,
+            text: action.text,
+            mood: action.mood ?? "wry",
+          };
+          break;
+        case "sfx":
+          if (isFinalBeat) {
+            pendingSfx.push(action.sound);
+          }
+          break;
+      }
+    }
+
+    if (beat.speakerId) {
+      const speakerPuppet = puppetMap.get(beat.speakerId);
+      if (speakerPuppet && speakerPuppet.pose === "idle") {
+        speakerPuppet.pose = "talk";
+      }
+    }
+  }
+
+  const currentBeat = skit.beats[clampedBeatIndex];
+  const hasActiveSpeaker = Boolean(
+    currentBeat.speakerId && puppetMap.has(currentBeat.speakerId),
+  );
+
+  const puppets: PuppetOnStage[] = Array.from(puppetMap.values()).map(
+    (puppet) => {
+      const speaking = Boolean(
+        currentBeat.speakerId && puppet.castId === currentBeat.speakerId,
+      );
+      return {
+        ...puppet,
+        speaking,
+        dimmed: hasActiveSpeaker && !speaking && puppet.pose !== "peek",
+      };
+    },
+  );
+
+  return {
+    skit,
+    skitIndex: safeSkitIndex,
+    beatIndex: clampedBeatIndex,
+    totalBeats,
+    titleCardVisible: false,
+    curtain,
+    backdropId,
+    atmosphere,
+    impulse,
+    puppets,
+    activeDiceCards,
+    groupCheckTitle,
+    oocNotes,
+    storyteller,
+    currentBeat,
+    pendingSfx: Array.from(new Set(pendingSfx)),
+  };
+}

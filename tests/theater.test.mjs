@@ -1,0 +1,137 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildMemorySeed,
+  validateTheaterScript,
+} from "../src/features/theater/ir.ts";
+import { computeStageState } from "../src/features/theater/stageReducer.ts";
+import { createDemoTheaterScript } from "../src/features/theater/demoScript.ts";
+import {
+  packTheaterBundle,
+  unpackTheaterBundle,
+} from "../src/features/theater/zipBundle.ts";
+import { parseRawLogToScript } from "../src/features/theater/logImporter.ts";
+
+test("demo script passes strict IR validation and generates memory seed", () => {
+  const demo = createDemoTheaterScript();
+  const validated = validateTheaterScript(demo);
+  assert.equal(validated.skits.length, 2);
+  assert.equal(validated.cast.length, 4);
+
+  const seed = buildMemorySeed(validated);
+  assert.ok(seed.entries.length >= 12);
+  assert.ok(seed.entries.some((entry) => entry.tags.includes("dice:fumble")));
+  assert.ok(
+    seed.entries.some((entry) => entry.tags.includes("secret:gm_reveal")),
+  );
+  assert.ok(seed.entries.some((entry) => entry.layer === "ooc"));
+});
+
+test("IR validator rejects unknown speaker and unsafe asset paths", () => {
+  const badSpeaker = createDemoTheaterScript();
+  badSpeaker.skits[0].beats[0].speakerId = "ghost-not-in-cast";
+  assert.throws(() => validateTheaterScript(badSpeaker), /Unknown speakerId/);
+
+  const badAsset = createDemoTheaterScript();
+  badAsset.cast[0].portraitAsset = "../../etc/passwd";
+  assert.throws(() => validateTheaterScript(badAsset), /Invalid portraitAsset/);
+});
+
+test("stageReducer deterministically computes title card, poses, dice and curtain slam", () => {
+  const script = createDemoTheaterScript();
+
+  const titleSnap = computeStageState(script, 0, -1);
+  assert.equal(titleSnap.titleCardVisible, true);
+  assert.equal(titleSnap.curtain, "closed");
+  assert.equal(titleSnap.puppets.length, 0);
+  assert.equal(titleSnap.storyteller.active, true);
+
+  const diceSnap = computeStageState(script, 0, 2);
+  assert.equal(diceSnap.curtain, "open");
+  assert.equal(diceSnap.atmosphere.lightingPreset, "moonlit");
+  assert.equal(diceSnap.atmosphere.weather, "storm");
+  assert.equal(diceSnap.impulse, "thunder");
+  assert.equal(diceSnap.activeDiceCards.length, 1);
+  assert.equal(diceSnap.activeDiceCards[0].total, 99);
+  assert.equal(diceSnap.activeDiceCards[0].badge, "fumble");
+  assert.equal(diceSnap.puppets.length, 2);
+
+  const flipSnap = computeStageState(script, 0, 3);
+  const linFlip = flipSnap.puppets.find((p) => p.castId === "lin");
+  assert.equal(linFlip?.pose, "flip");
+  assert.equal(flipSnap.oocNotes.length, 1);
+
+  const slamSnap = computeStageState(script, 0, 5);
+  assert.equal(slamSnap.curtain, "slam");
+  const linPeek = slamSnap.puppets.find((p) => p.castId === "lin");
+  assert.equal(linPeek?.pose, "peek");
+  assert.equal(slamSnap.storyteller.active, true);
+
+  const groupCheckSnap = computeStageState(script, 1, 1);
+  assert.equal(groupCheckSnap.activeDiceCards.length, 3);
+  assert.equal(groupCheckSnap.atmosphere.weather, "void");
+  assert.equal(groupCheckSnap.impulse, "tremor");
+  assert.match(groupCheckSnap.groupCheckTitle ?? "", /理智检定/);
+});
+
+test("zipBundle packs and unpacks script, memory seed and binary portrait asset losslessly", async () => {
+  const script = createDemoTheaterScript();
+  script.cast[0].portraitAsset = "assets/puppets/lin.png";
+  const fakePng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+  const assets = new Map([
+    ["assets/puppets/lin.png", { mime: "image/png", bytes: fakePng }],
+  ]);
+
+  const zipBytes = await packTheaterBundle(script, assets);
+  assert.equal(zipBytes[0], 0x50); // 'P'
+  assert.equal(zipBytes[1], 0x4b); // 'K'
+
+  const loaded = await unpackTheaterBundle(zipBytes);
+  assert.equal(loaded.manifest.scriptId, script.id);
+  assert.equal(loaded.script.skits.length, 2);
+  assert.ok(loaded.memorySeed.entries.length >= 12);
+  const restoredAsset = loaded.assets.get("assets/puppets/lin.png");
+  assert.ok(restoredAsset);
+  assert.deepEqual(restoredAsset.bytes, fakePng);
+});
+
+test("zipBundle rejects disallowed file paths on pack", async () => {
+  const script = createDemoTheaterScript();
+  const evilAssets = new Map([
+    [
+      "assets/puppets/../../evil.html",
+      { mime: "text/html", bytes: new Uint8Array([60, 115, 99, 114, 105, 112, 116, 62]) },
+    ],
+  ]);
+  await assert.rejects(
+    () => packTheaterBundle(script, evilAssets),
+    /Unsafe zip entry path/,
+  );
+});
+
+test("logImporter parses timestamps, pose/sticker tags, dice rolls, OOC and storyteller cues", () => {
+  const raw = `/灯光 月夜薄雾
+/天气 暴雨惊雷
+[21:30:02] 林雾 [闪光]：这次我不踹门了！
+[21:30:10] 苏澄 [流汗]：你拿着撬棍干嘛？
+[21:30:22] 林雾：「开锁」1d100 = 98 大失败
+[21:30:30] 林雾：（场外：撬棍也断了）
+/说书人：铁门再次获得胜利。
+/落幕 哐当`;
+  const script = parseRawLogToScript(raw, { title: "撬棍番外" });
+  const validated = validateTheaterScript(script);
+  const beats = validated.skits[0].beats;
+  assert.equal(beats.length, 8);
+  assert.equal(
+    beats[0].actions.some((a) => a.type === "atmosphere" && a.lightingPreset === "moonlit"),
+    true,
+  );
+  assert.equal(
+    beats[1].actions.some((a) => a.type === "atmosphere" && a.weather === "storm"),
+    true,
+  );
+  assert.equal(beats[4].actions.some((a) => a.type === "dice" && a.card.badge === "fumble"), true);
+  assert.equal(beats[5].layer, "ooc");
+  assert.equal(beats[6].actions.some((a) => a.type === "storyteller"), true);
+  assert.equal(beats[7].actions.some((a) => a.type === "curtain" && a.state === "slam"), true);
+});

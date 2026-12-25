@@ -23,6 +23,7 @@
     "src/features/campaign/domain",
     "src/features/sheets",
     "src/features/terminal-blueprint",
+    "src/features/theater",
     "src/lib",
     "src/main.tsx"
   ]

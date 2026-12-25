@@ -1,0 +1,772 @@
+/* ==========================================================================
+   VeilPlay Theater Studio — Authentic OpenVeilBoard Physical Tabletop UI
+   Built directly on OpenVeilBoard's baize/wood/slate PBR tabletop surfaces,
+   real flora gobo shadows, and archival cotton-paper dossier folios.
+   ========================================================================== */
+
+.vts-page {
+  --vts-paper: #f5efe2;
+  --vts-paper-deep: #ebe3d1;
+  --vts-paper-bright: #fcf9f0;
+  --vts-ink: #1b2821;
+  --vts-ink-muted: #566159;
+  --vts-rule: rgba(30, 52, 40, 0.2);
+  --vts-vermilion: #9e2d24;
+  --vts-vermilion-deep: #781d17;
+  --vts-brass: #c49b52;
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  z-index: 10;
+  min-height: 100vh;
+  color: var(--vts-ink);
+  font-family: var(--font-body, "LXGW WenKai", "PingFang SC", serif);
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+}
+
+/* ---------- Authentic OpenVeilBoard Tabletop Surface Mats ---------- */
+.vts-mat-baize {
+  background:
+    radial-gradient(ellipse 80% 62% at 46% 18%, rgba(255, 240, 214, 0.14), transparent 64%),
+    linear-gradient(180deg, rgba(16, 36, 25, 0.86) 0%, rgba(12, 27, 19, 0.92) 100%),
+    url("/textures/surfaces/baize_wool/diff-1k.webp") center / 540px repeat;
+  background-blend-mode: normal, multiply, normal;
+}
+
+.vts-mat-walnut {
+  background:
+    radial-gradient(ellipse 80% 62% at 46% 18%, rgba(255, 224, 178, 0.16), transparent 64%),
+    linear-gradient(180deg, rgba(44, 29, 20, 0.82) 0%, rgba(26, 17, 12, 0.9) 100%),
+    url("/textures/surfaces/dark_wood/diff-1k.webp") center / 620px repeat;
+  background-blend-mode: normal, multiply, normal;
+}
+
+.vts-mat-slate {
+  background:
+    radial-gradient(ellipse 80% 62% at 46% 18%, rgba(212, 226, 242, 0.12), transparent 64%),
+    linear-gradient(180deg, rgba(30, 35, 40, 0.84) 0%, rgba(20, 24, 28, 0.92) 100%),
+    url("/textures/surfaces/concrete_worn/diff-1k.webp") center / 600px repeat;
+  background-blend-mode: normal, multiply, normal;
+}
+
+.vts-tabletop-gobo {
+  position: fixed;
+  inset: -6%;
+  pointer-events: none;
+  z-index: -1;
+  background: url("/textures/gobo/gobo-flora-11-1k.webp") center / cover no-repeat;
+  opacity: 0.24;
+  mix-blend-mode: multiply;
+  animation: vtsTableGoboSway 18s ease-in-out infinite alternate;
+}
+
+@keyframes vtsTableGoboSway {
+  0% {
+    transform: translate3d(-1.5%, -0.8%, 0) rotate(-0.6deg) scale(1.04);
+  }
+  100% {
+    transform: translate3d(1.5%, 0.8%, 0) rotate(0.6deg) scale(1.04);
+  }
+}
+
+.vts-tabletop-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 84% 78% at 45% 42%,
+    transparent 45%,
+    rgba(6, 10, 8, 0.56) 100%
+  );
+}
+
+/* ---------- Restrained Archival Paper Top Bar ---------- */
+.vts-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 22px;
+  background: rgba(244, 238, 224, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(36, 48, 40, 0.22);
+  box-shadow: 0 6px 24px rgba(6, 12, 9, 0.22);
+  flex-wrap: wrap;
+}
+
+.vts-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vts-brand-seal {
+  font-family: "Unbounded", "Archivo", sans-serif;
+  padding: 4px 9px;
+  border-radius: 2px;
+  background: var(--vts-vermilion);
+  border: 1px solid var(--vts-vermilion-deep);
+  color: #faf4e8;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.vts-brand-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #16211b;
+  letter-spacing: 0.02em;
+}
+
+.vts-brand-sub {
+  margin: 1px 0 0;
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 11px;
+  color: #5b655d;
+  letter-spacing: 0.02em;
+}
+
+.vts-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vts-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 3px;
+  background: rgba(30, 48, 38, 0.08);
+  border: 1px solid rgba(30, 48, 38, 0.18);
+}
+
+.vts-segmented button {
+  padding: 4px 9px;
+  border-radius: 2px;
+  border: none;
+  background: transparent;
+  color: #465249;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.vts-segmented button.is-active {
+  background: #fdfaf2;
+  color: #16211b;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(18, 26, 20, 0.14);
+}
+
+.vts-btn {
+  padding: 5px 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(30, 48, 38, 0.24);
+  background: #faf6eb;
+  color: #1d2822;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.vts-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: rgba(30, 48, 38, 0.45);
+}
+
+.vts-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.vts-btn-primary {
+  background: var(--vts-vermilion);
+  border-color: var(--vts-vermilion-deep);
+  color: #fbf6ec;
+  font-weight: 700;
+}
+
+.vts-btn-primary:hover:not(:disabled) {
+  background: var(--vts-vermilion-deep);
+  border-color: #5e1510;
+}
+
+.vts-btn-link {
+  color: #2c3830;
+}
+
+.vts-hidden-input {
+  display: none;
+}
+
+/* ---------- Subtle Tabletop Status Tape ---------- */
+.vts-status-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 22px;
+  background: rgba(15, 24, 19, 0.42);
+  border-bottom: 1px solid rgba(244, 236, 218, 0.12);
+  font-size: 12px;
+  color: rgba(243, 235, 217, 0.88);
+  flex-wrap: wrap;
+}
+
+.vts-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d8ab5a;
+  box-shadow: 0 0 8px rgba(216, 171, 90, 0.65);
+}
+
+.vts-status-hint {
+  margin-left: auto;
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 11px;
+  color: rgba(235, 224, 200, 0.66);
+}
+
+/* ---------- Main Tabletop Workspace ---------- */
+.vts-workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 368px;
+  gap: 20px;
+  padding: 18px 22px 26px;
+  align-items: start;
+}
+
+.vts-workspace.is-player-only {
+  grid-template-columns: minmax(0, 1260px);
+  justify-content: center;
+}
+
+@media (max-width: 1260px) {
+  .vts-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Physical Archival Script Folio (Director Desk) ---------- */
+.vts-director-desk {
+  position: relative;
+  border-radius: 5px;
+  background:
+    linear-gradient(180deg, rgba(247, 242, 231, 0.97) 0%, rgba(238, 230, 213, 0.98) 100%),
+    url("/textures/surfaces/rough_linen/diff-1k.webp") center / 380px repeat;
+  border: 1px solid rgba(36, 48, 40, 0.28);
+  box-shadow:
+    0 24px 52px rgba(4, 9, 7, 0.5),
+    0 4px 12px rgba(4, 9, 7, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  overflow: hidden;
+  color: var(--vts-ink);
+}
+
+.vts-desk-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  background: rgba(30, 48, 38, 0.05);
+  border-bottom: 1px solid rgba(30, 48, 38, 0.16);
+}
+
+.vts-desk-code {
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #4f5b52;
+}
+
+.vts-desk-stamp {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  border: 1px solid rgba(158, 45, 36, 0.4);
+  color: var(--vts-vermilion);
+  background: rgba(158, 45, 36, 0.06);
+  font-weight: 700;
+}
+
+.vts-desk-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: rgba(30, 48, 38, 0.06);
+  border-bottom: 1px solid rgba(30, 48, 38, 0.18);
+}
+
+.vts-desk-tabs button {
+  padding: 9px 6px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #535f56;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.vts-desk-tabs button:hover {
+  background: rgba(255, 253, 246, 0.55);
+  color: #17221c;
+}
+
+.vts-desk-tabs button.is-active {
+  background: #fbf7ee;
+  color: var(--vts-vermilion-deep);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--vts-vermilion);
+}
+
+.vts-desk-panel {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vts-atmo-panel {
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+}
+
+.vts-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: #2f3b33;
+}
+
+.vts-field-row select,
+.vts-field-row input[type="text"] {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: 3px;
+  border: 1px solid rgba(30, 48, 38, 0.24);
+  background: #fffdf8;
+  color: #1a241e;
+  font-size: 12.5px;
+}
+
+.vts-field-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--vts-vermilion);
+}
+
+.vts-beat-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #556058;
+}
+
+.vts-mini-btn,
+.vts-upload-label {
+  padding: 4px 9px;
+  border-radius: 3px;
+  border: 1px solid rgba(30, 48, 38, 0.24);
+  background: #fcf9f0;
+  color: #1f2b24;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.vts-mini-btn:hover,
+.vts-upload-label:hover {
+  background: #ffffff;
+  border-color: var(--vts-vermilion);
+}
+
+.vts-mini-btn.is-active {
+  background: var(--vts-vermilion);
+  border-color: var(--vts-vermilion-deep);
+  color: #fbf6ec;
+  font-weight: 700;
+}
+
+.vts-upload-label {
+  background: rgba(158, 45, 36, 0.08);
+  border-color: rgba(158, 45, 36, 0.36);
+  color: var(--vts-vermilion-deep);
+  font-weight: 600;
+}
+
+.vts-beat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.vts-beat-item {
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 3px;
+  border: 1px solid rgba(30, 48, 38, 0.16);
+  background: rgba(255, 253, 246, 0.72);
+  color: #1f2a23;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.vts-beat-item:hover {
+  background: #ffffff;
+  border-color: rgba(30, 48, 38, 0.36);
+}
+
+.vts-beat-item.is-selected {
+  background: #fffdf7;
+  border-color: var(--vts-vermilion);
+  box-shadow: inset 3px 0 0 var(--vts-vermilion);
+}
+
+.vts-beat-num {
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #6b7268;
+  flex-shrink: 0;
+}
+
+.vts-beat-speaker {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.vts-beat-preview {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #465048;
+  flex: 1;
+}
+
+.vts-fx-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2c6e78;
+  flex-shrink: 0;
+}
+
+.vts-beat-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 11px;
+  border-top: 1px dashed rgba(30, 48, 38, 0.22);
+}
+
+.vts-inspector-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1c2821;
+}
+
+.vts-beat-inspector textarea,
+.vts-log-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(30, 48, 38, 0.24);
+  background: #fffdf8;
+  color: #1b251f;
+  font-size: 12.5px;
+  line-height: 1.54;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.vts-chip-section,
+.vts-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vts-chip-label,
+.vts-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #4a564e;
+  letter-spacing: 0.03em;
+}
+
+.vts-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.vts-action-chip {
+  padding: 4px 8px;
+  border-radius: 3px;
+  border: 1px solid rgba(30, 48, 38, 0.2);
+  background: #fbf8ef;
+  color: #243028;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.vts-action-chip:hover {
+  background: #ffffff;
+  border-color: rgba(30, 48, 38, 0.45);
+}
+
+.vts-action-chip.is-active {
+  background: rgba(158, 45, 36, 0.1);
+  border-color: var(--vts-vermilion);
+  color: var(--vts-vermilion-deep);
+  font-weight: 700;
+}
+
+.vts-chip-clear {
+  color: var(--vts-vermilion);
+  border-color: rgba(158, 45, 36, 0.3);
+}
+
+/* ---------- OpenVeilBoard SurfaceThemeDrawer-style Lighting & Weather Swatches ---------- */
+.vts-scope-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 3px;
+  background: rgba(30, 48, 38, 0.07);
+  border: 1px solid rgba(30, 48, 38, 0.16);
+}
+
+.vts-scope-bar button {
+  padding: 5px 8px;
+  border-radius: 2px;
+  border: none;
+  background: transparent;
+  color: #4f5b53;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.vts-scope-bar button.is-active {
+  background: #fffdf8;
+  color: var(--vts-vermilion-deep);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(18, 26, 20, 0.12);
+}
+
+.vts-swatch-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vts-swatch-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 9px;
+  text-align: left;
+  background: rgba(255, 252, 244, 0.72);
+  border: 1px solid rgba(40, 52, 44, 0.16);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.vts-swatch-card:hover {
+  background: #fffdf8;
+  border-color: rgba(40, 52, 44, 0.36);
+}
+
+.vts-swatch-card.is-active {
+  background: #fffdf7;
+  border-color: var(--vts-vermilion);
+  box-shadow: 0 0 0 1px rgba(158, 45, 36, 0.22);
+}
+
+.vts-swatches {
+  display: flex;
+  flex-shrink: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  border: 1px solid rgba(28, 22, 16, 0.24);
+}
+
+.vts-swatches i {
+  display: block;
+  width: 14px;
+  height: 24px;
+}
+
+.vts-swatch-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vts-swatch-meta strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1c2620;
+}
+
+.vts-swatch-meta small {
+  font-size: 11px;
+  color: #5e675f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vts-impulse-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.vts-empty-hint,
+.vts-panel-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.56;
+  color: #535f56;
+}
+
+.vts-panel-desc code {
+  font-family: "Archivo", var(--font-mono, monospace);
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(30, 48, 38, 0.08);
+  color: #21362a;
+}
+
+.vts-cast-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vts-cast-card {
+  padding: 10px;
+  border-radius: 4px;
+  background: rgba(255, 253, 246, 0.78);
+  border: 1px solid rgba(30, 48, 38, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vts-cast-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #1c2620;
+}
+
+.vts-cast-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.vts-cast-role {
+  margin-left: auto;
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: #6a726a;
+}
+
+.vts-cast-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vts-full-btn {
+  justify-content: center;
+  padding: 9px 14px;
+}
+
+/* ---------- Mobile Portrait Adaptation (<= 680px) ---------- */
+@media (max-width: 680px) {
+  .vts-topbar {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .vts-brand-title {
+    font-size: 15px;
+  }
+
+  .vts-brand-sub {
+    display: none;
+  }
+
+  .vts-toolbar-actions {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .vts-segmented button {
+    padding: 4px 7px;
+    font-size: 11.5px;
+  }
+
+  .vts-btn {
+    padding: 5px 9px;
+    font-size: 11.5px;
+  }
+
+  .vts-status-strip {
+    padding: 5px 12px;
+    font-size: 11px;
+  }
+
+  .vts-status-hint {
+    display: none;
+  }
+
+  .vts-workspace {
+    padding: 12px 10px 24px;
+    gap: 14px;
+  }
+
+  .vts-atmo-panel {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .vts-desk-tabs button {
+    font-size: 12px;
+    padding: 9px 4px;
+  }
+}
