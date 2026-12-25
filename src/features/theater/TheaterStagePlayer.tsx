@@ -1056,46 +1056,40 @@ export function TheaterStagePlayer({
               <span className="vt-vf-corner vt-vf-tr" />
               <span className="vt-vf-corner vt-vf-bl" />
               <span className="vt-vf-corner vt-vf-br" />
-              <span className="vt-vf-label">
-                演出安全区 · {stageLayout.fullW}×{stageLayout.fullH} ·{" "}
-                {Math.round(stageLayout.scale * 100)}%
-              </span>
-              {snapshot.curtain !== "open" && (
-                <span className="vt-vf-curtain-cue">
-                  ▣ 幕布指令：{CURTAIN_CUE_LABELS[snapshot.curtain]}（试映已免遮挡）
-                </span>
-              )}
             </div>
           )}
 
-          {/* Interactive 5-Slot Stage Floor Guides in Director Mode (click a slot to move selected actor!) */}
-          {stageLayout?.directorActive && onMoveActorSlot && (
-            <div className="vt-slot-guides" aria-label="舞台五站位快捷定位">
-              {(
-                [
-                  ["far-left", "极左"],
-                  ["left", "左"],
-                  ["center", "中"],
-                  ["right", "右"],
-                  ["far-right", "极右"],
-                ] as const
-              ).map(([slot, label]) => (
-                <button
-                  key={slot}
-                  type="button"
-                  className="vt-slot-guide-dot"
-                  style={{ left: `${SLOT_LEFT_PCT[slot]}%` }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onMoveActorSlot(slot);
-                  }}
-                  title={`将当前选中角色移至「${label}」站位`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Interactive 5-Slot Stage Floor Guides — auto-hidden when monitor shrinks narrow/short so pills never collide! */}
+          {stageLayout?.directorActive &&
+            onMoveActorSlot &&
+            stageLayout.viewW >= 360 &&
+            stageLayout.viewH >= 200 && (
+              <div className="vt-slot-guides" aria-label="舞台五站位快捷定位">
+                {(
+                  [
+                    ["far-left", "极左"],
+                    ["left", "左"],
+                    ["center", "中"],
+                    ["right", "右"],
+                    ["far-right", "极右"],
+                  ] as const
+                ).map(([slot, label]) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    className="vt-slot-guide-dot"
+                    style={{ left: `${SLOT_LEFT_PCT[slot]}%` }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onMoveActorSlot(slot);
+                    }}
+                    title={`将当前选中角色移至「${label}」站位`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
 
           {/* WYSIWYG 1:1 Aspect-Ratio-Locked Stage Canvas scaled uniformly by stageLayout.scale */}
           <div

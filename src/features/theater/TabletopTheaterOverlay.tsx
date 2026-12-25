@@ -38,6 +38,7 @@ import {
   type WeatherEffectId,
 } from "./ir.ts";
 import { computeStageState } from "./stageReducer.ts";
+import { applyTimelineSpanTrim } from "./spanTrim.ts";
 import { createDemoTheaterScript } from "./demoScript.ts";
 import { parseRawLogToScript } from "./logImporter.ts";
 import {
@@ -337,6 +338,17 @@ export default function TabletopTheaterOverlay({
     actionIndex: number;
     label: string;
   } | null>(null);
+  const [spanTrimPreview, setSpanTrimPreview] = useState<{
+    kind: "actor" | "prop" | "lighting";
+    spanId: string;
+    edge: "start" | "end" | "move";
+    origStartIdx: number;
+    origEndIdx: number;
+    nextStartIdx: number;
+    nextEndIdx: number;
+    label: string;
+  } | null>(null);
+  const spanDragSuppressClickRef = useRef(false);
 
   useEffect(() => {
     if (!timelineContextMenu) return;
@@ -1402,13 +1414,19 @@ export default function TabletopTheaterOverlay({
   const leftDockW = leftBinOpen ? Math.round(rawLeftW * sideFit) : 0;
   const rightDockW = Math.round(rawRightW * sideFit);
 
+  const monitorHeaderH = 20;
   const monitorTransportH = 28;
   const centerX = originX + (leftDockW > 0 ? leftDockW + dockGap : 0);
   const centerSlotW = Math.max(
     minCenterW,
     fullW - rightDockW - dockGap - (leftDockW > 0 ? leftDockW + dockGap : 0),
   );
-  const centerSlotH = Math.max(122, topRowH - monitorTransportH - 6);
+  const centerSlotH = Math.max(
+    96,
+    topRowH - monitorHeaderH - monitorTransportH - 10,
+  );
+  const monitorCompact = centerSlotW < 500;
+  const monitorTight = centerSlotW < 340;
 
   const startSplitterDrag = (
     axis: "left" | "right" | "bottom",
@@ -1783,7 +1801,10 @@ export default function TabletopTheaterOverlay({
     ? centerX + Math.round((centerSlotW - viewW) * 0.5)
     : originX;
   const viewTop = directorActive
-    ? originY + Math.round((centerSlotH - viewH) * 0.5)
+    ? originY +
+      monitorHeaderH +
+      4 +
+      Math.round((centerSlotH - viewH) * 0.5)
     : originY;
 
   const stageViewportLayout: StageViewportLayout = {
@@ -1802,13 +1823,20 @@ export default function TabletopTheaterOverlay({
   const leftDockStyle: CSSProperties = {
     left: `${originX}px`,
     top: `${originY}px`,
-    width: `${Math.max(182, leftDockW)}px`,
+    width: `${Math.max(140, leftDockW)}px`,
     height: `${topRowH}px`,
+  };
+
+  const monitorHeaderStyle: CSSProperties = {
+    left: `${centerX}px`,
+    top: `${originY}px`,
+    width: `${centerSlotW}px`,
+    height: `${monitorHeaderH}px`,
   };
 
   const monitorTransportStyle: CSSProperties = {
     left: `${centerX}px`,
-    top: `${originY + centerSlotH + 6}px`,
+    top: `${originY + topRowH - monitorTransportH}px`,
     width: `${centerSlotW}px`,
     height: `${monitorTransportH}px`,
   };
@@ -1834,9 +1862,10 @@ export default function TabletopTheaterOverlay({
         ? "compact"
         : "standard";
 
-  // Cumulative timecodes for the multi-track timeline ruler & Program Monitor readout
+  // Cumulative timecodes & pixel coordinates for the multi-track timeline ruler + spanning clip bars
   const beatTimelineMetrics = useMemo(() => {
     let cursorMs = 0;
+    let cursorPx = 0;
     const entries = currentSkit.beats.map((beat, idx) => {
       const durMs = Math.max(1200, beat.autoAdvanceMs ?? 3600);
       const startMs = cursorMs;
@@ -1844,14 +1873,382 @@ export default function TabletopTheaterOverlay({
       // Duration-proportional pixel width scaled smoothly by timelineZoom (0.6x..2.4x)
       const baseWidth = Math.min(230, Math.max(120, (durMs / 1000) * 42));
       const widthPx = Math.round(baseWidth * timelineZoom);
-      return { beat, idx, startMs, durMs, widthPx };
+      const startPx = cursorPx;
+      cursorPx += widthPx;
+      return { beat, idx, startMs, durMs, widthPx, startPx };
     });
     const currentStartMs =
       beatIndex >= 0 && beatIndex < entries.length
         ? entries[beatIndex].startMs
         : 0;
-    return { entries, totalMs: cursorMs, currentStartMs };
+    return {
+      entries,
+      totalMs: cursorMs,
+      totalWidthPx: cursorPx,
+      currentStartMs,
+    };
   }, [currentSkit.beats, beatIndex, timelineZoom]);
+
+  // Multi-beat continuous presence & regime span bars (Characters on stage, Props on stage, Lighting spans)
+  const timelineSpans = useMemo(() => {
+    const entries = beatTimelineMetrics.entries;
+    const snapshots = entries.map((_, idx) =>
+      computeStageState(script, skitIndex, idx),
+    );
+    const spanPx = (startIdx: number, endIdx: number) => {
+      const first = entries[startIdx];
+      const last = entries[endIdx];
+      if (!first || !last) return { startPx: 0, widthPx: 0 };
+      return {
+        startPx: first.startPx,
+        widthPx: last.startPx + last.widthPx - first.startPx,
+      };
+    };
+
+    const packLanes = <T extends { startIdx: number; endIdx: number }>(
+      items: T[],
+    ): T[][] => {
+      const sorted = items
+        .slice()
+        .sort((a, b) => a.startIdx - b.startIdx || b.endIdx - a.endIdx);
+      const lanes: T[][] = [];
+      for (const item of sorted) {
+        let placed = false;
+        for (const lane of lanes) {
+          if (lane[lane.length - 1].endIdx < item.startIdx) {
+            lane.push(item);
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) lanes.push([item]);
+      }
+      return lanes;
+    };
+
+    // 1. Actor on-stage spans across consecutive beats
+    interface ActorSpan {
+      id: string;
+      castId: string;
+      name: string;
+      accentColor: string;
+      slotLabel: string;
+      startIdx: number;
+      endIdx: number;
+      startPx: number;
+      widthPx: number;
+    }
+    const actorSpans: ActorSpan[] = [];
+    for (const member of script.cast) {
+      let runStart = -1;
+      let lastSlot: PuppetSlot = "center";
+      for (let i = 0; i <= snapshots.length; i++) {
+        const puppet =
+          i < snapshots.length
+            ? snapshots[i].puppets.find((p) => p.castId === member.id)
+            : undefined;
+        if (puppet) {
+          if (runStart < 0) runStart = i;
+          lastSlot = puppet.slot;
+        } else if (runStart >= 0) {
+          const endIdx = i - 1;
+          const geom = spanPx(runStart, endIdx);
+          actorSpans.push({
+            id: `${member.id}-${runStart}-${endIdx}`,
+            castId: member.id,
+            name: member.name,
+            accentColor: member.accentColor,
+            slotLabel: SLOT_LABELS[lastSlot],
+            startIdx: runStart,
+            endIdx,
+            ...geom,
+          });
+          runStart = -1;
+        }
+      }
+    }
+
+    // 2. Prop on-stage spans across consecutive beats
+    interface PropSpan {
+      id: string;
+      propId: string;
+      name: string;
+      startIdx: number;
+      endIdx: number;
+      startPx: number;
+      widthPx: number;
+    }
+    const propSpans: PropSpan[] = [];
+    const seenPropIds = new Set<string>();
+    for (const snap of snapshots) {
+      for (const p of snap.propsOnStage) seenPropIds.add(p.propId);
+    }
+    for (const propId of seenPropIds) {
+      const propAsset = propCatalog.find((p) => p.id === propId);
+      const name = propAsset?.name ?? "道具";
+      let runStart = -1;
+      for (let i = 0; i <= snapshots.length; i++) {
+        const present =
+          i < snapshots.length &&
+          snapshots[i].propsOnStage.some((p) => p.propId === propId);
+        if (present) {
+          if (runStart < 0) runStart = i;
+        } else if (runStart >= 0) {
+          const endIdx = i - 1;
+          const geom = spanPx(runStart, endIdx);
+          propSpans.push({
+            id: `${propId}-${runStart}-${endIdx}`,
+            propId,
+            name,
+            startIdx: runStart,
+            endIdx,
+            ...geom,
+          });
+          runStart = -1;
+        }
+      }
+    }
+
+    // 3. Lighting & atmosphere continuous spans across consecutive beats
+    interface LightingSpan {
+      id: string;
+      label: string;
+      weatherLabel: string;
+      swatch: string;
+      hasCustom: boolean;
+      startIdx: number;
+      endIdx: number;
+      startPx: number;
+      widthPx: number;
+    }
+    const lightingSpans: LightingSpan[] = [];
+    let lightRunStart = 0;
+    const atmoSig = (idx: number) => {
+      const a = snapshots[idx]?.atmosphere;
+      if (!a) return "";
+      return `${a.lightingPreset}|${a.weather}|${a.goboPattern}|${JSON.stringify(a.customLighting ?? {})}`;
+    };
+    for (let i = 1; i <= snapshots.length; i++) {
+      if (i === snapshots.length || atmoSig(i) !== atmoSig(lightRunStart)) {
+        const endIdx = i - 1;
+        const a = snapshots[lightRunStart]?.atmosphere;
+        if (a) {
+          const lMeta = THEATER_LIGHTING_META.find(
+            (m) => m.id === a.lightingPreset,
+          );
+          const wMeta =
+            a.weather !== "none"
+              ? THEATER_WEATHER_META.find((m) => m.id === a.weather)
+              : undefined;
+          const geom = spanPx(lightRunStart, endIdx);
+          lightingSpans.push({
+            id: `light-${lightRunStart}-${endIdx}`,
+            label: lMeta?.label ?? a.lightingPreset,
+            weatherLabel: wMeta?.label ?? "",
+            swatch: lMeta?.swatches[0] ?? "#e8d5a8",
+            hasCustom: Boolean(
+              a.customLighting && Object.keys(a.customLighting).length > 0,
+            ),
+            startIdx: lightRunStart,
+            endIdx,
+            ...geom,
+          });
+        }
+        lightRunStart = i;
+      }
+    }
+
+    return {
+      actorSpanLanes: packLanes(actorSpans),
+      propSpanLanes: packLanes(propSpans),
+      lightingSpanLanes: packLanes(lightingSpans),
+    };
+  }, [script, skitIndex, beatTimelineMetrics.entries, propCatalog]);
+
+  const resolveSpanDisplayGeom = (
+    kind: "actor" | "prop" | "lighting",
+    spanId: string,
+    startIdx: number,
+    endIdx: number,
+    startPx: number,
+    widthPx: number,
+  ) => {
+    const active =
+      spanTrimPreview &&
+      spanTrimPreview.kind === kind &&
+      spanTrimPreview.spanId === spanId
+        ? spanTrimPreview
+        : null;
+    if (!active) {
+      return {
+        displayStartIdx: startIdx,
+        displayEndIdx: endIdx,
+        displayStartPx: startPx,
+        displayWidthPx: widthPx,
+        isTrimming: false,
+      };
+    }
+    const entries = beatTimelineMetrics.entries;
+    const first = entries[active.nextStartIdx];
+    const last = entries[active.nextEndIdx];
+    return {
+      displayStartIdx: active.nextStartIdx,
+      displayEndIdx: active.nextEndIdx,
+      displayStartPx: first ? first.startPx : startPx,
+      displayWidthPx:
+        first && last ? last.startPx + last.widthPx - first.startPx : widthPx,
+      isTrimming: true,
+    };
+  };
+
+  const startSpanTrim = (
+    params: {
+      kind: "actor" | "prop" | "lighting";
+      spanId: string;
+      edge: "start" | "end" | "move";
+      origStartIdx: number;
+      origEndIdx: number;
+      label: string;
+      castId?: string;
+      propId?: string;
+      defaultSlot?: PuppetSlot;
+    },
+    event: React.PointerEvent<HTMLElement>,
+  ) => {
+    if (event.button !== 0) return;
+    if (params.edge !== "move") {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    const lanesEl = event.currentTarget.closest(
+      ".vt-nle-span-lanes",
+    ) as HTMLElement | null;
+    const entries = beatTimelineMetrics.entries;
+    if (!lanesEl || entries.length === 0) return;
+
+    const totalBeats = entries.length;
+    const beatIdxAtClientX = (clientX: number) => {
+      const rect = lanesEl.getBoundingClientRect();
+      const relX = clientX - rect.left;
+      if (relX <= 0) return 0;
+      for (let i = 0; i < entries.length; i++) {
+        if (relX < entries[i].startPx + entries[i].widthPx) {
+          return i;
+        }
+      }
+      return totalBeats - 1;
+    };
+
+    const startClientX = event.clientX;
+    const startPointerBeat = beatIdxAtClientX(startClientX);
+    let active = params.edge !== "move";
+    let latestStart = params.origStartIdx;
+    let latestEnd = params.origEndIdx;
+
+    if (active) {
+      setSpanTrimPreview({
+        kind: params.kind,
+        spanId: params.spanId,
+        edge: params.edge,
+        origStartIdx: params.origStartIdx,
+        origEndIdx: params.origEndIdx,
+        nextStartIdx: latestStart,
+        nextEndIdx: latestEnd,
+        label: params.label,
+      });
+    }
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (!active) {
+        if (Math.abs(moveEvent.clientX - startClientX) < 6) return;
+        active = true;
+      }
+      const curBeat = beatIdxAtClientX(moveEvent.clientX);
+      if (params.edge === "start") {
+        latestStart = Math.max(0, Math.min(params.origEndIdx, curBeat));
+        latestEnd = params.origEndIdx;
+      } else if (params.edge === "end") {
+        latestStart = params.origStartIdx;
+        latestEnd = Math.max(
+          params.origStartIdx,
+          Math.min(totalBeats - 1, curBeat),
+        );
+      } else {
+        const spanLen = params.origEndIdx - params.origStartIdx;
+        const delta = curBeat - startPointerBeat;
+        latestStart = Math.max(
+          0,
+          Math.min(totalBeats - 1 - spanLen, params.origStartIdx + delta),
+        );
+        latestEnd = latestStart + spanLen;
+      }
+      setSpanTrimPreview({
+        kind: params.kind,
+        spanId: params.spanId,
+        edge: params.edge,
+        origStartIdx: params.origStartIdx,
+        origEndIdx: params.origEndIdx,
+        nextStartIdx: latestStart,
+        nextEndIdx: latestEnd,
+        label: params.label,
+      });
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setSpanTrimPreview(null);
+      if (active) {
+        spanDragSuppressClickRef.current = true;
+        window.requestAnimationFrame(() => {
+          spanDragSuppressClickRef.current = false;
+        });
+        if (
+          latestStart !== params.origStartIdx ||
+          latestEnd !== params.origEndIdx
+        ) {
+          setAutoPlay(false);
+          setScript((prev) => ({
+            ...prev,
+            skits: prev.skits.map((s, idx) =>
+              idx === skitIndex
+                ? applyTimelineSpanTrim(prev, skitIndex, {
+                    kind: params.kind,
+                    origStartIdx: params.origStartIdx,
+                    origEndIdx: params.origEndIdx,
+                    nextStartIdx: latestStart,
+                    nextEndIdx: latestEnd,
+                    castId: params.castId,
+                    propId: params.propId,
+                    defaultSlot: params.defaultSlot,
+                  })
+                : s,
+            ),
+          }));
+          setStatusMessage(
+            latestStart === latestEnd
+              ? `已调整「${params.label}」排期：仅第 ${latestStart + 1} 拍`
+              : `已调整「${params.label}」排期：第 ${latestStart + 1}–${latestEnd + 1} 拍`,
+          );
+        }
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
+  const renderSpanBeatDividers = () =>
+    beatTimelineMetrics.entries.slice(1).map((entry) => (
+      <span
+        key={`span-div-${entry.beat.id}`}
+        className="vt-nle-span-beat-divider"
+        style={{ left: `${entry.startPx}px` }}
+        aria-hidden="true"
+      />
+    ));
 
   const stageStyle: CSSProperties = {
     inset: "0px",
@@ -2729,10 +3126,37 @@ export default function TabletopTheaterOverlay({
           </div>
         </aside>
 
-        {/* ZONE 2B: Center Program Monitor Transport & Timecode Strip (Pr / AE Program Monitor) */}
+        {/* ZONE 2A: Dedicated Non-Overlapping Program Monitor Header Strip (Safe Area Readout + Non-Blocking Curtain Cue) */}
         {directorActive && (
           <div
-            className="vt-monitor-transport"
+            className="vt-monitor-header"
+            style={monitorHeaderStyle}
+            aria-label="演出安全区状态栏"
+          >
+            <span className="vt-monitor-header-label">
+              {monitorTight
+                ? `安全区 ${Math.round(stageViewportLayout.scale * 100)}%`
+                : `演出安全区 · ${stageViewportLayout.fullW}×${stageViewportLayout.fullH} · ${Math.round(stageViewportLayout.scale * 100)}%`}
+            </span>
+            {currentSnapshot.curtain !== "open" && (
+              <span
+                className="vt-monitor-curtain-cue"
+                title={`本拍幕布指令：${CURTAIN_LABELS[currentSnapshot.curtain]}（导演台试映已免遮挡）`}
+              >
+                {monitorCompact
+                  ? `▣ ${CURTAIN_LABELS[currentSnapshot.curtain]}`
+                  : `▣ 幕布指令：${CURTAIN_LABELS[currentSnapshot.curtain]}（试映已免遮挡）`}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* ZONE 2B: Center Program Monitor Transport & Timecode Strip (Responsive — zero overlap at any width!) */}
+        {directorActive && (
+          <div
+            className={`vt-monitor-transport ${monitorCompact ? "is-compact" : ""} ${
+              monitorTight ? "is-tight" : ""
+            }`}
             style={monitorTransportStyle}
             aria-label="监看窗口播控条"
           >
@@ -2744,28 +3168,33 @@ export default function TabletopTheaterOverlay({
                   onClick={() => setLeftBinOpen(true)}
                   title="展开左侧素材与预设库"
                 >
-                  素材库
+                  {monitorTight ? "库" : "素材库"}
                 </button>
               )}
-              <span className="vt-timecode">
-                {formatTimecode(beatTimelineMetrics.currentStartMs)} /{" "}
-                {formatTimecode(beatTimelineMetrics.totalMs)}
-              </span>
+              {!monitorTight && (
+                <span className="vt-timecode">
+                  {monitorCompact
+                    ? formatTimecode(beatTimelineMetrics.currentStartMs)
+                    : `${formatTimecode(beatTimelineMetrics.currentStartMs)} / ${formatTimecode(beatTimelineMetrics.totalMs)}`}
+                </span>
+              )}
             </div>
 
             <div className="vt-monitor-btns">
-              <button
-                type="button"
-                className="vt-ctrl-btn"
-                title="跳至第一拍"
-                disabled={beatIndex <= 0}
-                onClick={() => {
-                  setAutoPlay(false);
-                  setBeatIndex(0);
-                }}
-              >
-                |◀
-              </button>
+              {!monitorCompact && (
+                <button
+                  type="button"
+                  className="vt-ctrl-btn"
+                  title="跳至第一拍"
+                  disabled={beatIndex <= 0}
+                  onClick={() => {
+                    setAutoPlay(false);
+                    setBeatIndex(0);
+                  }}
+                >
+                  |◀
+                </button>
+              )}
               <button
                 type="button"
                 className="vt-ctrl-btn"
@@ -2788,7 +3217,13 @@ export default function TabletopTheaterOverlay({
                 className={`vt-ctrl-btn vt-ctrl-primary ${autoPlay ? "is-playing" : ""}`}
                 onClick={() => setAutoPlay((prev) => !prev)}
               >
-                {autoPlay ? "❚❚ 暂停" : "▶ 试映"}
+                {autoPlay
+                  ? monitorTight
+                    ? "❚❚"
+                    : "❚❚ 暂停"
+                  : monitorTight
+                    ? "▶"
+                    : "▶ 试映"}
               </button>
               <button
                 type="button"
@@ -2810,18 +3245,20 @@ export default function TabletopTheaterOverlay({
               >
                 ›
               </button>
-              <button
-                type="button"
-                className="vt-ctrl-btn"
-                title="跳至最后一拍"
-                disabled={beatIndex >= currentSkit.beats.length - 1}
-                onClick={() => {
-                  setAutoPlay(false);
-                  setBeatIndex(currentSkit.beats.length - 1);
-                }}
-              >
-                ▶|
-              </button>
+              {!monitorCompact && (
+                <button
+                  type="button"
+                  className="vt-ctrl-btn"
+                  title="跳至最后一拍"
+                  disabled={beatIndex >= currentSkit.beats.length - 1}
+                  onClick={() => {
+                    setAutoPlay(false);
+                    setBeatIndex(currentSkit.beats.length - 1);
+                  }}
+                >
+                  ▶|
+                </button>
+              )}
             </div>
 
             <div
@@ -2839,7 +3276,7 @@ export default function TabletopTheaterOverlay({
                 onClick={() => applyWorkspacePreset("stage")}
                 title="放大演出安全区，收窄周边面板"
               >
-                大画面
+                {monitorCompact ? "画面" : "大画面"}
               </button>
               <button
                 type="button"
@@ -2853,7 +3290,7 @@ export default function TabletopTheaterOverlay({
                 onClick={() => applyWorkspacePreset("balanced")}
                 title="恢复均衡四区布局"
               >
-                均衡
+                {monitorTight ? "均" : "均衡"}
               </button>
               <button
                 type="button"
@@ -2863,7 +3300,7 @@ export default function TabletopTheaterOverlay({
                 onClick={() => applyWorkspacePreset("timeline")}
                 title="加高底部多轨时间线，方便编排叠放轨道"
               >
-                大时间线
+                {monitorCompact ? "时间线" : "大时间线"}
               </button>
             </div>
           </div>
@@ -4559,10 +4996,179 @@ export default function TabletopTheaterOverlay({
                 })}
               </div>
 
-              {/* Row 2: Actors / Blocking / Stickers Track — Stacked Vertically & Draggable Across Beats! */}
+              {/* Row 2: Actors / Blocking / Stickers Track — Multi-Beat On-Stage Spans + Per-Beat Draggable Actions */}
               <div className="vt-nle-row">
                 <div className="vt-nle-track-hdr">角色</div>
-                {beatTimelineMetrics.entries.map((entry) => {
+                <div className="vt-nle-track-body">
+                  {timelineSpans.actorSpanLanes.length > 0 && (
+                    <div
+                      className="vt-nle-span-lanes"
+                      style={{ width: `${beatTimelineMetrics.totalWidthPx}px` }}
+                    >
+                      {renderSpanBeatDividers()}
+                      {beatIndex >= 0 &&
+                        beatIndex < beatTimelineMetrics.entries.length && (
+                          <span
+                            className="vt-nle-span-playhead"
+                            style={{
+                              left: `${beatTimelineMetrics.entries[beatIndex].startPx}px`,
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
+                      {timelineSpans.actorSpanLanes.map((lane, laneIdx) => (
+                        <div
+                          key={`actor-lane-${laneIdx}`}
+                          className="vt-nle-span-lane"
+                        >
+                          {lane.map((span) => {
+                            const {
+                              displayStartIdx,
+                              displayEndIdx,
+                              displayStartPx,
+                              displayWidthPx,
+                              isTrimming,
+                            } = resolveSpanDisplayGeom(
+                              "actor",
+                              span.id,
+                              span.startIdx,
+                              span.endIdx,
+                              span.startPx,
+                              span.widthPx,
+                            );
+                            const isActiveSpan =
+                              beatIndex >= displayStartIdx &&
+                              beatIndex <= displayEndIdx;
+                            const isMulti = displayEndIdx > displayStartIdx;
+                            const rangeText = isMulti
+                              ? `${displayStartIdx + 1}–${displayEndIdx + 1}拍`
+                              : `#${displayStartIdx + 1}`;
+                            const member = script.cast.find(
+                              (c) => c.id === span.castId,
+                            );
+                            const activateActorSpan = () => {
+                              setAutoPlay(false);
+                              if (
+                                beatIndex < span.startIdx ||
+                                beatIndex > span.endIdx
+                              ) {
+                                setBeatIndex(span.startIdx);
+                              }
+                              setSelectedActorId(span.castId);
+                              setLeftBinOpen(true);
+                              setAssetBinTab("cast");
+                              setActiveTab("staging");
+                              jumpToSettingSection("actor");
+                            };
+                            return (
+                              <div
+                                key={span.id}
+                                role="button"
+                                tabIndex={0}
+                                data-span-kind="actor"
+                                data-span-id={span.id}
+                                data-span-range={`${displayStartIdx + 1}-${displayEndIdx + 1}`}
+                                className={`vt-nle-span-bar ${
+                                  isActiveSpan ? "is-active-span" : ""
+                                } ${isMulti ? "is-multi-beat" : ""} ${
+                                  isTrimming ? "is-trimming" : ""
+                                }`}
+                                style={{
+                                  left: `${displayStartPx + 2}px`,
+                                  width: `${Math.max(28, displayWidthPx - 4)}px`,
+                                  borderLeftColor: span.accentColor,
+                                }}
+                                onPointerDown={(e) =>
+                                  startSpanTrim(
+                                    {
+                                      kind: "actor",
+                                      spanId: span.id,
+                                      edge: "move",
+                                      origStartIdx: span.startIdx,
+                                      origEndIdx: span.endIdx,
+                                      label: span.name,
+                                      castId: span.castId,
+                                      defaultSlot: member?.defaultSlot,
+                                    },
+                                    e,
+                                  )
+                                }
+                                onClick={() => {
+                                  if (spanDragSuppressClickRef.current) return;
+                                  activateActorSpan();
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    activateActorSpan();
+                                  }
+                                }}
+                                title={`${span.name} 在场（第 ${displayStartIdx + 1}–${displayEndIdx + 1} 拍 · ${span.slotLabel}）；拖拽左右两端调整入/退场拍，拖动主体整体平移，点击跳转调度`}
+                              >
+                                <span
+                                  className="vt-nle-span-handle is-left"
+                                  aria-label={`拖拽调整「${span.name}」入场起点`}
+                                  title="左右拖拽调整入场拍（In-Point）"
+                                  onPointerDown={(e) =>
+                                    startSpanTrim(
+                                      {
+                                        kind: "actor",
+                                        spanId: span.id,
+                                        edge: "start",
+                                        origStartIdx: span.startIdx,
+                                        origEndIdx: span.endIdx,
+                                        label: span.name,
+                                        castId: span.castId,
+                                        defaultSlot: member?.defaultSlot,
+                                      },
+                                      e,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                                <span
+                                  className="vt-clip-swatch-dot"
+                                  style={{ backgroundColor: span.accentColor }}
+                                />
+                                <span className="vt-nle-span-label">
+                                  {span.name}
+                                  {timelineDetail !== "compact"
+                                    ? ` · ${span.slotLabel}`
+                                    : ""}
+                                </span>
+                                <span className="vt-nle-span-range">
+                                  {rangeText}
+                                </span>
+                                <span
+                                  className="vt-nle-span-handle is-right"
+                                  aria-label={`拖拽调整「${span.name}」退场终点`}
+                                  title="左右拖拽调整退场拍（Out-Point）"
+                                  onPointerDown={(e) =>
+                                    startSpanTrim(
+                                      {
+                                        kind: "actor",
+                                        spanId: span.id,
+                                        edge: "end",
+                                        origStartIdx: span.startIdx,
+                                        origEndIdx: span.endIdx,
+                                        label: span.name,
+                                        castId: span.castId,
+                                        defaultSlot: member?.defaultSlot,
+                                      },
+                                      e,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="vt-nle-beat-cells">
+                    {beatTimelineMetrics.entries.map((entry) => {
                   const isCurrent = entry.idx === beatIndex;
                   const isDropTarget =
                     timelineDropCell?.track === "actor" &&
@@ -4760,12 +5366,169 @@ export default function TabletopTheaterOverlay({
                     </div>
                   );
                 })}
+                  </div>
+                </div>
               </div>
 
-              {/* Row 3: Props & Dice Check Track — Stacked Vertically & Draggable Across Beats! */}
+              {/* Row 3: Props & Dice Check Track — Multi-Beat On-Stage Spans + Per-Beat Draggable Events */}
               <div className="vt-nle-row">
                 <div className="vt-nle-track-hdr">道具</div>
-                {beatTimelineMetrics.entries.map((entry) => {
+                <div className="vt-nle-track-body">
+                  {timelineSpans.propSpanLanes.length > 0 && (
+                    <div
+                      className="vt-nle-span-lanes"
+                      style={{ width: `${beatTimelineMetrics.totalWidthPx}px` }}
+                    >
+                      {renderSpanBeatDividers()}
+                      {beatIndex >= 0 &&
+                        beatIndex < beatTimelineMetrics.entries.length && (
+                          <span
+                            className="vt-nle-span-playhead"
+                            style={{
+                              left: `${beatTimelineMetrics.entries[beatIndex].startPx}px`,
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
+                      {timelineSpans.propSpanLanes.map((lane, laneIdx) => (
+                        <div
+                          key={`prop-lane-${laneIdx}`}
+                          className="vt-nle-span-lane"
+                        >
+                          {lane.map((span) => {
+                            const {
+                              displayStartIdx,
+                              displayEndIdx,
+                              displayStartPx,
+                              displayWidthPx,
+                              isTrimming,
+                            } = resolveSpanDisplayGeom(
+                              "prop",
+                              span.id,
+                              span.startIdx,
+                              span.endIdx,
+                              span.startPx,
+                              span.widthPx,
+                            );
+                            const isActiveSpan =
+                              beatIndex >= displayStartIdx &&
+                              beatIndex <= displayEndIdx;
+                            const isMulti = displayEndIdx > displayStartIdx;
+                            const rangeText = isMulti
+                              ? `${displayStartIdx + 1}–${displayEndIdx + 1}拍`
+                              : `#${displayStartIdx + 1}`;
+                            const activatePropSpan = () => {
+                              setAutoPlay(false);
+                              if (
+                                beatIndex < span.startIdx ||
+                                beatIndex > span.endIdx
+                              ) {
+                                setBeatIndex(span.startIdx);
+                              }
+                              setSelectedPropId(span.propId);
+                              setLeftBinOpen(true);
+                              setAssetBinTab("props");
+                              setActiveTab("staging");
+                              jumpToSettingSection("prop");
+                            };
+                            return (
+                              <div
+                                key={span.id}
+                                role="button"
+                                tabIndex={0}
+                                data-span-kind="prop"
+                                data-span-id={span.id}
+                                data-span-range={`${displayStartIdx + 1}-${displayEndIdx + 1}`}
+                                className={`vt-nle-span-bar vt-nle-span-prop ${
+                                  isActiveSpan ? "is-active-span" : ""
+                                } ${isMulti ? "is-multi-beat" : ""} ${
+                                  isTrimming ? "is-trimming" : ""
+                                }`}
+                                style={{
+                                  left: `${displayStartPx + 2}px`,
+                                  width: `${Math.max(28, displayWidthPx - 4)}px`,
+                                }}
+                                onPointerDown={(e) =>
+                                  startSpanTrim(
+                                    {
+                                      kind: "prop",
+                                      spanId: span.id,
+                                      edge: "move",
+                                      origStartIdx: span.startIdx,
+                                      origEndIdx: span.endIdx,
+                                      label: span.name,
+                                      propId: span.propId,
+                                    },
+                                    e,
+                                  )
+                                }
+                                onClick={() => {
+                                  if (spanDragSuppressClickRef.current) return;
+                                  activatePropSpan();
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    activatePropSpan();
+                                  }
+                                }}
+                                title={`道具「${span.name}」（第 ${displayStartIdx + 1}–${displayEndIdx + 1} 拍）；拖拽左右两端调整摆放/撤离拍，拖动主体整体平移，点击跳转设置`}
+                              >
+                                <span
+                                  className="vt-nle-span-handle is-left"
+                                  aria-label={`拖拽调整道具「${span.name}」摆放起点`}
+                                  title="左右拖拽调整摆放拍（In-Point）"
+                                  onPointerDown={(e) =>
+                                    startSpanTrim(
+                                      {
+                                        kind: "prop",
+                                        spanId: span.id,
+                                        edge: "start",
+                                        origStartIdx: span.startIdx,
+                                        origEndIdx: span.endIdx,
+                                        label: span.name,
+                                        propId: span.propId,
+                                      },
+                                      e,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                                <span className="vt-nle-span-label">
+                                  ◈ {span.name}
+                                </span>
+                                <span className="vt-nle-span-range">
+                                  {rangeText}
+                                </span>
+                                <span
+                                  className="vt-nle-span-handle is-right"
+                                  aria-label={`拖拽调整道具「${span.name}」撤离终点`}
+                                  title="左右拖拽调整撤离拍（Out-Point）"
+                                  onPointerDown={(e) =>
+                                    startSpanTrim(
+                                      {
+                                        kind: "prop",
+                                        spanId: span.id,
+                                        edge: "end",
+                                        origStartIdx: span.startIdx,
+                                        origEndIdx: span.endIdx,
+                                        label: span.name,
+                                        propId: span.propId,
+                                      },
+                                      e,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="vt-nle-beat-cells">
+                    {beatTimelineMetrics.entries.map((entry) => {
                   const isCurrent = entry.idx === beatIndex;
                   const isDropTarget =
                     timelineDropCell?.track === "prop" &&
@@ -5027,6 +5790,8 @@ export default function TabletopTheaterOverlay({
                     </div>
                   );
                 })}
+                  </div>
+                </div>
               </div>
 
               {/* Row 4: Tabletop OOC Notes & Storyteller Track — Stacked Vertically & Draggable Across Beats! */}
@@ -5229,10 +5994,173 @@ export default function TabletopTheaterOverlay({
                 })}
               </div>
 
-              {/* Row 5: Native 3D Lighting / Weather / Impulse Track — Stacked & Draggable Across Beats! */}
+              {/* Row 5: Native 3D Lighting / Weather / Impulse Track — Multi-Beat Continuous Spans + Per-Beat Cues */}
               <div className="vt-nle-row">
                 <div className="vt-nle-track-hdr">光影</div>
-                {beatTimelineMetrics.entries.map((entry) => {
+                <div className="vt-nle-track-body">
+                  {timelineSpans.lightingSpanLanes.length > 0 && (
+                    <div
+                      className="vt-nle-span-lanes"
+                      style={{ width: `${beatTimelineMetrics.totalWidthPx}px` }}
+                    >
+                      {renderSpanBeatDividers()}
+                      {beatIndex >= 0 &&
+                        beatIndex < beatTimelineMetrics.entries.length && (
+                          <span
+                            className="vt-nle-span-playhead"
+                            style={{
+                              left: `${beatTimelineMetrics.entries[beatIndex].startPx}px`,
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
+                      {timelineSpans.lightingSpanLanes.map((lane, laneIdx) => (
+                        <div
+                          key={`light-lane-${laneIdx}`}
+                          className="vt-nle-span-lane"
+                        >
+                          {lane.map((span) => {
+                            const {
+                              displayStartIdx,
+                              displayEndIdx,
+                              displayStartPx,
+                              displayWidthPx,
+                              isTrimming,
+                            } = resolveSpanDisplayGeom(
+                              "lighting",
+                              span.id,
+                              span.startIdx,
+                              span.endIdx,
+                              span.startPx,
+                              span.widthPx,
+                            );
+                            const isActiveSpan =
+                              beatIndex >= displayStartIdx &&
+                              beatIndex <= displayEndIdx;
+                            const isMulti = displayEndIdx > displayStartIdx;
+                            const rangeText = isMulti
+                              ? `${displayStartIdx + 1}–${displayEndIdx + 1}拍`
+                              : `#${displayStartIdx + 1}`;
+                            const spanText = [
+                              span.label,
+                              span.weatherLabel ? `☁ ${span.weatherLabel}` : "",
+                              span.hasCustom ? "✦" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ");
+                            const activateLightSpan = () => {
+                              setAutoPlay(false);
+                              if (
+                                beatIndex < span.startIdx ||
+                                beatIndex > span.endIdx
+                              ) {
+                                setBeatIndex(span.startIdx);
+                              }
+                              setLeftBinOpen(true);
+                              setAssetBinTab("lighting");
+                              setAtmosphereScope("beat");
+                              jumpToSettingSection("lighting");
+                            };
+                            return (
+                              <div
+                                key={span.id}
+                                role="button"
+                                tabIndex={0}
+                                data-span-kind="lighting"
+                                data-span-id={span.id}
+                                data-span-range={`${displayStartIdx + 1}-${displayEndIdx + 1}`}
+                                className={`vt-nle-span-bar vt-nle-span-light ${
+                                  isActiveSpan ? "is-active-span" : ""
+                                } ${isMulti ? "is-multi-beat" : ""} ${
+                                  isTrimming ? "is-trimming" : ""
+                                }`}
+                                style={{
+                                  left: `${displayStartPx + 2}px`,
+                                  width: `${Math.max(28, displayWidthPx - 4)}px`,
+                                  borderLeftColor: span.swatch,
+                                }}
+                                onPointerDown={(e) =>
+                                  startSpanTrim(
+                                    {
+                                      kind: "lighting",
+                                      spanId: span.id,
+                                      edge: "move",
+                                      origStartIdx: span.startIdx,
+                                      origEndIdx: span.endIdx,
+                                      label: spanText,
+                                    },
+                                    e,
+                                  )
+                                }
+                                onClick={() => {
+                                  if (spanDragSuppressClickRef.current) return;
+                                  activateLightSpan();
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    activateLightSpan();
+                                  }
+                                }}
+                                title={`光影氛围「${spanText}」（第 ${displayStartIdx + 1}–${displayEndIdx + 1} 拍）；拖拽左右两端调整生效起止拍，拖动主体整体平移，点击跳转调校`}
+                              >
+                                <span
+                                  className="vt-nle-span-handle is-left"
+                                  aria-label={`拖拽调整光影「${spanText}」开始拍`}
+                                  title="左右拖拽调整光影开始拍（In-Point）"
+                                  onPointerDown={(e) =>
+                                    startSpanTrim(
+                                      {
+                                        kind: "lighting",
+                                        spanId: span.id,
+                                        edge: "start",
+                                        origStartIdx: span.startIdx,
+                                        origEndIdx: span.endIdx,
+                                        label: spanText,
+                                      },
+                                      e,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                                <span
+                                  className="vt-clip-swatch-dot"
+                                  style={{ backgroundColor: span.swatch }}
+                                />
+                                <span className="vt-nle-span-label">
+                                  {spanText}
+                                </span>
+                                <span className="vt-nle-span-range">
+                                  {rangeText}
+                                </span>
+                                <span
+                                  className="vt-nle-span-handle is-right"
+                                  aria-label={`拖拽调整光影「${spanText}」结束拍`}
+                                  title="左右拖拽调整光影结束拍（Out-Point）"
+                                  onPointerDown={(e) =>
+                                    startSpanTrim(
+                                      {
+                                        kind: "lighting",
+                                        spanId: span.id,
+                                        edge: "end",
+                                        origStartIdx: span.startIdx,
+                                        origEndIdx: span.endIdx,
+                                        label: spanText,
+                                      },
+                                      e,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="vt-nle-beat-cells">
+                    {beatTimelineMetrics.entries.map((entry) => {
                   const isCurrent = entry.idx === beatIndex;
                   const isDropTarget =
                     timelineDropCell?.track === "lighting" &&
@@ -5448,6 +6376,8 @@ export default function TabletopTheaterOverlay({
                     </div>
                   );
                 })}
+                  </div>
+                </div>
               </div>
 
               {/* Row 6: Curtain Cues & Theater SFX Track — Stacked & Draggable Across Beats! */}

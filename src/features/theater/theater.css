@@ -158,12 +158,12 @@
   text-shadow: var(--tray-halo, none);
 }
 
-/* Interactive 5-slot stage floor markers inside Center Program Monitor */
+/* Interactive 5-slot stage floor markers inside Center Program Monitor (sits cleanly at top when monitor is roomy) */
 .vt-slot-guides {
   position: absolute;
   left: 0;
   right: 0;
-  top: 24px;
+  top: 8px;
   height: 20px;
   z-index: 34;
   pointer-events: none;
@@ -1940,16 +1940,53 @@
   border-top: 1px solid var(--tray-line, rgba(242, 232, 212, 0.22));
 }
 
-/* ---------- ZONE 2B: Center Program Monitor Transport & Timecode Strip ---------- */
-.vt-monitor-transport {
+/* ---------- ZONE 2A & 2B: Program Monitor Header & Transport Strip (Zero-Overlap Responsive!) ---------- */
+.vt-monitor-header {
   position: absolute;
   z-index: 42;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--tray-ink-strong, #fff6dc);
+  mix-blend-mode: var(--tray-blend, normal);
+  opacity: var(--tray-ui-opacity, 0.88);
+  text-shadow: var(--tray-halo, none);
+  pointer-events: none;
+}
+
+.vt-monitor-header-label {
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vt-monitor-curtain-cue {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--tray-line-strong, rgba(242, 232, 212, 0.52));
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: var(--tray-ink-strong, #fff6dc);
+}
+
+.vt-monitor-transport {
+  position: absolute;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   padding: 2px 2px 0;
   box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
   border-top: 1px solid var(--tray-line, rgba(242, 232, 212, 0.26));
   color: var(--tray-ink, #f2ead9);
   mix-blend-mode: var(--tray-blend, normal);
@@ -1961,32 +1998,46 @@
   mask-repeat: repeat;
 }
 
+.vt-monitor-transport.is-compact .vt-monitor-btns {
+  gap: 6px;
+}
+
+.vt-monitor-transport.is-tight .vt-ctrl-primary {
+  padding: 1px 7px;
+}
+
 .vt-monitor-tc {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
 }
 
 .vt-timecode {
   font-family: "Archivo", var(--font-mono, monospace);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--tray-ink-strong, #fff6dc);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vt-monitor-btns {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .vt-monitor-layout-presets {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  flex-shrink: 0;
 }
 
 /* Interactive NLE Splitters (Drag to resize Stage Safe Area vs Asset Bin / Inspector / Timeline) */
@@ -2092,16 +2143,18 @@
 
 .vt-timeline-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 4px 10px;
   flex-shrink: 0;
 }
 
 .vt-timeline-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -2283,6 +2336,187 @@
 
 .vt-nle-dur {
   opacity: 0.72;
+}
+
+/* Multi-beat continuous span bars (actors/props/lighting spanning across consecutive beats) */
+.vt-nle-track-body {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.vt-nle-span-lanes {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 0 3px;
+  border-bottom: 1px dashed var(--tray-line, rgba(242, 232, 212, 0.22));
+  background: var(--tray-wash, rgba(242, 232, 212, 0.025));
+  box-sizing: border-box;
+}
+
+.vt-nle-span-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--tray-ink-strong, #fff6dc);
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Vertical dashed beat dividers cutting cleanly across multi-beat span bars */
+.vt-nle-span-beat-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--tray-line-strong, rgba(242, 232, 212, 0.44));
+  opacity: 0.62;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.vt-nle-span-lane {
+  position: relative;
+  height: 22px;
+  width: 100%;
+}
+
+.vt-nle-span-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px 0 11px;
+  box-sizing: border-box;
+  border: 1px solid var(--tray-line, rgba(242, 232, 212, 0.34));
+  border-left-width: 3px;
+  background: var(--tray-wash-active, rgba(242, 232, 212, 0.07));
+  color: var(--tray-ink, #f2ead9);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1;
+  text-align: left;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  z-index: 2;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.vt-nle-span-bar:active {
+  cursor: grabbing;
+}
+
+.vt-nle-span-bar.is-multi-beat {
+  background: linear-gradient(
+    90deg,
+    var(--tray-wash-active, rgba(242, 232, 212, 0.12)),
+    var(--tray-wash, rgba(242, 232, 212, 0.05))
+  );
+  border-color: var(--tray-line-strong, rgba(242, 232, 212, 0.46));
+}
+
+.vt-nle-span-bar.vt-nle-span-prop {
+  border-left-color: var(--tray-ink-strong, #fff6dc);
+}
+
+.vt-nle-span-bar.is-active-span {
+  border-color: var(--tray-ink-strong, #fff6dc);
+  background: var(--tray-wash-active, rgba(242, 232, 212, 0.16));
+  color: var(--tray-ink-strong, #fff6dc);
+}
+
+.vt-nle-span-bar.is-trimming {
+  border-color: var(--tray-ink-strong, #fff6dc);
+  background: var(--tray-wash-active, rgba(242, 232, 212, 0.24));
+  color: var(--tray-ink-strong, #fff6dc);
+  box-shadow: 0 0 0 1px var(--tray-ink-strong, #fff6dc);
+  z-index: 6;
+}
+
+.vt-nle-span-bar:hover {
+  border-color: var(--tray-ink-strong, #fff6dc);
+  background: var(--tray-wash-active, rgba(242, 232, 212, 0.2));
+  color: var(--tray-ink-strong, #fff6dc);
+}
+
+/* After Effects-style In-Point / Out-Point edge trim handles */
+.vt-nle-span-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: ew-resize;
+  z-index: 4;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vt-nle-span-handle.is-left {
+  left: 0;
+}
+
+.vt-nle-span-handle.is-right {
+  right: 0;
+}
+
+.vt-nle-span-handle::after {
+  content: "";
+  width: 2px;
+  height: 10px;
+  background: var(--tray-ink-strong, #fff6dc);
+  opacity: 0.36;
+  transition: opacity 110ms ease, height 110ms ease, background-color 110ms ease;
+}
+
+.vt-nle-span-bar:hover .vt-nle-span-handle::after,
+.vt-nle-span-bar.is-trimming .vt-nle-span-handle::after {
+  opacity: 0.78;
+}
+
+.vt-nle-span-handle:hover::after,
+.vt-nle-span-bar.is-trimming .vt-nle-span-handle:hover::after {
+  opacity: 1;
+  height: 14px;
+}
+
+.vt-nle-span-handle:hover {
+  background: rgba(255, 246, 220, 0.16);
+}
+
+.vt-nle-span-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.vt-nle-span-range {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--tray-ink-muted, rgba(240, 232, 214, 0.76));
+  white-space: nowrap;
+}
+
+.vt-nle-beat-cells {
+  display: flex;
+  align-items: stretch;
 }
 
 /* Vertically stacked NLE cell (multiple same-layer items stack cleanly with zero truncation!) */

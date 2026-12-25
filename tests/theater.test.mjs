@@ -5,6 +5,7 @@ import {
   validateTheaterScript,
 } from "../src/features/theater/ir.ts";
 import { computeStageState } from "../src/features/theater/stageReducer.ts";
+import { applyTimelineSpanTrim } from "../src/features/theater/spanTrim.ts";
 import { createDemoTheaterScript } from "../src/features/theater/demoScript.ts";
 import {
   packTheaterBundle,
@@ -276,4 +277,123 @@ test("free prop/sticker/OOC transforms, tabletop paperColor, and assets/stickers
     assert.equal(loadedOoc.avatarAsset, "assets/stickers/ooc-custom.png");
     assert.equal(loadedOoc.scale, 1.25);
   }
+});
+
+test("applyTimelineSpanTrim trims In/Out points and shifts actor, prop, and lighting spans losslessly", () => {
+  const base = createDemoTheaterScript();
+  // Demo skit 0 has 6 beats: lin is 0..5, su is 1..5, lighting is overcast(0..1), moonlit+storm(2..3), overcast(4..5)
+  const withSkit = (script, nextSkit) => ({
+    ...script,
+    skits: script.skits.map((s, idx) => (idx === 0 ? nextSkit : s)),
+  });
+
+  // 1. Actor right-edge trim (lin: 0..5 -> 0..3)
+  let s1 = withSkit(
+    base,
+    applyTimelineSpanTrim(base, 0, {
+      kind: "actor",
+      castId: "lin",
+      origStartIdx: 0,
+      origEndIdx: 5,
+      nextStartIdx: 0,
+      nextEndIdx: 3,
+    }),
+  );
+  const linPresence1 = s1.skits[0].beats.map((_, i) =>
+    computeStageState(s1, 0, i).puppets.some((p) => p.castId === "lin"),
+  );
+  assert.deepEqual(linPresence1, [true, true, true, true, false, false]);
+
+  // 2. Actor left-edge trim (lin: 0..3 -> 1..3)
+  let s2 = withSkit(
+    s1,
+    applyTimelineSpanTrim(s1, 0, {
+      kind: "actor",
+      castId: "lin",
+      origStartIdx: 0,
+      origEndIdx: 3,
+      nextStartIdx: 1,
+      nextEndIdx: 3,
+    }),
+  );
+  const linPresence2 = s2.skits[0].beats.map((_, i) =>
+    computeStageState(s2, 0, i).puppets.some((p) => p.castId === "lin"),
+  );
+  assert.deepEqual(linPresence2, [false, true, true, true, false, false]);
+
+  // 3. Actor whole-span shift (lin: 1..3 -> 2..4)
+  let s3 = withSkit(
+    s2,
+    applyTimelineSpanTrim(s2, 0, {
+      kind: "actor",
+      castId: "lin",
+      origStartIdx: 1,
+      origEndIdx: 3,
+      nextStartIdx: 2,
+      nextEndIdx: 4,
+    }),
+  );
+  const linPresence3 = s3.skits[0].beats.map((_, i) =>
+    computeStageState(s3, 0, i).puppets.some((p) => p.castId === "lin"),
+  );
+  assert.deepEqual(linPresence3, [false, false, true, true, true, false]);
+
+  // 4. Prop trim preserves custom coordinates & scale
+  const propBase = structuredClone(base);
+  propBase.skits[0].beats[0].actions.push({
+    type: "prop_enter",
+    propId: "prop-lantern",
+    slot: "center",
+    layer: "front",
+    xPct: 33,
+    yPct: 62,
+    scale: 1.2,
+    rotation: -6,
+  });
+  const sProp = withSkit(
+    propBase,
+    applyTimelineSpanTrim(propBase, 0, {
+      kind: "prop",
+      propId: "prop-lantern",
+      origStartIdx: 0,
+      origEndIdx: 5,
+      nextStartIdx: 1,
+      nextEndIdx: 4,
+    }),
+  );
+  const propPresence = sProp.skits[0].beats.map((_, i) =>
+    computeStageState(sProp, 0, i).propsOnStage.some(
+      (p) => p.propId === "prop-lantern",
+    ),
+  );
+  assert.deepEqual(propPresence, [false, true, true, true, true, false]);
+  const propAtBeat1 = computeStageState(sProp, 0, 1).propsOnStage.find(
+    (p) => p.propId === "prop-lantern",
+  );
+  assert.equal(propAtBeat1?.xPct, 33);
+  assert.equal(propAtBeat1?.scale, 1.2);
+
+  // 5. Lighting span trim (moonlit 2..3 -> 1..4)
+  const sLight = withSkit(
+    base,
+    applyTimelineSpanTrim(base, 0, {
+      kind: "lighting",
+      origStartIdx: 2,
+      origEndIdx: 3,
+      nextStartIdx: 1,
+      nextEndIdx: 4,
+    }),
+  );
+  const lightingPresets = sLight.skits[0].beats.map(
+    (_, i) => computeStageState(sLight, 0, i).atmosphere.lightingPreset,
+  );
+  assert.deepEqual(lightingPresets, [
+    "rainy_skylight",
+    "moonlit",
+    "moonlit",
+    "moonlit",
+    "moonlit",
+    "rainy_skylight",
+  ]);
+  validateTheaterScript(sLight);
 });
