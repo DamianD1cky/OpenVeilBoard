@@ -33,6 +33,12 @@ import {
   matchNoteScalePreset,
   normalizeNoteScale,
 } from "../scene/noteScalePrefs.js";
+import {
+  CURTAIN_FABRIC_PRESETS,
+  loadCurtainFabricId,
+  saveCurtainFabricId,
+  subscribeCurtainFabric,
+} from "../scene/TheaterCurtains3D.js";
 import type {
   GoboPattern,
   LightingState,
@@ -52,6 +58,11 @@ const TERMINAL_FRAME_OPTIONS = TERMINAL_FRAME_MATERIAL_IDS.map(
 const TERMINAL_TRAY_OPTIONS = TERMINAL_TRAY_MATERIAL_IDS.map(
   (id) => (SURFACE_MATERIALS as Record<string, any>)[id],
 ).filter(Boolean);
+const CURTAIN_FABRIC_OPTIONS = Object.values(CURTAIN_FABRIC_PRESETS) as Array<{
+  id: string;
+  label: string;
+  swatches: readonly string[];
+}>;
 
 export type SurfaceDrawerTab = "surface" | "lighting";
 
@@ -231,6 +242,11 @@ export function SurfaceThemeDrawer({
     subscribeCrtPrefs,
     loadCrtPrefs,
     () => DEFAULT_CRT_PREFS,
+  );
+  const curtainFabricId = useSyncExternalStore(
+    subscribeCurtainFabric,
+    loadCurtainFabricId,
+    () => "velour_velvet",
   );
   const resolvedTheme = resolveSurfaceTheme(theme);
   const worldId = resolvedTheme.worldId as "physical" | "terminal";
@@ -561,6 +577,48 @@ export function SurfaceThemeDrawer({
               </select>
             </label>
           </div>
+
+          {!isTerminalShell && (
+            <div className="surface-note-scale-row">
+              <div className="surface-note-scale-head">
+                <span>小剧场 3D 幕布织物</span>
+                <em>
+                  {CURTAIN_FABRIC_OPTIONS.find((f) => f.id === curtainFabricId)
+                    ?.label ?? "酒红丝绒"}
+                </em>
+              </div>
+              <div
+                className="surface-note-scale-presets"
+                role="group"
+                aria-label="小剧场 3D 幕布织物材质"
+              >
+                {CURTAIN_FABRIC_OPTIONS.map((fabric) => (
+                  <button
+                    key={fabric.id}
+                    type="button"
+                    className="tray-chip"
+                    aria-pressed={curtainFabricId === fabric.id}
+                    onClick={() => saveCurtainFabricId(fabric.id)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        display: "inline-block",
+                        width: 9,
+                        height: 9,
+                        marginRight: 6,
+                        verticalAlign: "-1px",
+                        borderRadius: "50%",
+                        background: `linear-gradient(135deg, ${fabric.swatches[0]}, ${fabric.swatches[1]})`,
+                        border: "1px solid rgba(255,255,255,0.3)",
+                      }}
+                    />
+                    {fabric.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {onChangeNoteScale && (
             <div className="surface-note-scale-row">

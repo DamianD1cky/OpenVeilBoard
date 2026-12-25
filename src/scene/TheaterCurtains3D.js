@@ -119,6 +119,50 @@ export const CURTAIN_FABRIC_PRESETS = Object.freeze({
   },
 });
 
+const CURTAIN_FABRIC_STORAGE_KEY = "veilboard:theater:curtain-fabric:v1";
+const curtainFabricListeners = new Set();
+
+export function loadCurtainFabricId() {
+  if (typeof window === "undefined") return "velour_velvet";
+  try {
+    const saved = window.localStorage.getItem(CURTAIN_FABRIC_STORAGE_KEY);
+    if (saved && Object.prototype.hasOwnProperty.call(CURTAIN_FABRIC_PRESETS, saved)) {
+      return saved;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return "velour_velvet";
+}
+
+export function saveCurtainFabricId(id) {
+  const next = Object.prototype.hasOwnProperty.call(CURTAIN_FABRIC_PRESETS, id)
+    ? id
+    : "velour_velvet";
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(CURTAIN_FABRIC_STORAGE_KEY, next);
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  for (const fn of curtainFabricListeners) {
+    try {
+      fn();
+    } catch {
+      // ignore listener errors
+    }
+  }
+  return next;
+}
+
+export function subscribeCurtainFabric(listener) {
+  curtainFabricListeners.add(listener);
+  return () => {
+    curtainFabricListeners.delete(listener);
+  };
+}
+
 // Tiny IEEE-754 float32 -> float16 helper for instant synchronous fallback VAT
 const _f32 = new Float32Array(1);
 const _u32 = new Uint32Array(_f32.buffer);
@@ -659,7 +703,7 @@ export class TheaterCurtains3D {
 
     this.active = false;
     this.curtainState = "closed";
-    this.fabricId = "velour_velvet";
+    this.fabricId = loadCurtainFabricId();
     this.windStrength = 0.08;
     this.elapsedSec = 0;
     this.lifting = false;

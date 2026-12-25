@@ -197,3 +197,83 @@ test("customLighting, props, prop_enter/prop_exit, and assets/props zip bundling
   assert.equal(loaded.script.skits[0].atmosphere?.customLighting?.warmth, 3100);
   assert.deepEqual(loaded.assets.get("assets/props/lantern.png")?.bytes, fakePng);
 });
+
+test("free prop/sticker/OOC transforms, tabletop paperColor, and assets/stickers zip bundling round-trip cleanly", async () => {
+  const script = createDemoTheaterScript();
+  script.props = [
+    {
+      id: "prop-key",
+      name: "旧铜钥匙",
+      presetIcon: "key",
+      style: "cutout",
+    },
+  ];
+  script.skits[0].beats[0].actions.push(
+    {
+      type: "prop_enter",
+      propId: "prop-key",
+      slot: "center",
+      layer: "front",
+      xPct: 62.5,
+      yPct: 44.2,
+      scale: 1.45,
+      rotation: -12,
+    },
+    {
+      type: "sticker",
+      castId: "lin",
+      sticker: "sparkle",
+      offsetX: -38,
+      offsetY: 24,
+      scale: 1.35,
+      rotation: 15,
+    },
+    {
+      type: "ooc",
+      author: "林雾 PL",
+      text: "快贴张我的表情包！",
+      xPct: 12.5,
+      yPct: 18.0,
+      scale: 1.25,
+      rotation: 3.5,
+      paperColor: "green",
+      avatarAsset: "assets/stickers/ooc-custom.png",
+    },
+  );
+
+  const validated = validateTheaterScript(script);
+  const snap = computeStageState(validated, 0, 0);
+  assert.equal(snap.propsOnStage[0].xPct, 62.5);
+  assert.equal(snap.propsOnStage[0].yPct, 44.2);
+  const lin = snap.puppets.find((p) => p.castId === "lin");
+  assert.equal(lin?.stickerOffsetX, -38);
+  assert.equal(lin?.stickerOffsetY, 24);
+  assert.equal(lin?.stickerScale, 1.35);
+  assert.equal(lin?.stickerRotation, 15);
+  assert.equal(snap.oocNotes.length, 1);
+  assert.equal(snap.oocNotes[0].xPct, 12.5);
+  assert.equal(snap.oocNotes[0].yPct, 18.0);
+  assert.equal(snap.oocNotes[0].scale, 1.25);
+  assert.equal(snap.oocNotes[0].paperColor, "green");
+  assert.equal(snap.oocNotes[0].avatarAsset, "assets/stickers/ooc-custom.png");
+
+  const fakeSticker = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 5, 4, 3, 2]);
+  const zipBytes = await packTheaterBundle(
+    validated,
+    new Map([["assets/stickers/ooc-custom.png", { mime: "image/png", bytes: fakeSticker }]]),
+  );
+  const loaded = await unpackTheaterBundle(zipBytes);
+  assert.deepEqual(
+    loaded.assets.get("assets/stickers/ooc-custom.png")?.bytes,
+    fakeSticker,
+  );
+  const loadedOoc = loaded.script.skits[0].beats[0].actions.find(
+    (a) => a.type === "ooc",
+  );
+  assert.equal(loadedOoc?.type, "ooc");
+  if (loadedOoc?.type === "ooc") {
+    assert.equal(loadedOoc.paperColor, "green");
+    assert.equal(loadedOoc.avatarAsset, "assets/stickers/ooc-custom.png");
+    assert.equal(loadedOoc.scale, 1.25);
+  }
+});

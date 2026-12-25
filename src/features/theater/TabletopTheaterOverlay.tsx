@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import {
@@ -69,6 +70,11 @@ import {
 } from "../../ui/dismissStack";
 import { TabletopLightingProvider } from "../sheets/ui/tabletopLightingContext";
 import type { LightingState } from "../../domain/types";
+import { paperColor, paperOptions } from "../../domain/paperColors.js";
+import {
+  loadCurtainFabricId,
+  subscribeCurtainFabric,
+} from "../../scene/TheaterCurtains3D.js";
 
 const POSE_LABELS: Record<PuppetPose, string> = {
   idle: "待机",
@@ -152,29 +158,6 @@ const ROLE_LABELS: Record<CastMember["role"], string> = {
   storyteller: "说书人",
 };
 
-const CURTAIN_FABRICS = [
-  {
-    id: "velour_velvet",
-    label: "酒红丝绒",
-    swatches: ["#7a1f2b", "#2a080d"] as const,
-  },
-  {
-    id: "scuba_suede",
-    label: "孔雀蓝麂皮",
-    swatches: ["#275c63", "#0a1c20"] as const,
-  },
-  {
-    id: "baize_felt",
-    label: "墨绿台呢",
-    swatches: ["#1e5e3c", "#0a1a11"] as const,
-  },
-  {
-    id: "hessian_380",
-    label: "亚麻粗布",
-    swatches: ["#9f8d72", "#2b241a"] as const,
-  },
-] as const;
-
 const CAST_ACCENT_SWATCHES = [
   "#b84336",
   "#35688c",
@@ -195,7 +178,7 @@ const SAMPLE_LOG_SNIPPET = `/灯光 阴雨天窗
 /落幕 哐当`;
 
 type InspectorTab = "beats" | "staging" | "import";
-type AssetBinTab = "cast" | "props" | "lighting" | "curtain";
+type AssetBinTab = "cast" | "props" | "lighting";
 
 const DEFAULT_BUILT_IN_PROPS: StagePropAsset[] = [
   { id: "prop-key", name: "旧铜钥匙", presetIcon: "key", style: "cutout" },
@@ -277,7 +260,135 @@ export default function TabletopTheaterOverlay({
   const [skitMetaOpen, setSkitMetaOpen] = useState(false);
   const [selectedActorId, setSelectedActorId] = useState<string>("");
   const [selectedPropId, setSelectedPropId] = useState<string>("");
-  const [curtainFabricId, setCurtainFabricId] = useState<string>("velour_velvet");
+  const [selectedOocIndex, setSelectedOocIndex] = useState<number>(0);
+  const [timelineZoom, setTimelineZoom] = useState<number>(1);
+  const [layoutRatios, setLayoutRatios] = useState<{
+    leftFrac: number;
+    rightFrac: number;
+    bottomFrac: number;
+  }>(() => {
+    const fallback = { leftFrac: 0.21, rightFrac: 0.26, bottomFrac: 0.34 };
+    if (typeof window === "undefined") return fallback;
+    try {
+      const raw = window.localStorage.getItem("veilboard:theater:nle-layout:v1");
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw) as Partial<typeof fallback>;
+      return {
+        leftFrac:
+          typeof parsed.leftFrac === "number" && Number.isFinite(parsed.leftFrac)
+            ? Math.max(0.14, Math.min(0.35, parsed.leftFrac))
+            : fallback.leftFrac,
+        rightFrac:
+          typeof parsed.rightFrac === "number" && Number.isFinite(parsed.rightFrac)
+            ? Math.max(0.17, Math.min(0.42, parsed.rightFrac))
+            : fallback.rightFrac,
+        bottomFrac:
+          typeof parsed.bottomFrac === "number" && Number.isFinite(parsed.bottomFrac)
+            ? Math.max(0.16, Math.min(0.62, parsed.bottomFrac))
+            : fallback.bottomFrac,
+      };
+    } catch {
+      return fallback;
+    }
+  });
+  const [isResizingLayout, setIsResizingLayout] = useState(false);
+
+  const persistLayoutRatios = (next: {
+    leftFrac: number;
+    rightFrac: number;
+    bottomFrac: number;
+  }) => {
+    try {
+      window.localStorage.setItem(
+        "veilboard:theater:nle-layout:v1",
+        JSON.stringify(next),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  type TimelineTrackKind = "actor" | "prop" | "note" | "lighting" | "curtain";
+  type TimelineDragPayload =
+    | {
+        kind: "action";
+        track: TimelineTrackKind;
+        fromBeatIdx: number;
+        actionIndex: number;
+        label: string;
+      }
+    | {
+        kind: "beat";
+        fromBeatIdx: number;
+        label: string;
+      };
+
+  const [timelineDrag, setTimelineDrag] =
+    useState<TimelineDragPayload | null>(null);
+  const [timelineDropCell, setTimelineDropCell] = useState<{
+    track: string;
+    beatIdx: number;
+    copy?: boolean;
+  } | null>(null);
+  const [timelineContextMenu, setTimelineContextMenu] = useState<{
+    x: number;
+    y: number;
+    fromBeatIdx: number;
+    actionIndex: number;
+    label: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!timelineContextMenu) return;
+    const closeMenu = () => setTimelineContextMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTimelineContextMenu(null);
+    };
+    window.addEventListener("pointerdown", closeMenu);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", closeMenu);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [timelineContextMenu]);
+
+  const [highlightedSection, setHighlightedSection] = useState<string | null>(
+    null,
+  );
+  const highlightTimerRef = useRef<number | null>(null);
+  const studioRootRef = useRef<HTMLElement | null>(null);
+
+  const jumpToSettingSection = (sectionId: string) => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightedSection(sectionId);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const el = studioRootRef.current?.querySelector<HTMLElement>(
+          `[data-inspector-section="${sectionId}"]`,
+        );
+        el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    });
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedSection((prev) => (prev === sectionId ? null : prev));
+      highlightTimerRef.current = null;
+    }, 1150);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+  const curtainFabricId = useSyncExternalStore(
+    subscribeCurtainFabric,
+    loadCurtainFabricId,
+    () => "velour_velvet",
+  );
   const [atmosphereScope, setAtmosphereScope] = useState<"skit" | "beat">(
     "beat",
   );
@@ -952,12 +1063,18 @@ export default function TabletopTheaterOverlay({
     patch: Partial<{
       slot: PuppetSlot;
       layer: PropStageLayer;
+      xPct: number | null;
+      yPct: number | null;
       scale: number;
       rotation: number;
     }>,
   ) => {
     if (beatIndex < 0) return;
     const base = currentSnapshot.propsOnStage.find((p) => p.propId === propId);
+    const nextXPct =
+      patch.xPct === null ? undefined : (patch.xPct ?? base?.xPct);
+    const nextYPct =
+      patch.yPct === null ? undefined : (patch.yPct ?? base?.yPct);
     updateCurrentBeat((beat) => ({
       ...beat,
       actions: [
@@ -973,11 +1090,156 @@ export default function TabletopTheaterOverlay({
           propId,
           slot: patch.slot ?? base?.slot ?? "center",
           layer: patch.layer ?? base?.layer ?? "front",
+          ...(nextXPct !== undefined ? { xPct: nextXPct } : {}),
+          ...(nextYPct !== undefined ? { yPct: nextYPct } : {}),
           scale: patch.scale ?? base?.scale ?? 1,
           rotation: patch.rotation ?? base?.rotation ?? 0,
         },
       ],
     }));
+  };
+
+  const handleUpdateStickerTransform = (
+    castId: string,
+    patch: Partial<{
+      offsetX: number | null;
+      offsetY: number | null;
+      scale: number | null;
+      rotation: number | null;
+    }>,
+  ) => {
+    if (beatIndex < 0) return;
+    const existingAction = currentBeat?.actions.find(
+      (a): a is Extract<StageAction, { type: "sticker" }> =>
+        a.type === "sticker" && a.castId === castId,
+    );
+    const onStage = currentSnapshot.puppets.find((p) => p.castId === castId);
+    const stickerKind = existingAction?.sticker ?? onStage?.sticker;
+    if (!stickerKind) return;
+    const nextOffsetX =
+      patch.offsetX === null
+        ? undefined
+        : (patch.offsetX ?? existingAction?.offsetX ?? onStage?.stickerOffsetX);
+    const nextOffsetY =
+      patch.offsetY === null
+        ? undefined
+        : (patch.offsetY ?? existingAction?.offsetY ?? onStage?.stickerOffsetY);
+    const nextScale =
+      patch.scale === null
+        ? undefined
+        : (patch.scale ?? existingAction?.scale ?? onStage?.stickerScale);
+    const nextRotation =
+      patch.rotation === null
+        ? undefined
+        : (patch.rotation ?? existingAction?.rotation ?? onStage?.stickerRotation);
+    setBeatActionByType(
+      (a) => a.type === "sticker" && a.castId === castId,
+      {
+        type: "sticker",
+        castId,
+        sticker: stickerKind,
+        label: existingAction?.label ?? onStage?.stickerLabel,
+        ...(nextOffsetX !== undefined ? { offsetX: nextOffsetX } : {}),
+        ...(nextOffsetY !== undefined ? { offsetY: nextOffsetY } : {}),
+        ...(nextScale !== undefined ? { scale: nextScale } : {}),
+        ...(nextRotation !== undefined ? { rotation: nextRotation } : {}),
+      },
+    );
+  };
+
+  const handleUpdateOocAction = (
+    oocIndex: number,
+    patch: Partial<{
+      author: string;
+      text: string;
+      xPct: number | null;
+      yPct: number | null;
+      scale: number;
+      rotation: number;
+      paperColor: string;
+      avatarCastId: string | null;
+      avatarAsset: string | null;
+    }>,
+  ) => {
+    if (beatIndex < 0) return;
+    updateCurrentBeat((beat) => {
+      let seen = 0;
+      const nextActions = beat.actions.map((action) => {
+        if (action.type !== "ooc") return action;
+        const currentIdx = seen;
+        seen += 1;
+        if (currentIdx !== oocIndex) return action;
+        const nextXPct =
+          patch.xPct === null ? undefined : (patch.xPct ?? action.xPct);
+        const nextYPct =
+          patch.yPct === null ? undefined : (patch.yPct ?? action.yPct);
+        const nextAvatarCastId =
+          patch.avatarCastId === null
+            ? undefined
+            : (patch.avatarCastId ?? action.avatarCastId);
+        const nextAvatarAsset =
+          patch.avatarAsset === null
+            ? undefined
+            : (patch.avatarAsset ?? action.avatarAsset);
+        return {
+          ...action,
+          author: patch.author ?? action.author,
+          text: patch.text ?? action.text,
+          ...(nextXPct !== undefined ? { xPct: nextXPct } : { xPct: undefined }),
+          ...(nextYPct !== undefined ? { yPct: nextYPct } : { yPct: undefined }),
+          scale: patch.scale ?? action.scale,
+          rotation: patch.rotation ?? action.rotation,
+          paperColor: patch.paperColor ?? action.paperColor,
+          avatarCastId: nextAvatarCastId,
+          avatarAsset: nextAvatarAsset,
+        };
+      });
+      return { ...beat, actions: nextActions };
+    });
+  };
+
+  const handleRemoveOocAction = (oocIndex: number) => {
+    if (beatIndex < 0) return;
+    updateCurrentBeat((beat) => {
+      let seen = 0;
+      const nextActions = beat.actions.filter((action) => {
+        if (action.type !== "ooc") return true;
+        const keep = seen !== oocIndex;
+        seen += 1;
+        return keep;
+      });
+      return { ...beat, actions: nextActions };
+    });
+    setSelectedOocIndex((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleUploadOocSticker = async (oocIndex: number, file: File) => {
+    try {
+      const ext = file.name.toLowerCase().endsWith(".webp")
+        ? ".webp"
+        : file.name.toLowerCase().endsWith(".jpg") ||
+            file.name.toLowerCase().endsWith(".jpeg")
+          ? ".jpg"
+          : file.name.toLowerCase().endsWith(".svg")
+            ? ".svg"
+            : ".png";
+      const path = `assets/stickers/ooc-${Date.now().toString(36)}${ext}`;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      setAssets((prev) => {
+        const next = new Map(prev);
+        next.set(path, { mime: file.type || "image/png", bytes });
+        return next;
+      });
+      handleUpdateOocAction(oocIndex, {
+        avatarAsset: path,
+        avatarCastId: null,
+      });
+      setStatusMessage(`已为场外便签贴上自定义贴纸「${file.name}」`);
+    } catch (error) {
+      setStatusMessage(
+        `读取贴纸失败：${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   };
 
   const handleUpdatePropAsset = (
@@ -1048,9 +1310,14 @@ export default function TabletopTheaterOverlay({
   const activeDiceAction = currentBeat?.actions.find(
     (a): a is Extract<StageAction, { type: "dice" }> => a.type === "dice",
   );
-  const activeOocAction = currentBeat?.actions.find(
+  const activeOocActions = (currentBeat?.actions ?? []).filter(
     (a): a is Extract<StageAction, { type: "ooc" }> => a.type === "ooc",
   );
+  const effectiveOocIndex =
+    activeOocActions.length > 0
+      ? Math.min(selectedOocIndex, activeOocActions.length - 1)
+      : 0;
+  const activeOocAction = activeOocActions[effectiveOocIndex];
   const activeStorytellerAction = currentBeat?.actions.find(
     (a): a is Extract<StageAction, { type: "storyteller" }> =>
       a.type === "storyteller",
@@ -1112,19 +1379,402 @@ export default function TabletopTheaterOverlay({
   const fullH = Math.max(240, Math.round(trayH - (insetTop + topBarH + 10) - 18));
 
   const dockGap = 12;
-  const bottomDockH = Math.round(Math.min(224, Math.max(186, fullH * 0.3)));
-  const topRowH = Math.max(168, fullH - bottomDockH - dockGap);
-  const leftDockW = leftBinOpen
-    ? Math.round(Math.min(238, Math.max(182, fullW * 0.22)))
+  const minBottomH = 116;
+  const maxBottomH = Math.max(minBottomH, fullH - 168);
+  const bottomDockH = Math.round(
+    Math.max(minBottomH, Math.min(maxBottomH, fullH * layoutRatios.bottomFrac)),
+  );
+  const topRowH = Math.max(156, fullH - bottomDockH - dockGap);
+
+  const rawLeftW = leftBinOpen
+    ? Math.round(Math.max(156, Math.min(380, fullW * layoutRatios.leftFrac)))
     : 0;
-  const rightDockW = Math.round(Math.min(308, Math.max(236, fullW * 0.28)));
+  const rawRightW = Math.round(
+    Math.max(204, Math.min(440, fullW * layoutRatios.rightFrac)),
+  );
+  const minCenterW = 190;
+  const sideBudget = Math.max(
+    180,
+    fullW - minCenterW - dockGap * (leftBinOpen ? 2 : 1),
+  );
+  const sideTotal = rawLeftW + rawRightW;
+  const sideFit = sideTotal > sideBudget ? sideBudget / sideTotal : 1;
+  const leftDockW = leftBinOpen ? Math.round(rawLeftW * sideFit) : 0;
+  const rightDockW = Math.round(rawRightW * sideFit);
+
   const monitorTransportH = 28;
   const centerX = originX + (leftDockW > 0 ? leftDockW + dockGap : 0);
   const centerSlotW = Math.max(
-    200,
+    minCenterW,
     fullW - rightDockW - dockGap - (leftDockW > 0 ? leftDockW + dockGap : 0),
   );
-  const centerSlotH = Math.max(130, topRowH - monitorTransportH - 6);
+  const centerSlotH = Math.max(122, topRowH - monitorTransportH - 6);
+
+  const startSplitterDrag = (
+    axis: "left" | "right" | "bottom",
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsResizingLayout(true);
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startRatios = { ...layoutRatios };
+    let latest = startRatios;
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (axis === "left") {
+        const nextLeft = Number(
+          Math.max(
+            0.14,
+            Math.min(0.35, startRatios.leftFrac + (moveEvent.clientX - startX) / fullW),
+          ).toFixed(4),
+        );
+        latest = { ...startRatios, leftFrac: nextLeft };
+      } else if (axis === "right") {
+        const nextRight = Number(
+          Math.max(
+            0.17,
+            Math.min(0.42, startRatios.rightFrac - (moveEvent.clientX - startX) / fullW),
+          ).toFixed(4),
+        );
+        latest = { ...startRatios, rightFrac: nextRight };
+      } else {
+        const nextBottom = Number(
+          Math.max(
+            0.16,
+            Math.min(0.62, startRatios.bottomFrac - (moveEvent.clientY - startY) / fullH),
+          ).toFixed(4),
+        );
+        latest = { ...startRatios, bottomFrac: nextBottom };
+      }
+      setLayoutRatios(latest);
+    };
+
+    const onUp = () => {
+      setIsResizingLayout(false);
+      persistLayoutRatios(latest);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const applyWorkspacePreset = (preset: "stage" | "balanced" | "timeline") => {
+    let next = { leftFrac: 0.21, rightFrac: 0.26, bottomFrac: 0.34 };
+    if (preset === "stage") {
+      setLeftBinOpen(false);
+      next = { leftFrac: 0.18, rightFrac: 0.22, bottomFrac: 0.2 };
+    } else if (preset === "timeline") {
+      setLeftBinOpen(true);
+      next = { leftFrac: 0.19, rightFrac: 0.24, bottomFrac: 0.52 };
+    } else {
+      setLeftBinOpen(true);
+    }
+    setLayoutRatios(next);
+    persistLayoutRatios(next);
+  };
+
+  const parseTimelineDragData = (
+    event: React.DragEvent,
+  ): TimelineDragPayload | null => {
+    if (timelineDrag) return timelineDrag;
+    try {
+      const raw = event.dataTransfer.getData("text/plain");
+      if (!raw) return null;
+      return JSON.parse(raw) as TimelineDragPayload;
+    } catch {
+      return null;
+    }
+  };
+
+  const beginTimelineDrag = (
+    event: React.DragEvent,
+    payload: TimelineDragPayload,
+  ) => {
+    event.stopPropagation();
+    setTimelineDrag(payload);
+    event.dataTransfer.effectAllowed = "move";
+    try {
+      event.dataTransfer.setData("text/plain", JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  };
+
+  const endTimelineDrag = () => {
+    setTimelineDrag(null);
+    setTimelineDropCell(null);
+  };
+
+  const cloneStageAction = (action: StageAction): StageAction =>
+    JSON.parse(JSON.stringify(action)) as StageAction;
+
+  const mergeActionIntoBeatList = (
+    existingList: StageAction[],
+    incoming: StageAction,
+  ): StageAction[] => {
+    const filtered = existingList.filter((existing) => {
+      if (
+        incoming.type === "atmosphere" ||
+        incoming.type === "curtain" ||
+        incoming.type === "sfx" ||
+        incoming.type === "dice" ||
+        incoming.type === "storyteller" ||
+        incoming.type === "impulse"
+      ) {
+        return existing.type !== incoming.type;
+      }
+      if (
+        (incoming.type === "sticker" ||
+          incoming.type === "pose" ||
+          incoming.type === "facing" ||
+          incoming.type === "enter" ||
+          incoming.type === "move" ||
+          incoming.type === "exit") &&
+        existing.type === incoming.type &&
+        "castId" in existing &&
+        existing.castId === incoming.castId
+      ) {
+        return false;
+      }
+      if (
+        incoming.type === "prop_enter" &&
+        existing.type === "prop_enter" &&
+        existing.propId === incoming.propId
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return [...filtered, incoming];
+  };
+
+  const handleMoveOrCopyActionBetweenBeats = (
+    fromBeatIdx: number,
+    actionIndex: number,
+    toBeatIdx: number,
+    label: string,
+    copyMode = false,
+  ) => {
+    if (fromBeatIdx === toBeatIdx) return;
+    setAutoPlay(false);
+    updateCurrentSkit((skit) => {
+      const srcBeat = skit.beats[fromBeatIdx];
+      const dstBeat = skit.beats[toBeatIdx];
+      if (!srcBeat || !dstBeat) return skit;
+      const source = srcBeat.actions[actionIndex];
+      if (!source) return skit;
+      const cloned = cloneStageAction(source);
+
+      const nextBeats = skit.beats.map((b, idx) => {
+        if (!copyMode && idx === fromBeatIdx) {
+          return {
+            ...b,
+            actions: b.actions.filter((_, ai) => ai !== actionIndex),
+          };
+        }
+        if (idx === toBeatIdx) {
+          return {
+            ...b,
+            actions: mergeActionIntoBeatList(b.actions, cloned),
+          };
+        }
+        return b;
+      });
+      return { ...skit, beats: nextBeats };
+    });
+    setBeatIndex(toBeatIdx);
+    setStatusMessage(
+      copyMode
+        ? `已复制「${label}」至第 ${toBeatIdx + 1} 拍`
+        : `已将「${label}」拖至第 ${toBeatIdx + 1} 拍`,
+    );
+  };
+
+  const handleCopyActionToFollowingBeats = (
+    fromBeatIdx: number,
+    actionIndex: number,
+    label: string,
+  ) => {
+    const count = Math.max(0, currentSkit.beats.length - 1 - fromBeatIdx);
+    if (count <= 0) {
+      setStatusMessage("当前已是本幕最后一拍，无可延续复制的后续拍");
+      return;
+    }
+    setAutoPlay(false);
+    updateCurrentSkit((skit) => {
+      const source = skit.beats[fromBeatIdx]?.actions[actionIndex];
+      if (!source) return skit;
+      return {
+        ...skit,
+        beats: skit.beats.map((b, idx) =>
+          idx > fromBeatIdx
+            ? {
+                ...b,
+                actions: mergeActionIntoBeatList(
+                  b.actions,
+                  cloneStageAction(source),
+                ),
+              }
+            : b,
+        ),
+      };
+    });
+    setStatusMessage(`已将「${label}」延续复制到后续 ${count} 拍`);
+  };
+
+  const handleDeleteActionAtBeat = (
+    targetBeatIdx: number,
+    actionIndex: number,
+    label: string,
+  ) => {
+    setAutoPlay(false);
+    updateCurrentSkit((skit) => ({
+      ...skit,
+      beats: skit.beats.map((b, idx) =>
+        idx === targetBeatIdx
+          ? {
+              ...b,
+              actions: b.actions.filter((_, ai) => ai !== actionIndex),
+            }
+          : b,
+      ),
+    }));
+    setStatusMessage(`已从第 ${targetBeatIdx + 1} 拍移除「${label}」`);
+  };
+
+  const handleReorderOrDuplicateBeatTo = (
+    fromBeatIdx: number,
+    toBeatIdx: number,
+    copyMode = false,
+  ) => {
+    if (!copyMode && fromBeatIdx === toBeatIdx) return;
+    setAutoPlay(false);
+    updateCurrentSkit((skit) => {
+      if (
+        fromBeatIdx < 0 ||
+        toBeatIdx < 0 ||
+        fromBeatIdx >= skit.beats.length ||
+        toBeatIdx >= skit.beats.length
+      ) {
+        return skit;
+      }
+      const nextBeats = skit.beats.slice();
+      if (copyMode) {
+        const clonedBeat = JSON.parse(
+          JSON.stringify(nextBeats[fromBeatIdx]),
+        ) as TheaterScript["skits"][number]["beats"][number];
+        clonedBeat.id = `beat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+        nextBeats.splice(toBeatIdx + (toBeatIdx >= fromBeatIdx ? 1 : 0), 0, clonedBeat);
+      } else {
+        const [movedBeat] = nextBeats.splice(fromBeatIdx, 1);
+        nextBeats.splice(toBeatIdx, 0, movedBeat);
+      }
+      return { ...skit, beats: nextBeats };
+    });
+    setBeatIndex(copyMode && toBeatIdx >= fromBeatIdx ? toBeatIdx + 1 : toBeatIdx);
+    setStatusMessage(
+      copyMode
+        ? `已复制第 ${fromBeatIdx + 1} 拍至第 ${toBeatIdx + (toBeatIdx >= fromBeatIdx ? 2 : 1)} 拍`
+        : `已将第 ${fromBeatIdx + 1} 拍调换至第 ${toBeatIdx + 1} 拍`,
+    );
+  };
+
+  const openSubclipContextMenu = (
+    event: React.MouseEvent,
+    fromBeatIdx: number,
+    actionIndex: number,
+    label: string,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const menuW = 168;
+    const menuH = 108;
+    const x = Math.max(8, Math.min(vw - menuW - 8, event.clientX));
+    const y = Math.max(8, Math.min(vh - menuH - 8, event.clientY));
+    setTimelineContextMenu({ x, y, fromBeatIdx, actionIndex, label });
+  };
+
+  const renderSubclipQuickActions = (
+    fromBeatIdx: number,
+    actionIndex: number,
+    label: string,
+  ) => {
+    const hasNextBeat = fromBeatIdx < currentSkit.beats.length - 1;
+    return (
+      <span
+        className="vt-subclip-actions"
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {hasNextBeat && (
+          <span
+            role="button"
+            tabIndex={-1}
+            className="vt-subclip-act-btn"
+            aria-label={`复制「${label}」到下一拍`}
+            title="复制到下一拍（也可按住 Alt/Option 拖到任意拍）"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleMoveOrCopyActionBetweenBeats(
+                fromBeatIdx,
+                actionIndex,
+                fromBeatIdx + 1,
+                label,
+                true,
+              );
+            }}
+          >
+            ⧉
+          </span>
+        )}
+        <span
+          role="button"
+          tabIndex={-1}
+          className="vt-subclip-act-btn is-danger"
+          aria-label={`移除「${label}」`}
+          title="从本拍移除"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleDeleteActionAtBeat(fromBeatIdx, actionIndex, label);
+          }}
+        >
+          ×
+        </span>
+      </span>
+    );
+  };
+
+  const startBeatDurationTrim = (
+    targetBeatIdx: number,
+    initialDurMs: number,
+    event: React.PointerEvent<HTMLSpanElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const pxPerSec = 42 * timelineZoom;
+    const onMove = (moveEvent: PointerEvent) => {
+      const deltaMs = ((moveEvent.clientX - startX) / Math.max(12, pxPerSec)) * 1000;
+      const snapped = Math.round((initialDurMs + deltaMs) / 100) * 100;
+      const clamped = Math.max(1200, Math.min(9000, snapped));
+      updateCurrentSkit((skit) => ({
+        ...skit,
+        beats: skit.beats.map((b, idx) =>
+          idx === targetBeatIdx ? { ...b, autoAdvanceMs: clamped } : b,
+        ),
+      }));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   const directorScale = Math.min(1, centerSlotW / fullW, centerSlotH / fullH);
   const viewW = directorActive ? Math.round(fullW * directorScale) : fullW;
@@ -1177,6 +1827,13 @@ export default function TabletopTheaterOverlay({
     height: `${bottomDockH}px`,
   };
 
+  const timelineDetail: "compact" | "standard" | "rich" =
+    timelineZoom >= 1.35
+      ? "rich"
+      : timelineZoom < 0.85
+        ? "compact"
+        : "standard";
+
   // Cumulative timecodes for the multi-track timeline ruler & Program Monitor readout
   const beatTimelineMetrics = useMemo(() => {
     let cursorMs = 0;
@@ -1184,10 +1841,9 @@ export default function TabletopTheaterOverlay({
       const durMs = Math.max(1200, beat.autoAdvanceMs ?? 3600);
       const startMs = cursorMs;
       cursorMs += durMs;
-      // Duration-proportional pixel width (34px per second, clamped [104, 210])
-      const widthPx = Math.round(
-        Math.min(210, Math.max(104, (durMs / 1000) * 34)),
-      );
+      // Duration-proportional pixel width scaled smoothly by timelineZoom (0.6x..2.4x)
+      const baseWidth = Math.min(230, Math.max(120, (durMs / 1000) * 42));
+      const widthPx = Math.round(baseWidth * timelineZoom);
       return { beat, idx, startMs, durMs, widthPx };
     });
     const currentStartMs =
@@ -1195,7 +1851,7 @@ export default function TabletopTheaterOverlay({
         ? entries[beatIndex].startMs
         : 0;
     return { entries, totalMs: cursorMs, currentStartMs };
-  }, [currentSkit.beats, beatIndex]);
+  }, [currentSkit.beats, beatIndex, timelineZoom]);
 
   const stageStyle: CSSProperties = {
     inset: "0px",
@@ -1215,11 +1871,12 @@ export default function TabletopTheaterOverlay({
   return (
     <TabletopLightingProvider value={lightingContextValue}>
       <section
+        ref={studioRootRef}
         role="region"
         aria-label={roomName ? `${roomName} · 台面小剧场` : "台面小剧场"}
         className={`vt-tabletop-stage ${indentRect ? "projected" : ""} ${
           exiting ? "exiting" : ""
-        }`}
+        } ${isResizingLayout ? "is-resizing-layout" : ""}`}
         data-state={exiting ? "exiting" : "open"}
         style={stageStyle}
         onPointerDown={(e) => e.stopPropagation()}
@@ -1269,6 +1926,23 @@ export default function TabletopTheaterOverlay({
             setSelectedPropId(propId);
             setActiveTab("staging");
           }}
+          onUpdatePropTransform={(propId, patch) => {
+            handleUpdatePropPlacement(propId, patch);
+          }}
+          onUpdateStickerTransform={(castId, patch) => {
+            handleUpdateStickerTransform(castId, patch);
+          }}
+          selectedOocIndex={activeOocAction ? effectiveOocIndex : null}
+          onSelectOocNote={(oocIdx) => {
+            setSelectedOocIndex(oocIdx);
+            setActiveTab("staging");
+          }}
+          onUpdateOocTransform={(oocIdx, patch) => {
+            handleUpdateOocAction(oocIdx, patch);
+          }}
+          onImportZip={() => zipInputRef.current?.click()}
+          onExportZip={() => void handleExportZip()}
+          busyZip={busyZip}
           onMoveActorSlot={(slot) => {
             if (!effectiveActorId || beatIndex < 0) return;
             updateCurrentBeat((beat) => {
@@ -1331,13 +2005,12 @@ export default function TabletopTheaterOverlay({
             </button>
           </div>
 
-          <div className="vt-drawer-tabs vt-drawer-tabs-4" role="tablist">
+          <div className="vt-drawer-tabs vt-drawer-tabs-3" role="tablist">
             {(
               [
                 ["cast", "卡司"],
                 ["props", "道具"],
                 ["lighting", "光影"],
-                ["curtain", "幕布"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -1419,19 +2092,7 @@ export default function TabletopTheaterOverlay({
                             onClick={() => {
                               setSelectedActorId(member.id);
                               if (isOnStage) {
-                                updateCurrentBeat((beat) => ({
-                                  ...beat,
-                                  actions: [
-                                    ...beat.actions.filter(
-                                      (a) =>
-                                        !(
-                                          (a.type === "enter" || a.type === "exit") &&
-                                          a.castId === member.id
-                                        ),
-                                    ),
-                                    { type: "exit", castId: member.id },
-                                  ],
-                                }));
+                                handleActorExit(member.id);
                               } else {
                                 updateCurrentBeat((beat) => ({
                                   ...beat,
@@ -1524,57 +2185,6 @@ export default function TabletopTheaterOverlay({
                     );
                   })}
                 </div>
-
-                <div className="vt-chip-group">
-                  <span className="vt-chip-label">快捷添加道具到本拍</span>
-                  <div className="vt-chip-grid">
-                    <button
-                      type="button"
-                      className={`vt-chip-btn ${activeDiceAction ? "is-active" : ""}`}
-                      disabled={beatIndex < 0}
-                      onClick={() => {
-                        if (!activeDiceAction) upsertDiceCard({});
-                        setActiveTab("staging");
-                      }}
-                    >
-                      + 检定骰卡
-                    </button>
-                    <button
-                      type="button"
-                      className={`vt-chip-btn ${activeOocAction ? "is-active" : ""}`}
-                      disabled={beatIndex < 0}
-                      onClick={() => {
-                        if (!activeOocAction) {
-                          setBeatActionByType((a) => a.type === "ooc", {
-                            type: "ooc",
-                            author: "场外(PL)",
-                            text: "这一骰绝对有问题！",
-                          });
-                        }
-                        setActiveTab("staging");
-                      }}
-                    >
-                      + 场外贴
-                    </button>
-                    <button
-                      type="button"
-                      className={`vt-chip-btn ${activeStorytellerAction ? "is-active" : ""}`}
-                      disabled={beatIndex < 0}
-                      onClick={() => {
-                        if (!activeStorytellerAction) {
-                          setBeatActionByType((a) => a.type === "storyteller", {
-                            type: "storyteller",
-                            text: "说书人轻摇折扇，卖了个关子。",
-                            mood: "wry",
-                          });
-                        }
-                        setActiveTab("staging");
-                      }}
-                    >
-                      + 说书人
-                    </button>
-                  </div>
-                </div>
               </div>
             )}
 
@@ -1619,7 +2229,7 @@ export default function TabletopTheaterOverlay({
                             className="vt-asset-cast-select"
                             onClick={() => {
                               setSelectedPropId(prop.id);
-                              setActiveTab("staging");
+                              if (isPlaced) setActiveTab("staging");
                             }}
                           >
                             {thumb ? (
@@ -1644,58 +2254,127 @@ export default function TabletopTheaterOverlay({
                             {isPlaced ? "收起" : "+ 上台"}
                           </button>
                         </div>
+
+                        {isSelected && (
+                          <div className="vt-asset-cast-edit">
+                            <input
+                              type="text"
+                              className="vt-compact-input"
+                              value={prop.name}
+                              aria-label="道具名称"
+                              onChange={(e) =>
+                                handleUpdatePropAsset(prop.id, {
+                                  name: e.target.value,
+                                })
+                              }
+                            />
+                            <div className="vt-cast-controls">
+                              {(["cutout", "polaroid", "raw"] as const).map(
+                                (style) => (
+                                  <button
+                                    key={style}
+                                    type="button"
+                                    className={`vt-drawer-mini ${
+                                      prop.style === style
+                                        ? "is-active-mini"
+                                        : ""
+                                    }`}
+                                    onClick={() =>
+                                      handleUpdatePropAsset(prop.id, { style })
+                                    }
+                                  >
+                                    {PROP_STYLE_LABELS[style]}
+                                  </button>
+                                ),
+                              )}
+                              <button
+                                type="button"
+                                className="vt-drawer-mini vt-drawer-mini-danger"
+                                onClick={() => handleDeletePropAsset(prop.id)}
+                              >
+                                删
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
 
                 <div className="vt-chip-group">
-                  <span className="vt-chip-label">快捷台面道具卡</span>
+                  <span className="vt-chip-label">台面组件（投放到本拍）</span>
                   <div className="vt-chip-grid">
                     <button
                       type="button"
                       className={`vt-chip-btn ${activeDiceAction ? "is-active" : ""}`}
                       disabled={beatIndex < 0}
                       onClick={() => {
-                        if (!activeDiceAction) upsertDiceCard({});
-                        setActiveTab("staging");
+                        if (activeDiceAction) {
+                          setBeatActionByType((a) => a.type === "dice", null);
+                        } else {
+                          upsertDiceCard({});
+                          setActiveTab("staging");
+                          jumpToSettingSection("dice");
+                        }
                       }}
                     >
-                      + 检定骰卡
+                      {activeDiceAction ? "移除骰签" : "+ 检定骰签"}
                     </button>
                     <button
                       type="button"
-                      className={`vt-chip-btn ${activeOocAction ? "is-active" : ""}`}
-                      disabled={beatIndex < 0}
+                      className="vt-chip-btn"
+                      disabled={beatIndex < 0 || activeOocActions.length >= 4}
                       onClick={() => {
-                        if (!activeOocAction) {
-                          setBeatActionByType((a) => a.type === "ooc", {
-                            type: "ooc",
-                            author: "场外(PL)",
-                            text: "这一骰绝对有问题！",
-                          });
-                        }
+                        const nextIdx = activeOocActions.length;
+                        updateCurrentBeat((beat) => ({
+                          ...beat,
+                          actions: [
+                            ...beat.actions,
+                            {
+                              type: "ooc",
+                              author:
+                                script.cast.find(
+                                  (m) => m.id === effectiveActorId,
+                                )?.name ?? "场外(PL)",
+                              text: "这一骰绝对有问题！",
+                              xPct: 5 + nextIdx * 8,
+                              yPct: 8 + nextIdx * 14,
+                              scale: 1,
+                              paperColor: "yellow",
+                              avatarCastId: effectiveActorId || undefined,
+                            },
+                          ],
+                        }));
+                        setSelectedOocIndex(nextIdx);
                         setActiveTab("staging");
+                        jumpToSettingSection("ooc");
                       }}
                     >
-                      + 场外贴
+                      + 场外便签
                     </button>
                     <button
                       type="button"
                       className={`vt-chip-btn ${activeStorytellerAction ? "is-active" : ""}`}
                       disabled={beatIndex < 0}
                       onClick={() => {
-                        if (!activeStorytellerAction) {
+                        if (activeStorytellerAction) {
+                          setBeatActionByType(
+                            (a) => a.type === "storyteller",
+                            null,
+                          );
+                        } else {
                           setBeatActionByType((a) => a.type === "storyteller", {
                             type: "storyteller",
                             text: "说书人轻摇折扇，卖了个关子。",
                             mood: "wry",
                           });
+                          setActiveTab("staging");
+                          jumpToSettingSection("storyteller");
                         }
-                        setActiveTab("staging");
                       }}
                     >
-                      + 说书人
+                      {activeStorytellerAction ? "移除说书人" : "+ 说书人"}
                     </button>
                   </div>
                 </div>
@@ -1703,7 +2382,12 @@ export default function TabletopTheaterOverlay({
             )}
 
             {assetBinTab === "lighting" && (
-              <div className="vt-drawer-panel">
+              <div
+                className={`vt-drawer-panel ${
+                  highlightedSection === "lighting" ? "is-jump-flash" : ""
+                }`}
+                data-inspector-section="lighting"
+              >
                 <div className="vt-scope-row">
                   <span>范围</span>
                   <div className="vt-seg-toggle">
@@ -2042,73 +2726,6 @@ export default function TabletopTheaterOverlay({
                 </div>
               </div>
             )}
-
-            {assetBinTab === "curtain" && (
-              <div className="vt-drawer-panel">
-                <div className="vt-chip-group">
-                  <span className="vt-chip-label">3D 幕布织物（1K PBR）</span>
-                  <div className="vt-preset-grid-1">
-                    {CURTAIN_FABRICS.map((fabric) => (
-                      <button
-                        key={fabric.id}
-                        type="button"
-                        className={`vt-preset-card ${
-                          curtainFabricId === fabric.id ? "is-active" : ""
-                        }`}
-                        onClick={() => {
-                          setCurtainFabricId(fabric.id);
-                          setStatusMessage(`已切换幕布织物：${fabric.label}`);
-                        }}
-                      >
-                        <span
-                          className="vt-preset-swatch"
-                          style={{
-                            background: `linear-gradient(135deg, ${fabric.swatches[0]}, ${fabric.swatches[1]})`,
-                          }}
-                        />
-                        <span className="vt-preset-name">{fabric.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {currentBeat && (
-                  <div className="vt-chip-group">
-                    <span className="vt-chip-label">本拍幕布动作</span>
-                    <div className="vt-chip-grid">
-                      <button
-                        type="button"
-                        className={`vt-chip-btn ${!activeCurtainAction ? "is-active" : ""}`}
-                        onClick={() =>
-                          setBeatActionByType((a) => a.type === "curtain", null)
-                        }
-                      >
-                        保持
-                      </button>
-                      {CURTAIN_STATES.map((cState) => (
-                        <button
-                          key={cState}
-                          type="button"
-                          className={`vt-chip-btn ${
-                            activeCurtainAction?.state === cState
-                              ? "is-active"
-                              : ""
-                          }`}
-                          onClick={() =>
-                            setBeatActionByType((a) => a.type === "curtain", {
-                              type: "curtain",
-                              state: cState,
-                            })
-                          }
-                        >
-                          {CURTAIN_LABELS[cState]}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </aside>
 
@@ -2206,7 +2823,100 @@ export default function TabletopTheaterOverlay({
                 ▶|
               </button>
             </div>
+
+            <div
+              className="vt-monitor-layout-presets"
+              role="group"
+              aria-label="演出安全区布局预设"
+            >
+              <button
+                type="button"
+                className={`vt-drawer-mini ${
+                  !leftBinOpen && layoutRatios.bottomFrac <= 0.23
+                    ? "is-active-mini"
+                    : ""
+                }`}
+                onClick={() => applyWorkspacePreset("stage")}
+                title="放大演出安全区，收窄周边面板"
+              >
+                大画面
+              </button>
+              <button
+                type="button"
+                className={`vt-drawer-mini ${
+                  leftBinOpen &&
+                  layoutRatios.bottomFrac > 0.23 &&
+                  layoutRatios.bottomFrac < 0.44
+                    ? "is-active-mini"
+                    : ""
+                }`}
+                onClick={() => applyWorkspacePreset("balanced")}
+                title="恢复均衡四区布局"
+              >
+                均衡
+              </button>
+              <button
+                type="button"
+                className={`vt-drawer-mini ${
+                  layoutRatios.bottomFrac >= 0.44 ? "is-active-mini" : ""
+                }`}
+                onClick={() => applyWorkspacePreset("timeline")}
+                title="加高底部多轨时间线，方便编排叠放轨道"
+              >
+                大时间线
+              </button>
+            </div>
           </div>
+        )}
+
+        {/* Interactive Silkscreen NLE Resizable Splitters (Drag to freely resize Stage Safe Area vs Left/Right/Bottom Panels!) */}
+        {directorActive && leftBinOpen && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="拖拽调整素材库与演出安全区宽度"
+            className="vt-nle-splitter vt-splitter-v"
+            style={{
+              left: `${originX + leftDockW}px`,
+              top: `${originY}px`,
+              width: `${dockGap}px`,
+              height: `${topRowH}px`,
+            }}
+            onPointerDown={(e) => startSplitterDrag("left", e)}
+            title="左右拖拽调整素材库与演出安全区宽度"
+          />
+        )}
+        {directorActive && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="拖拽调整演出安全区与属性检视器宽度"
+            className="vt-nle-splitter vt-splitter-v"
+            style={{
+              left: `${originX + fullW - rightDockW - dockGap}px`,
+              top: `${originY}px`,
+              width: `${dockGap}px`,
+              height: `${topRowH}px`,
+            }}
+            onPointerDown={(e) => startSplitterDrag("right", e)}
+            title="左右拖拽调整演出安全区与属性检视器宽度"
+          />
+        )}
+        {directorActive && (
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="拖拽调整演出安全区与多轨时间线高度"
+            className="vt-nle-splitter vt-splitter-h"
+            style={{
+              left: `${originX}px`,
+              top: `${originY + topRowH}px`,
+              width: `${fullW}px`,
+              height: `${dockGap}px`,
+            }}
+            onPointerDown={(e) => startSplitterDrag("bottom", e)}
+            title="上下拖拽调整演出安全区与底部时间线高度"
+          />
         )}
 
         {/* ZONE 3: Right Silkscreen Properties Inspector (AE Effect Controls / Blender Properties) */}
@@ -2225,27 +2935,9 @@ export default function TabletopTheaterOverlay({
               <button
                 type="button"
                 className="vt-drawer-mini"
-                disabled={busyZip}
-                onClick={() => zipInputRef.current?.click()}
-                title="导入 .veilplay.zip 剧场包"
-              >
-                导入
-              </button>
-              <button
-                type="button"
-                className="vt-drawer-mini vt-drawer-mini-accent"
-                disabled={busyZip}
-                onClick={() => void handleExportZip()}
-                title="导出完整 .veilplay.zip 剧场包"
-              >
-                {busyZip ? "打包中" : "导出"}
-              </button>
-              <button
-                type="button"
-                className="vt-drawer-mini"
                 onClick={() => {
                   setAutoPlay(false);
-                  setScript(createDemoTheaterScript());
+                  setScript(seedScriptWithDefaultProps(createDemoTheaterScript()));
                   setAssets(new Map());
                   setMemorySeed(undefined);
                   setSkitIndex(0);
@@ -2365,191 +3057,209 @@ export default function TabletopTheaterOverlay({
 
                 {currentBeat ? (
                   <div className="vt-beat-inspector">
-                    <div className="vt-section-head">
-                      <span>第 {beatIndex + 1} 拍 · 台词与节奏</span>
-                      {currentSkit.beats.length > 1 && (
-                        <button
-                          type="button"
-                          className="vt-drawer-mini vt-drawer-mini-danger"
-                          onClick={handleDeleteCurrentBeat}
-                        >
-                          删除此拍
-                        </button>
-                      )}
-                    </div>
+                    <div
+                      className={`vt-subcard ${
+                        highlightedSection === "dialogue" ? "is-jump-flash" : ""
+                      }`}
+                      data-inspector-section="dialogue"
+                    >
+                      <div className="vt-section-head">
+                        <span>第 {beatIndex + 1} 拍 · 台词与节奏</span>
+                        {currentSkit.beats.length > 1 && (
+                          <button
+                            type="button"
+                            className="vt-drawer-mini vt-drawer-mini-danger"
+                            onClick={handleDeleteCurrentBeat}
+                          >
+                            删除此拍
+                          </button>
+                        )}
+                      </div>
 
-                    <div className="vt-inline-fields">
-                      <select
-                        aria-label="发言角色"
-                        value={currentBeat.speakerId ?? ""}
+                      <div className="vt-inline-fields">
+                        <select
+                          aria-label="发言角色"
+                          value={currentBeat.speakerId ?? ""}
+                          onChange={(event) => {
+                            const nextSpeaker = event.target.value || undefined;
+                            updateCurrentBeat((beat) => ({
+                              ...beat,
+                              speakerId: nextSpeaker,
+                            }));
+                            if (nextSpeaker) setSelectedActorId(nextSpeaker);
+                          }}
+                        >
+                          <option value="">舞台旁白</option>
+                          {script.cast.map((member) => (
+                            <option key={member.id} value={member.id}>
+                              {member.name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <div className="vt-seg-toggle">
+                          {(
+                            [
+                              ["ic", "戏内"],
+                              ["ooc", "场外"],
+                              ["narration", "旁白"],
+                            ] as const
+                          ).map(([layer, label]) => (
+                            <button
+                              key={layer}
+                              type="button"
+                              className={
+                                (currentBeat.layer ?? "ic") === layer
+                                  ? "is-active"
+                                  : ""
+                              }
+                              onClick={() =>
+                                updateCurrentBeat((beat) => ({ ...beat, layer }))
+                              }
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <textarea
+                        rows={3}
+                        value={currentBeat.text ?? ""}
                         onChange={(event) => {
-                          const nextSpeaker = event.target.value || undefined;
+                          const nextText = event.target.value;
                           updateCurrentBeat((beat) => ({
                             ...beat,
-                            speakerId: nextSpeaker,
+                            text: nextText,
                           }));
-                          if (nextSpeaker) setSelectedActorId(nextSpeaker);
                         }}
-                      >
-                        <option value="">舞台旁白</option>
-                        {script.cast.map((member) => (
-                          <option key={member.id} value={member.id}>
-                            {member.name}
-                          </option>
-                        ))}
-                      </select>
+                      />
 
-                      <div className="vt-seg-toggle">
-                        {(
-                          [
-                            ["ic", "戏内"],
-                            ["ooc", "场外"],
-                            ["narration", "旁白"],
-                          ] as const
-                        ).map(([layer, label]) => (
-                          <button
-                            key={layer}
-                            type="button"
-                            className={
-                              (currentBeat.layer ?? "ic") === layer
-                                ? "is-active"
-                                : ""
+                      <div className="vt-grid-2">
+                        <label className="vt-field-stack">
+                          <span>原话时间标记</span>
+                          <input
+                            type="text"
+                            placeholder="如 21:08:11"
+                            value={currentBeat.sourceRef?.timestamp ?? ""}
+                            onChange={(e) =>
+                              updateCurrentBeat((beat) => ({
+                                ...beat,
+                                sourceRef: {
+                                  ...beat.sourceRef,
+                                  timestamp: e.target.value || undefined,
+                                },
+                              }))
                             }
-                            onClick={() =>
-                              updateCurrentBeat((beat) => ({ ...beat, layer }))
+                          />
+                        </label>
+                        <label className="vt-field-stack">
+                          <span>
+                            自动放映停留{" "}
+                            {((currentBeat.autoAdvanceMs ?? 3600) / 1000).toFixed(
+                              1,
+                            )}
+                            s
+                          </span>
+                          <input
+                            type="range"
+                            min={1500}
+                            max={7500}
+                            step={300}
+                            value={currentBeat.autoAdvanceMs ?? 3600}
+                            onChange={(e) =>
+                              updateCurrentBeat((beat) => ({
+                                ...beat,
+                                autoAdvanceMs: Number(e.target.value),
+                              }))
                             }
-                          >
-                            {label}
-                          </button>
-                        ))}
+                          />
+                        </label>
                       </div>
                     </div>
 
-                    <textarea
-                      rows={3}
-                      value={currentBeat.text ?? ""}
-                      onChange={(event) => {
-                        const nextText = event.target.value;
-                        updateCurrentBeat((beat) => ({
-                          ...beat,
-                          text: nextText,
-                        }));
-                      }}
-                    />
-
-                    <div className="vt-grid-2">
-                      <label className="vt-field-stack">
-                        <span>原话时间标记</span>
-                        <input
-                          type="text"
-                          placeholder="如 21:08:11"
-                          value={currentBeat.sourceRef?.timestamp ?? ""}
-                          onChange={(e) =>
-                            updateCurrentBeat((beat) => ({
-                              ...beat,
-                              sourceRef: {
-                                ...beat.sourceRef,
-                                timestamp: e.target.value || undefined,
-                              },
-                            }))
-                          }
-                        />
-                      </label>
-                      <label className="vt-field-stack">
-                        <span>
-                          自动放映停留{" "}
-                          {((currentBeat.autoAdvanceMs ?? 3600) / 1000).toFixed(
-                            1,
-                          )}
-                          s
+                    <div
+                      className={`vt-subcard ${
+                        highlightedSection === "curtain_sfx"
+                          ? "is-jump-flash"
+                          : ""
+                      }`}
+                      data-inspector-section="curtain_sfx"
+                    >
+                      <div className="vt-chip-group">
+                        <span className="vt-chip-label">
+                          3D 丝绒幕布调度（正式放映生效，导演台试映免遮挡）
                         </span>
-                        <input
-                          type="range"
-                          min={1500}
-                          max={7500}
-                          step={300}
-                          value={currentBeat.autoAdvanceMs ?? 3600}
-                          onChange={(e) =>
-                            updateCurrentBeat((beat) => ({
-                              ...beat,
-                              autoAdvanceMs: Number(e.target.value),
-                            }))
-                          }
-                        />
-                      </label>
-                    </div>
-
-                    <div className="vt-chip-group">
-                      <span className="vt-chip-label">3D 丝绒幕布调度</span>
-                      <div className="vt-chip-grid">
-                        <button
-                          type="button"
-                          className={`vt-chip-btn ${!activeCurtainAction ? "is-active" : ""}`}
-                          onClick={() =>
-                            setBeatActionByType(
-                              (action) => action.type === "curtain",
-                              null,
-                            )
-                          }
-                        >
-                          保持不变
-                        </button>
-                        {CURTAIN_STATES.map((state) => (
+                        <div className="vt-chip-grid">
                           <button
-                            key={state}
                             type="button"
-                            className={`vt-chip-btn ${
-                              activeCurtainAction?.state === state
-                                ? "is-active"
-                                : ""
-                            }`}
+                            className={`vt-chip-btn ${!activeCurtainAction ? "is-active" : ""}`}
                             onClick={() =>
                               setBeatActionByType(
                                 (action) => action.type === "curtain",
-                                { type: "curtain", state },
+                                null,
                               )
                             }
                           >
-                            {CURTAIN_LABELS[state]}
+                            保持不变
                           </button>
-                        ))}
+                          {CURTAIN_STATES.map((state) => (
+                            <button
+                              key={state}
+                              type="button"
+                              className={`vt-chip-btn ${
+                                activeCurtainAction?.state === state
+                                  ? "is-active"
+                                  : ""
+                              }`}
+                              onClick={() =>
+                                setBeatActionByType(
+                                  (action) => action.type === "curtain",
+                                  { type: "curtain", state },
+                                )
+                              }
+                            >
+                              {CURTAIN_LABELS[state]}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="vt-chip-group">
-                      <span className="vt-chip-label">
-                        本拍剧场音效（点击试听并写入）
-                      </span>
-                      <div className="vt-chip-grid">
-                        <button
-                          type="button"
-                          className={`vt-chip-btn ${!activeSfxAction ? "is-active" : ""}`}
-                          onClick={() =>
-                            setBeatActionByType((a) => a.type === "sfx", null)
-                          }
-                        >
-                          无
-                        </button>
-                        {SFX_KINDS.map((sound) => (
+                      <div className="vt-chip-group">
+                        <span className="vt-chip-label">
+                          本拍剧场音效（点击试听并写入）
+                        </span>
+                        <div className="vt-chip-grid">
                           <button
-                            key={sound}
                             type="button"
-                            className={`vt-chip-btn ${
-                              activeSfxAction?.sound === sound
-                                ? "is-active"
-                                : ""
-                            }`}
-                            onClick={() => {
-                              playTheaterSfx(sound, false);
-                              setBeatActionByType((a) => a.type === "sfx", {
-                                type: "sfx",
-                                sound,
-                              });
-                            }}
+                            className={`vt-chip-btn ${!activeSfxAction ? "is-active" : ""}`}
+                            onClick={() =>
+                              setBeatActionByType((a) => a.type === "sfx", null)
+                            }
                           >
-                            {SFX_LABELS[sound]}
+                            无
                           </button>
-                        ))}
+                          {SFX_KINDS.map((sound) => (
+                            <button
+                              key={sound}
+                              type="button"
+                              className={`vt-chip-btn ${
+                                activeSfxAction?.sound === sound
+                                  ? "is-active"
+                                  : ""
+                              }`}
+                              onClick={() => {
+                                playTheaterSfx(sound, false);
+                                setBeatActionByType((a) => a.type === "sfx", {
+                                  type: "sfx",
+                                  sound,
+                                });
+                              }}
+                            >
+                              {SFX_LABELS[sound]}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2603,38 +3313,44 @@ export default function TabletopTheaterOverlay({
                       </div>
                     </div>
 
+                    {/* On-stage actor blocking inspector (enter/exit lives solely in Left Asset Bin -> 卡司) */}
                     {effectiveActorId && (
-                      <div className="vt-subcard">
+                      <div
+                        className={`vt-subcard ${
+                          highlightedSection === "actor" ? "is-jump-flash" : ""
+                        }`}
+                        data-inspector-section="actor"
+                      >
                         <div className="vt-section-head">
-                          <span>舞台站位</span>
-                          {selectedActorPuppet && (
-                            <button
-                              type="button"
-                              className="vt-drawer-mini vt-drawer-mini-danger"
-                              onClick={() => handleActorExit(effectiveActorId)}
-                            >
-                              安排退场
-                            </button>
-                          )}
+                          <span>
+                            在台角色 ·{" "}
+                            {script.cast.find((m) => m.id === effectiveActorId)
+                              ?.name ?? effectiveActorId}
+                          </span>
                         </div>
-                        <div className="vt-slot-strip">
-                          {PUPPET_SLOTS.map((slot) => (
-                            <button
-                              key={slot}
-                              type="button"
-                              className={`vt-slot-btn ${
-                                selectedActorPuppet?.slot === slot
-                                  ? "is-active"
-                                  : ""
-                              }`}
-                              onClick={() =>
-                                handleStageActorAtSlot(effectiveActorId, slot)
-                              }
-                            >
-                              {SLOT_LABELS[slot]}
-                            </button>
-                          ))}
-                        </div>
+                        {selectedActorPuppet ? (
+                          <>
+                            <div className="vt-slot-strip">
+                              {PUPPET_SLOTS.map((slot) => (
+                                <button
+                                  key={slot}
+                                  type="button"
+                                  className={`vt-slot-btn ${
+                                    selectedActorPuppet.slot === slot
+                                      ? "is-active"
+                                      : ""
+                                  }`}
+                                  onClick={() =>
+                                    handleStageActorAtSlot(
+                                      effectiveActorId,
+                                      slot,
+                                    )
+                                  }
+                                >
+                                  {SLOT_LABELS[slot]}
+                                </button>
+                              ))}
+                            </div>
 
                         <div className="vt-inline-fields">
                           <div className="vt-seg-toggle">
@@ -2727,7 +3443,14 @@ export default function TabletopTheaterOverlay({
                           </div>
                         </div>
 
-                        <div className="vt-chip-group">
+                        <div
+                          className={`vt-chip-group ${
+                            highlightedSection === "sticker"
+                              ? "is-jump-flash"
+                              : ""
+                          }`}
+                          data-inspector-section="sticker"
+                        >
                           <span className="vt-chip-label">漫画白边贴纸</span>
                           <div className="vt-chip-grid">
                             <button
@@ -2772,379 +3495,646 @@ export default function TabletopTheaterOverlay({
                             ))}
                           </div>
                           {selectedActorSticker && (
+                            <>
+                              <input
+                                type="text"
+                                className="vt-compact-input"
+                                placeholder="可选自定义印章文字（如：力量大失败）"
+                                value={selectedActorSticker.label ?? ""}
+                                onChange={(e) =>
+                                  setBeatActionByType(
+                                    (a) =>
+                                      a.type === "sticker" &&
+                                      a.castId === effectiveActorId,
+                                    {
+                                      ...selectedActorSticker,
+                                      label: e.target.value || undefined,
+                                    },
+                                  )
+                                }
+                              />
+                              <div className="vt-section-head">
+                                <span className="vt-drawer-hint">
+                                  可直接在画面拖动/拖角缩放贴纸
+                                </span>
+                                <button
+                                  type="button"
+                                  className="vt-drawer-mini"
+                                  onClick={() =>
+                                    handleUpdateStickerTransform(
+                                      effectiveActorId,
+                                      {
+                                        offsetX: null,
+                                        offsetY: null,
+                                        scale: null,
+                                        rotation: null,
+                                      },
+                                    )
+                                  }
+                                >
+                                  归位
+                                </button>
+                              </div>
+                              <div className="vt-grid-2">
+                                <div className="vt-slider-row">
+                                  <span>
+                                    贴纸 X{" "}
+                                    <strong>
+                                      {selectedActorSticker.offsetX ?? 0}px
+                                    </strong>
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={-220}
+                                    max={220}
+                                    value={selectedActorSticker.offsetX ?? 0}
+                                    onChange={(e) =>
+                                      handleUpdateStickerTransform(
+                                        effectiveActorId,
+                                        { offsetX: Number(e.target.value) },
+                                      )
+                                    }
+                                  />
+                                </div>
+                                <div className="vt-slider-row">
+                                  <span>
+                                    贴纸 Y{" "}
+                                    <strong>
+                                      {selectedActorSticker.offsetY ?? 0}px
+                                    </strong>
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={-180}
+                                    max={220}
+                                    value={selectedActorSticker.offsetY ?? 0}
+                                    onChange={(e) =>
+                                      handleUpdateStickerTransform(
+                                        effectiveActorId,
+                                        { offsetY: Number(e.target.value) },
+                                      )
+                                    }
+                                  />
+                                </div>
+                              </div>
+                              <div className="vt-grid-2">
+                                <div className="vt-slider-row">
+                                  <span>
+                                    缩放{" "}
+                                    <strong>
+                                      {Math.round(
+                                        (selectedActorSticker.scale ?? 1) * 100,
+                                      )}
+                                      %
+                                    </strong>
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={45}
+                                    max={220}
+                                    value={Math.round(
+                                      (selectedActorSticker.scale ?? 1) * 100,
+                                    )}
+                                    onChange={(e) =>
+                                      handleUpdateStickerTransform(
+                                        effectiveActorId,
+                                        { scale: Number(e.target.value) / 100 },
+                                      )
+                                    }
+                                  />
+                                </div>
+                                <div className="vt-slider-row">
+                                  <span>
+                                    旋转{" "}
+                                    <strong>
+                                      {selectedActorSticker.rotation ?? 0}°
+                                    </strong>
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={-45}
+                                    max={45}
+                                    value={selectedActorSticker.rotation ?? 0}
+                                    onChange={(e) =>
+                                      handleUpdateStickerTransform(
+                                        effectiveActorId,
+                                        { rotation: Number(e.target.value) },
+                                      )
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                          </>
+                        ) : (
+                          <p className="vt-drawer-hint">
+                            该角色当前未在本拍上台，请在左侧「卡司」中点「+ 上台」将其投放至舞台。
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Active Dice Card Inspector (adding/removing lives in Left Asset Bin -> 道具 · 台面组件) */}
+                    {activeDiceAction && (
+                      <div
+                        className={`vt-subcard ${
+                          highlightedSection === "dice" ? "is-jump-flash" : ""
+                        }`}
+                        data-inspector-section="dice"
+                      >
+                        <div className="vt-section-head">
+                          <span>木棍投骰检定签</span>
+                        </div>
+                        <div className="vt-grid-2">
+                          <label className="vt-field-stack">
+                            <span>检定技能</span>
                             <input
                               type="text"
-                              className="vt-compact-input"
-                              placeholder="可选自定义印章文字（如：力量大失败）"
-                              value={selectedActorSticker.label ?? ""}
+                              value={activeDiceAction.card.skill}
                               onChange={(e) =>
-                                setBeatActionByType(
-                                  (a) =>
-                                    a.type === "sticker" &&
-                                    a.castId === effectiveActorId,
-                                  {
-                                    ...selectedActorSticker,
-                                    label: e.target.value || undefined,
-                                  },
+                                upsertDiceCard({ skill: e.target.value })
+                              }
+                            />
+                          </label>
+                          <label className="vt-field-stack">
+                            <span>骰池公式</span>
+                            <input
+                              type="text"
+                              value={activeDiceAction.card.notation}
+                              onChange={(e) =>
+                                upsertDiceCard({ notation: e.target.value })
+                              }
+                            />
+                          </label>
+                        </div>
+                        <div className="vt-grid-2">
+                          <label className="vt-field-stack">
+                            <span>出目点数</span>
+                            <input
+                              type="number"
+                              value={activeDiceAction.card.total}
+                              onChange={(e) =>
+                                upsertDiceCard({
+                                  total: Number(e.target.value) || 0,
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="vt-field-stack">
+                            <span>检定结果</span>
+                            <select
+                              value={activeDiceAction.card.badge}
+                              onChange={(e) =>
+                                upsertDiceCard({
+                                  badge: e.target.value as DiceOutcomeBadge,
+                                })
+                              }
+                            >
+                              {DICE_BADGES.map((b) => (
+                                <option key={b} value={b}>
+                                  {DICE_BADGE_LABELS[b]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <label className="vt-check-row">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(
+                              activeDiceAction.card.hiddenSpoiler,
+                            )}
+                            onChange={(e) =>
+                              upsertDiceCard({
+                                hiddenSpoiler: e.target.checked,
+                              })
+                            }
+                          />
+                          <span>标记为「幕后暗骰彩蛋」</span>
+                        </label>
+                      </div>
+                    )}
+
+                    {/* On-Stage Prop Transform Inspector (asset rename/style/delete & on/off stage live solely in Left Asset Bin -> 道具) */}
+                    {selectedPropAsset && selectedPropOnStage && (
+                      <div
+                        className={`vt-subcard ${
+                          highlightedSection === "prop" ? "is-jump-flash" : ""
+                        }`}
+                        data-inspector-section="prop"
+                      >
+                        <div className="vt-section-head">
+                          <span>在台道具 · {selectedPropAsset.name}</span>
+                        </div>
+
+                        <div className="vt-slot-strip">
+                          {PUPPET_SLOTS.map((slot) => (
+                            <button
+                              key={slot}
+                              type="button"
+                              className={`vt-slot-btn ${
+                                selectedPropOnStage.xPct == null &&
+                                selectedPropOnStage.slot === slot
+                                  ? "is-active"
+                                  : ""
+                              }`}
+                              onClick={() =>
+                                handleUpdatePropPlacement(
+                                  selectedPropAsset.id,
+                                  { slot, xPct: null, yPct: null },
+                                )
+                              }
+                            >
+                              {SLOT_LABELS[slot]}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="vt-section-head">
+                          <span className="vt-drawer-hint">
+                            可在画面直接拖放与拖角缩放
+                          </span>
+                          {(selectedPropOnStage.xPct != null ||
+                            selectedPropOnStage.yPct != null) && (
+                            <button
+                              type="button"
+                              className="vt-drawer-mini"
+                              onClick={() =>
+                                handleUpdatePropPlacement(
+                                  selectedPropAsset.id,
+                                  { xPct: null, yPct: null },
+                                )
+                              }
+                            >
+                              归位槽位
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="vt-grid-2">
+                          <div className="vt-slider-row">
+                            <span>
+                              横向 X{" "}
+                              <strong>
+                                {Math.round(selectedPropOnStage.xPct ?? 50)}%
+                              </strong>
+                            </span>
+                            <input
+                              type="range"
+                              min={4}
+                              max={96}
+                              value={Math.round(selectedPropOnStage.xPct ?? 50)}
+                              onChange={(e) =>
+                                handleUpdatePropPlacement(
+                                  selectedPropAsset.id,
+                                  { xPct: Number(e.target.value) },
                                 )
                               }
                             />
-                          )}
+                          </div>
+                          <div className="vt-slider-row">
+                            <span>
+                              纵向 Y{" "}
+                              <strong>
+                                {Math.round(selectedPropOnStage.yPct ?? 58)}%
+                              </strong>
+                            </span>
+                            <input
+                              type="range"
+                              min={6}
+                              max={88}
+                              value={Math.round(selectedPropOnStage.yPct ?? 58)}
+                              onChange={(e) =>
+                                handleUpdatePropPlacement(
+                                  selectedPropAsset.id,
+                                  { yPct: Number(e.target.value) },
+                                )
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="vt-chip-grid">
+                          {(["front", "mid", "top"] as const).map((layer) => (
+                            <button
+                              key={layer}
+                              type="button"
+                              className={`vt-chip-btn ${
+                                selectedPropOnStage.layer === layer
+                                  ? "is-active"
+                                  : ""
+                              }`}
+                              onClick={() =>
+                                handleUpdatePropPlacement(
+                                  selectedPropAsset.id,
+                                  { layer },
+                                )
+                              }
+                            >
+                              {PROP_LAYER_LABELS[layer]}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="vt-grid-2">
+                          <div className="vt-slider-row">
+                            <span>
+                              缩放{" "}
+                              <strong>
+                                {Math.round(selectedPropOnStage.scale * 100)}%
+                              </strong>
+                            </span>
+                            <input
+                              type="range"
+                              min={40}
+                              max={240}
+                              value={Math.round(
+                                selectedPropOnStage.scale * 100,
+                              )}
+                              onChange={(e) =>
+                                handleUpdatePropPlacement(
+                                  selectedPropAsset.id,
+                                  { scale: Number(e.target.value) / 100 },
+                                )
+                              }
+                            />
+                          </div>
+                          <div className="vt-slider-row">
+                            <span>
+                              旋转{" "}
+                              <strong>{selectedPropOnStage.rotation}°</strong>
+                            </span>
+                            <input
+                              type="range"
+                              min={-45}
+                              max={45}
+                              value={selectedPropOnStage.rotation}
+                              onChange={(e) =>
+                                handleUpdatePropPlacement(
+                                  selectedPropAsset.id,
+                                  { rotation: Number(e.target.value) },
+                                )
+                              }
+                            />
+                          </div>
                         </div>
                       </div>
                     )}
 
-                    {/* Wooden-stick Dice Card Authoring */}
-                    <div className="vt-subcard">
-                      <div className="vt-section-head">
-                        <span>木棍投骰检定签</span>
-                        {activeDiceAction ? (
+                    {/* Active Tabletop OOC Sticky Note Inspector (adding lives in Left Asset Bin -> 道具 · 台面组件) */}
+                    {activeOocAction && (
+                      <div
+                        className={`vt-subcard ${
+                          highlightedSection === "ooc" ? "is-jump-flash" : ""
+                        }`}
+                        data-inspector-section="ooc"
+                      >
+                        <div className="vt-section-head">
+                          <span>
+                            台面场外便签（{activeOocActions.length}）
+                          </span>
                           <button
                             type="button"
                             className="vt-drawer-mini vt-drawer-mini-danger"
                             onClick={() =>
-                              setBeatActionByType((a) => a.type === "dice", null)
+                              handleRemoveOocAction(effectiveOocIndex)
                             }
                           >
-                            移除骰签
+                            撕掉此张
                           </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="vt-drawer-mini vt-drawer-mini-accent"
-                            onClick={() => upsertDiceCard({})}
-                          >
-                            + 挂投骰签
-                          </button>
-                        )}
-                      </div>
-                      {activeDiceAction && (
-                        <>
-                          <div className="vt-grid-2">
-                            <label className="vt-field-stack">
-                              <span>检定技能</span>
-                              <input
-                                type="text"
-                                value={activeDiceAction.card.skill}
-                                onChange={(e) =>
-                                  upsertDiceCard({ skill: e.target.value })
-                                }
-                              />
-                            </label>
-                            <label className="vt-field-stack">
-                              <span>骰池公式</span>
-                              <input
-                                type="text"
-                                value={activeDiceAction.card.notation}
-                                onChange={(e) =>
-                                  upsertDiceCard({ notation: e.target.value })
-                                }
-                              />
-                            </label>
-                          </div>
-                          <div className="vt-grid-2">
-                            <label className="vt-field-stack">
-                              <span>出目点数</span>
-                              <input
-                                type="number"
-                                value={activeDiceAction.card.total}
-                                onChange={(e) =>
-                                  upsertDiceCard({
-                                    total: Number(e.target.value) || 0,
-                                  })
-                                }
-                              />
-                            </label>
-                            <label className="vt-field-stack">
-                              <span>检定结果</span>
-                              <select
-                                value={activeDiceAction.card.badge}
-                                onChange={(e) =>
-                                  upsertDiceCard({
-                                    badge: e.target.value as DiceOutcomeBadge,
-                                  })
-                                }
-                              >
-                                {DICE_BADGES.map((b) => (
-                                  <option key={b} value={b}>
-                                    {DICE_BADGE_LABELS[b]}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          </div>
-                          <label className="vt-check-row">
+                        </div>
+
+                      {activeOocActions.length > 1 && (
+                        <div className="vt-chip-grid">
+                          {activeOocActions.map((note, idx) => (
+                            <button
+                              key={`ooc-sel-${idx}`}
+                              type="button"
+                              className={`vt-chip-btn ${
+                                idx === effectiveOocIndex ? "is-active" : ""
+                              }`}
+                              onClick={() => setSelectedOocIndex(idx)}
+                            >
+                              便签 #{idx + 1} · {note.author.slice(0, 6)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="vt-grid-ooc">
                             <input
-                              type="checkbox"
-                              checked={Boolean(
-                                activeDiceAction.card.hiddenSpoiler,
-                              )}
+                              type="text"
+                              className="vt-compact-input"
+                              placeholder="吐槽人"
+                              value={activeOocAction.author}
                               onChange={(e) =>
-                                upsertDiceCard({
-                                  hiddenSpoiler: e.target.checked,
+                                handleUpdateOocAction(effectiveOocIndex, {
+                                  author: e.target.value,
                                 })
                               }
                             />
-                            <span>标记为「幕后暗骰彩蛋」</span>
-                          </label>
-                        </>
-                      )}
-                    </div>
-
-                    {/* Custom Prop Placement & Transform Inspector */}
-                    {selectedPropAsset && (
-                      <div className="vt-subcard">
-                        <div className="vt-section-head">
-                          <span>道具 · {selectedPropAsset.name}</span>
-                          <div className="vt-inline-actions">
-                            <button
-                              type="button"
-                              className={`vt-drawer-mini ${selectedPropOnStage ? "is-active-mini" : ""}`}
-                              onClick={() =>
-                                handleTogglePropOnStage(selectedPropAsset.id)
+                            <input
+                              type="text"
+                              className="vt-compact-input"
+                              placeholder="吐槽内容"
+                              value={activeOocAction.text}
+                              onChange={(e) =>
+                                handleUpdateOocAction(effectiveOocIndex, {
+                                  text: e.target.value,
+                                })
                               }
-                            >
-                              {selectedPropOnStage ? "收起" : "+ 放上台"}
-                            </button>
-                            <button
-                              type="button"
-                              className="vt-drawer-mini vt-drawer-mini-danger"
-                              onClick={() =>
-                                handleDeletePropAsset(selectedPropAsset.id)
-                              }
-                            >
-                              删
-                            </button>
+                            />
                           </div>
-                        </div>
 
-                        <input
-                          type="text"
-                          className="vt-compact-input"
-                          value={selectedPropAsset.name}
-                          aria-label="道具名称"
-                          onChange={(e) =>
-                            handleUpdatePropAsset(selectedPropAsset.id, {
-                              name: e.target.value,
-                            })
-                          }
-                        />
+                          {/* OpenVeilBoard authentic tabletop paper tones */}
+                          <div className="vt-chip-group">
+                            <span className="vt-chip-label">台面便签纸色</span>
+                            <div className="vt-swatch-row">
+                              {paperOptions.map(([toneId, toneLabel]) => {
+                                const hex = paperColor(toneId);
+                                const isCurrentTone =
+                                  (activeOocAction.paperColor ?? "yellow") ===
+                                  toneId;
+                                return (
+                                  <button
+                                    key={toneId}
+                                    type="button"
+                                    className={`vt-color-dot vt-paper-dot ${
+                                      isCurrentTone ? "is-active" : ""
+                                    }`}
+                                    style={{ backgroundColor: hex }}
+                                    title={toneLabel}
+                                    aria-label={`便签纸色：${toneLabel}`}
+                                    onClick={() =>
+                                      handleUpdateOocAction(effectiveOocIndex, {
+                                        paperColor: toneId,
+                                      })
+                                    }
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
 
-                        {selectedPropOnStage && (
-                          <>
-                            <div className="vt-slot-strip">
-                              {PUPPET_SLOTS.map((slot) => (
+                          {/* User sticker avatar on OOC note: cast portrait OR custom image upload */}
+                          <div className="vt-chip-group">
+                            <div className="vt-section-head">
+                              <span className="vt-chip-label">
+                                场外贴纸形象
+                              </span>
+                              <label className="vt-drawer-mini vt-drawer-mini-accent">
+                                + 上传贴纸
+                                <input
+                                  type="file"
+                                  accept="image/png,image/webp,image/jpeg,image/svg+xml"
+                                  className="vt-hidden-input"
+                                  onChange={(event) => {
+                                    const f = event.target.files?.[0];
+                                    if (f) {
+                                      void handleUploadOocSticker(
+                                        effectiveOocIndex,
+                                        f,
+                                      );
+                                    }
+                                    event.target.value = "";
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            <div className="vt-chip-grid">
+                              <button
+                                type="button"
+                                className={`vt-chip-btn ${
+                                  !activeOocAction.avatarCastId &&
+                                  !activeOocAction.avatarAsset
+                                    ? "is-active"
+                                    : ""
+                                }`}
+                                onClick={() =>
+                                  handleUpdateOocAction(effectiveOocIndex, {
+                                    avatarCastId: null,
+                                    avatarAsset: null,
+                                  })
+                                }
+                              >
+                                无形象
+                              </button>
+                              {script.cast.map((member) => (
                                 <button
-                                  key={slot}
+                                  key={`ooc-av-${member.id}`}
                                   type="button"
-                                  className={`vt-slot-btn ${
-                                    selectedPropOnStage.slot === slot
+                                  className={`vt-chip-btn ${
+                                    activeOocAction.avatarCastId === member.id &&
+                                    !activeOocAction.avatarAsset
                                       ? "is-active"
                                       : ""
                                   }`}
                                   onClick={() =>
-                                    handleUpdatePropPlacement(
-                                      selectedPropAsset.id,
-                                      { slot },
-                                    )
+                                    handleUpdateOocAction(effectiveOocIndex, {
+                                      avatarCastId: member.id,
+                                      avatarAsset: null,
+                                    })
                                   }
                                 >
-                                  {SLOT_LABELS[slot]}
+                                  {member.name}
                                 </button>
                               ))}
-                            </div>
-
-                            <div className="vt-chip-grid">
-                              {(["front", "mid", "top"] as const).map(
-                                (layer) => (
-                                  <button
-                                    key={layer}
-                                    type="button"
-                                    className={`vt-chip-btn ${
-                                      selectedPropOnStage.layer === layer
-                                        ? "is-active"
-                                        : ""
-                                    }`}
-                                    onClick={() =>
-                                      handleUpdatePropPlacement(
-                                        selectedPropAsset.id,
-                                        { layer },
-                                      )
-                                    }
-                                  >
-                                    {PROP_LAYER_LABELS[layer]}
-                                  </button>
-                                ),
-                              )}
-                              {(["cutout", "polaroid", "raw"] as const).map(
-                                (style) => (
-                                  <button
-                                    key={style}
-                                    type="button"
-                                    className={`vt-chip-btn ${
-                                      selectedPropAsset.style === style
-                                        ? "is-active"
-                                        : ""
-                                    }`}
-                                    onClick={() =>
-                                      handleUpdatePropAsset(
-                                        selectedPropAsset.id,
-                                        { style },
-                                      )
-                                    }
-                                  >
-                                    {PROP_STYLE_LABELS[style]}
-                                  </button>
-                                ),
-                              )}
-                            </div>
-
-                            <div className="vt-grid-2">
-                              <div className="vt-slider-row">
-                                <span>
-                                  缩放{" "}
-                                  <strong>
-                                    {Math.round(selectedPropOnStage.scale * 100)}%
-                                  </strong>
+                              {activeOocAction.avatarAsset && (
+                                <span className="vt-mini-badge">
+                                  已贴自定义图
                                 </span>
-                                <input
-                                  type="range"
-                                  min={50}
-                                  max={180}
-                                  value={Math.round(
-                                    selectedPropOnStage.scale * 100,
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="vt-section-head">
+                            <span className="vt-drawer-hint">
+                              可在画面直接拖放便签与拖角缩放
+                            </span>
+                            <button
+                              type="button"
+                              className="vt-drawer-mini"
+                              onClick={() =>
+                                handleUpdateOocAction(effectiveOocIndex, {
+                                  xPct: null,
+                                  yPct: null,
+                                  scale: 1,
+                                  rotation: -2.2,
+                                })
+                              }
+                            >
+                              归位
+                            </button>
+                          </div>
+
+                          <div className="vt-grid-2">
+                            <div className="vt-slider-row">
+                              <span>
+                                便签缩放{" "}
+                                <strong>
+                                  {Math.round(
+                                    (activeOocAction.scale ?? 1) * 100,
                                   )}
-                                  onChange={(e) =>
-                                    handleUpdatePropPlacement(
-                                      selectedPropAsset.id,
-                                      { scale: Number(e.target.value) / 100 },
-                                    )
-                                  }
-                                />
-                              </div>
-                              <div className="vt-slider-row">
-                                <span>
-                                  旋转{" "}
-                                  <strong>
-                                    {selectedPropOnStage.rotation}°
-                                  </strong>
-                                </span>
-                                <input
-                                  type="range"
-                                  min={-35}
-                                  max={35}
-                                  value={selectedPropOnStage.rotation}
-                                  onChange={(e) =>
-                                    handleUpdatePropPlacement(
-                                      selectedPropAsset.id,
-                                      { rotation: Number(e.target.value) },
-                                    )
-                                  }
-                                />
-                              </div>
+                                  %
+                                </strong>
+                              </span>
+                              <input
+                                type="range"
+                                min={55}
+                                max={220}
+                                value={Math.round(
+                                  (activeOocAction.scale ?? 1) * 100,
+                                )}
+                                onChange={(e) =>
+                                  handleUpdateOocAction(effectiveOocIndex, {
+                                    scale: Number(e.target.value) / 100,
+                                  })
+                                }
+                              />
                             </div>
-                          </>
-                        )}
+                            <div className="vt-slider-row">
+                              <span>
+                                倾角{" "}
+                                <strong>
+                                  {Math.round(
+                                    activeOocAction.rotation ?? -2,
+                                  )}
+                                  °
+                                </strong>
+                              </span>
+                              <input
+                                type="range"
+                                min={-24}
+                                max={24}
+                                value={Math.round(
+                                  activeOocAction.rotation ?? -2,
+                                )}
+                                onChange={(e) =>
+                                  handleUpdateOocAction(effectiveOocIndex, {
+                                    rotation: Number(e.target.value),
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
                       </div>
                     )}
 
-                    {/* OOC Sticky Note Authoring */}
-                    <div className="vt-subcard">
-                      <div className="vt-section-head">
-                        <span>场外吐槽便利贴</span>
-                        {activeOocAction ? (
-                          <button
-                            type="button"
-                            className="vt-drawer-mini vt-drawer-mini-danger"
-                            onClick={() =>
-                              setBeatActionByType((a) => a.type === "ooc", null)
-                            }
-                          >
-                            撕掉便利贴
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="vt-drawer-mini"
-                            onClick={() =>
-                              setBeatActionByType((a) => a.type === "ooc", {
-                                type: "ooc",
-                                author: "PL 场外",
-                                text: "这波骰运真没救了！",
-                              })
-                            }
-                          >
-                            + 贴便利贴
-                          </button>
-                        )}
-                      </div>
-                      {activeOocAction && (
-                        <div className="vt-grid-ooc">
-                          <input
-                            type="text"
-                            className="vt-compact-input"
-                            placeholder="吐槽人"
-                            value={activeOocAction.author}
-                            onChange={(e) =>
-                              setBeatActionByType((a) => a.type === "ooc", {
-                                ...activeOocAction,
-                                author: e.target.value,
-                              })
-                            }
-                          />
-                          <input
-                            type="text"
-                            className="vt-compact-input"
-                            placeholder="吐槽内容"
-                            value={activeOocAction.text}
-                            onChange={(e) =>
-                              setBeatActionByType((a) => a.type === "ooc", {
-                                ...activeOocAction,
-                                text: e.target.value,
-                              })
-                            }
-                          />
+                    {/* Active Storyteller Aside Inspector (adding/removing lives in Left Asset Bin -> 道具 · 台面组件) */}
+                    {activeStorytellerAction && (
+                      <div
+                        className={`vt-subcard ${
+                          highlightedSection === "storyteller"
+                            ? "is-jump-flash"
+                            : ""
+                        }`}
+                        data-inspector-section="storyteller"
+                      >
+                        <div className="vt-section-head">
+                          <span>幕边说书人插话</span>
                         </div>
-                      )}
-                    </div>
-
-                    {/* Storyteller Aside Authoring */}
-                    <div className="vt-subcard">
-                      <div className="vt-section-head">
-                        <span>幕边说书人插话</span>
-                        {activeStorytellerAction ? (
-                          <button
-                            type="button"
-                            className="vt-drawer-mini vt-drawer-mini-danger"
-                            onClick={() =>
-                              setBeatActionByType(
-                                (a) => a.type === "storyteller",
-                                null,
-                              )
-                            }
-                          >
-                            移除插话
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="vt-drawer-mini"
-                            onClick={() =>
-                              setBeatActionByType(
-                                (a) => a.type === "storyteller",
-                                {
-                                  type: "storyteller",
-                                  text: "看来今晚的骰子女神另有打算。",
-                                  mood: "wry",
-                                },
-                              )
-                            }
-                          >
-                            + 说书人插话
-                          </button>
-                        )}
-                      </div>
-                      {activeStorytellerAction && (
                         <textarea
                           rows={2}
                           value={activeStorytellerAction.text}
@@ -3158,8 +4148,12 @@ export default function TabletopTheaterOverlay({
                             )
                           }
                         />
-                      )}
-                    </div>
+                      </div>
+                    )}
+
+                    <p className="vt-drawer-hint">
+                      提示：角色上下场、道具投放与新增骰签/便签/说书人统一在左侧「素材与预设」中操作；右侧专注精调当前拍已有项的属性。
+                    </p>
                   </>
                 )}
               </div>
@@ -3254,6 +4248,53 @@ export default function TabletopTheaterOverlay({
             </div>
 
             <div className="vt-timeline-group">
+              <div
+                className="vt-nle-zoom-group"
+                role="group"
+                aria-label="时间尺缩放（放大可查看更多细节）"
+                title="拖动或按住 Ctrl/⌘ + 滚轮缩放时间尺，放大至 135% 以上可展开详细参数"
+              >
+                <button
+                  type="button"
+                  className="vt-drawer-mini"
+                  aria-label="缩小时间尺"
+                  onClick={() =>
+                    setTimelineZoom((z) =>
+                      Number(Math.max(0.6, z - 0.2).toFixed(2)),
+                    )
+                  }
+                >
+                  −
+                </button>
+                <input
+                  type="range"
+                  className="vt-nle-zoom-slider"
+                  aria-label="时间尺缩放比例"
+                  min={60}
+                  max={240}
+                  step={10}
+                  value={Math.round(timelineZoom * 100)}
+                  onChange={(e) =>
+                    setTimelineZoom(Number(e.target.value) / 100)
+                  }
+                />
+                <button
+                  type="button"
+                  className="vt-drawer-mini"
+                  aria-label="放大时间尺"
+                  onClick={() =>
+                    setTimelineZoom((z) =>
+                      Number(Math.min(2.4, z + 0.2).toFixed(2)),
+                    )
+                  }
+                >
+                  +
+                </button>
+                <span className="vt-nle-zoom-readout">
+                  {Math.round(timelineZoom * 100)}%
+                  {timelineDetail === "rich" ? " · 详" : ""}
+                </span>
+              </div>
               <span className="vt-timeline-meta">
                 共 {currentSkit.beats.length} 拍 ·{" "}
                 {formatTimecode(beatTimelineMetrics.totalMs)}
@@ -3297,242 +4338,1362 @@ export default function TabletopTheaterOverlay({
             </div>
           </div>
 
-          {/* Synchronized 4-Track Multi-Track NLE Timeline (Time Ruler + Script / Actors / Props / Lighting) */}
-          <div className="vt-nle-timeline" role="grid" aria-label="多轨道节拍时间线">
-            <div className="vt-nle-headers" aria-hidden="true">
-              <div className="vt-nle-track-hdr vt-nle-hdr-ruler">时间尺</div>
-              <div className="vt-nle-track-hdr">台词</div>
-              <div className="vt-nle-track-hdr">角色</div>
-              <div className="vt-nle-track-hdr">道具</div>
-              <div className="vt-nle-track-hdr">光影</div>
-            </div>
-
-            <div className="vt-nle-lanes-scroll">
-              <div className="vt-nle-lanes-inner">
-                {/* Row 0: Timecode Ruler */}
-                <div className="vt-nle-row vt-nle-row-ruler">
-                  {beatTimelineMetrics.entries.map((entry) => {
-                    const isCurrent = entry.idx === beatIndex;
-                    return (
-                      <button
-                        key={`ruler-${entry.beat.id}`}
-                        type="button"
-                        className={`vt-nle-ruler-cell ${isCurrent ? "is-playhead" : ""}`}
-                        style={{ width: `${entry.widthPx}px` }}
-                        onClick={() => {
-                          setAutoPlay(false);
-                          setBeatIndex(entry.idx);
-                        }}
-                      >
-                        <span className="vt-nle-tc">
-                          {formatTimecode(entry.startMs)}
-                        </span>
+          {/* Synchronized 6-Track NLE Timeline with Sticky Headers, Vertical Stacking & Progressive Zoom Detail */}
+          <div
+            className={`vt-nle-timeline vt-nle-detail-${timelineDetail}`}
+            role="grid"
+            aria-label="多轨道节拍时间线"
+            onWheel={(event) => {
+              if (!event.ctrlKey && !event.metaKey) return;
+              event.preventDefault();
+              const step = event.deltaY > 0 ? -0.15 : 0.15;
+              setTimelineZoom((z) =>
+                Number(Math.max(0.6, Math.min(2.4, z + step)).toFixed(2)),
+              );
+            }}
+          >
+            <div className="vt-nle-lanes-inner">
+              {/* Row 0: Sticky Graduated Timecode Ruler (Drag beat to reorder, drag right edge to trim duration!) */}
+              <div className="vt-nle-row vt-nle-row-ruler">
+                <div className="vt-nle-track-hdr vt-nle-hdr-ruler">时间尺</div>
+                {beatTimelineMetrics.entries.map((entry) => {
+                  const isCurrent = entry.idx === beatIndex;
+                  const isBeatDrop =
+                    timelineDropCell?.track === "beat" &&
+                    timelineDropCell.beatIdx === entry.idx;
+                  const subSecMarks =
+                    timelineDetail === "rich"
+                      ? Array.from(
+                          {
+                            length: Math.max(
+                              0,
+                              Math.floor(entry.durMs / 1000) - 1,
+                            ),
+                          },
+                          (_, sIdx) => ({
+                            sec: sIdx + 1,
+                            pct: (((sIdx + 1) * 1000) / entry.durMs) * 100,
+                          }),
+                        )
+                      : [];
+                  return (
+                    <div
+                      key={`ruler-${entry.beat.id}`}
+                      className={`vt-nle-ruler-cell ${isCurrent ? "is-playhead" : ""} ${
+                        isBeatDrop ? "is-drop-target" : ""
+                      } ${isBeatDrop && timelineDropCell?.copy ? "is-drop-copy" : ""}`}
+                      style={{ width: `${entry.widthPx}px` }}
+                      draggable
+                      onDragStart={(e) =>
+                        beginTimelineDrag(e, {
+                          kind: "beat",
+                          fromBeatIdx: entry.idx,
+                          label: `第 ${entry.idx + 1} 拍`,
+                        })
+                      }
+                      onDragEnd={endTimelineDrag}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "beat") {
+                          e.preventDefault();
+                          const copy = e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          setTimelineDropCell({
+                            track: "beat",
+                            beatIdx: entry.idx,
+                            copy,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "beat") {
+                          e.preventDefault();
+                          handleReorderOrDuplicateBeatTo(
+                            p.fromBeatIdx,
+                            entry.idx,
+                            e.altKey,
+                          );
+                        }
+                        endTimelineDrag();
+                      }}
+                      onClick={() => {
+                        setAutoPlay(false);
+                        setBeatIndex(entry.idx);
+                      }}
+                      title={`点击跳转至第 ${entry.idx + 1} 拍；拖放可调序（按住 Alt/Option 拖放可复制整拍）；拖右边缘可调时长`}
+                    >
+                      <span className="vt-nle-tc">
+                        #{String(entry.idx + 1).padStart(2, "0")}{" "}
+                        {formatTimecode(entry.startMs)}
+                      </span>
+                      {timelineDetail !== "compact" && (
                         <span className="vt-nle-dur">
                           {(entry.durMs / 1000).toFixed(1)}s
                         </span>
-                        {isCurrent && (
-                          <span className="vt-nle-playhead-cap" aria-hidden="true">
-                            ▼
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                      )}
+                      {subSecMarks.map((mark) => (
+                        <span
+                          key={mark.sec}
+                          className="vt-nle-subtick"
+                          style={{ left: `${mark.pct}%` }}
+                          aria-hidden="true"
+                        >
+                          +{mark.sec}s
+                        </span>
+                      ))}
+                      {isCurrent && (
+                        <span className="vt-nle-playhead-cap" aria-hidden="true">
+                          ▼
+                        </span>
+                      )}
+                      <span
+                        className="vt-nle-dur-handle"
+                        aria-label={`拖拽调整第 ${entry.idx + 1} 拍时长`}
+                        onPointerDown={(e) =>
+                          startBeatDurationTrim(entry.idx, entry.durMs, e)
+                        }
+                        onClick={(e) => e.stopPropagation()}
+                        title="左右拖拽调整本拍自动放映时长"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
 
-                {/* Row 1: Script / Dialogue Track */}
-                <div className="vt-nle-row">
-                  {beatTimelineMetrics.entries.map((entry) => {
-                    const speaker = script.cast.find(
-                      (c) => c.id === entry.beat.speakerId,
-                    );
-                    const isCurrent = entry.idx === beatIndex;
-                    return (
+              {/* Row 1: Dialogue & Speaker Track (Draggable to reorder beats, click jumps to [本拍 · 台词与节奏]) */}
+              <div className="vt-nle-row">
+                <div className="vt-nle-track-hdr">台词</div>
+                {beatTimelineMetrics.entries.map((entry) => {
+                  const speaker = script.cast.find(
+                    (c) => c.id === entry.beat.speakerId,
+                  );
+                  const isCurrent = entry.idx === beatIndex;
+                  const isBeatDrop =
+                    timelineDropCell?.track === "beat" &&
+                    timelineDropCell.beatIdx === entry.idx;
+                  return (
+                    <div
+                      key={`script-${entry.beat.id}`}
+                      className={`vt-nle-cell ${isCurrent ? "is-playhead" : ""} ${
+                        isBeatDrop ? "is-drop-target" : ""
+                      } ${isBeatDrop && timelineDropCell?.copy ? "is-drop-copy" : ""}`}
+                      style={{ width: `${entry.widthPx}px` }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "beat") {
+                          e.preventDefault();
+                          const copy = e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          setTimelineDropCell({
+                            track: "beat",
+                            beatIdx: entry.idx,
+                            copy,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "beat") {
+                          e.preventDefault();
+                          handleReorderOrDuplicateBeatTo(
+                            p.fromBeatIdx,
+                            entry.idx,
+                            e.altKey,
+                          );
+                        }
+                        endTimelineDrag();
+                      }}
+                    >
                       <button
-                        key={`script-${entry.beat.id}`}
                         type="button"
-                        className={`vt-nle-clip vt-clip-script ${isCurrent ? "is-playhead" : ""}`}
-                        style={{ width: `${entry.widthPx}px` }}
+                        className="vt-nle-subclip vt-subclip-dialogue"
+                        draggable
+                        onDragStart={(e) =>
+                          beginTimelineDrag(e, {
+                            kind: "beat",
+                            fromBeatIdx: entry.idx,
+                            label: `第 ${entry.idx + 1} 拍`,
+                          })
+                        }
+                        onDragEnd={endTimelineDrag}
                         onClick={() => {
                           setAutoPlay(false);
                           setBeatIndex(entry.idx);
+                          if (speaker) setSelectedActorId(speaker.id);
                           setActiveTab("beats");
+                          jumpToSettingSection("dialogue");
                         }}
+                        title="点击跳转到「台词与节奏」设置；按住拖拽可整拍调换顺序"
                       >
-                        <span className="vt-nle-clip-tag">
-                          #{String(entry.idx + 1).padStart(2, "0")}{" "}
-                          {speaker?.name ?? "旁白"}
+                        <span className="vt-subclip-head">
+                          {speaker && (
+                            <span
+                              className="vt-clip-swatch-dot"
+                              style={{ backgroundColor: speaker.accentColor }}
+                            />
+                          )}
+                          <span className="vt-nle-clip-tag">
+                            {speaker?.name ?? "旁白"}
+                          </span>
+                          {entry.beat.layer === "ooc" && (
+                            <span className="vt-clip-micro">OOC</span>
+                          )}
+                          {timelineDetail === "rich" &&
+                            entry.beat.sourceRef?.timestamp && (
+                              <span className="vt-subclip-meta">
+                                {entry.beat.sourceRef.timestamp}
+                              </span>
+                            )}
                         </span>
-                        <span className="vt-nle-clip-body">
+                        <span
+                          className={`vt-nle-clip-body ${
+                            timelineDetail === "rich" ? "is-multiline" : ""
+                          }`}
+                        >
                           {entry.beat.text || "（舞台动作）"}
                         </span>
                       </button>
-                    );
-                  })}
-                </div>
+                    </div>
+                  );
+                })}
+              </div>
 
-                {/* Row 2: Actors / Blocking / Stickers Track */}
-                <div className="vt-nle-row">
-                  {beatTimelineMetrics.entries.map((entry) => {
-                    const isCurrent = entry.idx === beatIndex;
-                    const actorActs = entry.beat.actions.filter(
-                      (a) =>
-                        a.type === "enter" ||
-                        a.type === "exit" ||
-                        a.type === "pose" ||
-                        a.type === "sticker",
+              {/* Row 2: Actors / Blocking / Stickers Track — Stacked Vertically & Draggable Across Beats! */}
+              <div className="vt-nle-row">
+                <div className="vt-nle-track-hdr">角色</div>
+                {beatTimelineMetrics.entries.map((entry) => {
+                  const isCurrent = entry.idx === beatIndex;
+                  const isDropTarget =
+                    timelineDropCell?.track === "actor" &&
+                    timelineDropCell.beatIdx === entry.idx;
+                  const indexedActorActs = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .filter(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<
+                          StageAction,
+                          {
+                            type:
+                              | "enter"
+                              | "exit"
+                              | "move"
+                              | "pose"
+                              | "facing"
+                              | "sticker";
+                          }
+                        >;
+                        actionIndex: number;
+                      } =>
+                        item.action.type === "enter" ||
+                        item.action.type === "exit" ||
+                        item.action.type === "move" ||
+                        item.action.type === "pose" ||
+                        item.action.type === "facing" ||
+                        item.action.type === "sticker",
                     );
-                    const firstCastId =
-                      actorActs[0] && "castId" in actorActs[0]
-                        ? actorActs[0].castId
-                        : undefined;
-                    const summary = actorActs
-                      .slice(0, 2)
-                      .map((a) => {
-                        const actorName =
-                          "castId" in a
-                            ? (script.cast.find((c) => c.id === a.castId)
-                                ?.name ?? a.castId)
-                            : "";
-                        if (a.type === "enter") {
-                          return `${actorName}→${SLOT_LABELS[a.slot]}`;
+                  return (
+                    <div
+                      key={`actor-${entry.beat.id}`}
+                      className={`vt-nle-cell ${indexedActorActs.length ? "has-data" : "is-empty"} ${
+                        isCurrent ? "is-playhead" : ""
+                      } ${isDropTarget ? "is-drop-target" : ""} ${
+                        isDropTarget && timelineDropCell?.copy
+                          ? "is-drop-copy"
+                          : ""
+                      }`}
+                      style={{ width: `${entry.widthPx}px` }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "actor") {
+                          e.preventDefault();
+                          const copy = e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          setTimelineDropCell({
+                            track: "actor",
+                            beatIdx: entry.idx,
+                            copy,
+                          });
                         }
-                        if (a.type === "exit") return `${actorName}离`;
-                        if (a.type === "pose") {
-                          return `${actorName}·${POSE_LABELS[a.pose]}`;
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "actor") {
+                          e.preventDefault();
+                          handleMoveOrCopyActionBetweenBeats(
+                            p.fromBeatIdx,
+                            p.actionIndex,
+                            entry.idx,
+                            p.label,
+                            e.altKey,
+                          );
                         }
-                        if (a.type === "sticker") {
-                          return `${actorName}[${STICKER_LABELS[a.sticker]}]`;
-                        }
-                        return "";
-                      })
-                      .filter(Boolean)
-                      .join(" / ");
-                    return (
-                      <button
-                        key={`actor-${entry.beat.id}`}
-                        type="button"
-                        className={`vt-nle-clip ${summary ? "has-data" : "is-empty"} ${isCurrent ? "is-playhead" : ""}`}
-                        style={{ width: `${entry.widthPx}px` }}
-                        onClick={() => {
-                          setAutoPlay(false);
-                          setBeatIndex(entry.idx);
-                          if (firstCastId) setSelectedActorId(firstCastId);
-                          setActiveTab("staging");
-                        }}
-                      >
-                        <span className="vt-nle-clip-body">
-                          {summary || "—"}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                        endTimelineDrag();
+                      }}
+                    >
+                      {indexedActorActs.length > 0 ? (
+                        indexedActorActs.map(({ action: act, actionIndex }) => {
+                          const member = script.cast.find(
+                            (c) => c.id === act.castId,
+                          );
+                          const actorName = member?.name ?? act.castId;
+                          let title = "";
+                          let detail = "";
+                          let isSticker = false;
+                          if (act.type === "enter") {
+                            title = `${actorName} → ${SLOT_LABELS[act.slot]}`;
+                            detail =
+                              timelineDetail === "rich"
+                                ? `${ENTER_STYLE_LABELS[act.style ?? "pop"]} · ${act.facing === "left" ? "朝左" : "朝右"}`
+                                : "";
+                          } else if (act.type === "move") {
+                            title = `${actorName} 移至 ${SLOT_LABELS[act.slot]}`;
+                          } else if (act.type === "exit") {
+                            title = `${actorName} 退场`;
+                          } else if (act.type === "pose") {
+                            title = `${actorName} · ${POSE_LABELS[act.pose]}`;
+                          } else if (act.type === "facing") {
+                            title = `${actorName} ${act.facing === "left" ? "朝左" : "朝右"}`;
+                          } else if (act.type === "sticker") {
+                            isSticker = true;
+                            title = `✦ ${actorName} · ${STICKER_LABELS[act.sticker]}`;
+                            if (timelineDetail === "rich") {
+                              const parts: string[] = [];
+                              if (act.label) parts.push(`「${act.label}」`);
+                              if (
+                                act.offsetX ||
+                                act.offsetY ||
+                                (act.scale && act.scale !== 1)
+                              ) {
+                                parts.push(
+                                  `(${act.offsetX ?? 0},${act.offsetY ?? 0}) ${Math.round((act.scale ?? 1) * 100)}%`,
+                                );
+                              }
+                              detail = parts.join(" ");
+                            }
+                          }
+                          return (
+                            <button
+                              key={`act-${actionIndex}`}
+                              type="button"
+                              className={`vt-nle-subclip ${isSticker ? "is-accent" : ""}`}
+                              draggable
+                              onDragStart={(e) =>
+                                beginTimelineDrag(e, {
+                                  kind: "action",
+                                  track: "actor",
+                                  fromBeatIdx: entry.idx,
+                                  actionIndex,
+                                  label: title,
+                                })
+                              }
+                              onDragEnd={endTimelineDrag}
+                              onContextMenu={(e) =>
+                                openSubclipContextMenu(
+                                  e,
+                                  entry.idx,
+                                  actionIndex,
+                                  title,
+                                )
+                              }
+                              onClick={() => {
+                                setAutoPlay(false);
+                                setBeatIndex(entry.idx);
+                                setSelectedActorId(act.castId);
+                                setLeftBinOpen(true);
+                                setAssetBinTab("cast");
+                                setActiveTab("staging");
+                                jumpToSettingSection(
+                                  isSticker ? "sticker" : "actor",
+                                );
+                              }}
+                              title="点击跳转设置；拖拽移动（按住 Alt/Option 拖拽复制）；右键更多操作"
+                            >
+                              <span className="vt-subclip-row">
+                                {member && (
+                                  <span
+                                    className="vt-clip-swatch-dot"
+                                    style={{
+                                      backgroundColor: member.accentColor,
+                                    }}
+                                  />
+                                )}
+                                <span className="vt-nle-clip-body">
+                                  {title}
+                                </span>
+                              </span>
+                              {detail && (
+                                <span className="vt-subclip-detail">
+                                  {detail}
+                                </span>
+                              )}
+                              {renderSubclipQuickActions(
+                                entry.idx,
+                                actionIndex,
+                                title,
+                              )}
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <button
+                          type="button"
+                          className="vt-nle-empty-slot"
+                          onClick={() => {
+                            setAutoPlay(false);
+                            setBeatIndex(entry.idx);
+                            if (entry.beat.speakerId) {
+                              setSelectedActorId(entry.beat.speakerId);
+                            }
+                            setLeftBinOpen(true);
+                            setAssetBinTab("cast");
+                            setActiveTab("staging");
+                            jumpToSettingSection("actor");
+                          }}
+                          title="点击为本拍安排角色走位，或将其他拍的角色动作拖到此处"
+                        >
+                          —
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
 
-                {/* Row 3: Props / Dice / OOC / Storyteller Track */}
-                <div className="vt-nle-row">
-                  {beatTimelineMetrics.entries.map((entry) => {
-                    const isCurrent = entry.idx === beatIndex;
-                    const dice = entry.beat.actions.find(
-                      (a): a is Extract<StageAction, { type: "dice" }> =>
-                        a.type === "dice",
+              {/* Row 3: Props & Dice Check Track — Stacked Vertically & Draggable Across Beats! */}
+              <div className="vt-nle-row">
+                <div className="vt-nle-track-hdr">道具</div>
+                {beatTimelineMetrics.entries.map((entry) => {
+                  const isCurrent = entry.idx === beatIndex;
+                  const isDropTarget =
+                    timelineDropCell?.track === "prop" &&
+                    timelineDropCell.beatIdx === entry.idx;
+                  const indexedProps = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .filter(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "prop_enter" }>;
+                        actionIndex: number;
+                      } => item.action.type === "prop_enter",
                     );
-                    const grp = entry.beat.actions.find(
-                      (a): a is Extract<StageAction, { type: "group_check" }> =>
-                        a.type === "group_check",
+                  const indexedDice = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .filter(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "dice" }>;
+                        actionIndex: number;
+                      } => item.action.type === "dice",
                     );
-                    const ooc = entry.beat.actions.find((a) => a.type === "ooc");
-                    const st = entry.beat.actions.find(
-                      (a) => a.type === "storyteller",
+                  const indexedGrp = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .filter(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "group_check" }>;
+                        actionIndex: number;
+                      } => item.action.type === "group_check",
                     );
-                    const propActs = entry.beat.actions.filter(
-                      (a): a is Extract<StageAction, { type: "prop_enter" }> =>
-                        a.type === "prop_enter",
-                    );
-                    const labels: string[] = [];
-                    if (dice) labels.push(`骰 ${dice.card.total}`);
-                    if (grp) labels.push(`群检×${grp.cards.length}`);
-                    for (const pa of propActs.slice(0, 2)) {
-                      const pName =
-                        propCatalog.find((p) => p.id === pa.propId)?.name ??
-                        "道具";
-                      labels.push(`◈ ${pName}`);
-                    }
-                    if (ooc) labels.push("场外贴");
-                    if (st) labels.push("说书人");
-                    const text = labels.join(" · ");
-                    return (
-                      <button
-                        key={`prop-${entry.beat.id}`}
-                        type="button"
-                        className={`vt-nle-clip ${text ? "has-data" : "is-empty"} ${isCurrent ? "is-playhead" : ""}`}
-                        style={{ width: `${entry.widthPx}px` }}
-                        onClick={() => {
-                          setAutoPlay(false);
-                          setBeatIndex(entry.idx);
-                          setActiveTab("staging");
-                        }}
-                      >
-                        <span className="vt-nle-clip-body">{text || "—"}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                  const hasData =
+                    indexedProps.length > 0 ||
+                    indexedDice.length > 0 ||
+                    indexedGrp.length > 0;
+                  return (
+                    <div
+                      key={`prop-${entry.beat.id}`}
+                      className={`vt-nle-cell ${hasData ? "has-data" : "is-empty"} ${
+                        isCurrent ? "is-playhead" : ""
+                      } ${isDropTarget ? "is-drop-target" : ""} ${
+                        isDropTarget && timelineDropCell?.copy
+                          ? "is-drop-copy"
+                          : ""
+                      }`}
+                      style={{ width: `${entry.widthPx}px` }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "prop") {
+                          e.preventDefault();
+                          const copy = e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          setTimelineDropCell({
+                            track: "prop",
+                            beatIdx: entry.idx,
+                            copy,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "prop") {
+                          e.preventDefault();
+                          handleMoveOrCopyActionBetweenBeats(
+                            p.fromBeatIdx,
+                            p.actionIndex,
+                            entry.idx,
+                            p.label,
+                            e.altKey,
+                          );
+                        }
+                        endTimelineDrag();
+                      }}
+                    >
+                      {hasData ? (
+                        <>
+                          {indexedProps.map(({ action: pa, actionIndex }) => {
+                            const pName =
+                              propCatalog.find((p) => p.id === pa.propId)
+                                ?.name ?? "道具";
+                            const posText =
+                              pa.xPct != null && pa.yPct != null
+                                ? `(${Math.round(pa.xPct)}%,${Math.round(pa.yPct)}%)`
+                                : SLOT_LABELS[pa.slot];
+                            return (
+                              <button
+                                key={`pa-${actionIndex}`}
+                                type="button"
+                                className="vt-nle-subclip is-accent"
+                                draggable
+                                onDragStart={(e) =>
+                                  beginTimelineDrag(e, {
+                                    kind: "action",
+                                    track: "prop",
+                                    fromBeatIdx: entry.idx,
+                                    actionIndex,
+                                    label: `◈ ${pName}`,
+                                  })
+                                }
+                                onDragEnd={endTimelineDrag}
+                                onContextMenu={(e) =>
+                                  openSubclipContextMenu(
+                                    e,
+                                    entry.idx,
+                                    actionIndex,
+                                    `◈ ${pName}`,
+                                  )
+                                }
+                                onClick={() => {
+                                  setAutoPlay(false);
+                                  setBeatIndex(entry.idx);
+                                  setSelectedPropId(pa.propId);
+                                  setLeftBinOpen(true);
+                                  setAssetBinTab("props");
+                                  setActiveTab("staging");
+                                  jumpToSettingSection("prop");
+                                }}
+                                title={`点击跳转道具「${pName}」设置；拖拽移动（Alt/Option 拖拽复制）；右键更多操作`}
+                              >
+                                <span className="vt-nle-clip-body">
+                                  ◈ {pName}
+                                </span>
+                                {timelineDetail === "rich" && (
+                                  <span className="vt-subclip-detail">
+                                    {PROP_LAYER_LABELS[pa.layer ?? "front"]} ·{" "}
+                                    {posText} ·{" "}
+                                    {Math.round((pa.scale ?? 1) * 100)}%
+                                  </span>
+                                )}
+                                {renderSubclipQuickActions(
+                                  entry.idx,
+                                  actionIndex,
+                                  `◈ ${pName}`,
+                                )}
+                              </button>
+                            );
+                          })}
+                          {indexedDice.map(({ action: da, actionIndex }) => {
+                            const dLabel = `⬡ ${da.card.total} ${DICE_BADGE_LABELS[da.card.badge]}`;
+                            return (
+                              <button
+                                key={`da-${actionIndex}`}
+                                type="button"
+                                className="vt-nle-subclip"
+                                draggable
+                                onDragStart={(e) =>
+                                  beginTimelineDrag(e, {
+                                    kind: "action",
+                                    track: "prop",
+                                    fromBeatIdx: entry.idx,
+                                    actionIndex,
+                                    label: dLabel,
+                                  })
+                                }
+                                onDragEnd={endTimelineDrag}
+                                onContextMenu={(e) =>
+                                  openSubclipContextMenu(
+                                    e,
+                                    entry.idx,
+                                    actionIndex,
+                                    dLabel,
+                                  )
+                                }
+                                onClick={() => {
+                                  setAutoPlay(false);
+                                  setBeatIndex(entry.idx);
+                                  setActiveTab("staging");
+                                  jumpToSettingSection("dice");
+                                }}
+                                title="点击跳转检定签；拖拽移动（Alt/Option 拖拽复制）；右键更多操作"
+                              >
+                                <span className="vt-nle-clip-body">
+                                  {dLabel}
+                                </span>
+                                {timelineDetail === "rich" && (
+                                  <span className="vt-subclip-detail">
+                                    {da.card.skill} · {da.card.notation}
+                                  </span>
+                                )}
+                                {renderSubclipQuickActions(
+                                  entry.idx,
+                                  actionIndex,
+                                  dLabel,
+                                )}
+                              </button>
+                            );
+                          })}
+                          {indexedGrp.map(({ action: ga, actionIndex }) => {
+                            const gLabel = `⬡ 群检 ×${ga.cards.length}`;
+                            return (
+                              <button
+                                key={`ga-${actionIndex}`}
+                                type="button"
+                                className="vt-nle-subclip"
+                                draggable
+                                onDragStart={(e) =>
+                                  beginTimelineDrag(e, {
+                                    kind: "action",
+                                    track: "prop",
+                                    fromBeatIdx: entry.idx,
+                                    actionIndex,
+                                    label: gLabel,
+                                  })
+                                }
+                                onDragEnd={endTimelineDrag}
+                                onContextMenu={(e) =>
+                                  openSubclipContextMenu(
+                                    e,
+                                    entry.idx,
+                                    actionIndex,
+                                    gLabel,
+                                  )
+                                }
+                                onClick={() => {
+                                  setAutoPlay(false);
+                                  setBeatIndex(entry.idx);
+                                  setActiveTab("staging");
+                                  jumpToSettingSection("dice");
+                                }}
+                                title="点击查看群体检定；拖拽移动（Alt/Option 拖拽复制）；右键更多操作"
+                              >
+                                <span className="vt-nle-clip-body">
+                                  {gLabel}
+                                </span>
+                                {timelineDetail === "rich" && (
+                                  <span className="vt-subclip-detail">
+                                    {ga.title}
+                                  </span>
+                                )}
+                                {renderSubclipQuickActions(
+                                  entry.idx,
+                                  actionIndex,
+                                  gLabel,
+                                )}
+                              </button>
+                            );
+                          })}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="vt-nle-empty-slot"
+                          onClick={() => {
+                            setAutoPlay(false);
+                            setBeatIndex(entry.idx);
+                            setLeftBinOpen(true);
+                            setAssetBinTab("props");
+                            setActiveTab("staging");
+                            jumpToSettingSection("prop");
+                          }}
+                          title="点击打开道具素材库，或将其他拍的道具/骰签拖到此处"
+                        >
+                          —
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
 
-                {/* Row 4: Native Lighting / Atmosphere / Curtain Track */}
-                <div className="vt-nle-row">
-                  {beatTimelineMetrics.entries.map((entry) => {
-                    const isCurrent = entry.idx === beatIndex;
-                    const atmo = entry.beat.actions.find(
-                      (a): a is Extract<StageAction, { type: "atmosphere" }> =>
-                        a.type === "atmosphere",
+              {/* Row 4: Tabletop OOC Notes & Storyteller Track — Stacked Vertically & Draggable Across Beats! */}
+              <div className="vt-nle-row">
+                <div className="vt-nle-track-hdr">便签</div>
+                {beatTimelineMetrics.entries.map((entry) => {
+                  const isCurrent = entry.idx === beatIndex;
+                  const isDropTarget =
+                    timelineDropCell?.track === "note" &&
+                    timelineDropCell.beatIdx === entry.idx;
+                  const indexedOoc = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .filter(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "ooc" }>;
+                        actionIndex: number;
+                      } => item.action.type === "ooc",
                     );
-                    const curt = entry.beat.actions.find(
-                      (a): a is Extract<StageAction, { type: "curtain" }> =>
-                        a.type === "curtain",
+                  const indexedSt = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .filter(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "storyteller" }>;
+                        actionIndex: number;
+                      } => item.action.type === "storyteller",
                     );
-                    const imp = entry.beat.actions.find(
-                      (a): a is Extract<StageAction, { type: "impulse" }> =>
-                        a.type === "impulse",
+                  const hasData =
+                    indexedOoc.length > 0 || indexedSt.length > 0;
+                  return (
+                    <div
+                      key={`note-${entry.beat.id}`}
+                      className={`vt-nle-cell ${hasData ? "has-data" : "is-empty"} ${
+                        isCurrent ? "is-playhead" : ""
+                      } ${isDropTarget ? "is-drop-target" : ""} ${
+                        isDropTarget && timelineDropCell?.copy
+                          ? "is-drop-copy"
+                          : ""
+                      }`}
+                      style={{ width: `${entry.widthPx}px` }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "note") {
+                          e.preventDefault();
+                          const copy = e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          setTimelineDropCell({
+                            track: "note",
+                            beatIdx: entry.idx,
+                            copy,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "note") {
+                          e.preventDefault();
+                          handleMoveOrCopyActionBetweenBeats(
+                            p.fromBeatIdx,
+                            p.actionIndex,
+                            entry.idx,
+                            p.label,
+                            e.altKey,
+                          );
+                        }
+                        endTimelineDrag();
+                      }}
+                    >
+                      {hasData ? (
+                        <>
+                          {indexedOoc.map(({ action: ooc, actionIndex }, oi) => {
+                            const nLabel = `✎ ${ooc.author}`;
+                            return (
+                              <button
+                                key={`ooc-${actionIndex}`}
+                                type="button"
+                                className="vt-nle-subclip is-accent"
+                                draggable
+                                onDragStart={(e) =>
+                                  beginTimelineDrag(e, {
+                                    kind: "action",
+                                    track: "note",
+                                    fromBeatIdx: entry.idx,
+                                    actionIndex,
+                                    label: nLabel,
+                                  })
+                                }
+                                onDragEnd={endTimelineDrag}
+                                onContextMenu={(e) =>
+                                  openSubclipContextMenu(
+                                    e,
+                                    entry.idx,
+                                    actionIndex,
+                                    nLabel,
+                                  )
+                                }
+                                onClick={() => {
+                                  setAutoPlay(false);
+                                  setBeatIndex(entry.idx);
+                                  setSelectedOocIndex(oi);
+                                  setActiveTab("staging");
+                                  jumpToSettingSection("ooc");
+                                }}
+                                title="点击跳转便签；拖拽移动（Alt/Option 拖拽复制）；右键更多操作"
+                              >
+                                <span className="vt-subclip-row">
+                                  <span
+                                    className="vt-clip-paper-dot"
+                                    style={{
+                                      backgroundColor: paperColor(
+                                        ooc.paperColor ?? "yellow",
+                                      ),
+                                    }}
+                                  />
+                                  <span className="vt-nle-clip-body">
+                                    {nLabel}
+                                  </span>
+                                </span>
+                                {timelineDetail === "rich" && (
+                                  <span className="vt-subclip-detail">
+                                    {ooc.text}
+                                  </span>
+                                )}
+                                {renderSubclipQuickActions(
+                                  entry.idx,
+                                  actionIndex,
+                                  nLabel,
+                                )}
+                              </button>
+                            );
+                          })}
+                          {indexedSt.map(({ action: st, actionIndex }) => (
+                            <button
+                              key={`st-${actionIndex}`}
+                              type="button"
+                              className="vt-nle-subclip"
+                              draggable
+                              onDragStart={(e) =>
+                                beginTimelineDrag(e, {
+                                  kind: "action",
+                                  track: "note",
+                                  fromBeatIdx: entry.idx,
+                                  actionIndex,
+                                  label: "❝ 说书人",
+                                })
+                              }
+                              onDragEnd={endTimelineDrag}
+                              onContextMenu={(e) =>
+                                openSubclipContextMenu(
+                                  e,
+                                  entry.idx,
+                                  actionIndex,
+                                  "❝ 说书人",
+                                )
+                              }
+                              onClick={() => {
+                                setAutoPlay(false);
+                                setBeatIndex(entry.idx);
+                                setActiveTab("staging");
+                                jumpToSettingSection("storyteller");
+                              }}
+                              title="点击跳转说书人；拖拽移动（Alt/Option 拖拽复制）；右键更多操作"
+                            >
+                              <span className="vt-nle-clip-body">
+                                ❝ 说书人
+                              </span>
+                              {timelineDetail === "rich" && (
+                                <span className="vt-subclip-detail">
+                                  {st.text}
+                                </span>
+                              )}
+                              {renderSubclipQuickActions(
+                                entry.idx,
+                                actionIndex,
+                                "❝ 说书人",
+                              )}
+                            </button>
+                          ))}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="vt-nle-empty-slot"
+                          onClick={() => {
+                            setAutoPlay(false);
+                            setBeatIndex(entry.idx);
+                            setLeftBinOpen(true);
+                            setAssetBinTab("props");
+                          }}
+                          title="点击在左侧「道具 · 台面组件」贴便签，或将其他拍的便签拖到此处"
+                        >
+                          —
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Row 5: Native 3D Lighting / Weather / Impulse Track — Stacked & Draggable Across Beats! */}
+              <div className="vt-nle-row">
+                <div className="vt-nle-track-hdr">光影</div>
+                {beatTimelineMetrics.entries.map((entry) => {
+                  const isCurrent = entry.idx === beatIndex;
+                  const isDropTarget =
+                    timelineDropCell?.track === "lighting" &&
+                    timelineDropCell.beatIdx === entry.idx;
+                  const indexedAtmo = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .find(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "atmosphere" }>;
+                        actionIndex: number;
+                      } => item.action.type === "atmosphere",
                     );
-                    const tags: string[] = [];
-                    if (curt) tags.push(CURTAIN_LABELS[curt.state]);
-                    if (atmo?.lightingPreset) {
-                      const lMeta = THEATER_LIGHTING_META.find(
+                  const indexedImp = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .find(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "impulse" }>;
+                        actionIndex: number;
+                      } => item.action.type === "impulse",
+                    );
+                  const atmo = indexedAtmo?.action;
+                  const imp = indexedImp?.action;
+                  const lMeta = atmo?.lightingPreset
+                    ? THEATER_LIGHTING_META.find(
                         (m) => m.id === atmo.lightingPreset,
-                      );
-                      tags.push(lMeta?.label ?? atmo.lightingPreset);
-                    }
-                    if (atmo?.weather && atmo.weather !== "none") {
-                      const wMeta = THEATER_WEATHER_META.find(
-                        (m) => m.id === atmo.weather,
-                      );
-                      if (wMeta) tags.push(wMeta.label);
-                    }
-                    if (imp) tags.push(imp.kind === "thunder" ? "雷光" : "震台");
-                    const text = tags.join(" · ");
-                    return (
-                      <button
-                        key={`fx-${entry.beat.id}`}
-                        type="button"
-                        className={`vt-nle-clip ${text ? "has-data" : "is-empty"} ${isCurrent ? "is-playhead" : ""}`}
-                        style={{ width: `${entry.widthPx}px` }}
-                        onClick={() => {
-                          setAutoPlay(false);
-                          setBeatIndex(entry.idx);
-                          setLeftBinOpen(true);
-                          setAssetBinTab(curt && !atmo ? "curtain" : "lighting");
-                        }}
-                      >
-                        <span className="vt-nle-clip-body">{text || "—"}</span>
-                      </button>
+                      )
+                    : undefined;
+                  const wMeta =
+                    atmo?.weather && atmo.weather !== "none"
+                      ? THEATER_WEATHER_META.find((m) => m.id === atmo.weather)
+                      : undefined;
+                  const customL = atmo?.customLighting;
+                  const hasCustomLight = Boolean(
+                    customL && Object.keys(customL).length > 0,
+                  );
+                  const hasData = Boolean(
+                    lMeta || wMeta || hasCustomLight || imp,
+                  );
+                  const openLighting = () => {
+                    setAutoPlay(false);
+                    setBeatIndex(entry.idx);
+                    setLeftBinOpen(true);
+                    setAssetBinTab("lighting");
+                    setAtmosphereScope("beat");
+                    jumpToSettingSection("lighting");
+                  };
+                  return (
+                    <div
+                      key={`light-${entry.beat.id}`}
+                      className={`vt-nle-cell ${hasData ? "has-data" : "is-empty"} ${
+                        isCurrent ? "is-playhead" : ""
+                      } ${isDropTarget ? "is-drop-target" : ""} ${
+                        isDropTarget && timelineDropCell?.copy
+                          ? "is-drop-copy"
+                          : ""
+                      }`}
+                      style={{ width: `${entry.widthPx}px` }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "lighting") {
+                          e.preventDefault();
+                          const copy = e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          setTimelineDropCell({
+                            track: "lighting",
+                            beatIdx: entry.idx,
+                            copy,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "lighting") {
+                          e.preventDefault();
+                          handleMoveOrCopyActionBetweenBeats(
+                            p.fromBeatIdx,
+                            p.actionIndex,
+                            entry.idx,
+                            p.label,
+                            e.altKey,
+                          );
+                        }
+                        endTimelineDrag();
+                      }}
+                    >
+                      {hasData ? (
+                        <>
+                          {indexedAtmo && (lMeta || wMeta || hasCustomLight) && (
+                            <button
+                              type="button"
+                              className="vt-nle-subclip is-accent"
+                              draggable
+                              onDragStart={(e) =>
+                                beginTimelineDrag(e, {
+                                  kind: "action",
+                                  track: "lighting",
+                                  fromBeatIdx: entry.idx,
+                                  actionIndex: indexedAtmo.actionIndex,
+                                  label: lMeta?.label ?? wMeta?.label ?? "光影",
+                                })
+                              }
+                              onDragEnd={endTimelineDrag}
+                              onContextMenu={(e) =>
+                                openSubclipContextMenu(
+                                  e,
+                                  entry.idx,
+                                  indexedAtmo.actionIndex,
+                                  lMeta?.label ?? wMeta?.label ?? "光影",
+                                )
+                              }
+                              onClick={openLighting}
+                              title="点击调整 3D 光影与氛围；拖拽移动（Alt/Option 拖拽复制）；右键更多操作"
+                            >
+                              <span className="vt-subclip-row">
+                                {lMeta && (
+                                  <span
+                                    className="vt-clip-swatch-dot"
+                                    style={{
+                                      backgroundColor: lMeta.swatches[0],
+                                    }}
+                                  />
+                                )}
+                                <span className="vt-nle-clip-body">
+                                  {[
+                                    lMeta?.label,
+                                    wMeta ? `☁ ${wMeta.label}` : "",
+                                    hasCustomLight ? "✦" : "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ") || "自定义光影"}
+                                </span>
+                              </span>
+                              {timelineDetail === "rich" && (
+                                <span className="vt-subclip-detail">
+                                  {[
+                                    atmo?.intensity != null
+                                      ? `强度${Math.round(atmo.intensity * 100)}%`
+                                      : "",
+                                    customL?.warmth != null
+                                      ? `${Math.round(customL.warmth)}K`
+                                      : "",
+                                    customL?.azimuth != null
+                                      ? `${Math.round(customL.azimuth)}°`
+                                      : "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ") || "预设光影"}
+                                </span>
+                              )}
+                              {renderSubclipQuickActions(
+                                entry.idx,
+                                indexedAtmo.actionIndex,
+                                lMeta?.label ?? wMeta?.label ?? "光影",
+                              )}
+                            </button>
+                          )}
+                          {indexedImp && imp && (
+                            <button
+                              type="button"
+                              className="vt-nle-subclip"
+                              draggable
+                              onDragStart={(e) =>
+                                beginTimelineDrag(e, {
+                                  kind: "action",
+                                  track: "lighting",
+                                  fromBeatIdx: entry.idx,
+                                  actionIndex: indexedImp.actionIndex,
+                                  label:
+                                    imp.kind === "thunder"
+                                      ? "⚡ 雷光"
+                                      : "⚡ 震台",
+                                })
+                              }
+                              onDragEnd={endTimelineDrag}
+                              onContextMenu={(e) =>
+                                openSubclipContextMenu(
+                                  e,
+                                  entry.idx,
+                                  indexedImp.actionIndex,
+                                  imp.kind === "thunder"
+                                    ? "⚡ 雷光"
+                                    : "⚡ 震台",
+                                )
+                              }
+                              onClick={openLighting}
+                              title="点击查看瞬时冲击；拖拽移动（Alt/Option 拖拽复制）；右键更多操作"
+                            >
+                              <span className="vt-nle-clip-body">
+                                {imp.kind === "thunder" ? "⚡ 雷光" : "⚡ 震台"}
+                              </span>
+                              {renderSubclipQuickActions(
+                                entry.idx,
+                                indexedImp.actionIndex,
+                                imp.kind === "thunder" ? "⚡ 雷光" : "⚡ 震台",
+                              )}
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="vt-nle-empty-slot"
+                          onClick={openLighting}
+                          title="点击设定 3D 光影，或将其他拍的光影/雷光拖到此处"
+                        >
+                          —
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Row 6: Curtain Cues & Theater SFX Track — Stacked & Draggable Across Beats! */}
+              <div className="vt-nle-row">
+                <div className="vt-nle-track-hdr">幕/音</div>
+                {beatTimelineMetrics.entries.map((entry) => {
+                  const isCurrent = entry.idx === beatIndex;
+                  const isDropTarget =
+                    timelineDropCell?.track === "curtain" &&
+                    timelineDropCell.beatIdx === entry.idx;
+                  const indexedCurt = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .find(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "curtain" }>;
+                        actionIndex: number;
+                      } => item.action.type === "curtain",
                     );
-                  })}
-                </div>
+                  const indexedSfx = entry.beat.actions
+                    .map((action, actionIndex) => ({ action, actionIndex }))
+                    .find(
+                      (
+                        item,
+                      ): item is {
+                        action: Extract<StageAction, { type: "sfx" }>;
+                        actionIndex: number;
+                      } => item.action.type === "sfx",
+                    );
+                  const curt = indexedCurt?.action;
+                  const sfx = indexedSfx?.action;
+                  const hasData = Boolean(curt || sfx);
+                  return (
+                    <div
+                      key={`curt-${entry.beat.id}`}
+                      className={`vt-nle-cell ${hasData ? "has-data" : "is-empty"} ${
+                        isCurrent ? "is-playhead" : ""
+                      } ${isDropTarget ? "is-drop-target" : ""} ${
+                        isDropTarget && timelineDropCell?.copy
+                          ? "is-drop-copy"
+                          : ""
+                      }`}
+                      style={{ width: `${entry.widthPx}px` }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "curtain") {
+                          e.preventDefault();
+                          const copy = e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          setTimelineDropCell({
+                            track: "curtain",
+                            beatIdx: entry.idx,
+                            copy,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "action" && p.track === "curtain") {
+                          e.preventDefault();
+                          handleMoveOrCopyActionBetweenBeats(
+                            p.fromBeatIdx,
+                            p.actionIndex,
+                            entry.idx,
+                            p.label,
+                            e.altKey,
+                          );
+                        }
+                        endTimelineDrag();
+                      }}
+                    >
+                      {hasData ? (
+                        <>
+                          {indexedCurt && curt && (
+                            <button
+                              type="button"
+                              className="vt-nle-subclip is-accent"
+                              draggable
+                              onDragStart={(e) =>
+                                beginTimelineDrag(e, {
+                                  kind: "action",
+                                  track: "curtain",
+                                  fromBeatIdx: entry.idx,
+                                  actionIndex: indexedCurt.actionIndex,
+                                  label: `▣ ${CURTAIN_LABELS[curt.state]}`,
+                                })
+                              }
+                              onDragEnd={endTimelineDrag}
+                              onContextMenu={(e) =>
+                                openSubclipContextMenu(
+                                  e,
+                                  entry.idx,
+                                  indexedCurt.actionIndex,
+                                  `▣ ${CURTAIN_LABELS[curt.state]}`,
+                                )
+                              }
+                              onClick={() => {
+                                setAutoPlay(false);
+                                setBeatIndex(entry.idx);
+                                setActiveTab("beats");
+                                jumpToSettingSection("curtain_sfx");
+                              }}
+                              title="点击跳转幕布调度；拖拽移动（Alt/Option 拖拽复制）；右键更多操作"
+                            >
+                              <span className="vt-nle-clip-body">
+                                ▣ {CURTAIN_LABELS[curt.state]}
+                              </span>
+                              {renderSubclipQuickActions(
+                                entry.idx,
+                                indexedCurt.actionIndex,
+                                `▣ ${CURTAIN_LABELS[curt.state]}`,
+                              )}
+                            </button>
+                          )}
+                          {indexedSfx && sfx && (
+                            <button
+                              type="button"
+                              className="vt-nle-subclip"
+                              draggable
+                              onDragStart={(e) =>
+                                beginTimelineDrag(e, {
+                                  kind: "action",
+                                  track: "curtain",
+                                  fromBeatIdx: entry.idx,
+                                  actionIndex: indexedSfx.actionIndex,
+                                  label: `♪ ${SFX_LABELS[sfx.sound]}`,
+                                })
+                              }
+                              onDragEnd={endTimelineDrag}
+                              onContextMenu={(e) =>
+                                openSubclipContextMenu(
+                                  e,
+                                  entry.idx,
+                                  indexedSfx.actionIndex,
+                                  `♪ ${SFX_LABELS[sfx.sound]}`,
+                                )
+                              }
+                              onClick={() => {
+                                setAutoPlay(false);
+                                setBeatIndex(entry.idx);
+                                setActiveTab("beats");
+                                jumpToSettingSection("curtain_sfx");
+                              }}
+                              title="点击跳转剧场音效；拖拽移动（Alt/Option 拖拽复制）；右键更多操作"
+                            >
+                              <span className="vt-nle-clip-body">
+                                ♪ {SFX_LABELS[sfx.sound]}
+                              </span>
+                              {renderSubclipQuickActions(
+                                entry.idx,
+                                indexedSfx.actionIndex,
+                                `♪ ${SFX_LABELS[sfx.sound]}`,
+                              )}
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="vt-nle-empty-slot"
+                          onClick={() => {
+                            setAutoPlay(false);
+                            setBeatIndex(entry.idx);
+                            setActiveTab("beats");
+                            jumpToSettingSection("curtain_sfx");
+                          }}
+                          title="点击添加幕布指令/音效，或从其他拍拖到此处"
+                        >
+                          —
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
         </section>
+
+        {/* Silkscreen Context Menu for Timeline Sub-Clips (Copy Next / Copy All Following / Delete) */}
+        {timelineContextMenu && (
+          <div
+            role="menu"
+            aria-label="时间尺元素快捷菜单"
+            className="vt-nle-context-menu"
+            style={{
+              left: `${timelineContextMenu.x}px`,
+              top: `${timelineContextMenu.y}px`,
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <div className="vt-nle-ctx-title">{timelineContextMenu.label}</div>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={
+                timelineContextMenu.fromBeatIdx >= currentSkit.beats.length - 1
+              }
+              onClick={() => {
+                handleMoveOrCopyActionBetweenBeats(
+                  timelineContextMenu.fromBeatIdx,
+                  timelineContextMenu.actionIndex,
+                  timelineContextMenu.fromBeatIdx + 1,
+                  timelineContextMenu.label,
+                  true,
+                );
+                setTimelineContextMenu(null);
+              }}
+            >
+              ⧉ 复制到下一拍
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={
+                timelineContextMenu.fromBeatIdx >= currentSkit.beats.length - 1
+              }
+              onClick={() => {
+                handleCopyActionToFollowingBeats(
+                  timelineContextMenu.fromBeatIdx,
+                  timelineContextMenu.actionIndex,
+                  timelineContextMenu.label,
+                );
+                setTimelineContextMenu(null);
+              }}
+            >
+              » 延续复制到所有后续拍
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="is-danger"
+              onClick={() => {
+                handleDeleteActionAtBeat(
+                  timelineContextMenu.fromBeatIdx,
+                  timelineContextMenu.actionIndex,
+                  timelineContextMenu.label,
+                );
+                setTimelineContextMenu(null);
+              }}
+            >
+              × 从本拍移除
+            </button>
+          </div>
+        )}
       </section>
     </TabletopLightingProvider>
   );

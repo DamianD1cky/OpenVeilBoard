@@ -25,6 +25,7 @@ import {
 import { playTheaterSfx } from "./theaterAudio.ts";
 import type { BundleAsset } from "./zipBundle.ts";
 import { TabletopCardLightLayer } from "../sheets/ui/TabletopCardLightLayer";
+import { darkPaper, paperColor } from "../../domain/paperColors.js";
 import "./theater.css";
 
 export interface StageViewportLayout {
@@ -68,7 +69,36 @@ export interface TheaterStagePlayerProps {
   onMoveActorSlot?: (slot: PuppetSlot) => void;
   selectedPropId?: string;
   onSelectProp?: (propId: string) => void;
+  onUpdatePropTransform?: (
+    propId: string,
+    patch: { xPct?: number; yPct?: number; scale?: number; rotation?: number },
+  ) => void;
+  onUpdateStickerTransform?: (
+    castId: string,
+    patch: {
+      offsetX?: number;
+      offsetY?: number;
+      scale?: number;
+      rotation?: number;
+    },
+  ) => void;
+  selectedOocIndex?: number | null;
+  onSelectOocNote?: (oocIndex: number) => void;
+  onUpdateOocTransform?: (
+    oocIndex: number,
+    patch: { xPct?: number; yPct?: number; scale?: number; rotation?: number },
+  ) => void;
+  onImportZip?: () => void;
+  onExportZip?: () => void;
+  busyZip?: boolean;
 }
+
+const CURTAIN_CUE_LABELS: Record<"open" | "closed" | "slam" | "peek", string> = {
+  open: "拉开幕布",
+  closed: "合拢幕布",
+  slam: "哐当急落",
+  peek: "微留缝隙",
+};
 
 const SLOT_LEFT_PCT: Record<PuppetSlot, number> = {
   "far-left": 18,
@@ -157,7 +187,9 @@ function PuppetFigure({
   beatKey,
   directorInteractive = false,
   isSelected = false,
+  stageScale = 1,
   onSelectActor,
+  onUpdateStickerTransform,
 }: {
   puppet: PuppetOnStage;
   member: CastMember;
@@ -166,11 +198,94 @@ function PuppetFigure({
   beatKey: string;
   directorInteractive?: boolean;
   isSelected?: boolean;
+  stageScale?: number;
   onSelectActor?: (castId: string) => void;
+  onUpdateStickerTransform?: (
+    castId: string,
+    patch: {
+      offsetX?: number;
+      offsetY?: number;
+      scale?: number;
+      rotation?: number;
+    },
+  ) => void;
 }) {
   const leftPct = SLOT_LEFT_PCT[puppet.slot] ?? 50;
   const isFlipped = puppet.pose === "flip";
   const isPeekingOverCurtain = curtainSlammed && puppet.pose === "peek";
+
+  const stickerOffsetX = puppet.stickerOffsetX ?? 0;
+  const stickerOffsetY = puppet.stickerOffsetY ?? 0;
+  const stickerScale = puppet.stickerScale ?? 1;
+  const stickerRotation = puppet.stickerRotation ?? 0;
+
+  const handleStickerPointerDown = (
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (!directorInteractive || !onUpdateStickerTransform) return;
+    if ((event.target as HTMLElement).closest(".vt-resize-handle")) return;
+    event.stopPropagation();
+    event.preventDefault();
+    onSelectActor?.(member.id);
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+    const startX = stickerOffsetX;
+    const startY = stickerOffsetY;
+    const invScale = 1 / Math.max(0.15, stageScale);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const nextX = Math.round(
+        Math.max(
+          -220,
+          Math.min(220, startX + (moveEvent.clientX - startClientX) * invScale),
+        ),
+      );
+      const nextY = Math.round(
+        Math.max(
+          -180,
+          Math.min(220, startY + (moveEvent.clientY - startClientY) * invScale),
+        ),
+      );
+      onUpdateStickerTransform(member.id, { offsetX: nextX, offsetY: nextY });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const handleStickerResizeDown = (
+    event: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    if (!directorInteractive || !onUpdateStickerTransform) return;
+    event.stopPropagation();
+    event.preventDefault();
+    onSelectActor?.(member.id);
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+    const startScale = stickerScale;
+    const invScale = 1 / Math.max(0.15, stageScale);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const delta =
+        ((moveEvent.clientX - startClientX) +
+          (moveEvent.clientY - startClientY)) *
+        invScale *
+        0.008;
+      const nextScale = Number(
+        Math.max(0.45, Math.min(2.2, startScale + delta)).toFixed(2),
+      );
+      onUpdateStickerTransform(member.id, { scale: nextScale });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   const classes = [
     "vt-puppet-rig",
@@ -206,13 +321,36 @@ function PuppetFigure({
     >
       {puppet.sticker && (
         <div
-          className="vt-puppet-sticker-anchor"
+          className={`vt-puppet-sticker-anchor ${
+            directorInteractive ? "is-selectable" : ""
+          } ${directorInteractive && isSelected ? "is-director-selected" : ""}`}
           key={`${beatKey}-${puppet.sticker}`}
+          style={{
+            transform: `translate(${stickerOffsetX}px, ${stickerOffsetY}px) scale(${stickerScale}) rotate(${stickerRotation}deg)`,
+          }}
+          onPointerDown={handleStickerPointerDown}
+          onClick={(e) => {
+            if (directorInteractive) e.stopPropagation();
+          }}
+          title={
+            directorInteractive
+              ? "按住拖拽自由调整贴纸位置，拖角可缩放"
+              : undefined
+          }
         >
           <ComicPaperSticker
             kind={puppet.sticker}
             label={puppet.stickerLabel}
           />
+          {directorInteractive && isSelected && onUpdateStickerTransform && (
+            <button
+              type="button"
+              className="vt-resize-handle vt-resize-handle-sm"
+              aria-label="拖拽缩放贴纸"
+              onPointerDown={handleStickerResizeDown}
+              onClick={(e) => e.stopPropagation()}
+            />
+          )}
         </div>
       )}
 
@@ -273,6 +411,14 @@ export function TheaterStagePlayer({
   onMoveActorSlot,
   selectedPropId,
   onSelectProp,
+  onUpdatePropTransform,
+  onUpdateStickerTransform,
+  selectedOocIndex = null,
+  onSelectOocNote,
+  onUpdateOocTransform,
+  onImportZip,
+  onExportZip,
+  busyZip = false,
 }: TheaterStagePlayerProps) {
   const [internalAutoPlay, setInternalAutoPlay] = useState(false);
   const [internalQaOpen, setInternalQaOpen] = useState(false);
@@ -281,10 +427,14 @@ export function TheaterStagePlayer({
   const [bakedPropUrls, setBakedPropUrls] = useState<Record<string, string>>(
     {},
   );
+  const [bakedStickerUrls, setBakedStickerUrls] = useState<
+    Record<string, string>
+  >({});
   const [qaQuery, setQaQuery] = useState("");
   const [qaSubmitted, setQaSubmitted] = useState<string>("");
   const lastPerformedBeatKeyRef = useRef<string>("");
   const stageViewportRef = useRef<HTMLDivElement | null>(null);
+  const stageCanvasRef = useRef<HTMLDivElement | null>(null);
   const [beatImpulseNonce, setBeatImpulseNonce] = useState(0);
   const [activeImpulse, setActiveImpulse] = useState<
     StageImpulseKind | undefined
@@ -322,10 +472,15 @@ export function TheaterStagePlayer({
     [script, skitIndex, beatIndex],
   );
 
+  // In Director Mode preview, NEVER close/slam the 3D curtains over the editing workspace!
+  const isDirectorPreview = Boolean(directorOpen || stageLayout?.directorActive);
+  const effectiveCurtain = isDirectorPreview ? "open" : snapshot.curtain;
+
   // Strict curtain-reveal gate: actors, dice, OOC notes, beat dialogue, beat SFX,
   // and auto-play countdown NEVER start until the 3D curtains have 100% finished opening!
   const curtainClosed =
-    snapshot.curtain === "closed" || snapshot.curtain === "slam";
+    !isDirectorPreview &&
+    (snapshot.curtain === "closed" || snapshot.curtain === "slam");
   const [curtainRevealed, setCurtainRevealed] = useState<boolean>(
     () => !curtainClosed,
   );
@@ -456,6 +611,57 @@ export function TheaterStagePlayer({
     };
   }, [script.props, assets]);
 
+  // Bake user-uploaded custom sticker avatars attached to OOC tabletop notes
+  useEffect(() => {
+    let cancelled = false;
+    const objectUrls: string[] = [];
+
+    const stickerPaths = new Set<string>();
+    for (const skit of script.skits) {
+      for (const beat of skit.beats) {
+        for (const action of beat.actions) {
+          if (action.type === "ooc" && action.avatarAsset) {
+            stickerPaths.add(action.avatarAsset);
+          }
+        }
+      }
+    }
+
+    if (stickerPaths.size === 0 || !assets) {
+      setBakedStickerUrls({});
+      return;
+    }
+
+    const bakeStickers = async () => {
+      const resolved: Record<string, string> = {};
+      for (const path of stickerPaths) {
+        const asset = assets.get(path);
+        if (!asset) continue;
+        const blob = new Blob([asset.bytes as unknown as BlobPart], {
+          type: asset.mime,
+        });
+        const rawUrl = URL.createObjectURL(blob);
+        objectUrls.push(rawUrl);
+        try {
+          resolved[path] = await bakePaperCutoutDataUrl(rawUrl, "cutout");
+        } catch {
+          resolved[path] = rawUrl;
+        }
+      }
+      if (!cancelled) {
+        setBakedStickerUrls(resolved);
+      }
+    };
+
+    void bakeStickers();
+    return () => {
+      cancelled = true;
+      for (const url of objectUrls) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [script.skits, assets]);
+
   const beatKey = `${snapshot.skitIndex}:${snapshot.beatIndex}`;
   useEffect(() => {
     if (!stageReady) return;
@@ -472,10 +678,10 @@ export function TheaterStagePlayer({
   }, [stageReady, beatKey, snapshot.pendingSfx, snapshot.impulse, muted]);
 
   useEffect(() => {
-    if (snapshot.curtain === "slam") {
+    if (snapshot.curtain === "slam" && !isDirectorPreview) {
       playTheaterSfx("slam", muted);
     }
-  }, [snapshot.curtain, beatKey, muted]);
+  }, [snapshot.curtain, beatKey, muted, isDirectorPreview]);
 
   useEffect(() => {
     if (!liveImpulse || liveImpulseNonce <= 0) return;
@@ -499,9 +705,12 @@ export function TheaterStagePlayer({
       return;
     }
     if (snapshot.skitIndex < script.skits.length - 1) {
-      if (curtainClosed && !fromAutoPlay) {
-        // Curtain is already closed at the end of this skit: clicking it opens directly into the next skit!
-        playTheaterSfx("curtain", muted);
+      if (isDirectorPreview || (curtainClosed && !fromAutoPlay)) {
+        // In Director preview (or when clicking a closed curtain at skit end),
+        // jump straight into Beat 0 of the next skit without closing curtains!
+        if (!isDirectorPreview) {
+          playTheaterSfx("curtain", muted);
+        }
         onSeek(snapshot.skitIndex + 1, 0);
       } else {
         onSeek(snapshot.skitIndex + 1, -1);
@@ -626,11 +835,17 @@ export function TheaterStagePlayer({
     if (!useNative3dCurtains) return;
     sceneBridge?.setTheaterCurtains?.({
       active: true,
-      curtain: snapshot.curtain,
+      curtain: effectiveCurtain,
       wind: curtainWind,
       fabricId: curtainFabricId,
     });
-  }, [useNative3dCurtains, sceneBridge, snapshot.curtain, curtainWind, curtainFabricId]);
+  }, [
+    useNative3dCurtains,
+    sceneBridge,
+    effectiveCurtain,
+    curtainWind,
+    curtainFabricId,
+  ]);
 
   const speakingPuppet = snapshot.currentBeat?.speakerId
     ? snapshot.puppets.find(
@@ -672,7 +887,7 @@ export function TheaterStagePlayer({
     speakerSlotPct,
   ]);
 
-  const curtainClass = `vt-curtains vt-curtain-${snapshot.curtain}`;
+  const curtainClass = `vt-curtains vt-curtain-${effectiveCurtain}`;
   const lightingLabel =
     THEATER_LIGHTING_META.find(
       (item) => item.id === snapshot.atmosphere.lightingPreset,
@@ -701,7 +916,7 @@ export function TheaterStagePlayer({
         if (exiting || curtainOpening) return;
         if (
           (event.target as HTMLElement).closest(
-            "button, input, textarea, select, form, .vt-storyteller-popover, .vt-bottom-dock, .vt-topbar, .vt-puppet-rig.is-selectable, .vt-slot-guides",
+            "button, input, textarea, select, form, .vt-storyteller-popover, .vt-bottom-dock, .vt-topbar, .vt-puppet-rig.is-selectable, .vt-prop-item.is-selectable, .vt-ooc-note.is-selectable, .vt-puppet-sticker-anchor.is-selectable, .vt-resize-handle, .vt-slot-guides",
           )
         ) {
           return;
@@ -736,7 +951,7 @@ export function TheaterStagePlayer({
                   className={`vt-skit-tab ${idx === snapshot.skitIndex ? "is-active" : ""}`}
                   onClick={() => {
                     setAutoPlay(false);
-                    onSeek(idx, -1);
+                    onSeek(idx, isDirectorPreview ? 0 : -1);
                   }}
                 >
                   <span className="vt-skit-tab-tag">{skit.chapterTag}</span>
@@ -770,6 +985,28 @@ export function TheaterStagePlayer({
             >
               说书人
             </button>
+            {onImportZip && (
+              <button
+                type="button"
+                className="vt-silk-btn"
+                disabled={busyZip}
+                onClick={onImportZip}
+                title="导入 .veilplay.zip 剧场包"
+              >
+                导入
+              </button>
+            )}
+            {onExportZip && (
+              <button
+                type="button"
+                className="vt-silk-btn"
+                disabled={busyZip}
+                onClick={onExportZip}
+                title="导出完整 .veilplay.zip 剧场包"
+              >
+                {busyZip ? "打包中…" : "导出"}
+              </button>
+            )}
             {onToggleDirector && (
               <button
                 type="button"
@@ -823,6 +1060,11 @@ export function TheaterStagePlayer({
                 演出安全区 · {stageLayout.fullW}×{stageLayout.fullH} ·{" "}
                 {Math.round(stageLayout.scale * 100)}%
               </span>
+              {snapshot.curtain !== "open" && (
+                <span className="vt-vf-curtain-cue">
+                  ▣ 幕布指令：{CURTAIN_CUE_LABELS[snapshot.curtain]}（试映已免遮挡）
+                </span>
+              )}
             </div>
           )}
 
@@ -857,6 +1099,7 @@ export function TheaterStagePlayer({
 
           {/* WYSIWYG 1:1 Aspect-Ratio-Locked Stage Canvas scaled uniformly by stageLayout.scale */}
           <div
+            ref={stageCanvasRef}
             className="vt-stage-canvas"
             style={
               stageLayout
@@ -891,13 +1134,15 @@ export function TheaterStagePlayer({
                         Boolean(stageLayout?.directorActive) &&
                         selectedActorId === member.id
                       }
+                      stageScale={stageLayout?.scale ?? 1}
                       onSelectActor={onSelectActor}
+                      onUpdateStickerTransform={onUpdateStickerTransform}
                     />
                   );
                 })}
               </div>
 
-              {/* Custom & Preset Tabletop Props placed on stage */}
+              {/* Custom & Preset Tabletop Props placed on stage (free drag & corner resize in Director Mode!) */}
               {snapshot.propsOnStage.length > 0 && (
                 <div className="vt-props-layer">
                   {snapshot.propsOnStage.map((placed) => {
@@ -909,20 +1154,152 @@ export function TheaterStagePlayer({
                         propAsset.presetIcon ?? "key",
                         propAsset.name,
                       );
-                    const leftPct = SLOT_LEFT_PCT[placed.slot] ?? 50;
+                    const leftPct =
+                      placed.xPct ?? (SLOT_LEFT_PCT[placed.slot] ?? 50);
+                    const hasFreeY = placed.yPct != null;
                     const isPropSelected =
                       Boolean(stageLayout?.directorActive) &&
                       selectedPropId === propAsset.id;
+
+                    const handlePropPointerDown = (
+                      event: React.PointerEvent<HTMLDivElement>,
+                    ) => {
+                      if (
+                        !stageLayout?.directorActive ||
+                        !onUpdatePropTransform
+                      ) {
+                        return;
+                      }
+                      if (
+                        (event.target as HTMLElement).closest(
+                          ".vt-resize-handle",
+                        )
+                      ) {
+                        return;
+                      }
+                      event.stopPropagation();
+                      event.preventDefault();
+                      onSelectProp?.(propAsset.id);
+
+                      const startClientX = event.clientX;
+                      const startClientY = event.clientY;
+                      const startXPct = leftPct;
+                      let startYPct = placed.yPct ?? 56;
+                      if (placed.yPct == null && stageCanvasRef.current) {
+                        const canvasRect =
+                          stageCanvasRef.current.getBoundingClientRect();
+                        const itemRect =
+                          event.currentTarget.getBoundingClientRect();
+                        const centerY = itemRect.top + itemRect.height * 0.5;
+                        startYPct = Number(
+                          Math.max(
+                            6,
+                            Math.min(
+                              88,
+                              ((centerY - canvasRect.top) /
+                                Math.max(1, canvasRect.height)) *
+                                100,
+                            ),
+                          ).toFixed(1),
+                        );
+                      }
+                      const invScale = 1 / Math.max(0.15, stageLayout.scale);
+                      const fullW = Math.max(200, stageLayout.fullW);
+                      const fullH = Math.max(160, stageLayout.fullH);
+
+                      const onMove = (moveEvent: PointerEvent) => {
+                        const dxPct =
+                          (((moveEvent.clientX - startClientX) * invScale) /
+                            fullW) *
+                          100;
+                        const dyPct =
+                          (((moveEvent.clientY - startClientY) * invScale) /
+                            fullH) *
+                          100;
+                        onUpdatePropTransform(propAsset.id, {
+                          xPct: Number(
+                            Math.max(
+                              3,
+                              Math.min(97, startXPct + dxPct),
+                            ).toFixed(1),
+                          ),
+                          yPct: Number(
+                            Math.max(
+                              4,
+                              Math.min(90, startYPct + dyPct),
+                            ).toFixed(1),
+                          ),
+                        });
+                      };
+                      const onUp = () => {
+                        window.removeEventListener("pointermove", onMove);
+                        window.removeEventListener("pointerup", onUp);
+                      };
+                      window.addEventListener("pointermove", onMove);
+                      window.addEventListener("pointerup", onUp);
+                    };
+
+                    const handlePropResizeDown = (
+                      event: React.PointerEvent<HTMLButtonElement>,
+                    ) => {
+                      if (
+                        !stageLayout?.directorActive ||
+                        !onUpdatePropTransform
+                      ) {
+                        return;
+                      }
+                      event.stopPropagation();
+                      event.preventDefault();
+                      onSelectProp?.(propAsset.id);
+                      const startClientX = event.clientX;
+                      const startClientY = event.clientY;
+                      const startScale = placed.scale;
+                      const invScale = 1 / Math.max(0.15, stageLayout.scale);
+
+                      const onMove = (moveEvent: PointerEvent) => {
+                        const delta =
+                          ((moveEvent.clientX - startClientX) +
+                            (moveEvent.clientY - startClientY)) *
+                          invScale *
+                          0.007;
+                        onUpdatePropTransform(propAsset.id, {
+                          scale: Number(
+                            Math.max(
+                              0.4,
+                              Math.min(2.4, startScale + delta),
+                            ).toFixed(2),
+                          ),
+                        });
+                      };
+                      const onUp = () => {
+                        window.removeEventListener("pointermove", onMove);
+                        window.removeEventListener("pointerup", onUp);
+                      };
+                      window.addEventListener("pointermove", onMove);
+                      window.addEventListener("pointerup", onUp);
+                    };
+
                     return (
                       <div
                         key={propAsset.id}
                         className={`vt-prop-item vt-prop-layer-${placed.layer} ${
+                          hasFreeY ? "has-free-pos" : ""
+                        } ${
                           stageLayout?.directorActive ? "is-selectable" : ""
                         } ${isPropSelected ? "is-director-selected" : ""}`}
                         style={{
                           left: `${leftPct}%`,
-                          transform: `translateX(-50%) scale(${placed.scale}) rotate(${placed.rotation}deg)`,
+                          ...(hasFreeY
+                            ? {
+                                top: `${placed.yPct}%`,
+                                bottom: "auto",
+                                transform: `translate(-50%, -50%) scale(${placed.scale}) rotate(${placed.rotation}deg)`,
+                              }
+                            : {
+                                transform: `translateX(-50%) scale(${placed.scale}) rotate(${placed.rotation}deg)`,
+                              }),
                         }}
+                        onPointerDown={handlePropPointerDown}
                         onClick={
                           stageLayout?.directorActive && onSelectProp
                             ? (event) => {
@@ -933,7 +1310,7 @@ export function TheaterStagePlayer({
                         }
                         title={
                           stageLayout?.directorActive
-                            ? `点击选中道具「${propAsset.name}」`
+                            ? `按住拖拽移动道具「${propAsset.name}」，拖角可缩放`
                             : propAsset.name
                         }
                       >
@@ -943,6 +1320,15 @@ export function TheaterStagePlayer({
                           className={`vt-prop-img ${propAsset.style === "raw" ? "is-raw" : ""}`}
                           draggable={false}
                         />
+                        {isPropSelected && onUpdatePropTransform && (
+                          <button
+                            type="button"
+                            className="vt-resize-handle"
+                            aria-label="拖拽缩放道具"
+                            onPointerDown={handlePropResizeDown}
+                            onClick={(e) => e.stopPropagation()}
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -989,22 +1375,176 @@ export function TheaterStagePlayer({
               </div>
             )}
 
-            {/* OOC Sticky Notes tucked inside left stage edge */}
+            {/* OOC Tabletop Sticky Notes — Authentic OpenVeilBoard cardstock paper,
+                brass pin, live skylight sheen, free drag/resize, & custom user sticker avatar */}
             {snapshot.oocNotes.length > 0 && (
-              <div className="vt-ooc-rail" aria-label="场外吐槽便利贴">
-                {snapshot.oocNotes.map((note, idx) => (
-                  <div
-                    key={note.id}
-                    className="vt-ooc-note"
-                    style={{
-                      transform: `rotate(${idx % 2 === 0 ? -2.2 : 1.8}deg)`,
-                    }}
-                  >
-                    <span className="vt-ooc-tape" aria-hidden="true" />
-                    <strong>{note.author}</strong>
-                    <span>{note.text}</span>
-                  </div>
-                ))}
+              <div className="vt-ooc-layer" aria-label="场外吐槽便签">
+                {snapshot.oocNotes.map((note, idx) => {
+                  const noteLeftPct = note.xPct ?? 3.5 + idx * 3.5;
+                  const noteTopPct = note.yPct ?? 5 + idx * 17;
+                  const resolvedHex = paperColor(note.paperColor);
+                  const isDarkNote = darkPaper(note.paperColor);
+                  const isNoteSelected =
+                    Boolean(stageLayout?.directorActive) &&
+                    selectedOocIndex === note.oocIndex;
+                  const avatarMember = note.avatarCastId
+                    ? castMap.get(note.avatarCastId)
+                    : undefined;
+                  const avatarUrl = note.avatarAsset
+                    ? bakedStickerUrls[note.avatarAsset]
+                    : avatarMember
+                      ? (bakedUrls[avatarMember.id] ??
+                        getPresetPuppetSvgDataUrl(avatarMember))
+                      : undefined;
+
+                  const handleNotePointerDown = (
+                    event: React.PointerEvent<HTMLDivElement>,
+                  ) => {
+                    if (
+                      !stageLayout?.directorActive ||
+                      !onUpdateOocTransform
+                    ) {
+                      return;
+                    }
+                    if (
+                      (event.target as HTMLElement).closest(".vt-resize-handle")
+                    ) {
+                      return;
+                    }
+                    event.stopPropagation();
+                    event.preventDefault();
+                    onSelectOocNote?.(note.oocIndex);
+
+                    const startClientX = event.clientX;
+                    const startClientY = event.clientY;
+                    const startX = noteLeftPct;
+                    const startY = noteTopPct;
+                    const invScale = 1 / Math.max(0.15, stageLayout.scale);
+                    const fullW = Math.max(200, stageLayout.fullW);
+                    const fullH = Math.max(160, stageLayout.fullH);
+
+                    const onMove = (moveEvent: PointerEvent) => {
+                      const dxPct =
+                        (((moveEvent.clientX - startClientX) * invScale) /
+                          fullW) *
+                        100;
+                      const dyPct =
+                        (((moveEvent.clientY - startClientY) * invScale) /
+                          fullH) *
+                        100;
+                      onUpdateOocTransform(note.oocIndex, {
+                        xPct: Number(
+                          Math.max(2, Math.min(92, startX + dxPct)).toFixed(1),
+                        ),
+                        yPct: Number(
+                          Math.max(2, Math.min(82, startY + dyPct)).toFixed(1),
+                        ),
+                      });
+                    };
+                    const onUp = () => {
+                      window.removeEventListener("pointermove", onMove);
+                      window.removeEventListener("pointerup", onUp);
+                    };
+                    window.addEventListener("pointermove", onMove);
+                    window.addEventListener("pointerup", onUp);
+                  };
+
+                  const handleNoteResizeDown = (
+                    event: React.PointerEvent<HTMLButtonElement>,
+                  ) => {
+                    if (
+                      !stageLayout?.directorActive ||
+                      !onUpdateOocTransform
+                    ) {
+                      return;
+                    }
+                    event.stopPropagation();
+                    event.preventDefault();
+                    onSelectOocNote?.(note.oocIndex);
+
+                    const startClientX = event.clientX;
+                    const startClientY = event.clientY;
+                    const startScale = note.scale;
+                    const invScale = 1 / Math.max(0.15, stageLayout.scale);
+
+                    const onMove = (moveEvent: PointerEvent) => {
+                      const delta =
+                        ((moveEvent.clientX - startClientX) +
+                          (moveEvent.clientY - startClientY)) *
+                        invScale *
+                        0.006;
+                      onUpdateOocTransform(note.oocIndex, {
+                        scale: Number(
+                          Math.max(
+                            0.55,
+                            Math.min(2.2, startScale + delta),
+                          ).toFixed(2),
+                        ),
+                      });
+                    };
+                    const onUp = () => {
+                      window.removeEventListener("pointermove", onMove);
+                      window.removeEventListener("pointerup", onUp);
+                    };
+                    window.addEventListener("pointermove", onMove);
+                    window.addEventListener("pointerup", onUp);
+                  };
+
+                  return (
+                    <div
+                      key={note.id}
+                      className={`vt-ooc-note ${
+                        isDarkNote ? "is-dark-paper" : ""
+                      } ${avatarUrl ? "has-avatar" : ""} ${
+                        stageLayout?.directorActive ? "is-selectable" : ""
+                      } ${isNoteSelected ? "is-director-selected" : ""}`}
+                      style={
+                        {
+                          left: `${noteLeftPct}%`,
+                          top: `${noteTopPct}%`,
+                          transform: `scale(${note.scale}) rotate(${note.rotation}deg)`,
+                          ["--ooc-paper" as string]: resolvedHex,
+                        } as React.CSSProperties
+                      }
+                      onPointerDown={handleNotePointerDown}
+                      onClick={(event) => {
+                        if (!stageLayout?.directorActive) return;
+                        event.stopPropagation();
+                        onSelectOocNote?.(note.oocIndex);
+                      }}
+                      title={
+                        stageLayout?.directorActive
+                          ? "按住拖拽自由摆放便签，拖右下角可自由缩放"
+                          : undefined
+                      }
+                    >
+                      <TabletopCardLightLayer />
+                      <span className="vt-ooc-pin" aria-hidden="true" />
+                      {avatarUrl && (
+                        <img
+                          src={avatarUrl}
+                          alt={note.author}
+                          className="vt-ooc-avatar-sticker"
+                          draggable={false}
+                        />
+                      )}
+                      <div className="vt-ooc-header">
+                        <strong className="vt-ooc-author">{note.author}</strong>
+                        <span className="vt-ooc-badge">OOC</span>
+                      </div>
+                      <p className="vt-ooc-body">{note.text}</p>
+                      {isNoteSelected && onUpdateOocTransform && (
+                        <button
+                          type="button"
+                          className="vt-resize-handle"
+                          aria-label="拖拽缩放便签"
+                          onPointerDown={handleNoteResizeDown}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
 

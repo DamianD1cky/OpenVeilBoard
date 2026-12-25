@@ -227,11 +227,31 @@ export type StageAction =
   | { type: "move"; castId: string; slot: PuppetSlot }
   | { type: "pose"; castId: string; pose: PuppetPose }
   | { type: "facing"; castId: string; facing: "left" | "right" }
-  | { type: "sticker"; castId: string; sticker: StickerKind; label?: string }
+  | {
+      type: "sticker";
+      castId: string;
+      sticker: StickerKind;
+      label?: string;
+      offsetX?: number;
+      offsetY?: number;
+      scale?: number;
+      rotation?: number;
+    }
   | { type: "clear_sticker"; castId: string }
   | { type: "dice"; card: DiceCardSpec }
   | { type: "group_check"; title: string; cards: DiceCardSpec[] }
-  | { type: "ooc"; author: string; text: string }
+  | {
+      type: "ooc";
+      author: string;
+      text: string;
+      xPct?: number;
+      yPct?: number;
+      scale?: number;
+      rotation?: number;
+      paperColor?: string;
+      avatarCastId?: string;
+      avatarAsset?: string;
+    }
   | {
       type: "storyteller";
       text: string;
@@ -250,6 +270,8 @@ export type StageAction =
       propId: string;
       slot: PuppetSlot;
       layer?: PropStageLayer;
+      xPct?: number;
+      yPct?: number;
       scale?: number;
       rotation?: number;
     }
@@ -557,11 +579,31 @@ function validateStageAction(raw: unknown, path: string): StageAction {
       if (!STICKER_SET.has(sticker)) {
         throw new Error(`Invalid sticker "${sticker}" at ${path}`);
       }
+      const offsetX =
+        typeof record.offsetX === "number" && Number.isFinite(record.offsetX)
+          ? Math.round(Math.max(-220, Math.min(220, record.offsetX)))
+          : undefined;
+      const offsetY =
+        typeof record.offsetY === "number" && Number.isFinite(record.offsetY)
+          ? Math.round(Math.max(-180, Math.min(220, record.offsetY)))
+          : undefined;
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.45, Math.min(2.2, record.scale)).toFixed(2))
+          : undefined;
+      const rotation =
+        typeof record.rotation === "number" && Number.isFinite(record.rotation)
+          ? Math.round(Math.max(-45, Math.min(45, record.rotation)))
+          : undefined;
       return {
         type: "sticker",
         castId: expectString(record.castId, `${path}.castId`, 80),
         sticker: sticker as StickerKind,
         label: optionalString(record.label, 32),
+        ...(offsetX !== undefined ? { offsetX } : {}),
+        ...(offsetY !== undefined ? { offsetY } : {}),
+        ...(scale !== undefined ? { scale } : {}),
+        ...(rotation !== undefined ? { rotation } : {}),
       };
     }
     case "clear_sticker":
@@ -588,12 +630,48 @@ function validateStageAction(raw: unknown, path: string): StageAction {
           ),
       };
     }
-    case "ooc":
+    case "ooc": {
+      const xPct =
+        typeof record.xPct === "number" && Number.isFinite(record.xPct)
+          ? Number(Math.max(2, Math.min(92, record.xPct)).toFixed(1))
+          : undefined;
+      const yPct =
+        typeof record.yPct === "number" && Number.isFinite(record.yPct)
+          ? Number(Math.max(2, Math.min(82, record.yPct)).toFixed(1))
+          : undefined;
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.55, Math.min(2.2, record.scale)).toFixed(2))
+          : undefined;
+      const rotation =
+        typeof record.rotation === "number" && Number.isFinite(record.rotation)
+          ? Number(Math.max(-24, Math.min(24, record.rotation)).toFixed(1))
+          : undefined;
+      const paperColor = optionalString(record.paperColor, 24);
+      const avatarCastId = optionalString(record.avatarCastId, 80);
+      const avatarAsset = optionalString(record.avatarAsset, 200);
+      if (
+        avatarAsset &&
+        ((!avatarAsset.startsWith("assets/stickers/") &&
+          !avatarAsset.startsWith("assets/puppets/") &&
+          !avatarAsset.startsWith("assets/props/")) ||
+          avatarAsset.includes(".."))
+      ) {
+        throw new Error(`Invalid OOC avatarAsset "${avatarAsset}" at ${path}`);
+      }
       return {
         type: "ooc",
         author: expectString(record.author, `${path}.author`, 40),
         text: expectString(record.text, `${path}.text`, 200),
+        ...(xPct !== undefined ? { xPct } : {}),
+        ...(yPct !== undefined ? { yPct } : {}),
+        ...(scale !== undefined ? { scale } : {}),
+        ...(rotation !== undefined ? { rotation } : {}),
+        ...(paperColor ? { paperColor } : {}),
+        ...(avatarCastId ? { avatarCastId } : {}),
+        ...(avatarAsset ? { avatarAsset } : {}),
       };
+    }
     case "storyteller": {
       const mood =
         record.mood === "wry" ||
@@ -645,9 +723,17 @@ function validateStageAction(raw: unknown, path: string): StageAction {
         record.layer === "top"
           ? record.layer
           : "front";
+      const xPct =
+        typeof record.xPct === "number" && Number.isFinite(record.xPct)
+          ? Number(Math.max(3, Math.min(97, record.xPct)).toFixed(1))
+          : undefined;
+      const yPct =
+        typeof record.yPct === "number" && Number.isFinite(record.yPct)
+          ? Number(Math.max(4, Math.min(90, record.yPct)).toFixed(1))
+          : undefined;
       const scale =
         typeof record.scale === "number" && Number.isFinite(record.scale)
-          ? Number(Math.max(0.4, Math.min(2.0, record.scale)).toFixed(2))
+          ? Number(Math.max(0.4, Math.min(2.4, record.scale)).toFixed(2))
           : 1;
       const rotation =
         typeof record.rotation === "number" && Number.isFinite(record.rotation)
@@ -658,6 +744,8 @@ function validateStageAction(raw: unknown, path: string): StageAction {
         propId: expectString(record.propId, `${path}.propId`, 80),
         slot: slot as PuppetSlot,
         layer,
+        ...(xPct !== undefined ? { xPct } : {}),
+        ...(yPct !== undefined ? { yPct } : {}),
         scale,
         rotation,
       };

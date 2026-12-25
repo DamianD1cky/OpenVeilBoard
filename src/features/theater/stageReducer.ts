@@ -23,6 +23,8 @@ export interface PropOnStage {
   propId: string;
   slot: PuppetSlot;
   layer: PropStageLayer;
+  xPct?: number;
+  yPct?: number;
   scale: number;
   rotation: number;
 }
@@ -36,14 +38,26 @@ export interface PuppetOnStage {
   enteredAtBeat: number;
   sticker?: StickerKind;
   stickerLabel?: string;
+  stickerOffsetX?: number;
+  stickerOffsetY?: number;
+  stickerScale?: number;
+  stickerRotation?: number;
   speaking: boolean;
   dimmed: boolean;
 }
 
 export interface OocStickyNote {
   id: string;
+  oocIndex: number;
   author: string;
   text: string;
+  xPct?: number;
+  yPct?: number;
+  scale: number;
+  rotation: number;
+  paperColor: string;
+  avatarCastId?: string;
+  avatarAsset?: string;
 }
 
 export interface StorytellerBoxState {
@@ -173,6 +187,10 @@ export function computeStageState(
       if (puppet.sticker) {
         puppet.sticker = undefined;
         puppet.stickerLabel = undefined;
+        puppet.stickerOffsetX = undefined;
+        puppet.stickerOffsetY = undefined;
+        puppet.stickerScale = undefined;
+        puppet.stickerRotation = undefined;
       }
     }
 
@@ -214,6 +232,8 @@ export function computeStageState(
             propId: action.propId,
             slot: action.slot,
             layer: action.layer ?? "front",
+            xPct: action.xPct,
+            yPct: action.yPct,
             scale: action.scale ?? 1,
             rotation: action.rotation ?? 0,
           });
@@ -279,6 +299,10 @@ export function computeStageState(
           if (existing) {
             existing.sticker = action.sticker;
             existing.stickerLabel = action.label;
+            existing.stickerOffsetX = action.offsetX;
+            existing.stickerOffsetY = action.offsetY;
+            existing.stickerScale = action.scale;
+            existing.stickerRotation = action.rotation;
             if (
               isFinalBeat &&
               (action.sticker === "fumble" || action.sticker === "crit")
@@ -293,6 +317,10 @@ export function computeStageState(
           if (existing) {
             existing.sticker = undefined;
             existing.stickerLabel = undefined;
+            existing.stickerOffsetX = undefined;
+            existing.stickerOffsetY = undefined;
+            existing.stickerScale = undefined;
+            existing.stickerRotation = undefined;
           }
           break;
         }
@@ -311,16 +339,27 @@ export function computeStageState(
             pendingSfx.push("stamp");
           }
           break;
-        case "ooc":
+        case "ooc": {
+          const oocIdx = oocNotes.length;
           oocNotes.push({
-            id: `${beat.id}-ooc-${oocNotes.length}`,
+            id: `${beat.id}-ooc-${oocIdx}`,
+            oocIndex: oocIdx,
             author: action.author,
             text: action.text,
+            xPct: action.xPct,
+            yPct: action.yPct,
+            scale: action.scale ?? 1,
+            rotation:
+              action.rotation ?? (oocIdx % 2 === 0 ? -2.2 : 1.8),
+            paperColor: action.paperColor ?? "yellow",
+            avatarCastId: action.avatarCastId,
+            avatarAsset: action.avatarAsset,
           });
-          if (oocNotes.length > 3) {
+          if (oocNotes.length > 4) {
             oocNotes.shift();
           }
           break;
+        }
         case "storyteller":
           storyteller = {
             active: true,
