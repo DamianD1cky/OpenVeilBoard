@@ -3,6 +3,7 @@ import {
   buildMemorySeed,
   type CastMember,
   type DiceCardSpec,
+  type LightingPresetId,
   type PuppetSlot,
   type StageImpulseKind,
   type StagePropAsset,
@@ -17,12 +18,18 @@ import {
 } from "./cutoutBaker.ts";
 import { ComicPaperSticker, getPresetPropSvgDataUrl } from "./StageArtwork.tsx";
 import {
+  resolveStageLightingRig,
   StageAtmosphereLayer,
   THEATER_LIGHTING_META,
   THEATER_WEATHER_META,
   type OpenVeilBoardSceneBridge,
 } from "./StageAtmosphereLayer.tsx";
 import { playTheaterSfx } from "./theaterAudio.ts";
+import {
+  buildTheaterDiceRollPayload,
+  type TheaterDiceRollPayload,
+} from "./theaterDiceRoll.ts";
+import { TheaterDiceOverlay3D } from "./TheaterDiceOverlay3D.tsx";
 import type { BundleAsset } from "./zipBundle.ts";
 import { TabletopCardLightLayer } from "../sheets/ui/TabletopCardLightLayer";
 import { darkPaper, paperColor } from "../../domain/paperColors.js";
@@ -67,14 +74,21 @@ export interface TheaterStagePlayerProps {
   selectedActorId?: string;
   onSelectActor?: (castId: string) => void;
   onMoveActorSlot?: (slot: PuppetSlot) => void;
+  onUpdateActorTransform?: (
+    castId: string,
+    patch: { xPct?: number; yPct?: number; scale?: number },
+  ) => void;
   selectedPropId?: string;
   onSelectProp?: (propId: string) => void;
   onUpdatePropTransform?: (
     propId: string,
     patch: { xPct?: number; yPct?: number; scale?: number; rotation?: number },
   ) => void;
+  selectedStickerIndex?: number;
+  onSelectSticker?: (castId: string, stickerIndex: number) => void;
   onUpdateStickerTransform?: (
     castId: string,
+    stickerIndex: number,
     patch: {
       offsetX?: number;
       offsetY?: number;
@@ -82,12 +96,49 @@ export interface TheaterStagePlayerProps {
       rotation?: number;
     },
   ) => void;
+  onRemoveStickerFromStage?: (castId: string, stickerIndex: number) => void;
   selectedOocIndex?: number | null;
   onSelectOocNote?: (oocIndex: number) => void;
   onUpdateOocTransform?: (
     oocIndex: number,
     patch: { xPct?: number; yPct?: number; scale?: number; rotation?: number },
   ) => void;
+  activeAssetDrag?: {
+    kind: "asset-cast" | "asset-prop" | "asset-component" | "asset-lighting";
+    castId?: string;
+    propId?: string;
+    component?: "dice" | "ooc" | "storyteller";
+    lightingPreset?: LightingPresetId;
+    label: string;
+  } | null;
+  onDropAssetOnStage?: (drop: {
+    kind: "asset-cast" | "asset-prop" | "asset-component" | "asset-lighting";
+    castId?: string;
+    propId?: string;
+    component?: "dice" | "ooc" | "storyteller";
+    lightingPreset?: LightingPresetId;
+    label: string;
+    slot: PuppetSlot;
+    xPct: number;
+    yPct: number;
+  }) => void;
+  onRemoveActorFromStage?: (castId: string) => void;
+  onRemovePropFromStage?: (propId: string) => void;
+  onRemoveOocFromStage?: (oocIndex: number) => void;
+  onSelectDiceOnStage?: () => void;
+  onUpdateDiceTransform?: (patch: {
+    xPct?: number;
+    yPct?: number;
+    scale?: number;
+  }) => void;
+  onRemoveDiceFromStage?: () => void;
+  onSelectStorytellerOnStage?: () => void;
+  onUpdateStorytellerTransform?: (patch: {
+    xPct?: number;
+    yPct?: number;
+    scale?: number;
+  }) => void;
+  onRemoveStorytellerFromStage?: () => void;
   onImportZip?: () => void;
   onExportZip?: () => void;
   busyZip?: boolean;
@@ -187,9 +238,17 @@ function PuppetFigure({
   beatKey,
   directorInteractive = false,
   isSelected = false,
+  selectedStickerIndex = 0,
   stageScale = 1,
+  stageFullW = 1000,
+  stageFullH = 620,
+  stageCanvasRef,
   onSelectActor,
+  onSelectSticker,
+  onUpdateActorTransform,
+  onRemoveActorFromStage,
   onUpdateStickerTransform,
+  onRemoveStickerFromStage,
 }: {
   puppet: PuppetOnStage;
   member: CastMember;
@@ -198,10 +257,21 @@ function PuppetFigure({
   beatKey: string;
   directorInteractive?: boolean;
   isSelected?: boolean;
+  selectedStickerIndex?: number;
   stageScale?: number;
+  stageFullW?: number;
+  stageFullH?: number;
+  stageCanvasRef?: React.RefObject<HTMLDivElement | null>;
   onSelectActor?: (castId: string) => void;
+  onSelectSticker?: (castId: string, stickerIndex: number) => void;
+  onUpdateActorTransform?: (
+    castId: string,
+    patch: { xPct?: number; yPct?: number; scale?: number },
+  ) => void;
+  onRemoveActorFromStage?: (castId: string) => void;
   onUpdateStickerTransform?: (
     castId: string,
+    stickerIndex: number,
     patch: {
       offsetX?: number;
       offsetY?: number;
@@ -209,29 +279,44 @@ function PuppetFigure({
       rotation?: number;
     },
   ) => void;
+  onRemoveStickerFromStage?: (castId: string, stickerIndex: number) => void;
 }) {
-  const leftPct = SLOT_LEFT_PCT[puppet.slot] ?? 50;
+  const leftPct = puppet.xPct ?? (SLOT_LEFT_PCT[puppet.slot] ?? 50);
+  const hasFreeY = puppet.yPct != null;
+  const puppetScale = puppet.scale ?? 1;
+  const [draggingPuppet, setDraggingPuppet] = useState(false);
+  const puppetDraggedRef = useRef(false);
   const isFlipped = puppet.pose === "flip";
   const isPeekingOverCurtain = curtainSlammed && puppet.pose === "peek";
 
-  const stickerOffsetX = puppet.stickerOffsetX ?? 0;
-  const stickerOffsetY = puppet.stickerOffsetY ?? 0;
-  const stickerScale = puppet.stickerScale ?? 1;
-  const stickerRotation = puppet.stickerRotation ?? 0;
+  const defaultStickerOffset = (idx: number) => {
+    if (idx === 0) return { x: 0, y: 0 };
+    const ring = Math.ceil(idx / 2);
+    const sign = idx % 2 === 1 ? -1 : 1;
+    return { x: sign * ring * 54, y: ring * 14 };
+  };
 
-  const handleStickerPointerDown = (
+  const startStickerPointerDown = (
+    stickerIndex: number,
+    startX: number,
+    startY: number,
     event: React.PointerEvent<HTMLDivElement>,
   ) => {
     if (!directorInteractive || !onUpdateStickerTransform) return;
-    if ((event.target as HTMLElement).closest(".vt-resize-handle")) return;
+    if (
+      (event.target as HTMLElement).closest(
+        ".vt-resize-handle, .vt-stage-remove-btn",
+      )
+    ) {
+      return;
+    }
     event.stopPropagation();
     event.preventDefault();
     onSelectActor?.(member.id);
+    onSelectSticker?.(member.id, stickerIndex);
     const startClientX = event.clientX;
     const startClientY = event.clientY;
-    const startX = stickerOffsetX;
-    const startY = stickerOffsetY;
-    const invScale = 1 / Math.max(0.15, stageScale);
+    const invScale = 1 / Math.max(0.15, stageScale * Math.max(0.4, puppetScale));
 
     const onMove = (moveEvent: PointerEvent) => {
       const nextX = Math.round(
@@ -246,7 +331,10 @@ function PuppetFigure({
           Math.min(220, startY + (moveEvent.clientY - startClientY) * invScale),
         ),
       );
-      onUpdateStickerTransform(member.id, { offsetX: nextX, offsetY: nextY });
+      onUpdateStickerTransform(member.id, stickerIndex, {
+        offsetX: nextX,
+        offsetY: nextY,
+      });
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -256,16 +344,18 @@ function PuppetFigure({
     window.addEventListener("pointerup", onUp);
   };
 
-  const handleStickerResizeDown = (
+  const startStickerResizeDown = (
+    stickerIndex: number,
+    startScale: number,
     event: React.PointerEvent<HTMLButtonElement>,
   ) => {
     if (!directorInteractive || !onUpdateStickerTransform) return;
     event.stopPropagation();
     event.preventDefault();
     onSelectActor?.(member.id);
+    onSelectSticker?.(member.id, stickerIndex);
     const startClientX = event.clientX;
     const startClientY = event.clientY;
-    const startScale = stickerScale;
     const invScale = 1 / Math.max(0.15, stageScale);
 
     const onMove = (moveEvent: PointerEvent) => {
@@ -277,7 +367,112 @@ function PuppetFigure({
       const nextScale = Number(
         Math.max(0.45, Math.min(2.2, startScale + delta)).toFixed(2),
       );
-      onUpdateStickerTransform(member.id, { scale: nextScale });
+      onUpdateStickerTransform(member.id, stickerIndex, { scale: nextScale });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const handlePuppetPointerDown = (
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (!directorInteractive || !onUpdateActorTransform) return;
+    if (
+      (event.target as HTMLElement).closest(
+        ".vt-puppet-sticker-anchor, .vt-resize-handle, .vt-stage-remove-btn",
+      )
+    ) {
+      return;
+    }
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+    onSelectActor?.(member.id);
+
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+    const startXPct = leftPct;
+    let startYPct = puppet.yPct ?? 56;
+    if (puppet.yPct == null && stageCanvasRef?.current) {
+      const canvasRect = stageCanvasRef.current.getBoundingClientRect();
+      const itemRect = event.currentTarget.getBoundingClientRect();
+      const centerY = itemRect.top + itemRect.height * 0.5;
+      startYPct = Number(
+        Math.max(
+          10,
+          Math.min(
+            90,
+            ((centerY - canvasRect.top) / Math.max(1, canvasRect.height)) * 100,
+          ),
+        ).toFixed(1),
+      );
+    }
+    const invScale = 1 / Math.max(0.15, stageScale);
+    const fullW = Math.max(200, stageFullW);
+    const fullH = Math.max(160, stageFullH);
+    let moved = false;
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (
+        !moved &&
+        Math.hypot(
+          moveEvent.clientX - startClientX,
+          moveEvent.clientY - startClientY,
+        ) < 3
+      ) {
+        return;
+      }
+      if (!moved) {
+        moved = true;
+        setDraggingPuppet(true);
+      }
+      const dxPct = (((moveEvent.clientX - startClientX) * invScale) / fullW) * 100;
+      const dyPct = (((moveEvent.clientY - startClientY) * invScale) / fullH) * 100;
+      onUpdateActorTransform(member.id, {
+        xPct: Number(Math.max(4, Math.min(96, startXPct + dxPct)).toFixed(1)),
+        yPct: Number(Math.max(10, Math.min(92, startYPct + dyPct)).toFixed(1)),
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      if (moved) {
+        setDraggingPuppet(false);
+        puppetDraggedRef.current = true;
+        window.requestAnimationFrame(() => {
+          puppetDraggedRef.current = false;
+        });
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const handlePuppetResizeDown = (
+    event: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    if (!directorInteractive || !onUpdateActorTransform) return;
+    event.stopPropagation();
+    event.preventDefault();
+    onSelectActor?.(member.id);
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+    const startScale = puppetScale;
+    const invScale = 1 / Math.max(0.15, stageScale);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const delta =
+        ((moveEvent.clientX - startClientX) +
+          (moveEvent.clientY - startClientY)) *
+        invScale *
+        0.006;
+      onUpdateActorTransform(member.id, {
+        scale: Number(Math.max(0.45, Math.min(2.2, startScale + delta)).toFixed(2)),
+      });
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -291,11 +486,13 @@ function PuppetFigure({
     "vt-puppet-rig",
     `vt-enter-${puppet.enterStyle}`,
     `vt-pose-${puppet.pose}`,
+    hasFreeY ? "has-free-pos" : "",
     puppet.speaking ? "is-speaking" : "",
     puppet.dimmed ? "is-dimmed" : "",
     isPeekingOverCurtain ? "is-over-curtain" : "",
     directorInteractive ? "is-selectable" : "",
     isSelected ? "is-director-selected" : "",
+    draggingPuppet ? "is-dragging" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -305,56 +502,117 @@ function PuppetFigure({
       className={classes}
       style={{
         left: `${leftPct}%`,
+        ...(hasFreeY
+          ? {
+              top: `${puppet.yPct}%`,
+              bottom: "auto",
+              transform: `translate(-50%, -50%) scale(${puppetScale})`,
+            }
+          : {
+              transform: `translateX(-50%) scale(${puppetScale})`,
+            }),
         ["--puppet-accent" as string]: member.accentColor,
       }}
       data-cast-id={member.id}
       data-pose={puppet.pose}
+      onPointerDown={handlePuppetPointerDown}
       onClick={
         directorInteractive && onSelectActor
           ? (event) => {
               event.stopPropagation();
+              if (puppetDraggedRef.current) return;
               onSelectActor(member.id);
             }
           : undefined
       }
-      title={directorInteractive ? `点击选中「${member.name}」进行调度` : undefined}
+      title={
+        directorInteractive
+          ? `按住拖拽自由摆放「${member.name}」，拖角可缩放`
+          : undefined
+      }
     >
-      {puppet.sticker && (
-        <div
-          className={`vt-puppet-sticker-anchor ${
-            directorInteractive ? "is-selectable" : ""
-          } ${directorInteractive && isSelected ? "is-director-selected" : ""}`}
-          key={`${beatKey}-${puppet.sticker}`}
-          style={{
-            transform: `translate(${stickerOffsetX}px, ${stickerOffsetY}px) scale(${stickerScale}) rotate(${stickerRotation}deg)`,
-          }}
-          onPointerDown={handleStickerPointerDown}
-          onClick={(e) => {
-            if (directorInteractive) e.stopPropagation();
-          }}
-          title={
-            directorInteractive
-              ? "按住拖拽自由调整贴纸位置，拖角可缩放"
-              : undefined
-          }
-        >
-          <ComicPaperSticker
-            kind={puppet.sticker}
-            label={puppet.stickerLabel}
-          />
-          {directorInteractive && isSelected && onUpdateStickerTransform && (
-            <button
-              type="button"
-              className="vt-resize-handle vt-resize-handle-sm"
-              aria-label="拖拽缩放贴纸"
-              onPointerDown={handleStickerResizeDown}
-              onClick={(e) => e.stopPropagation()}
-            />
-          )}
-        </div>
-      )}
+      {puppet.stickers.map((st) => {
+        const defOff = defaultStickerOffset(st.index);
+        const sOffX = st.offsetX ?? defOff.x;
+        const sOffY = st.offsetY ?? defOff.y;
+        const sScale = st.scale ?? 1;
+        const sRot = st.rotation ?? 0;
+        const isStickerSelected =
+          directorInteractive &&
+          isSelected &&
+          selectedStickerIndex === st.index;
+        return (
+          <div
+            className={`vt-puppet-sticker-anchor ${
+              directorInteractive ? "is-selectable" : ""
+            } ${isStickerSelected ? "is-director-selected" : ""}`}
+            key={`${beatKey}-${st.index}-${st.sticker}`}
+            data-sticker-index={st.index}
+            style={{
+              transform: `translate(${sOffX}px, ${sOffY}px) scale(${sScale}) rotate(${sRot}deg)`,
+            }}
+            onPointerDown={(e) =>
+              startStickerPointerDown(st.index, sOffX, sOffY, e)
+            }
+            onClick={(e) => {
+              if (!directorInteractive) return;
+              e.stopPropagation();
+              onSelectActor?.(member.id);
+              onSelectSticker?.(member.id, st.index);
+            }}
+            title={
+              directorInteractive
+                ? "按住拖拽自由调整贴纸位置，拖角可缩放，点 × 移除"
+                : undefined
+            }
+          >
+            <ComicPaperSticker kind={st.sticker} label={st.label} />
+            {isStickerSelected && onRemoveStickerFromStage && (
+              <button
+                type="button"
+                className="vt-stage-remove-btn vt-stage-remove-btn-sm"
+                aria-label="移除该贴纸"
+                title="移除该贴纸"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemoveStickerFromStage(member.id, st.index);
+                }}
+              >
+                ×
+              </button>
+            )}
+            {isStickerSelected && onUpdateStickerTransform && (
+              <button
+                type="button"
+                className="vt-resize-handle vt-resize-handle-sm"
+                aria-label="拖拽缩放贴纸"
+                onPointerDown={(e) =>
+                  startStickerResizeDown(st.index, sScale, e)
+                }
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
+          </div>
+        );
+      })}
 
       <div className="vt-puppet-pivot">
+        {directorInteractive && isSelected && onRemoveActorFromStage && (
+          <button
+            type="button"
+            className="vt-stage-remove-btn"
+            aria-label={`让「${member.name}」本拍离场`}
+            title={`让「${member.name}」在本拍离场`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemoveActorFromStage(member.id);
+            }}
+          >
+            ×
+          </button>
+        )}
         <div
           className={`vt-puppet-card-3d ${isFlipped ? "is-flipped" : ""} ${
             puppet.facing === "left" ? "face-left" : "face-right"
@@ -378,6 +636,16 @@ function PuppetFigure({
           </div>
         </div>
         <div className="vt-puppet-name-tag">{member.name}</div>
+        {directorInteractive && isSelected && onUpdateActorTransform && (
+          <button
+            type="button"
+            className="vt-resize-handle"
+            aria-label={`拖拽缩放角色「${member.name}」`}
+            title="按住拖拽缩放角色大小"
+            onPointerDown={handlePuppetResizeDown}
+            onClick={(e) => e.stopPropagation()}
+          />
+        )}
       </div>
     </div>
   );
@@ -409,13 +677,28 @@ export function TheaterStagePlayer({
   selectedActorId,
   onSelectActor,
   onMoveActorSlot,
+  onUpdateActorTransform,
   selectedPropId,
   onSelectProp,
   onUpdatePropTransform,
+  selectedStickerIndex = 0,
+  onSelectSticker,
   onUpdateStickerTransform,
+  onRemoveStickerFromStage,
   selectedOocIndex = null,
   onSelectOocNote,
   onUpdateOocTransform,
+  activeAssetDrag = null,
+  onDropAssetOnStage,
+  onRemoveActorFromStage,
+  onRemovePropFromStage,
+  onRemoveOocFromStage,
+  onSelectDiceOnStage,
+  onUpdateDiceTransform,
+  onRemoveDiceFromStage,
+  onSelectStorytellerOnStage,
+  onUpdateStorytellerTransform,
+  onRemoveStorytellerFromStage,
   onImportZip,
   onExportZip,
   busyZip = false,
@@ -467,6 +750,68 @@ export function TheaterStagePlayer({
     () => memorySeed ?? buildMemorySeed(script),
     [memorySeed, script],
   );
+  const [stageDropPreview, setStageDropPreview] = useState<{
+    xPct: number;
+    yPct: number;
+    slot: PuppetSlot;
+    label: string;
+    kind: "asset-cast" | "asset-prop" | "asset-component" | "asset-lighting";
+  } | null>(null);
+  const [selectedStageWidget, setSelectedStageWidget] = useState<
+    "dice" | "storyteller" | null
+  >(null);
+
+  const stageSlotFromXPct = (xPct: number): PuppetSlot => {
+    if (xPct < 24) return "far-left";
+    if (xPct < 41) return "left";
+    if (xPct < 59) return "center";
+    if (xPct < 76) return "right";
+    return "far-right";
+  };
+
+  const parseStageAssetDrop = (event: React.DragEvent) => {
+    if (activeAssetDrag) return activeAssetDrag;
+    try {
+      const raw = event.dataTransfer.getData("text/plain");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        kind?: string;
+        castId?: string;
+        propId?: string;
+        component?: "dice" | "ooc" | "storyteller";
+        lightingPreset?: LightingPresetId;
+        label?: string;
+      };
+      if (
+        parsed.kind === "asset-cast" ||
+        parsed.kind === "asset-prop" ||
+        parsed.kind === "asset-component" ||
+        parsed.kind === "asset-lighting"
+      ) {
+        const kind:
+          | "asset-cast"
+          | "asset-prop"
+          | "asset-component"
+          | "asset-lighting" = parsed.kind;
+        return {
+          kind,
+          castId: parsed.castId,
+          propId: parsed.propId,
+          component: parsed.component,
+          lightingPreset: parsed.lightingPreset,
+          label: parsed.label ?? "素材",
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    if (!activeAssetDrag) setStageDropPreview(null);
+  }, [activeAssetDrag]);
+
   const snapshot = useMemo(
     () => computeStageState(script, skitIndex, beatIndex),
     [script, skitIndex, beatIndex],
@@ -663,19 +1008,123 @@ export function TheaterStagePlayer({
   }, [script.skits, assets]);
 
   const beatKey = `${snapshot.skitIndex}:${snapshot.beatIndex}`;
+  const hasDiceOnBeat = snapshot.activeDiceCards.length > 0;
+  const diceCardsSignature = snapshot.activeDiceCards
+    .map((c) => `${c.actorId}:${c.notation}:${c.total}:${c.badge}`)
+    .join("|");
+  const [diceRollPhase, setDiceRollPhase] = useState<
+    "idle" | "rolling" | "settled"
+  >("idle");
+  const [diceReplayNonce, setDiceReplayNonce] = useState(0);
+  const [rollingValues, setRollingValues] = useState<number[]>([]);
+  const diceSettledRef = useRef<(() => void) | null>(null);
+
+  const activeDicePayload = useMemo<TheaterDiceRollPayload | null>(() => {
+    if (!stageReady || !hasDiceOnBeat) return null;
+    const rollId = `theater:${beatKey}:${diceReplayNonce}:${diceCardsSignature}`;
+    return buildTheaterDiceRollPayload(rollId, snapshot.activeDiceCards);
+  }, [
+    stageReady,
+    hasDiceOnBeat,
+    beatKey,
+    diceReplayNonce,
+    diceCardsSignature,
+    snapshot.activeDiceCards,
+  ]);
+
+  const activeLightAzimuth = useMemo(
+    () => resolveStageLightingRig(snapshot.atmosphere).state.azimuth,
+    [snapshot.atmosphere],
+  );
+
+  useEffect(() => {
+    if (!stageReady || !hasDiceOnBeat || !activeDicePayload) {
+      setDiceRollPhase("idle");
+      setRollingValues([]);
+      diceSettledRef.current = null;
+      sceneBridge?.clearTheaterDice?.({ immediate: true });
+      return;
+    }
+
+    let cancelled = false;
+    const cards = snapshot.activeDiceCards;
+    setDiceRollPhase("rolling");
+
+    // Decelerating rolling digit display synced with the top-layer 3D physics dice tumble
+    let rafId = 0;
+    const startTs = performance.now();
+    let lastTick = 0;
+    const parseMaxFace = (notation: string) => {
+      const m = (notation || "").match(/d(\d+)/i);
+      return Math.max(4, Math.min(100, Number(m?.[1] || "100")));
+    };
+    const tickNumbers = (now: number) => {
+      if (cancelled) return;
+      const elapsed = now - startTs;
+      const interval = elapsed < 450 ? 48 : elapsed < 900 ? 85 : 135;
+      if (now - lastTick >= interval) {
+        lastTick = now;
+        setRollingValues(
+          cards.map((c) => {
+            const maxF = parseMaxFace(c.notation);
+            return 1 + Math.floor(Math.random() * maxF);
+          }),
+        );
+      }
+      rafId = window.requestAnimationFrame(tickNumbers);
+    };
+    rafId = window.requestAnimationFrame(tickNumbers);
+
+    let settled = false;
+    const finishRoll = () => {
+      if (cancelled || settled) return;
+      settled = true;
+      window.cancelAnimationFrame(rafId);
+      setRollingValues(cards.map((c) => c.total));
+      setDiceRollPhase("settled");
+      const hasCrit = cards.some((c) => c.badge === "crit");
+      playTheaterSfx(hasCrit ? "sparkle" : "stamp", muted);
+    };
+    diceSettledRef.current = finishRoll;
+
+    const fallbackTimer = window.setTimeout(finishRoll, 3400);
+
+    return () => {
+      cancelled = true;
+      diceSettledRef.current = null;
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(fallbackTimer);
+    };
+  }, [
+    stageReady,
+    hasDiceOnBeat,
+    activeDicePayload,
+    snapshot.activeDiceCards,
+    sceneBridge,
+    muted,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      sceneBridge?.clearTheaterDice?.({ immediate: true });
+    };
+  }, [sceneBridge]);
+
   useEffect(() => {
     if (!stageReady) return;
     if (lastPerformedBeatKeyRef.current === beatKey) return;
     lastPerformedBeatKeyRef.current = beatKey;
     for (const sfx of snapshot.pendingSfx) {
       if (sfx === "curtain") continue;
+      // Dice stamp/sparkle SFX is timed strictly to the dice-landing reveal!
+      if (hasDiceOnBeat && (sfx === "stamp" || sfx === "sparkle")) continue;
       playTheaterSfx(sfx, muted);
     }
     if (snapshot.impulse) {
       setActiveImpulse(snapshot.impulse);
       setBeatImpulseNonce((prev) => prev + 1);
     }
-  }, [stageReady, beatKey, snapshot.pendingSfx, snapshot.impulse, muted]);
+  }, [stageReady, beatKey, snapshot.pendingSfx, snapshot.impulse, hasDiceOnBeat, muted]);
 
   useEffect(() => {
     if (snapshot.curtain === "slam" && !isDirectorPreview) {
@@ -742,8 +1191,8 @@ export function TheaterStagePlayer({
 
   useEffect(() => {
     if (!autoPlay) return;
-    // Pause auto-play countdown strictly while the curtains are still opening
-    if (curtainOpening || exiting) return;
+    // Pause auto-play countdown while curtains are opening or physical dice are still rolling
+    if (curtainOpening || exiting || diceRollPhase === "rolling") return;
     const delay =
       snapshot.beatIndex < 0
         ? 2400
@@ -853,7 +1302,7 @@ export function TheaterStagePlayer({
       )
     : undefined;
   const speakerSlotPct = speakingPuppet
-    ? (SLOT_LEFT_PCT[speakingPuppet.slot] ?? 50)
+    ? (speakingPuppet.xPct ?? SLOT_LEFT_PCT[speakingPuppet.slot] ?? 50)
     : undefined;
 
   useEffect(() => {
@@ -1022,7 +1471,7 @@ export function TheaterStagePlayer({
         </header>
       )}
 
-      {/* Native 3D tabletop lighting & atmosphere bridge (always mounted, renders null) */}
+      {/* Native 3D tabletop lighting & atmosphere bridge — smoothly crossfades as curtains part */}
       <StageAtmosphereLayer
         atmosphere={snapshot.atmosphere}
         impulse={activeImpulse}
@@ -1030,6 +1479,7 @@ export function TheaterStagePlayer({
         stageRef={stageViewportRef}
         sceneBridge={sceneBridge}
         live3dTabletop={hasLive3dTabletop}
+        stageReady={!curtainClosed && !exiting}
       />
 
       {/* Aspect-Locked Proportional Stage Area + Silkscreen Director Viewfinder Frame */}
@@ -1037,7 +1487,7 @@ export function TheaterStagePlayer({
         <div
           className={`vt-stage-frame-box ${
             stageLayout?.directorActive ? "is-director-framed" : ""
-          }`}
+          } ${stageDropPreview ? "is-asset-drop-active" : ""}`}
           style={
             stageLayout
               ? {
@@ -1048,7 +1498,98 @@ export function TheaterStagePlayer({
                 }
               : undefined
           }
+          onDragOver={(event) => {
+            if (!stageLayout?.directorActive || !onDropAssetOnStage) return;
+            const asset = parseStageAssetDrop(event);
+            if (!asset) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+            const rect = event.currentTarget.getBoundingClientRect();
+            const xPct = Number(
+              Math.max(
+                4,
+                Math.min(
+                  96,
+                  ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100,
+                ),
+              ).toFixed(1),
+            );
+            const yPct = Number(
+              Math.max(
+                6,
+                Math.min(
+                  90,
+                  ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100,
+                ),
+              ).toFixed(1),
+            );
+            const slot = stageSlotFromXPct(xPct);
+            setStageDropPreview({
+              xPct,
+              yPct,
+              slot,
+              label: asset.label,
+              kind: asset.kind,
+            });
+          }}
+          onDragLeave={(event) => {
+            if (
+              !event.currentTarget.contains(
+                event.relatedTarget as Node | null,
+              )
+            ) {
+              setStageDropPreview(null);
+            }
+          }}
+          onDrop={(event) => {
+            if (!stageLayout?.directorActive || !onDropAssetOnStage) return;
+            const asset = parseStageAssetDrop(event);
+            setStageDropPreview(null);
+            if (!asset) return;
+            event.preventDefault();
+            const rect = event.currentTarget.getBoundingClientRect();
+            const xPct = Number(
+              Math.max(
+                4,
+                Math.min(
+                  96,
+                  ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100,
+                ),
+              ).toFixed(1),
+            );
+            const yPct = Number(
+              Math.max(
+                6,
+                Math.min(
+                  90,
+                  ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100,
+                ),
+              ).toFixed(1),
+            );
+            onDropAssetOnStage({
+              ...asset,
+              slot: stageSlotFromXPct(xPct),
+              xPct,
+              yPct,
+            });
+          }}
         >
+          {stageLayout?.directorActive && stageDropPreview && (
+            <div className="vt-stage-drop-overlay" aria-hidden="true">
+              <span
+                className="vt-stage-drop-crosshair"
+                style={{
+                  left: `${stageDropPreview.xPct}%`,
+                  top: `${stageDropPreview.yPct}%`,
+                }}
+              />
+              <span className="vt-stage-drop-badge">
+                松手摆放「{stageDropPreview.label}」（
+                {Math.round(stageDropPreview.xPct)}%,{" "}
+                {Math.round(stageDropPreview.yPct)}%）
+              </span>
+            </div>
+          )}
           {/* Silkscreen Viewfinder Crop Frame shown around actual performance area when Director is open */}
           {stageLayout?.directorActive && (
             <div className="vt-viewfinder-overlay" aria-hidden="true">
@@ -1058,38 +1599,6 @@ export function TheaterStagePlayer({
               <span className="vt-vf-corner vt-vf-br" />
             </div>
           )}
-
-          {/* Interactive 5-Slot Stage Floor Guides — auto-hidden when monitor shrinks narrow/short so pills never collide! */}
-          {stageLayout?.directorActive &&
-            onMoveActorSlot &&
-            stageLayout.viewW >= 360 &&
-            stageLayout.viewH >= 200 && (
-              <div className="vt-slot-guides" aria-label="舞台五站位快捷定位">
-                {(
-                  [
-                    ["far-left", "极左"],
-                    ["left", "左"],
-                    ["center", "中"],
-                    ["right", "右"],
-                    ["far-right", "极右"],
-                  ] as const
-                ).map(([slot, label]) => (
-                  <button
-                    key={slot}
-                    type="button"
-                    className="vt-slot-guide-dot"
-                    style={{ left: `${SLOT_LEFT_PCT[slot]}%` }}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onMoveActorSlot(slot);
-                    }}
-                    title={`将当前选中角色移至「${label}」站位`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
 
           {/* WYSIWYG 1:1 Aspect-Ratio-Locked Stage Canvas scaled uniformly by stageLayout.scale */}
           <div
@@ -1128,9 +1637,17 @@ export function TheaterStagePlayer({
                         Boolean(stageLayout?.directorActive) &&
                         selectedActorId === member.id
                       }
+                      selectedStickerIndex={selectedStickerIndex}
                       stageScale={stageLayout?.scale ?? 1}
+                      stageFullW={stageLayout?.fullW ?? 1000}
+                      stageFullH={stageLayout?.fullH ?? 620}
+                      stageCanvasRef={stageCanvasRef}
                       onSelectActor={onSelectActor}
+                      onSelectSticker={onSelectSticker}
+                      onUpdateActorTransform={onUpdateActorTransform}
+                      onRemoveActorFromStage={onRemoveActorFromStage}
                       onUpdateStickerTransform={onUpdateStickerTransform}
+                      onRemoveStickerFromStage={onRemoveStickerFromStage}
                     />
                   );
                 })}
@@ -1166,7 +1683,7 @@ export function TheaterStagePlayer({
                       }
                       if (
                         (event.target as HTMLElement).closest(
-                          ".vt-resize-handle",
+                          ".vt-resize-handle, .vt-stage-remove-btn",
                         )
                       ) {
                         return;
@@ -1314,6 +1831,21 @@ export function TheaterStagePlayer({
                           className={`vt-prop-img ${propAsset.style === "raw" ? "is-raw" : ""}`}
                           draggable={false}
                         />
+                        {isPropSelected && onRemovePropFromStage && (
+                          <button
+                            type="button"
+                            className="vt-stage-remove-btn"
+                            aria-label={`从本拍撤离道具「${propAsset.name}」`}
+                            title={`从本拍撤离道具「${propAsset.name}」`}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRemovePropFromStage(propAsset.id);
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
                         {isPropSelected && onUpdatePropTransform && (
                           <button
                             type="button"
@@ -1330,44 +1862,295 @@ export function TheaterStagePlayer({
               )}
             </div>
 
-            {/* Foreground Dice Cards — strictly shown after curtain reveals, no sticks */}
-            {snapshot.activeDiceCards.length > 0 && (
-              <div className="vt-dice-pit" key={`dice-${beatKey}`}>
-                {snapshot.groupCheckTitle && (
-                  <div className="vt-group-check-banner">
-                    {snapshot.groupCheckTitle}
-                  </div>
-                )}
-                <div className="vt-dice-cards-row">
-                  {snapshot.activeDiceCards.map((card, idx) => {
-                    const actor = castMap.get(card.actorId);
-                    return (
-                      <div
-                        key={`${card.actorId}-${idx}`}
-                        className={`vt-dice-stick-card vt-dice-${card.badge}`}
-                        style={{ animationDelay: `${idx * 90}ms` }}
-                      >
-                        <div className="vt-dice-paper">
-                          <TabletopCardLightLayer />
-                          {card.hiddenSpoiler && (
-                            <span className="vt-spoiler-ribbon">幕后暗骰彩蛋</span>
-                          )}
-                          <div className="vt-dice-meta">
-                            <span>{actor?.name ?? card.actorId}</span>
-                            <span>{card.notation}</span>
-                          </div>
-                          <div className="vt-dice-skill">{card.skill}</div>
-                          <div className="vt-dice-total">{card.total}</div>
-                          <div className={`vt-dice-seal vt-seal-${card.badge}`}>
-                            {BADGE_TEXT[card.badge]}
+            {/* Top-Layer 3D Physical Dice Overlay — ALWAYS strictly above characters, props, stickers, and OOC notes */}
+            {activeDicePayload && (
+              <TheaterDiceOverlay3D
+                payload={activeDicePayload}
+                width={stageLayout?.fullW ?? 1097}
+                height={stageLayout?.fullH ?? 639}
+                lightAzimuthDeg={activeLightAzimuth}
+                muted={muted}
+                onSettled={() => diceSettledRef.current?.()}
+              />
+            )}
+
+            {/* Foreground Dice Cards — freely draggable, corner-resizable & removable in Director Mode */}
+            {snapshot.activeDiceCards.length > 0 && (() => {
+              const diceLeftPct = snapshot.diceTransform?.xPct ?? 50;
+              const hasFreeDiceY = snapshot.diceTransform?.yPct != null;
+              const diceScale = snapshot.diceTransform?.scale ?? 1;
+              const isDiceSelected =
+                Boolean(stageLayout?.directorActive) &&
+                selectedStageWidget === "dice";
+
+              const handleDicePointerDown = (
+                event: React.PointerEvent<HTMLDivElement>,
+              ) => {
+                if (!stageLayout?.directorActive || !onUpdateDiceTransform) {
+                  return;
+                }
+                if (
+                  (event.target as HTMLElement).closest(
+                    ".vt-resize-handle, .vt-stage-remove-btn, .vt-dice-replay-btn",
+                  )
+                ) {
+                  return;
+                }
+                if (event.button !== 0) return;
+                event.stopPropagation();
+                event.preventDefault();
+                setSelectedStageWidget("dice");
+                onSelectDiceOnStage?.();
+
+                const startClientX = event.clientX;
+                const startClientY = event.clientY;
+                const startX = diceLeftPct;
+                let startY = snapshot.diceTransform?.yPct ?? 52;
+                if (
+                  snapshot.diceTransform?.yPct == null &&
+                  stageCanvasRef.current
+                ) {
+                  const canvasRect =
+                    stageCanvasRef.current.getBoundingClientRect();
+                  const itemRect = event.currentTarget.getBoundingClientRect();
+                  const centerY = itemRect.top + itemRect.height * 0.5;
+                  startY = Number(
+                    Math.max(
+                      8,
+                      Math.min(
+                        88,
+                        ((centerY - canvasRect.top) /
+                          Math.max(1, canvasRect.height)) *
+                          100,
+                      ),
+                    ).toFixed(1),
+                  );
+                }
+                const invScale = 1 / Math.max(0.15, stageLayout.scale);
+                const fullW = Math.max(200, stageLayout.fullW);
+                const fullH = Math.max(160, stageLayout.fullH);
+
+                const onMove = (moveEvent: PointerEvent) => {
+                  const dxPct =
+                    (((moveEvent.clientX - startClientX) * invScale) / fullW) *
+                    100;
+                  const dyPct =
+                    (((moveEvent.clientY - startClientY) * invScale) / fullH) *
+                    100;
+                  onUpdateDiceTransform({
+                    xPct: Number(
+                      Math.max(6, Math.min(94, startX + dxPct)).toFixed(1),
+                    ),
+                    yPct: Number(
+                      Math.max(8, Math.min(88, startY + dyPct)).toFixed(1),
+                    ),
+                  });
+                };
+                const onUp = () => {
+                  window.removeEventListener("pointermove", onMove);
+                  window.removeEventListener("pointerup", onUp);
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+              };
+
+              const handleDiceResizeDown = (
+                event: React.PointerEvent<HTMLButtonElement>,
+              ) => {
+                if (!stageLayout?.directorActive || !onUpdateDiceTransform) {
+                  return;
+                }
+                event.stopPropagation();
+                event.preventDefault();
+                setSelectedStageWidget("dice");
+                onSelectDiceOnStage?.();
+                const startClientX = event.clientX;
+                const startClientY = event.clientY;
+                const startScale = diceScale;
+                const invScale = 1 / Math.max(0.15, stageLayout.scale);
+
+                const onMove = (moveEvent: PointerEvent) => {
+                  const delta =
+                    ((moveEvent.clientX - startClientX) +
+                      (moveEvent.clientY - startClientY)) *
+                    invScale *
+                    0.006;
+                  onUpdateDiceTransform({
+                    scale: Number(
+                      Math.max(0.55, Math.min(1.8, startScale + delta)).toFixed(
+                        2,
+                      ),
+                    ),
+                  });
+                };
+                const onUp = () => {
+                  window.removeEventListener("pointermove", onMove);
+                  window.removeEventListener("pointerup", onUp);
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+              };
+
+              return (
+                <div
+                  className={`vt-dice-pit ${
+                    hasFreeDiceY ? "has-free-pos" : ""
+                  } ${stageLayout?.directorActive ? "is-selectable" : ""} ${
+                    isDiceSelected ? "is-director-selected" : ""
+                  } ${
+                    diceRollPhase === "rolling"
+                      ? "is-dice-rolling"
+                      : "is-dice-settled"
+                  }`}
+                  data-dice-phase={diceRollPhase}
+                  key={`dice-${beatKey}`}
+                  style={{
+                    left: `${diceLeftPct}%`,
+                    ...(hasFreeDiceY
+                      ? {
+                          top: `${snapshot.diceTransform?.yPct}%`,
+                          bottom: "auto",
+                          transform: `translate(-50%, -50%) scale(${diceScale})`,
+                        }
+                      : {
+                          transform: `translateX(-50%) scale(${diceScale})`,
+                        }),
+                  }}
+                  onPointerDown={handleDicePointerDown}
+                  onClick={(event) => {
+                    if (!stageLayout?.directorActive) return;
+                    event.stopPropagation();
+                    setSelectedStageWidget("dice");
+                    onSelectDiceOnStage?.();
+                  }}
+                  title={
+                    stageLayout?.directorActive
+                      ? "按住拖拽自由摆放检定骰签，拖右下角可自由缩放"
+                      : undefined
+                  }
+                >
+                  {isDiceSelected && onRemoveDiceFromStage && (
+                    <button
+                      type="button"
+                      className="vt-stage-remove-btn"
+                      aria-label="从本拍移除检定骰签"
+                      title="从本拍移除检定骰签"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedStageWidget(null);
+                        onRemoveDiceFromStage();
+                      }}
+                    >
+                      ×
+                    </button>
+                  )}
+                  {snapshot.groupCheckTitle && (
+                    <div className="vt-group-check-banner">
+                      {snapshot.groupCheckTitle}
+                    </div>
+                  )}
+                  <div className="vt-dice-cards-row">
+                    {snapshot.activeDiceCards.map((card, idx) => {
+                      const actor = castMap.get(card.actorId);
+                      const isRolling = diceRollPhase === "rolling";
+                      const shownNumber = isRolling
+                        ? (rollingValues[idx] ?? "…")
+                        : card.total;
+                      return (
+                        <div
+                          key={`${card.actorId}-${idx}`}
+                          className={`vt-dice-stick-card vt-dice-${card.badge} ${
+                            isRolling ? "is-rolling" : "is-settled"
+                          }`}
+                          style={{ animationDelay: `${idx * 90}ms` }}
+                        >
+                          <div className="vt-dice-paper">
+                            <TabletopCardLightLayer />
+                            {card.hiddenSpoiler && (
+                              <span className="vt-spoiler-ribbon">
+                                幕后暗骰彩蛋
+                              </span>
+                            )}
+                            <div className="vt-dice-meta">
+                              <span>{actor?.name ?? card.actorId}</span>
+                              <span>{card.notation}</span>
+                            </div>
+                            <div className="vt-dice-skill">{card.skill}</div>
+                            <div className="vt-dice-roll-stage">
+                              {isRolling && (
+                                <svg
+                                  className="vt-dice-tumble-glyph"
+                                  viewBox="0 0 36 36"
+                                  aria-hidden="true"
+                                >
+                                  <polygon
+                                    points="18,3 32,12 28,29 8,29 4,12"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.1"
+                                    strokeLinejoin="round"
+                                  />
+                                  <path
+                                    d="M18,3 L18,18 L32,12 M18,18 L4,12 M18,18 L28,29 M18,18 L8,29"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.2"
+                                    opacity="0.55"
+                                  />
+                                </svg>
+                              )}
+                              <div
+                                className={`vt-dice-total ${
+                                  isRolling ? "is-rolling" : ""
+                                }`}
+                              >
+                                {shownNumber}
+                              </div>
+                            </div>
+                            {isRolling ? (
+                              <div className="vt-dice-rolling-status">
+                                投骰中…
+                              </div>
+                            ) : (
+                              <div
+                                className={`vt-dice-seal vt-seal-${card.badge} is-slam`}
+                              >
+                                {BADGE_TEXT[card.badge]}
+                              </div>
+                            )}
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
+                  {diceRollPhase === "settled" && (
+                    <button
+                      type="button"
+                      className="vt-dice-replay-btn"
+                      aria-label="重放投骰过程"
+                      title="重放真实投骰过程"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDiceReplayNonce((n) => n + 1);
+                      }}
+                    >
+                      ↻ 重掷
+                    </button>
+                  )}
+                  {isDiceSelected && onUpdateDiceTransform && (
+                    <button
+                      type="button"
+                      className="vt-resize-handle"
+                      aria-label="拖拽缩放检定骰签"
+                      onPointerDown={handleDiceResizeDown}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* OOC Tabletop Sticky Notes — Authentic OpenVeilBoard cardstock paper,
                 brass pin, live skylight sheen, free drag/resize, & custom user sticker avatar */}
@@ -1401,7 +2184,9 @@ export function TheaterStagePlayer({
                       return;
                     }
                     if (
-                      (event.target as HTMLElement).closest(".vt-resize-handle")
+                      (event.target as HTMLElement).closest(
+                        ".vt-resize-handle, .vt-stage-remove-btn",
+                      )
                     ) {
                       return;
                     }
@@ -1514,6 +2299,21 @@ export function TheaterStagePlayer({
                     >
                       <TabletopCardLightLayer />
                       <span className="vt-ooc-pin" aria-hidden="true" />
+                      {isNoteSelected && onRemoveOocFromStage && (
+                        <button
+                          type="button"
+                          className="vt-stage-remove-btn"
+                          aria-label="移除该场外便签"
+                          title="从本拍移除该便签"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRemoveOocFromStage(note.oocIndex);
+                          }}
+                        >
+                          ×
+                        </button>
+                      )}
                       {avatarUrl && (
                         <img
                           src={avatarUrl}
@@ -1542,33 +2342,242 @@ export function TheaterStagePlayer({
               </div>
             )}
 
-            {/* Lightweight Silkscreen Storyteller Aside when speaking */}
-            {snapshot.storyteller.active && !snapshot.titleCardVisible && !qaOpen && (
-              <button
-                type="button"
-                className="vt-storyteller-aside"
-                onClick={() => {
-                  setAutoPlay(false);
-                  setQaOpen(true);
-                }}
-                title="点击向说书人检索往期名场面"
-              >
-                <img
-                  src={storytellerImg}
-                  alt={storytellerMember.name}
-                  className="vt-storyteller-mini-avatar"
-                  draggable={false}
-                />
-                <div className="vt-storyteller-aside-body">
-                  <span className="vt-storyteller-aside-name">
-                    幕边说书人 · {storytellerMember.name}
-                  </span>
-                  <p className="vt-storyteller-aside-text">
-                    {snapshot.storyteller.text}
-                  </p>
-                </div>
-              </button>
-            )}
+            {/* Lightweight Silkscreen Storyteller Aside — freely draggable & resizable in Director Mode */}
+            {snapshot.storyteller.active &&
+              !snapshot.titleCardVisible &&
+              !qaOpen &&
+              (() => {
+                const hasFreeStPos =
+                  snapshot.storyteller.xPct != null ||
+                  snapshot.storyteller.yPct != null;
+                const stScale = snapshot.storyteller.scale ?? 1;
+                const isStSelected =
+                  Boolean(stageLayout?.directorActive) &&
+                  selectedStageWidget === "storyteller";
+
+                const handleStorytellerPointerDown = (
+                  event: React.PointerEvent<HTMLDivElement>,
+                ) => {
+                  if (
+                    !stageLayout?.directorActive ||
+                    !onUpdateStorytellerTransform
+                  ) {
+                    return;
+                  }
+                  if (
+                    (event.target as HTMLElement).closest(
+                      ".vt-resize-handle, .vt-stage-remove-btn",
+                    )
+                  ) {
+                    return;
+                  }
+                  if (event.button !== 0) return;
+                  event.stopPropagation();
+                  event.preventDefault();
+                  setSelectedStageWidget("storyteller");
+                  onSelectStorytellerOnStage?.();
+
+                  const startClientX = event.clientX;
+                  const startClientY = event.clientY;
+                  let startX = snapshot.storyteller.xPct ?? 78;
+                  let startY = snapshot.storyteller.yPct ?? 12;
+                  if (!hasFreeStPos && stageCanvasRef.current) {
+                    const canvasRect =
+                      stageCanvasRef.current.getBoundingClientRect();
+                    const itemRect =
+                      event.currentTarget.getBoundingClientRect();
+                    startX = Number(
+                      Math.max(
+                        6,
+                        Math.min(
+                          92,
+                          ((itemRect.left +
+                            itemRect.width * 0.5 -
+                            canvasRect.left) /
+                            Math.max(1, canvasRect.width)) *
+                            100,
+                        ),
+                      ).toFixed(1),
+                    );
+                    startY = Number(
+                      Math.max(
+                        6,
+                        Math.min(
+                          84,
+                          ((itemRect.top +
+                            itemRect.height * 0.5 -
+                            canvasRect.top) /
+                            Math.max(1, canvasRect.height)) *
+                            100,
+                        ),
+                      ).toFixed(1),
+                    );
+                  }
+                  const invScale = 1 / Math.max(0.15, stageLayout.scale);
+                  const fullW = Math.max(200, stageLayout.fullW);
+                  const fullH = Math.max(160, stageLayout.fullH);
+
+                  const onMove = (moveEvent: PointerEvent) => {
+                    const dxPct =
+                      (((moveEvent.clientX - startClientX) * invScale) /
+                        fullW) *
+                      100;
+                    const dyPct =
+                      (((moveEvent.clientY - startClientY) * invScale) /
+                        fullH) *
+                      100;
+                    onUpdateStorytellerTransform({
+                      xPct: Number(
+                        Math.max(6, Math.min(92, startX + dxPct)).toFixed(1),
+                      ),
+                      yPct: Number(
+                        Math.max(6, Math.min(84, startY + dyPct)).toFixed(1),
+                      ),
+                    });
+                  };
+                  const onUp = () => {
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                  };
+                  window.addEventListener("pointermove", onMove);
+                  window.addEventListener("pointerup", onUp);
+                };
+
+                const handleStorytellerResizeDown = (
+                  event: React.PointerEvent<HTMLButtonElement>,
+                ) => {
+                  if (
+                    !stageLayout?.directorActive ||
+                    !onUpdateStorytellerTransform
+                  ) {
+                    return;
+                  }
+                  event.stopPropagation();
+                  event.preventDefault();
+                  setSelectedStageWidget("storyteller");
+                  onSelectStorytellerOnStage?.();
+                  const startClientX = event.clientX;
+                  const startClientY = event.clientY;
+                  const startScale = stScale;
+                  const invScale = 1 / Math.max(0.15, stageLayout.scale);
+
+                  const onMove = (moveEvent: PointerEvent) => {
+                    const delta =
+                      ((moveEvent.clientX - startClientX) +
+                        (moveEvent.clientY - startClientY)) *
+                      invScale *
+                      0.005;
+                    onUpdateStorytellerTransform({
+                      scale: Number(
+                        Math.max(0.6, Math.min(1.6, startScale + delta)).toFixed(
+                          2,
+                        ),
+                      ),
+                    });
+                  };
+                  const onUp = () => {
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                  };
+                  window.addEventListener("pointermove", onMove);
+                  window.addEventListener("pointerup", onUp);
+                };
+
+                return (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className={`vt-storyteller-aside ${
+                      hasFreeStPos ? "has-free-pos" : ""
+                    } ${stageLayout?.directorActive ? "is-selectable" : ""} ${
+                      isStSelected ? "is-director-selected" : ""
+                    }`}
+                    style={
+                      hasFreeStPos
+                        ? {
+                            left: `${snapshot.storyteller.xPct ?? 78}%`,
+                            top: `${snapshot.storyteller.yPct ?? 12}%`,
+                            right: "auto",
+                            transform: `translate(-50%, -50%) scale(${stScale})`,
+                          }
+                        : stScale !== 1
+                          ? {
+                              transform: `scale(${stScale})`,
+                              transformOrigin: "top right",
+                            }
+                          : undefined
+                    }
+                    onPointerDown={handleStorytellerPointerDown}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (stageLayout?.directorActive) {
+                        setSelectedStageWidget("storyteller");
+                        onSelectStorytellerOnStage?.();
+                      } else {
+                        setAutoPlay(false);
+                        setQaOpen(true);
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        if (stageLayout?.directorActive) {
+                          setSelectedStageWidget("storyteller");
+                          onSelectStorytellerOnStage?.();
+                        } else {
+                          setAutoPlay(false);
+                          setQaOpen(true);
+                        }
+                      }
+                    }}
+                    title={
+                      stageLayout?.directorActive
+                        ? "按住拖拽自由摆放说书人旁白框，拖右下角可自由缩放"
+                        : "点击向说书人检索往期名场面"
+                    }
+                  >
+                    {isStSelected && onRemoveStorytellerFromStage && (
+                      <button
+                        type="button"
+                        className="vt-stage-remove-btn"
+                        aria-label="从本拍移除说书人旁白"
+                        title="从本拍移除说书人旁白"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedStageWidget(null);
+                          onRemoveStorytellerFromStage();
+                        }}
+                      >
+                        ×
+                      </button>
+                    )}
+                    <img
+                      src={storytellerImg}
+                      alt={storytellerMember.name}
+                      className="vt-storyteller-mini-avatar"
+                      draggable={false}
+                    />
+                    <div className="vt-storyteller-aside-body">
+                      <span className="vt-storyteller-aside-name">
+                        幕边说书人 · {storytellerMember.name}
+                      </span>
+                      <p className="vt-storyteller-aside-text">
+                        {snapshot.storyteller.text}
+                      </p>
+                    </div>
+                    {isStSelected && onUpdateStorytellerTransform && (
+                      <button
+                        type="button"
+                        className="vt-resize-handle"
+                        aria-label="拖拽缩放说书人旁白框"
+                        onPointerDown={handleStorytellerResizeDown}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    )}
+                  </div>
+                );
+              })()}
 
             {/* Engraved Event-Clock-Style Dialogue Preview (shown inside Director Viewfinder or 2D fallback;
                 in live 3D screening mode, TheaterDialogueStamp3D engraves this directly into the 3D felt!) */}

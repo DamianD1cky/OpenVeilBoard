@@ -227,9 +227,15 @@ export class CounterScene {
     this.pullBarDragging = false;
     this.pullBarHovered = false;
     this.bindMapProjectionInput();
-    this.dice = ctx.dice = new TableDiceLayer(ctx, this.field, (roll) =>
-      this.callbacks.onDiceSettled?.(roll),
-    );
+    this.dice = ctx.dice = new TableDiceLayer(ctx, this.field, (roll) => {
+      if (this.theaterDiceRollId && roll?.id === this.theaterDiceRollId) {
+        const cb = this.theaterDiceSettledCb;
+        this.theaterDiceSettledCb = null;
+        cb?.(roll);
+        return;
+      }
+      this.callbacks.onDiceSettled?.(roll);
+    });
     ctx.onDiceState = (state) => this.callbacks.onDiceState?.(state);
     app.scene.add(this.dice.object);
     this.opening = new Opening(ctx);
@@ -839,7 +845,10 @@ export class CounterScene {
     }
     app.invalidate();
   }
-  setLighting(nextLighting, { immediate = false } = {}) {
+  setLighting(
+    nextLighting,
+    { immediate = false, duration = 0.68, ease = "power2.out" } = {},
+  ) {
     const target = resolveLightingState(nextLighting);
     const prev = this.lightingState ?? target;
     this.lightingState = target;
@@ -847,7 +856,7 @@ export class CounterScene {
     this.lightingTween?.kill?.();
     this.lightingTween = null;
 
-    const dur = immediate ? 0 : whenMotion(0.68);
+    const dur = immediate ? 0 : whenMotion(duration);
     if (dur <= 0) {
       this.applyLightingRig(computeLightingRig(target));
       return;
@@ -881,7 +890,7 @@ export class CounterScene {
       goboSoft: target.goboSoft,
       goboSway: target.goboSway,
       duration: dur,
-      ease: "power2.out",
+      ease,
       onUpdate: () => {
         // Crossfade opacity smoothly around midpoint if switching gobo mask pattern
         let activePattern = endPattern;
@@ -1385,6 +1394,7 @@ export class CounterScene {
     } else if (this.theaterHideTabletop) {
       // Exiting theater behind opaque closed 3D curtains: restore objects in-place
       // instantaneously with zero sweepIn fly-through animation!
+      this.clearTheaterDice({ immediate: true });
       this.theaterHideTabletop = false;
       const showBase = !this.terminalOsMode;
       if (this.field?.object) this.field.object.visible = showBase;
@@ -1431,9 +1441,11 @@ export class CounterScene {
   setTheaterCurtains(state) {
     if (this.terminalOsMode) {
       this.theaterCurtains?.setState({ active: false });
+      this.syncWellVisibility();
       return;
     }
     this.theaterCurtains?.setState(state ?? { active: false });
+    this.syncWellVisibility();
     this.app.invalidate();
   }
   setTheaterDialogue(payload) {
@@ -1442,6 +1454,28 @@ export class CounterScene {
       return;
     }
     this.theaterDialogue?.setDialogue(payload ?? null);
+    this.app.invalidate();
+  }
+  rollTheaterDice(rollPayload, preset = "ivory", onSettled = null) {
+    if (this.terminalOsMode || !this.dice || !rollPayload?.result?.dice?.length) {
+      onSettled?.();
+      return;
+    }
+    this.theaterDiceSettledCb = onSettled;
+    this.theaterDiceRollId = rollPayload.id;
+    this.dice.object.visible = true;
+    this.dice.swept = false;
+    this.dice.throw(rollPayload, preset);
+    this.app.invalidate();
+  }
+  clearTheaterDice({ immediate = false } = {}) {
+    this.theaterDiceSettledCb = null;
+    this.theaterDiceRollId = null;
+    if (!this.dice) return;
+    this.dice.sweepOut(Boolean(immediate));
+    if (this.theaterHideTabletop && immediate) {
+      this.dice.object.visible = false;
+    }
     this.app.invalidate();
   }
   setUI(active, inspect = false, blur = inspect) {
@@ -1479,6 +1513,7 @@ export class CounterScene {
       this.clockAtmosphere?.isAnimating?.())) return true;
     if ((this.ctx.post.ambientEligible && !this.ctx.post.ambientReady) ||
       Math.abs(gobo.cloudStrength - Number(gobo.cloudsEnabled)) > 0.002 ||
+      Boolean(this.lightingTween) ||
       this.blur.value !== this.blurTarget || this.opening?.active || this.pendingSnapshot ||
       view.zoom !== view.targetZoom || view.panX !== view.targetPanX || view.panZ !== view.targetPanZ ||
       this.field.downState || this.rope.active.size || this.rope.snapping.size ||
@@ -1682,6 +1717,8 @@ export class CounterScene {
   }
   shouldHideWell() {
     if (this.dossierBook?.isVisible?.()) return true;
+    if (this.theaterHideTabletop) return true;
+    if (this.routeActive && this.theaterCurtains?.active) return true;
     return resolveMapProjectionSceneRules({
       terminalOsMode: this.terminalOsMode,
       routeActive: this.routeActive,
@@ -1691,9 +1728,11 @@ export class CounterScene {
     }).hideWell;
   }
   syncWellVisibility() {
-    const wellObj = this.counter?.well?.object;
-    if (wellObj) {
-      wellObj.visible = !this.shouldHideWell();
+    const hidden = this.shouldHideWell();
+    if (this.counter?.setWellHidden) {
+      this.counter.setWellHidden(hidden);
+    } else if (this.counter?.well?.object) {
+      this.counter.well.object.visible = !hidden;
     }
   }
   syncFieldMode() {

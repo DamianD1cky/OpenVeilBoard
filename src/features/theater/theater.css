@@ -389,10 +389,26 @@
   perspective: 900px;
   transition:
     left 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.55s cubic-bezier(0.22, 1, 0.36, 1),
     filter 0.28s ease,
     opacity 0.28s ease,
     transform 0.35s ease;
   z-index: 9;
+}
+
+.vt-puppet-rig.has-free-pos {
+  transform-origin: center center;
+}
+
+.vt-puppet-rig.is-selectable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.vt-puppet-rig.is-dragging {
+  cursor: grabbing;
+  transition: none !important;
+  z-index: 26;
 }
 
 .vt-puppet-rig.is-speaking {
@@ -824,12 +840,21 @@
   flex-shrink: 0;
 }
 
+.vt-dice-3d-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 38;
+  pointer-events: none;
+}
+
 .vt-dice-pit {
   position: absolute;
   left: 50%;
   bottom: 240px;
   transform: translateX(-50%);
-  z-index: 13;
+  z-index: 35;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3582,4 +3607,389 @@
     transition: none !important;
     animation: none !important;
   }
+}
+
+
+/* ---------- Pure Draggable Asset Bin Cards & Direct Stage Drop Zone ---------- */
+.vt-asset-drag-hint {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.62));
+  letter-spacing: 0.02em;
+  padding: 2px 0 4px;
+}
+
+.vt-asset-cast-item.is-draggable {
+  cursor: grab;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.vt-asset-cast-item.is-draggable:active {
+  cursor: grabbing;
+}
+
+.vt-asset-grip {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.45));
+  letter-spacing: -1px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.vt-asset-cast-item.is-draggable:hover .vt-asset-grip,
+.vt-asset-comp-chip:hover .vt-asset-grip {
+  color: var(--tray-ink-strong, #fff6dc);
+}
+
+.vt-asset-stage-tag {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid var(--tray-line, rgba(242, 232, 212, 0.36));
+  font-size: 9.5px;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  color: var(--tray-ink-muted, rgba(240, 232, 214, 0.78));
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.vt-asset-comp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: grab;
+  user-select: none;
+}
+
+.vt-asset-comp-chip:active {
+  cursor: grabbing;
+}
+
+/* Stage Safe Area live drag-drop overlay */
+.vt-stage-frame-box.is-asset-drop-active {
+  outline: 1.5px dashed var(--tray-ink-strong, #fff6dc);
+  outline-offset: -3px;
+}
+
+.vt-stage-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: rgba(242, 232, 212, 0.06);
+}
+
+.vt-stage-drop-slot-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px dashed var(--tray-ink-strong, #fff6dc);
+  opacity: 0.85;
+}
+
+.vt-stage-drop-crosshair {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  margin-top: -10px;
+  border: 1.5px solid var(--tray-ink-strong, #fff6dc);
+  box-shadow: 0 0 0 2px rgba(10, 18, 14, 0.55);
+}
+
+.vt-stage-drop-badge {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  background: var(--tray-select-bg, #152b1f);
+  border: 1px solid var(--tray-ink-strong, #fff6dc);
+  color: var(--tray-ink-strong, #fff6dc);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* Direct off-stage remove button on selected Stage elements (puppets, props, OOC notes) */
+.vt-stage-remove-btn {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  z-index: 26;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--tray-ink-strong, #fff6dc);
+  background: var(--tray-select-bg, #152b1f);
+  color: var(--tray-ink-strong, #fff6dc);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.vt-stage-remove-btn:hover {
+  background: #6c251d;
+  border-color: #ffb8ac;
+  color: #fff6dc;
+}
+
+
+/* ---------- Free Drag & Resize for Dice Cards & Storyteller Aside ---------- */
+.vt-dice-pit.is-selectable {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  padding: 6px;
+}
+
+.vt-dice-pit.is-selectable:active,
+.vt-storyteller-aside.is-selectable:active {
+  cursor: grabbing;
+}
+
+.vt-dice-pit.is-director-selected,
+.vt-storyteller-aside.is-director-selected {
+  outline: 1.5px dashed var(--tray-ink-strong, #fff6dc);
+  outline-offset: 2px;
+}
+
+.vt-storyteller-aside.is-selectable {
+  cursor: grab;
+  touch-action: none;
+}
+
+/* ---------- Whole-Track Span Drop Column, Inline Keyframe Markers & Span Remove ---------- */
+.vt-nle-span-drop-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--tray-wash-active, rgba(242, 232, 212, 0.18));
+  outline: 1.5px dashed var(--tray-ink-strong, #fff6dc);
+  outline-offset: -2px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.vt-nle-span-kf {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--tray-ink-strong, #fff6dc);
+  opacity: 0.78;
+  cursor: pointer;
+  z-index: 4;
+  transition: opacity 110ms ease, transform 110ms ease;
+}
+
+.vt-nle-span-kf:hover {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.25);
+}
+
+.vt-span-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 3px;
+  border: 1px solid var(--tray-line, rgba(242, 232, 212, 0.36));
+  background: var(--tray-select-bg, #152b1f);
+  color: var(--tray-ink-strong, #fff6dc);
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  z-index: 5;
+  transition: opacity 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.vt-nle-span-bar:hover .vt-span-remove-btn,
+.vt-nle-span-bar:focus-within .vt-span-remove-btn {
+  opacity: 1;
+}
+
+.vt-span-remove-btn:hover {
+  border-color: #ffb8ac;
+  color: #ffb8ac;
+}
+
+.vt-span-base-tag {
+  margin-left: 3px;
+  padding: 0 3px;
+  border: 1px solid var(--tray-line, rgba(242, 232, 212, 0.28));
+  font-size: 8.5px;
+  line-height: 1.3;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.65));
+  flex-shrink: 0;
+}
+
+.vt-preset-card.is-draggable {
+  cursor: grab;
+}
+
+.vt-preset-card.is-draggable:active {
+  cursor: grabbing;
+}
+
+
+/* ---------- Multi-Sticker Placed Pills & Small Stage Remove Button ---------- */
+.vt-placed-sticker-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--tray-line, rgba(242, 232, 212, 0.34));
+  background: var(--tray-wash, rgba(242, 232, 212, 0.05));
+}
+
+.vt-placed-sticker-pill.is-active {
+  border-color: var(--tray-ink-strong, #fff6dc);
+  background: var(--tray-wash-active, rgba(242, 232, 212, 0.14));
+}
+
+.vt-placed-sticker-select,
+.vt-placed-sticker-del {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--tray-ink-strong, #fff6dc);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.vt-placed-sticker-select {
+  padding: 2px 6px;
+}
+
+.vt-placed-sticker-del {
+  padding: 2px 5px;
+  border-left: 1px solid var(--tray-line, rgba(242, 232, 212, 0.28));
+  color: var(--tray-ink-muted, rgba(240, 232, 214, 0.72));
+}
+
+.vt-placed-sticker-del:hover {
+  color: #ffb8ac;
+}
+
+.vt-stage-remove-btn-sm {
+  width: 17px;
+  height: 17px;
+  top: -7px;
+  right: -7px;
+  font-size: 11px;
+}
+
+
+/* ---------- Authentic Dice-Rolling Process & Stamp Slam Reveal ---------- */
+.vt-dice-roll-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+.vt-dice-tumble-glyph {
+  width: 24px;
+  height: 24px;
+  color: #3a3125;
+  flex-shrink: 0;
+  animation: vtDiceTumbleSpin 420ms cubic-bezier(0.35, 0.08, 0.25, 0.96) infinite;
+}
+
+@keyframes vtDiceTumbleSpin {
+  0% {
+    transform: rotate(0deg) scale(0.92);
+  }
+  40% {
+    transform: rotate(155deg) scale(1.08);
+  }
+  75% {
+    transform: rotate(280deg) scale(0.95);
+  }
+  100% {
+    transform: rotate(360deg) scale(0.92);
+  }
+}
+
+.vt-dice-total.is-rolling {
+  opacity: 0.72;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.vt-dice-rolling-status {
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+  color: rgba(42, 34, 24, 0.72);
+  animation: vtRollPulse 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes vtRollPulse {
+  from {
+    opacity: 0.48;
+  }
+  to {
+    opacity: 0.96;
+  }
+}
+
+.vt-dice-seal.is-slam {
+  animation: vtDiceStampSlam 260ms cubic-bezier(0.2, 1.4, 0.35, 1) both;
+}
+
+@keyframes vtDiceStampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.9) rotate(-14deg);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.vt-dice-replay-btn {
+  appearance: none;
+  pointer-events: auto;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border: 1px solid var(--tray-line, rgba(242, 232, 212, 0.42));
+  background: var(--tray-select-bg, rgba(21, 43, 31, 0.86));
+  color: var(--tray-ink-strong, #fff6dc);
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  opacity: 0.82;
+  transition: opacity 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.vt-dice-replay-btn:hover {
+  opacity: 1;
+  border-color: var(--tray-ink-strong, #fff6dc);
+  background: var(--tray-wash-active, rgba(242, 232, 212, 0.16));
 }

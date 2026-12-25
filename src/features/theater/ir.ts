@@ -222,9 +222,19 @@ export type StageAction =
       slot: PuppetSlot;
       style?: PuppetEnterStyle;
       facing?: "left" | "right";
+      xPct?: number;
+      yPct?: number;
+      scale?: number;
     }
   | { type: "exit"; castId: string; style?: "drop" | "slide" }
-  | { type: "move"; castId: string; slot: PuppetSlot }
+  | {
+      type: "move";
+      castId: string;
+      slot: PuppetSlot;
+      xPct?: number;
+      yPct?: number;
+      scale?: number;
+    }
   | { type: "pose"; castId: string; pose: PuppetPose }
   | { type: "facing"; castId: string; facing: "left" | "right" }
   | {
@@ -238,8 +248,21 @@ export type StageAction =
       rotation?: number;
     }
   | { type: "clear_sticker"; castId: string }
-  | { type: "dice"; card: DiceCardSpec }
-  | { type: "group_check"; title: string; cards: DiceCardSpec[] }
+  | {
+      type: "dice";
+      card: DiceCardSpec;
+      xPct?: number;
+      yPct?: number;
+      scale?: number;
+    }
+  | {
+      type: "group_check";
+      title: string;
+      cards: DiceCardSpec[];
+      xPct?: number;
+      yPct?: number;
+      scale?: number;
+    }
   | {
       type: "ooc";
       author: string;
@@ -256,6 +279,9 @@ export type StageAction =
       type: "storyteller";
       text: string;
       mood?: "wry" | "dramatic" | "warm";
+      xPct?: number;
+      yPct?: number;
+      scale?: number;
     }
   | {
       type: "atmosphere";
@@ -523,12 +549,27 @@ function validateStageAction(raw: unknown, path: string): StageAction {
         record.facing === "left" || record.facing === "right"
           ? record.facing
           : undefined;
+      const xPct =
+        typeof record.xPct === "number" && Number.isFinite(record.xPct)
+          ? Number(Math.max(4, Math.min(96, record.xPct)).toFixed(1))
+          : undefined;
+      const yPct =
+        typeof record.yPct === "number" && Number.isFinite(record.yPct)
+          ? Number(Math.max(10, Math.min(92, record.yPct)).toFixed(1))
+          : undefined;
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.45, Math.min(2.2, record.scale)).toFixed(2))
+          : undefined;
       return {
         type: "enter",
         castId: expectString(record.castId, `${path}.castId`, 80),
         slot: slot as PuppetSlot,
         style: (style as PuppetEnterStyle | undefined) ?? "pop",
         facing,
+        ...(xPct !== undefined ? { xPct } : {}),
+        ...(yPct !== undefined ? { yPct } : {}),
+        ...(scale !== undefined ? { scale } : {}),
       };
     }
     case "exit": {
@@ -547,10 +588,25 @@ function validateStageAction(raw: unknown, path: string): StageAction {
       if (!SLOT_SET.has(slot)) {
         throw new Error(`Invalid puppet slot "${slot}" at ${path}`);
       }
+      const xPct =
+        typeof record.xPct === "number" && Number.isFinite(record.xPct)
+          ? Number(Math.max(4, Math.min(96, record.xPct)).toFixed(1))
+          : undefined;
+      const yPct =
+        typeof record.yPct === "number" && Number.isFinite(record.yPct)
+          ? Number(Math.max(10, Math.min(92, record.yPct)).toFixed(1))
+          : undefined;
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.45, Math.min(2.2, record.scale)).toFixed(2))
+          : undefined;
       return {
         type: "move",
         castId: expectString(record.castId, `${path}.castId`, 80),
         slot: slot as PuppetSlot,
+        ...(xPct !== undefined ? { xPct } : {}),
+        ...(yPct !== undefined ? { yPct } : {}),
+        ...(scale !== undefined ? { scale } : {}),
       };
     }
     case "pose": {
@@ -611,15 +667,43 @@ function validateStageAction(raw: unknown, path: string): StageAction {
         type: "clear_sticker",
         castId: expectString(record.castId, `${path}.castId`, 80),
       };
-    case "dice":
+    case "dice": {
+      const xPct =
+        typeof record.xPct === "number" && Number.isFinite(record.xPct)
+          ? Number(Math.max(6, Math.min(94, record.xPct)).toFixed(1))
+          : undefined;
+      const yPct =
+        typeof record.yPct === "number" && Number.isFinite(record.yPct)
+          ? Number(Math.max(8, Math.min(88, record.yPct)).toFixed(1))
+          : undefined;
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.55, Math.min(1.8, record.scale)).toFixed(2))
+          : undefined;
       return {
         type: "dice",
         card: validateDiceCard(record.card, `${path}.card`),
+        ...(xPct !== undefined ? { xPct } : {}),
+        ...(yPct !== undefined ? { yPct } : {}),
+        ...(scale !== undefined ? { scale } : {}),
       };
+    }
     case "group_check": {
       if (!Array.isArray(record.cards) || record.cards.length === 0) {
         throw new Error(`group_check requires non-empty cards at ${path}`);
       }
+      const xPct =
+        typeof record.xPct === "number" && Number.isFinite(record.xPct)
+          ? Number(Math.max(6, Math.min(94, record.xPct)).toFixed(1))
+          : undefined;
+      const yPct =
+        typeof record.yPct === "number" && Number.isFinite(record.yPct)
+          ? Number(Math.max(8, Math.min(88, record.yPct)).toFixed(1))
+          : undefined;
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.55, Math.min(1.8, record.scale)).toFixed(2))
+          : undefined;
       return {
         type: "group_check",
         title: expectString(record.title, `${path}.title`, 80),
@@ -628,6 +712,9 @@ function validateStageAction(raw: unknown, path: string): StageAction {
           .map((card, index) =>
             validateDiceCard(card, `${path}.cards[${index}]`),
           ),
+        ...(xPct !== undefined ? { xPct } : {}),
+        ...(yPct !== undefined ? { yPct } : {}),
+        ...(scale !== undefined ? { scale } : {}),
       };
     }
     case "ooc": {
@@ -679,10 +766,25 @@ function validateStageAction(raw: unknown, path: string): StageAction {
         record.mood === "warm"
           ? record.mood
           : "wry";
+      const xPct =
+        typeof record.xPct === "number" && Number.isFinite(record.xPct)
+          ? Number(Math.max(6, Math.min(92, record.xPct)).toFixed(1))
+          : undefined;
+      const yPct =
+        typeof record.yPct === "number" && Number.isFinite(record.yPct)
+          ? Number(Math.max(6, Math.min(84, record.yPct)).toFixed(1))
+          : undefined;
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.6, Math.min(1.6, record.scale)).toFixed(2))
+          : undefined;
       return {
         type: "storyteller",
         text: expectString(record.text, `${path}.text`, 320),
         mood,
+        ...(xPct !== undefined ? { xPct } : {}),
+        ...(yPct !== undefined ? { yPct } : {}),
+        ...(scale !== undefined ? { scale } : {}),
       };
     }
     case "atmosphere": {

@@ -225,7 +225,8 @@ export class Counter {
     if (rebuildGeometry) {
       counter.replace({ layout, zone, floorY, slot });
       this.slab.geometry?.dispose();
-      this.floor.geometry?.dispose();
+      this.floorGeometryWithWell?.dispose();
+      this.floorGeometryNoWell?.dispose();
       const geometry = new ExtrudeGeometry(createCounterShape(layout), {
         depth: layout.thickness,
         bevelEnabled: true,
@@ -239,7 +240,11 @@ export class Counter {
       geometry.rotateX(-Math.PI / 2);
       applyBoxUVs(geometry);
       this.slab.geometry = geometry;
-      this.floor.geometry = createIndentFloorGeometry(layout, zone, slot);
+      this.floorGeometryWithWell = createIndentFloorGeometry(layout, zone, slot);
+      this.floorGeometryNoWell = createIndentFloorGeometry(layout, null, slot);
+      this.floor.geometry = this.wellHidden
+        ? this.floorGeometryNoWell
+        : this.floorGeometryWithWell;
       this.floor.position.y = floorY;
     }
     if (!ready) {
@@ -331,9 +336,10 @@ export class Counter {
     if (!prevArchiveMode && prevPreviewSuppressed) {
       this.well.suppressPreviewFor(250);
     }
-    if (this.ctx.scene?.shouldHideWell?.() ?? this.ctx.scene?.terminalOsMode) {
-      this.well.object.visible = false;
-    }
+    const hideWellNow = Boolean(
+      this.ctx.scene?.shouldHideWell?.() ?? this.ctx.scene?.terminalOsMode,
+    );
+    this.setWellHidden(hideWellNow);
     this.object.add(this.well.object);
     this.slotModule?.dispose();
     this.slotModule = new CounterSlot(
@@ -346,13 +352,28 @@ export class Counter {
     this.object.add(this.slotModule.object);
   }
 
+  setWellHidden(hidden) {
+    const next = Boolean(hidden);
+    this.wellHidden = next;
+    if (this.well?.object) {
+      this.well.object.visible = !next;
+    }
+    const targetGeo = next
+      ? this.floorGeometryNoWell
+      : this.floorGeometryWithWell;
+    if (targetGeo && this.floor.geometry !== targetGeo) {
+      this.floor.geometry = targetGeo;
+    }
+  }
+
   dispose() {
     this.disposed = true;
     this.off();
     this.well?.dispose();
     this.slotModule?.dispose();
     this.slab.geometry?.dispose();
-    this.floor.geometry?.dispose();
+    this.floorGeometryWithWell?.dispose();
+    this.floorGeometryNoWell?.dispose();
     this.disposeSurfaces();
     this.slab.material?.dispose?.();
     this.floor.material?.dispose?.();

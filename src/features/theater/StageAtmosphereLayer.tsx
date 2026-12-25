@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   computeLightingRig,
   GOBO_PATTERNS,
@@ -12,6 +12,7 @@ import type {
   WeatherEffectId,
 } from "./ir.ts";
 import type { ResolvedStageAtmosphere } from "./stageReducer.ts";
+import type { TheaterDiceRollPayload } from "./theaterDiceRoll.ts";
 
 export interface WeatherMeta {
   id: WeatherEffectId;
@@ -91,7 +92,10 @@ export const THEATER_GOBO_META = GOBO_PATTERNS as unknown as ReadonlyArray<{
  * ClockAtmosphere3D weather, and 3D baked-cloth curtains.
  */
 export interface OpenVeilBoardSceneBridge {
-  setLightingState?: (state: Record<string, unknown>) => void;
+  setLightingState?: (
+    state: Record<string, unknown>,
+    options?: { duration?: number; ease?: string; immediate?: boolean },
+  ) => void;
   setClockAtmosphere?: (payload: {
     clock: { key: string; value: number; segments: number; atmosphere?: string } | null;
     presetId: PhysicalClockPresetId;
@@ -119,6 +123,11 @@ export interface OpenVeilBoardSceneBridge {
       speakerSlotPct?: number;
     } | null,
   ) => void;
+  rollTheaterDice?: (
+    payload: TheaterDiceRollPayload,
+    onSettled?: () => void,
+  ) => void;
+  clearTheaterDice?: (options?: { immediate?: boolean }) => void;
 }
 
 function mapWeatherToNativePreset(
@@ -155,6 +164,7 @@ export function StageAtmosphereLayer({
   impulseNonce,
   stageRef,
   sceneBridge,
+  stageReady = true,
 }: {
   atmosphere: ResolvedStageAtmosphere;
   impulse?: StageImpulseKind;
@@ -162,8 +172,11 @@ export function StageAtmosphereLayer({
   stageRef: React.RefObject<HTMLDivElement | null>;
   sceneBridge?: OpenVeilBoardSceneBridge;
   live3dTabletop?: boolean;
+  stageReady?: boolean;
 }) {
   const rig = useMemo(() => resolveStageLightingRig(atmosphere), [atmosphere]);
+  const appliedOnceRef = useRef(false);
+  const lastPresetKeyRef = useRef<string>("");
 
   // Sync subtle light direction CSS var for paper cutout shadows
   useEffect(() => {
@@ -177,17 +190,32 @@ export function StageAtmosphereLayer({
     stageEl.style.setProperty("--vt-ambient-color", rig.ambient.color);
   }, [rig, stageRef]);
 
-  // Drive ONLY native OpenVeilBoard 3D tabletop lighting & ClockAtmosphere3D
+  // Drive native OpenVeilBoard 3D tabletop lighting & ClockAtmosphere3D with smooth
+  // cinema-dimmer crossfades synchronized to curtain reveal (zero harsh snap on entry!).
   useEffect(() => {
-    if (!sceneBridge) return;
-    sceneBridge.setLightingState?.(rig.state);
+    if (!sceneBridge || !stageReady) return;
+    const presetKey = `${atmosphere.lightingPreset}|${atmosphere.goboPattern}`;
+    const isInitialReveal = !appliedOnceRef.current;
+    const presetChanged = lastPresetKeyRef.current !== presetKey;
+    appliedOnceRef.current = true;
+    lastPresetKeyRef.current = presetKey;
+
+    const tweenOptions = isInitialReveal
+      ? { duration: 1.55, ease: "sine.inOut" }
+      : presetChanged
+        ? { duration: 1.05, ease: "power2.inOut" }
+        : { duration: 0.18, ease: "power1.out" };
+
+    sceneBridge.setLightingState?.(rig.state, tweenOptions);
     const nativePreset = mapWeatherToNativePreset(atmosphere.weather);
     if (sceneBridge.setClockAtmosphere) {
       if (nativePreset) {
         const levelSegs = 6;
+        // Keep storm/weather atmospheric without crushing dark moonlit felt, 3D dice, or engraved dialogue to pitch black
+        const maxLevel = atmosphere.weather === "storm" ? 3 : 4;
         const value = Math.max(
-          2,
-          Math.min(levelSegs, Math.round(atmosphere.intensity * levelSegs)),
+          1,
+          Math.min(maxLevel, Math.round(atmosphere.intensity * maxLevel)),
         );
         sceneBridge.setClockAtmosphere({
           clock: {
@@ -198,7 +226,7 @@ export function StageAtmosphereLayer({
           },
           presetId: nativePreset,
           enabled: true,
-          phase: atmosphere.weather === "storm" ? "panicking" : "active",
+          phase: "active",
           impulseNonce,
         });
       } else {
@@ -213,7 +241,10 @@ export function StageAtmosphereLayer({
     }
   }, [
     sceneBridge,
+    stageReady,
     rig.state,
+    atmosphere.lightingPreset,
+    atmosphere.goboPattern,
     atmosphere.weather,
     atmosphere.intensity,
     impulseNonce,

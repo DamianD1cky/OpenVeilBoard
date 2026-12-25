@@ -285,3 +285,63 @@ export function applyTimelineSpanTrim(
 
   return skit;
 }
+
+/**
+ * Removes a lighting span segment by merging it back into its adjacent
+ * lighting regime. Refuses to delete if it is the sole lighting span covering
+ * the entire skit (the 3D tabletop must always retain continuous lighting).
+ */
+export function removeLightingSpan(
+  script: TheaterScript,
+  skitIndex: number,
+  startIdx: number,
+  endIdx: number,
+): { skit: TheaterSkit; removed: boolean } {
+  const safeSkitIdx = Math.max(0, Math.min(script.skits.length - 1, skitIndex));
+  const skit = script.skits[safeSkitIdx];
+  const totalBeats = skit.beats.length;
+  if (totalBeats === 0) return { skit, removed: false };
+
+  const s = Math.max(0, Math.min(totalBeats - 1, startIdx));
+  const e = Math.max(s, Math.min(totalBeats - 1, endIdx));
+  if (s === 0 && e === totalBeats - 1) {
+    // Sole lighting span covering the entire skit: must always retain base lighting
+    return { skit, removed: false };
+  }
+
+  const snapshots = skit.beats.map((_, idx) =>
+    computeStageState(script, safeSkitIdx, idx),
+  );
+  const initialAtmo = resolveInitialAtmosphere(skit);
+  const replacement =
+    s > 0
+      ? snapshots[s - 1].atmosphere
+      : e + 1 < totalBeats
+        ? snapshots[e + 1].atmosphere
+        : initialAtmo;
+
+  const targetAtmos = snapshots.map((snap, idx) =>
+    idx >= s && idx <= e ? replacement : snap.atmosphere,
+  );
+
+  const nextBeats = skit.beats.map((b) => ({
+    ...b,
+    actions: b.actions.map((a) => ({ ...a })),
+  }));
+  let currentAtmo = initialAtmo;
+  for (let i = 0; i < totalBeats; i++) {
+    nextBeats[i].actions = nextBeats[i].actions.filter(
+      (a) => a.type !== "atmosphere",
+    );
+    if (atmosphereSignature(targetAtmos[i]) !== atmosphereSignature(currentAtmo)) {
+      nextBeats[i].actions = [
+        ...nextBeats[i].actions,
+        toAtmosphereAction(targetAtmos[i]),
+      ];
+      currentAtmo = targetAtmos[i];
+    }
+  }
+
+  return { skit: { ...skit, beats: nextBeats }, removed: true };
+}
+

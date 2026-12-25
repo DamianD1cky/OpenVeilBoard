@@ -5,7 +5,14 @@ import {
   validateTheaterScript,
 } from "../src/features/theater/ir.ts";
 import { computeStageState } from "../src/features/theater/stageReducer.ts";
-import { applyTimelineSpanTrim } from "../src/features/theater/spanTrim.ts";
+import {
+  applyTimelineSpanTrim,
+  removeLightingSpan,
+} from "../src/features/theater/spanTrim.ts";
+import {
+  buildPhysicalDiceForCard,
+  buildTheaterDiceRollPayload,
+} from "../src/features/theater/theaterDiceRoll.ts";
 import { createDemoTheaterScript } from "../src/features/theater/demoScript.ts";
 import {
   packTheaterBundle,
@@ -396,4 +403,165 @@ test("applyTimelineSpanTrim trims In/Out points and shifts actor, prop, and ligh
     "rainy_skylight",
   ]);
   validateTheaterScript(sLight);
+});
+
+test("free character placement (xPct, yPct, scale) on enter and move validates and reduces cleanly", () => {
+  const script = createDemoTheaterScript();
+  script.skits[0].beats[0].actions.push({
+    type: "enter",
+    castId: "chen",
+    slot: "right",
+    style: "pop",
+    xPct: 74.5,
+    yPct: 42.0,
+    scale: 1.15,
+  });
+  script.skits[0].beats[1].actions.push({
+    type: "move",
+    castId: "chen",
+    slot: "center",
+    xPct: 58.2,
+    yPct: 63.4,
+    scale: 0.85,
+  });
+  const validated = validateTheaterScript(script);
+  const snap0 = computeStageState(validated, 0, 0);
+  const chen0 = snap0.puppets.find((p) => p.castId === "chen");
+  assert.equal(chen0?.xPct, 74.5);
+  assert.equal(chen0?.yPct, 42.0);
+  assert.equal(chen0?.scale, 1.15);
+
+  const snap1 = computeStageState(validated, 0, 1);
+  const chen1 = snap1.puppets.find((p) => p.castId === "chen");
+  assert.equal(chen1?.xPct, 58.2);
+  assert.equal(chen1?.yPct, 63.4);
+  assert.equal(chen1?.scale, 0.85);
+});
+
+test("free dice/storyteller transforms and base lighting removal guard work cleanly", () => {
+  const script = createDemoTheaterScript();
+  script.skits[0].beats[0].actions.push(
+    {
+      type: "dice",
+      card: {
+        actorId: "lin",
+        skill: "侦查",
+        notation: "1d100",
+        total: 8,
+        badge: "crit",
+      },
+      xPct: 68.5,
+      yPct: 32.0,
+      scale: 1.25,
+    },
+    {
+      type: "storyteller",
+      text: "说书人轻敲折扇。",
+      mood: "wry",
+      xPct: 24.0,
+      yPct: 18.5,
+      scale: 0.9,
+    },
+  );
+  const validated = validateTheaterScript(script);
+  const snap = computeStageState(validated, 0, 0);
+  assert.equal(snap.diceTransform?.xPct, 68.5);
+  assert.equal(snap.diceTransform?.yPct, 32.0);
+  assert.equal(snap.diceTransform?.scale, 1.25);
+  assert.equal(snap.storyteller.xPct, 24.0);
+  assert.equal(snap.storyteller.yPct, 18.5);
+  assert.equal(snap.storyteller.scale, 0.9);
+
+  // Removing middle lighting span (beats 2..3) merges cleanly into preceding rainy_skylight
+  const merged = removeLightingSpan(validated, 0, 2, 3);
+  assert.equal(merged.removed, true);
+  const afterMerge = {
+    ...validated,
+    skits: validated.skits.map((s, idx) => (idx === 0 ? merged.skit : s)),
+  };
+  const presets = afterMerge.skits[0].beats.map(
+    (_, i) => computeStageState(afterMerge, 0, i).atmosphere.lightingPreset,
+  );
+  assert.deepEqual(presets, [
+    "rainy_skylight",
+    "rainy_skylight",
+    "rainy_skylight",
+    "rainy_skylight",
+    "rainy_skylight",
+    "rainy_skylight",
+  ]);
+
+  // Refuses to remove the sole remaining base lighting span (beats 0..5)
+  const blocked = removeLightingSpan(afterMerge, 0, 0, 5);
+  assert.equal(blocked.removed, false);
+});
+
+test("single beat supports multiple independent stickers per actor", () => {
+  const script = createDemoTheaterScript();
+  script.skits[0].beats[0].actions.push(
+    {
+      type: "sticker",
+      castId: "lin",
+      sticker: "sweat",
+      offsetX: -48,
+      offsetY: 10,
+      scale: 0.9,
+      rotation: -8,
+    },
+    {
+      type: "sticker",
+      castId: "lin",
+      sticker: "fumble",
+      label: "门没开",
+      offsetX: 52,
+      offsetY: -12,
+      scale: 1.15,
+      rotation: 6,
+    },
+  );
+  const validated = validateTheaterScript(script);
+  const snap = computeStageState(validated, 0, 0);
+  const lin = snap.puppets.find((p) => p.castId === "lin");
+  // Demo beat 0 already has 1 sparkle sticker on lin, plus 2 added = 3 independent stickers
+  assert.equal(lin?.stickers.length, 3);
+  assert.equal(lin?.stickers[1].sticker, "sweat");
+  assert.equal(lin?.stickers[1].offsetX, -48);
+  assert.equal(lin?.stickers[2].sticker, "fumble");
+  assert.equal(lin?.stickers[2].label, "门没开");
+  assert.equal(lin?.stickers[2].scale, 1.15);
+});
+
+test("buildTheaterDiceRollPayload produces deterministic physical dice matching notation and total", () => {
+  const d100Payload = buildTheaterDiceRollPayload("beat-2", [
+    {
+      actorId: "lin",
+      skill: "力量 · 踹门",
+      notation: "1d100",
+      total: 99,
+      badge: "fumble",
+    },
+  ]);
+  assert.ok(d100Payload);
+  assert.equal(d100Payload.preset, "ivory");
+  assert.deepEqual(d100Payload.result.dice, [{ sides: 100, value: 99 }]);
+
+  const multiDice = buildPhysicalDiceForCard(
+    {
+      actorId: "su",
+      skill: "火球术",
+      notation: "3d6+2",
+      total: 15,
+      badge: "success",
+    },
+    "seed-1",
+  );
+  assert.equal(multiDice.length, 3);
+  assert.equal(
+    multiDice.reduce((acc, d) => acc + d.value, 0),
+    13,
+  );
+  for (const d of multiDice) {
+    assert.equal(d.sides, 6);
+    assert.ok(d.value >= 1 && d.value <= 6);
+  }
 });

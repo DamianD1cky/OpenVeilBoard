@@ -147,12 +147,16 @@ export class TableDiceLayer {
   }
 
   resolveTargetSurface() {
-    return resolveDiceRollSurface({
+    const surface = resolveDiceRollSurface({
       counterState: this.ctx.counter.get(),
       mapProjectionState: this.ctx.getMapProjectionState?.() ?? null,
       mapPlaneBounds: this.ctx.mapProjection?.getPlaneBounds?.() ?? null,
       mapMounted: this.ctx.mapProjection?.mounted !== false,
     });
+    if (surface && this.ctx.scene?.shouldHideWell?.()) {
+      return { ...surface, zone: null, pulseCards: false };
+    }
+    return surface;
   }
 
   resolveSurfaceForLayer(layer = this.surfaceLayer) {

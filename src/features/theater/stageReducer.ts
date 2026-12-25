@@ -29,13 +29,27 @@ export interface PropOnStage {
   rotation: number;
 }
 
+export interface PuppetStickerState {
+  index: number;
+  sticker: StickerKind;
+  label?: string;
+  offsetX?: number;
+  offsetY?: number;
+  scale?: number;
+  rotation?: number;
+}
+
 export interface PuppetOnStage {
   castId: string;
   slot: PuppetSlot;
+  xPct?: number;
+  yPct?: number;
+  scale: number;
   facing: "left" | "right";
   pose: PuppetPose;
   enterStyle: PuppetEnterStyle;
   enteredAtBeat: number;
+  stickers: PuppetStickerState[];
   sticker?: StickerKind;
   stickerLabel?: string;
   stickerOffsetX?: number;
@@ -64,6 +78,15 @@ export interface StorytellerBoxState {
   active: boolean;
   text: string;
   mood: "wry" | "dramatic" | "warm";
+  xPct?: number;
+  yPct?: number;
+  scale: number;
+}
+
+export interface DicePitTransform {
+  xPct?: number;
+  yPct?: number;
+  scale: number;
 }
 
 export interface ResolvedStageAtmosphere {
@@ -87,6 +110,7 @@ export interface StageSnapshot {
   puppets: PuppetOnStage[];
   propsOnStage: PropOnStage[];
   activeDiceCards: DiceCardSpec[];
+  diceTransform?: DicePitTransform;
   groupCheckTitle?: string;
   oocNotes: OocStickyNote[];
   storyteller: StorytellerBoxState;
@@ -142,6 +166,7 @@ export function computeStageState(
         active: Boolean(skit.introAside),
         text: skit.introAside ?? "",
         mood: "wry",
+        scale: 1,
       },
       pendingSfx: ["clack"],
     };
@@ -154,12 +179,14 @@ export function computeStageState(
   const puppetMap = new Map<string, PuppetOnStage>();
   const propMap = new Map<string, PropOnStage>();
   let activeDiceCards: DiceCardSpec[] = [];
+  let diceTransform: DicePitTransform | undefined;
   let groupCheckTitle: string | undefined;
   const oocNotes: OocStickyNote[] = [];
   let storyteller: StorytellerBoxState = {
     active: false,
     text: "",
     mood: "wry",
+    scale: 1,
   };
   let pendingSfx: TheaterSfxKind[] = [];
 
@@ -168,9 +195,10 @@ export function computeStageState(
     const isFinalBeat = idx === clampedBeatIndex;
 
     activeDiceCards = [];
+    diceTransform = undefined;
     groupCheckTitle = undefined;
     oocNotes.length = 0;
-    storyteller = { active: false, text: "", mood: "wry" };
+    storyteller = { active: false, text: "", mood: "wry", scale: 1 };
     if (isFinalBeat) {
       pendingSfx = [];
       impulse = undefined;
@@ -184,7 +212,8 @@ export function computeStageState(
       ) {
         puppet.pose = "idle";
       }
-      if (puppet.sticker) {
+      if (puppet.stickers.length > 0 || puppet.sticker) {
+        puppet.stickers = [];
         puppet.sticker = undefined;
         puppet.stickerLabel = undefined;
         puppet.stickerOffsetX = undefined;
@@ -255,10 +284,14 @@ export function computeStageState(
           puppetMap.set(action.castId, {
             castId: action.castId,
             slot: action.slot,
+            xPct: action.xPct,
+            yPct: action.yPct,
+            scale: action.scale ?? 1,
             facing,
             pose: "bounce",
             enterStyle: action.style ?? "pop",
             enteredAtBeat: idx,
+            stickers: [],
             speaking: false,
             dimmed: false,
           });
@@ -274,6 +307,18 @@ export function computeStageState(
           const existing = puppetMap.get(action.castId);
           if (existing) {
             existing.slot = action.slot;
+            if (
+              action.xPct === undefined &&
+              action.yPct === undefined &&
+              action.scale === undefined
+            ) {
+              existing.xPct = undefined;
+              existing.yPct = undefined;
+            } else {
+              if (action.xPct !== undefined) existing.xPct = action.xPct;
+              if (action.yPct !== undefined) existing.yPct = action.yPct;
+              if (action.scale !== undefined) existing.scale = action.scale;
+            }
           }
           break;
         }
@@ -297,6 +342,16 @@ export function computeStageState(
         case "sticker": {
           const existing = puppetMap.get(action.castId);
           if (existing) {
+            const nextEntry: PuppetStickerState = {
+              index: existing.stickers.length,
+              sticker: action.sticker,
+              label: action.label,
+              offsetX: action.offsetX,
+              offsetY: action.offsetY,
+              scale: action.scale,
+              rotation: action.rotation,
+            };
+            existing.stickers = [...existing.stickers, nextEntry];
             existing.sticker = action.sticker;
             existing.stickerLabel = action.label;
             existing.stickerOffsetX = action.offsetX;
@@ -315,6 +370,7 @@ export function computeStageState(
         case "clear_sticker": {
           const existing = puppetMap.get(action.castId);
           if (existing) {
+            existing.stickers = [];
             existing.sticker = undefined;
             existing.stickerLabel = undefined;
             existing.stickerOffsetX = undefined;
@@ -326,6 +382,11 @@ export function computeStageState(
         }
         case "dice":
           activeDiceCards = [action.card];
+          diceTransform = {
+            xPct: action.xPct,
+            yPct: action.yPct,
+            scale: action.scale ?? 1,
+          };
           if (isFinalBeat) {
             pendingSfx.push(
               action.card.badge === "crit" ? "sparkle" : "stamp",
@@ -335,6 +396,11 @@ export function computeStageState(
         case "group_check":
           groupCheckTitle = action.title;
           activeDiceCards = action.cards.slice();
+          diceTransform = {
+            xPct: action.xPct,
+            yPct: action.yPct,
+            scale: action.scale ?? 1,
+          };
           if (isFinalBeat) {
             pendingSfx.push("stamp");
           }
@@ -365,6 +431,9 @@ export function computeStageState(
             active: true,
             text: action.text,
             mood: action.mood ?? "wry",
+            xPct: action.xPct,
+            yPct: action.yPct,
+            scale: action.scale ?? 1,
           };
           break;
         case "sfx":
@@ -414,6 +483,7 @@ export function computeStageState(
     puppets,
     propsOnStage: Array.from(propMap.values()),
     activeDiceCards,
+    diceTransform,
     groupCheckTitle,
     oocNotes,
     storyteller,

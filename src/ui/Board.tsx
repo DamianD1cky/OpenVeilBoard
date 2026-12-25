@@ -1277,10 +1277,10 @@ function BoardInner({
   const theaterSceneBridge = useMemo<OpenVeilBoardSceneBridge | undefined>(() => {
     if (!scene || shellKind !== "counter3d") return undefined;
     return {
-      setLightingState: (nextLighting) => {
+      setLightingState: (nextLighting, options) => {
         if (theaterChoreographyRef.current === "closing") return;
         applyTrayInkTokens(surfaceTheme, nextLighting as unknown as LightingState);
-        scene.setLighting?.(nextLighting);
+        scene.setLighting?.(nextLighting, options);
       },
       setClockAtmosphere: (payload) => {
         if (theaterChoreographyRef.current === "closing") return;
@@ -1297,14 +1297,22 @@ function BoardInner({
         if (theaterChoreographyRef.current === "closing") return;
         scene.setTheaterDialogue?.(payload);
       },
+      rollTheaterDice: (payload, onSettled) => {
+        if (theaterChoreographyRef.current === "closing") return;
+        scene.rollTheaterDice?.(payload, payload.preset, onSettled);
+      },
+      clearTheaterDice: (options) => {
+        scene.clearTheaterDice?.(options);
+      },
     };
   }, [scene, shellKind, surfaceTheme]);
   const wasTheaterViewRef = useRef(false);
   useEffect(() => {
     if (wasTheaterViewRef.current && !isTheaterView) {
       applyTrayInkTokens(surfaceTheme, lighting);
-      scene?.setLighting?.(lighting);
+      scene?.setLighting?.(lighting, { duration: 1.45, ease: "sine.inOut" });
       scene?.setTheaterDialogue?.(null);
+      scene?.clearTheaterDice?.({ immediate: true });
       scene?.setClockAtmosphere?.({
         clock: null,
         presetId: "storm",
@@ -1360,6 +1368,7 @@ function BoardInner({
     setTheaterChoreography("closing");
     theaterChoreographyRef.current = "closing";
     scene.setTheaterDialogue?.(null);
+    scene.clearTheaterDice?.({ immediate: false });
     const curtainCtrl = scene.theaterCurtains;
     const curtainClosedState =
       curtainCtrl?.curtainState === "closed" ||

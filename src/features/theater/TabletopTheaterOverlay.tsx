@@ -38,7 +38,7 @@ import {
   type WeatherEffectId,
 } from "./ir.ts";
 import { computeStageState } from "./stageReducer.ts";
-import { applyTimelineSpanTrim } from "./spanTrim.ts";
+import { applyTimelineSpanTrim, removeLightingSpan } from "./spanTrim.ts";
 import { createDemoTheaterScript } from "./demoScript.ts";
 import { parseRawLogToScript } from "./logImporter.ts";
 import {
@@ -322,7 +322,30 @@ export default function TabletopTheaterOverlay({
         kind: "beat";
         fromBeatIdx: number;
         label: string;
+      }
+    | {
+        kind: "asset-cast";
+        castId: string;
+        label: string;
+      }
+    | {
+        kind: "asset-prop";
+        propId: string;
+        label: string;
+      }
+    | {
+        kind: "asset-component";
+        component: "dice" | "ooc" | "storyteller";
+        label: string;
+      }
+    | {
+        kind: "asset-lighting";
+        lightingPreset: LightingPresetId;
+        label: string;
       };
+
+  const [showActionKeyframes, setShowActionKeyframes] = useState(false);
+  const [selectedStickerIndex, setSelectedStickerIndex] = useState(0);
 
   const [timelineDrag, setTimelineDrag] =
     useState<TimelineDragPayload | null>(null);
@@ -1070,6 +1093,73 @@ export default function TabletopTheaterOverlay({
     if (!isPlaced) setActiveTab("staging");
   };
 
+  const slotFromXPct = (xPct: number): PuppetSlot => {
+    if (xPct < 24) return "far-left";
+    if (xPct < 41) return "left";
+    if (xPct < 59) return "center";
+    if (xPct < 76) return "right";
+    return "far-right";
+  };
+
+  const handleUpdateActorTransform = (
+    castId: string,
+    patch: Partial<{
+      xPct: number | null;
+      yPct: number | null;
+      scale: number | null;
+    }>,
+  ) => {
+    if (beatIndex < 0) return;
+    const base = currentSnapshot.puppets.find((p) => p.castId === castId);
+    const existingEnter = currentBeat?.actions.find(
+      (a): a is Extract<StageAction, { type: "enter" }> =>
+        a.type === "enter" && a.castId === castId,
+    );
+    const nextXPct =
+      patch.xPct === null ? undefined : (patch.xPct ?? base?.xPct);
+    const nextYPct =
+      patch.yPct === null ? undefined : (patch.yPct ?? base?.yPct);
+    const nextScale =
+      patch.scale === null ? 1 : (patch.scale ?? base?.scale ?? 1);
+    const nextSlot =
+      nextXPct !== undefined
+        ? slotFromXPct(nextXPct)
+        : (base?.slot ?? "center");
+
+    if (existingEnter) {
+      updateCurrentBeat((beat) => ({
+        ...beat,
+        actions: beat.actions.map((a) =>
+          a.type === "enter" && a.castId === castId
+            ? {
+                ...a,
+                slot: nextSlot,
+                ...(nextXPct !== undefined
+                  ? { xPct: nextXPct }
+                  : { xPct: undefined }),
+                ...(nextYPct !== undefined
+                  ? { yPct: nextYPct }
+                  : { yPct: undefined }),
+                scale: nextScale,
+              }
+            : a,
+        ),
+      }));
+    } else {
+      setBeatActionByType(
+        (a) => a.type === "move" && a.castId === castId,
+        {
+          type: "move",
+          castId,
+          slot: nextSlot,
+          ...(nextXPct !== undefined ? { xPct: nextXPct } : {}),
+          ...(nextYPct !== undefined ? { yPct: nextYPct } : {}),
+          scale: nextScale,
+        },
+      );
+    }
+  };
+
   const handleUpdatePropPlacement = (
     propId: string,
     patch: Partial<{
@@ -1111,9 +1201,59 @@ export default function TabletopTheaterOverlay({
     }));
   };
 
+  const handleAddStickerToActor = (castId: string, sticker: StickerKind) => {
+    if (beatIndex < 0) return;
+    const existingCount =
+      currentBeat?.actions.filter(
+        (a) => a.type === "sticker" && a.castId === castId,
+      ).length ?? 0;
+    if (existingCount >= 6) {
+      setStatusMessage("单个角色每拍最多贴 6 枚贴纸");
+      return;
+    }
+    const ring = existingCount === 0 ? 0 : Math.ceil(existingCount / 2);
+    const sign = existingCount % 2 === 1 ? -1 : 1;
+    const defaultOffsetX = existingCount === 0 ? undefined : sign * ring * 54;
+    const defaultOffsetY = existingCount === 0 ? undefined : ring * 14;
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: [
+        ...beat.actions,
+        {
+          type: "sticker",
+          castId,
+          sticker,
+          ...(defaultOffsetX !== undefined ? { offsetX: defaultOffsetX } : {}),
+          ...(defaultOffsetY !== undefined ? { offsetY: defaultOffsetY } : {}),
+        },
+      ],
+    }));
+    setSelectedStickerIndex(existingCount);
+    setStatusMessage(
+      `已为角色贴上「${STICKER_LABELS[sticker]}」（第 ${existingCount + 1} 枚）`,
+    );
+  };
+
+  const handleRemoveStickerAtIndex = (castId: string, stickerIndex: number) => {
+    if (beatIndex < 0) return;
+    let seen = -1;
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: beat.actions.filter((a) => {
+        if (a.type !== "sticker" || a.castId !== castId) return true;
+        seen += 1;
+        return seen !== stickerIndex;
+      }),
+    }));
+    setSelectedStickerIndex((prev) => Math.max(0, prev - 1));
+    setStatusMessage("已移除贴纸");
+  };
+
   const handleUpdateStickerTransform = (
     castId: string,
+    stickerIndex: number,
     patch: Partial<{
+      label: string | null;
       offsetX: number | null;
       offsetY: number | null;
       scale: number | null;
@@ -1121,42 +1261,41 @@ export default function TabletopTheaterOverlay({
     }>,
   ) => {
     if (beatIndex < 0) return;
-    const existingAction = currentBeat?.actions.find(
-      (a): a is Extract<StageAction, { type: "sticker" }> =>
-        a.type === "sticker" && a.castId === castId,
-    );
-    const onStage = currentSnapshot.puppets.find((p) => p.castId === castId);
-    const stickerKind = existingAction?.sticker ?? onStage?.sticker;
-    if (!stickerKind) return;
-    const nextOffsetX =
-      patch.offsetX === null
-        ? undefined
-        : (patch.offsetX ?? existingAction?.offsetX ?? onStage?.stickerOffsetX);
-    const nextOffsetY =
-      patch.offsetY === null
-        ? undefined
-        : (patch.offsetY ?? existingAction?.offsetY ?? onStage?.stickerOffsetY);
-    const nextScale =
-      patch.scale === null
-        ? undefined
-        : (patch.scale ?? existingAction?.scale ?? onStage?.stickerScale);
-    const nextRotation =
-      patch.rotation === null
-        ? undefined
-        : (patch.rotation ?? existingAction?.rotation ?? onStage?.stickerRotation);
-    setBeatActionByType(
-      (a) => a.type === "sticker" && a.castId === castId,
-      {
-        type: "sticker",
-        castId,
-        sticker: stickerKind,
-        label: existingAction?.label ?? onStage?.stickerLabel,
-        ...(nextOffsetX !== undefined ? { offsetX: nextOffsetX } : {}),
-        ...(nextOffsetY !== undefined ? { offsetY: nextOffsetY } : {}),
-        ...(nextScale !== undefined ? { scale: nextScale } : {}),
-        ...(nextRotation !== undefined ? { rotation: nextRotation } : {}),
-      },
-    );
+    let seen = -1;
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: beat.actions.map((a) => {
+        if (a.type !== "sticker" || a.castId !== castId) return a;
+        seen += 1;
+        if (seen !== stickerIndex) return a;
+        const nextLabel =
+          patch.label === null ? undefined : (patch.label ?? a.label);
+        const nextOffsetX =
+          patch.offsetX === null ? undefined : (patch.offsetX ?? a.offsetX);
+        const nextOffsetY =
+          patch.offsetY === null ? undefined : (patch.offsetY ?? a.offsetY);
+        const nextScale =
+          patch.scale === null ? undefined : (patch.scale ?? a.scale);
+        const nextRotation =
+          patch.rotation === null ? undefined : (patch.rotation ?? a.rotation);
+        return {
+          ...a,
+          ...(nextLabel ? { label: nextLabel } : { label: undefined }),
+          ...(nextOffsetX !== undefined
+            ? { offsetX: nextOffsetX }
+            : { offsetX: undefined }),
+          ...(nextOffsetY !== undefined
+            ? { offsetY: nextOffsetY }
+            : { offsetY: undefined }),
+          ...(nextScale !== undefined
+            ? { scale: nextScale }
+            : { scale: undefined }),
+          ...(nextRotation !== undefined
+            ? { rotation: nextRotation }
+            : { rotation: undefined }),
+        };
+      }),
+    }));
   };
 
   const handleUpdateOocAction = (
@@ -1347,10 +1486,18 @@ export default function TabletopTheaterOverlay({
     (a): a is Extract<StageAction, { type: "pose" }> =>
       a.type === "pose" && a.castId === effectiveActorId,
   );
-  const selectedActorSticker = currentBeat?.actions.find(
-    (a): a is Extract<StageAction, { type: "sticker" }> =>
-      a.type === "sticker" && a.castId === effectiveActorId,
+  const selectedActorStickers = (currentBeat?.actions ?? [])
+    .filter(
+      (a): a is Extract<StageAction, { type: "sticker" }> =>
+        a.type === "sticker" && a.castId === effectiveActorId,
+    )
+    .map((action, stickerIndex) => ({ action, stickerIndex }));
+  const effectiveStickerIndex = Math.min(
+    selectedStickerIndex,
+    Math.max(0, selectedActorStickers.length - 1),
   );
+  const selectedActorSticker =
+    selectedActorStickers[effectiveStickerIndex]?.action;
 
   const upsertDiceCard = (patch: Partial<DiceCardSpec>) => {
     if (beatIndex < 0) return;
@@ -1514,7 +1661,8 @@ export default function TabletopTheaterOverlay({
   ) => {
     event.stopPropagation();
     setTimelineDrag(payload);
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed =
+      payload.kind.startsWith("asset-") ? "copy" : "copyMove";
     try {
       event.dataTransfer.setData("text/plain", JSON.stringify(payload));
     } catch {
@@ -1525,6 +1673,451 @@ export default function TabletopTheaterOverlay({
   const endTimelineDrag = () => {
     setTimelineDrag(null);
     setTimelineDropCell(null);
+  };
+
+  const handleDropAssetIntoBeat = (
+    asset: {
+      kind: "asset-cast" | "asset-prop" | "asset-component" | "asset-lighting";
+      castId?: string;
+      propId?: string;
+      component?: "dice" | "ooc" | "storyteller";
+      lightingPreset?: LightingPresetId;
+      label: string;
+    },
+    target: {
+      beatIdx: number;
+      slot?: PuppetSlot;
+      xPct?: number;
+      yPct?: number;
+    },
+  ) => {
+    const safeBeatIdx = Math.max(
+      0,
+      Math.min(currentSkit.beats.length - 1, target.beatIdx),
+    );
+    if (safeBeatIdx < 0) return;
+    setAutoPlay(false);
+    setBeatIndex(safeBeatIdx);
+
+    if (asset.kind === "asset-cast" && asset.castId) {
+      const castId = asset.castId;
+      const member = script.cast.find((c) => c.id === castId);
+      const slot = target.slot ?? member?.defaultSlot ?? "center";
+      const snapAtTarget = computeStageState(script, skitIndex, safeBeatIdx);
+      const alreadyOnStage = snapAtTarget.puppets.some(
+        (p) => p.castId === castId,
+      );
+      const enteredThisBeat = currentSkit.beats[safeBeatIdx]?.actions.some(
+        (a) => a.type === "enter" && a.castId === castId,
+      );
+
+      updateCurrentSkit((skit) => ({
+        ...skit,
+        beats: skit.beats.map((b, idx) => {
+          if (idx !== safeBeatIdx) return b;
+          const freeCoords =
+            target.xPct != null && target.yPct != null
+              ? { xPct: target.xPct, yPct: target.yPct }
+              : {};
+          if (alreadyOnStage && !enteredThisBeat) {
+            return {
+              ...b,
+              actions: [
+                ...b.actions.filter(
+                  (a) =>
+                    !((a.type === "move" || a.type === "exit") && a.castId === castId),
+                ),
+                { type: "move", castId, slot, ...freeCoords },
+              ],
+            };
+          }
+          const prevEnter = b.actions.find(
+            (a): a is Extract<StageAction, { type: "enter" }> =>
+              a.type === "enter" && a.castId === castId,
+          );
+          return {
+            ...b,
+            actions: [
+              ...b.actions.filter(
+                (a) =>
+                  !((a.type === "enter" || a.type === "exit") && a.castId === castId),
+              ),
+              {
+                type: "enter",
+                castId,
+                slot,
+                style: prevEnter?.style ?? "pop",
+                ...(prevEnter?.scale != null ? { scale: prevEnter.scale } : {}),
+                ...freeCoords,
+              },
+            ],
+          };
+        }),
+      }));
+      setSelectedActorId(castId);
+      setActiveTab("staging");
+      jumpToSettingSection("actor");
+      setStatusMessage(
+        target.xPct != null && target.yPct != null
+          ? `已将「${asset.label}」摆放至第 ${safeBeatIdx + 1} 拍（${Math.round(target.xPct)}%, ${Math.round(target.yPct)}%）`
+          : `已拖入「${asset.label}」→ 第 ${safeBeatIdx + 1} 拍 · ${SLOT_LABELS[slot]}位`,
+      );
+      return;
+    }
+
+    if (asset.kind === "asset-prop" && asset.propId) {
+      const propId = asset.propId;
+      const slot = target.slot ?? "center";
+      updateCurrentSkit((skit) => ({
+        ...skit,
+        beats: skit.beats.map((b, idx) => {
+          if (idx !== safeBeatIdx) return b;
+          const prevProp = b.actions.find(
+            (a): a is Extract<StageAction, { type: "prop_enter" }> =>
+              a.type === "prop_enter" && a.propId === propId,
+          );
+          return {
+            ...b,
+            actions: [
+              ...b.actions.filter(
+                (a) =>
+                  !(
+                    (a.type === "prop_enter" || a.type === "prop_exit") &&
+                    a.propId === propId
+                  ),
+              ),
+              {
+                type: "prop_enter",
+                propId,
+                slot,
+                layer: prevProp?.layer ?? "front",
+                ...(target.xPct != null && target.yPct != null
+                  ? { xPct: target.xPct, yPct: target.yPct }
+                  : prevProp?.xPct != null && prevProp?.yPct != null
+                    ? { xPct: prevProp.xPct, yPct: prevProp.yPct }
+                    : {}),
+                scale: prevProp?.scale ?? 1,
+                rotation: prevProp?.rotation ?? 0,
+              },
+            ],
+          };
+        }),
+      }));
+      setSelectedPropId(propId);
+      setActiveTab("staging");
+      jumpToSettingSection("prop");
+      setStatusMessage(`已将道具「${asset.label}」摆放到第 ${safeBeatIdx + 1} 拍`);
+      return;
+    }
+
+    if (asset.kind === "asset-lighting" && asset.lightingPreset) {
+      const presetId = asset.lightingPreset;
+      updateCurrentSkit((skit) => ({
+        ...skit,
+        beats: skit.beats.map((b, idx) => {
+          if (idx !== safeBeatIdx) return b;
+          const prevAtmo = b.actions.find(
+            (a): a is Extract<StageAction, { type: "atmosphere" }> =>
+              a.type === "atmosphere",
+          );
+          return {
+            ...b,
+            actions: [
+              ...b.actions.filter((a) => a.type !== "atmosphere"),
+              {
+                type: "atmosphere",
+                lightingPreset: presetId,
+                weather: prevAtmo?.weather ?? "none",
+                intensity: prevAtmo?.intensity ?? 0.72,
+              },
+            ],
+          };
+        }),
+      }));
+      setLeftBinOpen(true);
+      setAssetBinTab("lighting");
+      setAtmosphereScope("beat");
+      jumpToSettingSection("lighting");
+      setStatusMessage(`已将光影「${asset.label}」应用于第 ${safeBeatIdx + 1} 拍`);
+      return;
+    }
+
+    if (asset.kind === "asset-component" && asset.component) {
+      if (asset.component === "dice") {
+        const actorId =
+          effectiveActorId || script.cast[0]?.id || script.storytellerId;
+        const freePos =
+          target.xPct != null && target.yPct != null
+            ? { xPct: target.xPct, yPct: target.yPct }
+            : {};
+        updateCurrentSkit((skit) => ({
+          ...skit,
+          beats: skit.beats.map((b, idx) => {
+            if (idx !== safeBeatIdx) return b;
+            const existingDice = b.actions.find((a) => a.type === "dice");
+            if (existingDice && existingDice.type === "dice") {
+              return {
+                ...b,
+                actions: b.actions.map((a) =>
+                  a.type === "dice" ? { ...a, ...freePos } : a,
+                ),
+              };
+            }
+            return {
+              ...b,
+              actions: [
+                ...b.actions,
+                {
+                  type: "dice",
+                  card: {
+                    actorId,
+                    skill: "侦查",
+                    notation: "1d100",
+                    total: 12,
+                    target: 65,
+                    badge: "success",
+                    hiddenSpoiler: false,
+                  },
+                  ...freePos,
+                },
+              ],
+            };
+          }),
+        }));
+        setActiveTab("staging");
+        jumpToSettingSection("dice");
+        setStatusMessage(`已在第 ${safeBeatIdx + 1} 拍放入检定骰签`);
+      } else if (asset.component === "ooc") {
+        const beatOocCount =
+          currentSkit.beats[safeBeatIdx]?.actions.filter(
+            (a) => a.type === "ooc",
+          ).length ?? 0;
+        if (beatOocCount >= 4) {
+          setStatusMessage("单拍最多可贴 4 张场外便签");
+          return;
+        }
+        const xPct =
+          target.xPct != null
+            ? Number(Math.max(2, Math.min(82, target.xPct - 8)).toFixed(1))
+            : 5 + beatOocCount * 8;
+        const yPct =
+          target.yPct != null
+            ? Number(Math.max(4, Math.min(76, target.yPct - 6)).toFixed(1))
+            : 8 + beatOocCount * 14;
+        updateCurrentSkit((skit) => ({
+          ...skit,
+          beats: skit.beats.map((b, idx) =>
+            idx === safeBeatIdx
+              ? {
+                  ...b,
+                  actions: [
+                    ...b.actions,
+                    {
+                      type: "ooc",
+                      author:
+                        script.cast.find((m) => m.id === effectiveActorId)
+                          ?.name ?? "场外(PL)",
+                      text: "这一骰绝对有问题！",
+                      xPct,
+                      yPct,
+                      scale: 1,
+                      paperColor: "yellow",
+                      avatarCastId: effectiveActorId || undefined,
+                    },
+                  ],
+                }
+              : b,
+          ),
+        }));
+        setSelectedOocIndex(beatOocCount);
+        setActiveTab("staging");
+        jumpToSettingSection("ooc");
+        setStatusMessage(`已在第 ${safeBeatIdx + 1} 拍贴上场外便签`);
+      } else if (asset.component === "storyteller") {
+        const freePos =
+          target.xPct != null && target.yPct != null
+            ? { xPct: target.xPct, yPct: target.yPct }
+            : {};
+        updateCurrentSkit((skit) => ({
+          ...skit,
+          beats: skit.beats.map((b, idx) => {
+            if (idx !== safeBeatIdx) return b;
+            const prevSt = b.actions.find(
+              (a): a is Extract<StageAction, { type: "storyteller" }> =>
+                a.type === "storyteller",
+            );
+            return {
+              ...b,
+              actions: [
+                ...b.actions.filter((a) => a.type !== "storyteller"),
+                {
+                  type: "storyteller",
+                  text: prevSt?.text ?? "说书人轻摇折扇，卖了个关子。",
+                  mood: prevSt?.mood ?? "wry",
+                  ...(prevSt?.scale != null ? { scale: prevSt.scale } : {}),
+                  ...freePos,
+                },
+              ],
+            };
+          }),
+        }));
+        setActiveTab("staging");
+        jumpToSettingSection("storyteller");
+        setStatusMessage(`已在第 ${safeBeatIdx + 1} 拍加入说书人旁白`);
+      }
+    }
+  };
+
+  const handleUpdateDiceTransform = (
+    patch: Partial<{ xPct: number | null; yPct: number | null; scale: number | null }>,
+  ) => {
+    if (beatIndex < 0) return;
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: beat.actions.map((a) => {
+        if (a.type !== "dice" && a.type !== "group_check") return a;
+        const nextX = patch.xPct === null ? undefined : (patch.xPct ?? a.xPct);
+        const nextY = patch.yPct === null ? undefined : (patch.yPct ?? a.yPct);
+        const nextScale =
+          patch.scale === null ? undefined : (patch.scale ?? a.scale);
+        return {
+          ...a,
+          xPct: nextX,
+          yPct: nextY,
+          scale: nextScale,
+        };
+      }),
+    }));
+  };
+
+  const handleUpdateStorytellerTransform = (
+    patch: Partial<{ xPct: number | null; yPct: number | null; scale: number | null }>,
+  ) => {
+    if (beatIndex < 0) return;
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: beat.actions.map((a) => {
+        if (a.type !== "storyteller") return a;
+        const nextX = patch.xPct === null ? undefined : (patch.xPct ?? a.xPct);
+        const nextY = patch.yPct === null ? undefined : (patch.yPct ?? a.yPct);
+        const nextScale =
+          patch.scale === null ? undefined : (patch.scale ?? a.scale);
+        return {
+          ...a,
+          xPct: nextX,
+          yPct: nextY,
+          scale: nextScale,
+        };
+      }),
+    }));
+  };
+
+  const handleRemoveActorSpan = (
+    castId: string,
+    startIdx: number,
+    endIdx: number,
+    name: string,
+  ) => {
+    setAutoPlay(false);
+    updateCurrentSkit((skit) => ({
+      ...skit,
+      beats: skit.beats.map((b, idx) => {
+        if (idx < startIdx || idx > endIdx + 1) return b;
+        return {
+          ...b,
+          actions: b.actions.filter(
+            (a) =>
+              !(
+                (a.type === "enter" || a.type === "exit") &&
+                a.castId === castId
+              ),
+          ),
+        };
+      }),
+    }));
+    setStatusMessage(`已移除「${name}」第 ${startIdx + 1}–${endIdx + 1} 拍在场段`);
+  };
+
+  const handleRemovePropSpan = (
+    propId: string,
+    startIdx: number,
+    endIdx: number,
+    name: string,
+  ) => {
+    setAutoPlay(false);
+    updateCurrentSkit((skit) => ({
+      ...skit,
+      beats: skit.beats.map((b, idx) => {
+        if (idx < startIdx || idx > endIdx + 1) return b;
+        return {
+          ...b,
+          actions: b.actions.filter(
+            (a) =>
+              !(
+                (a.type === "prop_enter" || a.type === "prop_exit") &&
+                a.propId === propId
+              ),
+          ),
+        };
+      }),
+    }));
+    setStatusMessage(`已移除道具「${name}」第 ${startIdx + 1}–${endIdx + 1} 拍`);
+  };
+
+  const handleRemoveLightingSpan = (
+    startIdx: number,
+    endIdx: number,
+    label: string,
+  ) => {
+    setAutoPlay(false);
+    const result = removeLightingSpan(script, skitIndex, startIdx, endIdx);
+    if (!result.removed) {
+      setStatusMessage("台面必须保留基础光影，不能全部清空");
+      return;
+    }
+    setScript((prev) => ({
+      ...prev,
+      skits: prev.skits.map((s, idx) =>
+        idx === skitIndex ? result.skit : s,
+      ),
+    }));
+    setStatusMessage(
+      `已移除「${label}」（第 ${startIdx + 1}–${endIdx + 1} 拍）并合并回相邻光影`,
+    );
+  };
+
+  const handlePropExit = (propId: string) => {
+    if (beatIndex < 0) return;
+    const propName = propCatalog.find((p) => p.id === propId)?.name ?? "道具";
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: [
+        ...beat.actions.filter(
+          (a) =>
+            !(
+              (a.type === "prop_enter" || a.type === "prop_exit") &&
+              a.propId === propId
+            ),
+        ),
+        { type: "prop_exit", propId },
+      ],
+    }));
+    setStatusMessage(`已从本拍撤离道具「${propName}」`);
+  };
+
+  const handleRemoveOocByIndex = (oocIndex: number) => {
+    if (beatIndex < 0) return;
+    let seen = -1;
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: beat.actions.filter((a) => {
+        if (a.type !== "ooc") return true;
+        seen += 1;
+        return seen !== oocIndex;
+      }),
+    }));
+    setSelectedOocIndex(0);
+    setStatusMessage("已移除场外便签");
   };
 
   const cloneStageAction = (action: StageAction): StageAction =>
@@ -1546,8 +2139,7 @@ export default function TabletopTheaterOverlay({
         return existing.type !== incoming.type;
       }
       if (
-        (incoming.type === "sticker" ||
-          incoming.type === "pose" ||
+        (incoming.type === "pose" ||
           incoming.type === "facing" ||
           incoming.type === "enter" ||
           incoming.type === "move" ||
@@ -2240,15 +2832,49 @@ export default function TabletopTheaterOverlay({
     window.addEventListener("pointercancel", onUp);
   };
 
-  const renderSpanBeatDividers = () =>
-    beatTimelineMetrics.entries.slice(1).map((entry) => (
-      <span
-        key={`span-div-${entry.beat.id}`}
-        className="vt-nle-span-beat-divider"
-        style={{ left: `${entry.startPx}px` }}
-        aria-hidden="true"
-      />
-    ));
+  const renderSpanBeatDividers = (trackName?: string) => {
+    const dropEntry =
+      trackName && timelineDropCell?.track === trackName
+        ? beatTimelineMetrics.entries[timelineDropCell.beatIdx]
+        : undefined;
+    return (
+      <>
+        {dropEntry && (
+          <span
+            className="vt-nle-span-drop-col"
+            style={{
+              left: `${dropEntry.startPx}px`,
+              width: `${dropEntry.widthPx}px`,
+            }}
+            aria-hidden="true"
+          />
+        )}
+        {beatTimelineMetrics.entries.slice(1).map((entry) => (
+          <span
+            key={`span-div-${entry.beat.id}`}
+            className="vt-nle-span-beat-divider"
+            style={{ left: `${entry.startPx}px` }}
+            aria-hidden="true"
+          />
+        ))}
+      </>
+    );
+  };
+
+  const resolveBeatIdxAtSpanLanesX = (
+    clientX: number,
+    containerEl: HTMLElement,
+  ) => {
+    const entries = beatTimelineMetrics.entries;
+    if (entries.length === 0) return 0;
+    const rect = containerEl.getBoundingClientRect();
+    const relX = clientX - rect.left;
+    if (relX <= 0) return 0;
+    for (let i = 0; i < entries.length; i++) {
+      if (relX < entries[i].startPx + entries[i].widthPx) return i;
+    }
+    return entries.length - 1;
+  };
 
   const stageStyle: CSSProperties = {
     inset: "0px",
@@ -2326,8 +2952,21 @@ export default function TabletopTheaterOverlay({
           onUpdatePropTransform={(propId, patch) => {
             handleUpdatePropPlacement(propId, patch);
           }}
-          onUpdateStickerTransform={(castId, patch) => {
-            handleUpdateStickerTransform(castId, patch);
+          selectedStickerIndex={effectiveStickerIndex}
+          onSelectSticker={(castId, stickerIndex) => {
+            setSelectedActorId(castId);
+            setSelectedStickerIndex(stickerIndex);
+            setActiveTab("staging");
+            jumpToSettingSection("sticker");
+          }}
+          onUpdateStickerTransform={(castId, stickerIndex, patch) => {
+            setSelectedActorId(castId);
+            setSelectedStickerIndex(stickerIndex);
+            handleUpdateStickerTransform(castId, stickerIndex, patch);
+          }}
+          onRemoveStickerFromStage={(castId, stickerIndex) => {
+            setSelectedActorId(castId);
+            handleRemoveStickerAtIndex(castId, stickerIndex);
           }}
           selectedOocIndex={activeOocAction ? effectiveOocIndex : null}
           onSelectOocNote={(oocIdx) => {
@@ -2340,6 +2979,53 @@ export default function TabletopTheaterOverlay({
           onImportZip={() => zipInputRef.current?.click()}
           onExportZip={() => void handleExportZip()}
           busyZip={busyZip}
+          activeAssetDrag={
+            timelineDrag &&
+            (timelineDrag.kind === "asset-cast" ||
+              timelineDrag.kind === "asset-prop" ||
+              timelineDrag.kind === "asset-component" ||
+              timelineDrag.kind === "asset-lighting")
+              ? timelineDrag
+              : null
+          }
+          onDropAssetOnStage={(drop) => {
+            handleDropAssetIntoBeat(drop, {
+              beatIdx: beatIndex >= 0 ? beatIndex : 0,
+              slot: drop.slot,
+              xPct: drop.xPct,
+              yPct: drop.yPct,
+            });
+            endTimelineDrag();
+          }}
+          onRemoveActorFromStage={(castId) => handleActorExit(castId)}
+          onRemovePropFromStage={(propId) => handlePropExit(propId)}
+          onRemoveOocFromStage={(oocIndex) => handleRemoveOocByIndex(oocIndex)}
+          onSelectDiceOnStage={() => {
+            setActiveTab("staging");
+            jumpToSettingSection("dice");
+          }}
+          onUpdateDiceTransform={(patch) => handleUpdateDiceTransform(patch)}
+          onRemoveDiceFromStage={() => {
+            setBeatActionByType(
+              (a) => a.type === "dice" || a.type === "group_check",
+              null,
+            );
+            setStatusMessage("已移除本拍检定骰签");
+          }}
+          onSelectStorytellerOnStage={() => {
+            setActiveTab("staging");
+            jumpToSettingSection("storyteller");
+          }}
+          onUpdateStorytellerTransform={(patch) =>
+            handleUpdateStorytellerTransform(patch)
+          }
+          onRemoveStorytellerFromStage={() => {
+            setBeatActionByType((a) => a.type === "storyteller", null);
+            setStatusMessage("已移除本拍说书人旁白");
+          }}
+          onUpdateActorTransform={(castId, patch) =>
+            handleUpdateActorTransform(castId, patch)
+          }
           onMoveActorSlot={(slot) => {
             if (!effectiveActorId || beatIndex < 0) return;
             updateCurrentBeat((beat) => {
@@ -2454,6 +3140,10 @@ export default function TabletopTheaterOverlay({
                   </div>
                 </div>
 
+                <div className="vt-asset-drag-hint">
+                  按住角色拖入舞台或下方时间线即可上台
+                </div>
+
                 <div className="vt-asset-cast-list">
                   {script.cast.map((member) => {
                     const isOnStage = currentSnapshot.puppets.some(
@@ -2463,9 +3153,32 @@ export default function TabletopTheaterOverlay({
                     return (
                       <div
                         key={member.id}
-                        className={`vt-asset-cast-item ${isSelected ? "is-selected" : ""}`}
+                        className={`vt-asset-cast-item is-draggable ${isSelected ? "is-selected" : ""}`}
+                        data-asset-drag="cast"
+                        data-cast-id={member.id}
+                        draggable
+                        onDragStart={(event) => {
+                          if (
+                            (event.target as HTMLElement).closest(
+                              "input, textarea, label",
+                            )
+                          ) {
+                            event.preventDefault();
+                            return;
+                          }
+                          beginTimelineDrag(event, {
+                            kind: "asset-cast",
+                            castId: member.id,
+                            label: member.name,
+                          });
+                        }}
+                        onDragEnd={endTimelineDrag}
+                        title={`按住将「${member.name}」拖入中间演出安全区或底部时间线即可上台`}
                       >
                         <div className="vt-asset-cast-top">
+                          <span className="vt-asset-grip" aria-hidden="true">
+                            ⋮⋮
+                          </span>
                           <button
                             type="button"
                             className="vt-asset-cast-select"
@@ -2482,39 +3195,9 @@ export default function TabletopTheaterOverlay({
                               {member.name}
                             </span>
                           </button>
-                          <button
-                            type="button"
-                            className={`vt-drawer-mini ${isOnStage ? "is-active-mini" : ""}`}
-                            disabled={beatIndex < 0}
-                            onClick={() => {
-                              setSelectedActorId(member.id);
-                              if (isOnStage) {
-                                handleActorExit(member.id);
-                              } else {
-                                updateCurrentBeat((beat) => ({
-                                  ...beat,
-                                  actions: [
-                                    ...beat.actions.filter(
-                                      (a) =>
-                                        !(
-                                          (a.type === "enter" || a.type === "exit") &&
-                                          a.castId === member.id
-                                        ),
-                                    ),
-                                    {
-                                      type: "enter",
-                                      castId: member.id,
-                                      slot: "center",
-                                      style: "pop",
-                                    },
-                                  ],
-                                }));
-                                setActiveTab("staging");
-                              }
-                            }}
-                          >
-                            {isOnStage ? "离场" : "+ 上台"}
-                          </button>
+                          {isOnStage && (
+                            <span className="vt-asset-stage-tag">在台</span>
+                          )}
                         </div>
 
                         {isSelected && (
@@ -2606,6 +3289,10 @@ export default function TabletopTheaterOverlay({
                   </label>
                 </div>
 
+                <div className="vt-asset-drag-hint">
+                  按住道具或组件拖入舞台任意位置或时间线
+                </div>
+
                 <div className="vt-asset-cast-list">
                   {propCatalog.map((prop) => {
                     const isPlaced = currentSnapshot.propsOnStage.some(
@@ -2618,9 +3305,32 @@ export default function TabletopTheaterOverlay({
                     return (
                       <div
                         key={prop.id}
-                        className={`vt-asset-cast-item ${isSelected ? "is-selected" : ""}`}
+                        className={`vt-asset-cast-item is-draggable ${isSelected ? "is-selected" : ""}`}
+                        data-asset-drag="prop"
+                        data-prop-id={prop.id}
+                        draggable
+                        onDragStart={(event) => {
+                          if (
+                            (event.target as HTMLElement).closest(
+                              "input, textarea, label",
+                            )
+                          ) {
+                            event.preventDefault();
+                            return;
+                          }
+                          beginTimelineDrag(event, {
+                            kind: "asset-prop",
+                            propId: prop.id,
+                            label: prop.name,
+                          });
+                        }}
+                        onDragEnd={endTimelineDrag}
+                        title={`按住将「${prop.name}」拖入中间演出安全区或底部时间线即可摆放`}
                       >
                         <div className="vt-asset-cast-top">
+                          <span className="vt-asset-grip" aria-hidden="true">
+                            ⋮⋮
+                          </span>
                           <button
                             type="button"
                             className="vt-asset-cast-select"
@@ -2634,6 +3344,7 @@ export default function TabletopTheaterOverlay({
                                 src={thumb}
                                 alt=""
                                 className="vt-prop-mini-thumb"
+                                draggable={false}
                               />
                             ) : (
                               <span className="vt-mini-badge">图</span>
@@ -2642,14 +3353,9 @@ export default function TabletopTheaterOverlay({
                               {prop.name}
                             </span>
                           </button>
-                          <button
-                            type="button"
-                            className={`vt-drawer-mini ${isPlaced ? "is-active-mini" : ""}`}
-                            disabled={beatIndex < 0}
-                            onClick={() => handleTogglePropOnStage(prop.id)}
-                          >
-                            {isPlaced ? "收起" : "+ 上台"}
-                          </button>
+                          {isPlaced && (
+                            <span className="vt-asset-stage-tag">在台</span>
+                          )}
                         </div>
 
                         {isSelected && (
@@ -2700,79 +3406,62 @@ export default function TabletopTheaterOverlay({
                 </div>
 
                 <div className="vt-chip-group">
-                  <span className="vt-chip-label">台面组件（投放到本拍）</span>
+                  <span className="vt-chip-label">台面组件（拖入舞台或时间线）</span>
                   <div className="vt-chip-grid">
-                    <button
-                      type="button"
-                      className={`vt-chip-btn ${activeDiceAction ? "is-active" : ""}`}
-                      disabled={beatIndex < 0}
-                      onClick={() => {
-                        if (activeDiceAction) {
-                          setBeatActionByType((a) => a.type === "dice", null);
-                        } else {
-                          upsertDiceCard({});
-                          setActiveTab("staging");
-                          jumpToSettingSection("dice");
+                    {(
+                      [
+                        {
+                          id: "ooc" as const,
+                          label: "场外便签",
+                          active: activeOocActions.length > 0,
+                          badge:
+                            activeOocActions.length > 0
+                              ? `${activeOocActions.length}`
+                              : "",
+                        },
+                        {
+                          id: "dice" as const,
+                          label: "检定骰签",
+                          active: Boolean(activeDiceAction),
+                          badge: activeDiceAction ? "在台" : "",
+                        },
+                        {
+                          id: "storyteller" as const,
+                          label: "说书人",
+                          active: Boolean(activeStorytellerAction),
+                          badge: activeStorytellerAction ? "在台" : "",
+                        },
+                      ] as const
+                    ).map((comp) => (
+                      <div
+                        key={comp.id}
+                        role="button"
+                        tabIndex={0}
+                        className={`vt-chip-btn vt-asset-comp-chip ${comp.active ? "is-active" : ""}`}
+                        data-asset-drag="component"
+                        data-component={comp.id}
+                        draggable
+                        onDragStart={(event) =>
+                          beginTimelineDrag(event, {
+                            kind: "asset-component",
+                            component: comp.id,
+                            label: comp.label,
+                          })
                         }
-                      }}
-                    >
-                      {activeDiceAction ? "移除骰签" : "+ 检定骰签"}
-                    </button>
-                    <button
-                      type="button"
-                      className="vt-chip-btn"
-                      disabled={beatIndex < 0 || activeOocActions.length >= 4}
-                      onClick={() => {
-                        const nextIdx = activeOocActions.length;
-                        updateCurrentBeat((beat) => ({
-                          ...beat,
-                          actions: [
-                            ...beat.actions,
-                            {
-                              type: "ooc",
-                              author:
-                                script.cast.find(
-                                  (m) => m.id === effectiveActorId,
-                                )?.name ?? "场外(PL)",
-                              text: "这一骰绝对有问题！",
-                              xPct: 5 + nextIdx * 8,
-                              yPct: 8 + nextIdx * 14,
-                              scale: 1,
-                              paperColor: "yellow",
-                              avatarCastId: effectiveActorId || undefined,
-                            },
-                          ],
-                        }));
-                        setSelectedOocIndex(nextIdx);
-                        setActiveTab("staging");
-                        jumpToSettingSection("ooc");
-                      }}
-                    >
-                      + 场外便签
-                    </button>
-                    <button
-                      type="button"
-                      className={`vt-chip-btn ${activeStorytellerAction ? "is-active" : ""}`}
-                      disabled={beatIndex < 0}
-                      onClick={() => {
-                        if (activeStorytellerAction) {
-                          setBeatActionByType(
-                            (a) => a.type === "storyteller",
-                            null,
-                          );
-                        } else {
-                          setBeatActionByType((a) => a.type === "storyteller", {
-                            type: "storyteller",
-                            text: "说书人轻摇折扇，卖了个关子。",
-                            mood: "wry",
-                          });
-                          setActiveTab("staging");
-                          jumpToSettingSection("storyteller");
-                        }
-                      }}
-                    >
-                      {activeStorytellerAction ? "移除说书人" : "+ 说书人"}
-                    </button>
+                        onDragEnd={endTimelineDrag}
+                        title={`按住将「${comp.label}」拖入舞台安全区或下方时间线`}
+                      >
+                        <span className="vt-asset-grip" aria-hidden="true">
+                          ⋮⋮
+                        </span>
+                        <span>{comp.label}</span>
+                        {comp.badge && (
+                          <span className="vt-asset-stage-tag">
+                            {comp.badge}
+                          </span>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -2807,21 +3496,38 @@ export default function TabletopTheaterOverlay({
                 </div>
 
                 <div className="vt-chip-group">
-                  <span className="vt-chip-label">台面主光</span>
+                  <span className="vt-chip-label">
+                    台面主光（点击切换，也可拖入光影轨）
+                  </span>
                   <div className="vt-preset-grid-1">
                     {THEATER_LIGHTING_META.map((preset) => (
                       <button
                         key={preset.id}
                         type="button"
-                        className={`vt-preset-card ${
+                        draggable
+                        data-asset-drag="lighting"
+                        data-lighting-preset={preset.id}
+                        className={`vt-preset-card is-draggable ${
                           currentSnapshot.atmosphere.lightingPreset === preset.id
                             ? "is-active"
                             : ""
                         }`}
+                        onDragStart={(event) =>
+                          beginTimelineDrag(event, {
+                            kind: "asset-lighting",
+                            lightingPreset: preset.id,
+                            label: preset.label,
+                          })
+                        }
+                        onDragEnd={endTimelineDrag}
                         onClick={() =>
                           applyAtmospherePatch({ lightingPreset: preset.id })
                         }
+                        title={`点击切换「${preset.label}」，或拖入底部时间线光影轨`}
                       >
+                        <span className="vt-asset-grip" aria-hidden="true">
+                          ⋮⋮
+                        </span>
                         <span
                           className="vt-preset-swatch"
                           style={{
@@ -3773,6 +4479,7 @@ export default function TabletopTheaterOverlay({
                                   key={slot}
                                   type="button"
                                   className={`vt-slot-btn ${
+                                    selectedActorPuppet.xPct == null &&
                                     selectedActorPuppet.slot === slot
                                       ? "is-active"
                                       : ""
@@ -3783,10 +4490,121 @@ export default function TabletopTheaterOverlay({
                                       slot,
                                     )
                                   }
+                                  title={`快速对齐至「${SLOT_LABELS[slot]}」站位`}
                                 >
                                   {SLOT_LABELS[slot]}
                                 </button>
                               ))}
+                            </div>
+
+                            <div className="vt-grid-2">
+                              <label className="vt-field-stack">
+                                <span>
+                                  横向 X{" "}
+                                  {Math.round(
+                                    selectedActorPuppet.xPct ??
+                                      (selectedActorPuppet.slot === "far-left"
+                                        ? 18
+                                        : selectedActorPuppet.slot === "left"
+                                          ? 31
+                                          : selectedActorPuppet.slot === "right"
+                                            ? 69
+                                            : selectedActorPuppet.slot === "far-right"
+                                              ? 82
+                                              : 50),
+                                  )}
+                                  %
+                                </span>
+                                <input
+                                  type="range"
+                                  min={4}
+                                  max={96}
+                                  step={1}
+                                  value={Math.round(
+                                    selectedActorPuppet.xPct ??
+                                      (selectedActorPuppet.slot === "far-left"
+                                        ? 18
+                                        : selectedActorPuppet.slot === "left"
+                                          ? 31
+                                          : selectedActorPuppet.slot === "right"
+                                            ? 69
+                                            : selectedActorPuppet.slot === "far-right"
+                                              ? 82
+                                              : 50),
+                                  )}
+                                  onChange={(e) =>
+                                    handleUpdateActorTransform(
+                                      effectiveActorId,
+                                      { xPct: Number(e.target.value) },
+                                    )
+                                  }
+                                />
+                              </label>
+                              <label className="vt-field-stack">
+                                <span>
+                                  纵向 Y{" "}
+                                  {selectedActorPuppet.yPct != null
+                                    ? `${Math.round(selectedActorPuppet.yPct)}%`
+                                    : "默认"}
+                                </span>
+                                <input
+                                  type="range"
+                                  min={10}
+                                  max={92}
+                                  step={1}
+                                  value={Math.round(
+                                    selectedActorPuppet.yPct ?? 56,
+                                  )}
+                                  onChange={(e) =>
+                                    handleUpdateActorTransform(
+                                      effectiveActorId,
+                                      { yPct: Number(e.target.value) },
+                                    )
+                                  }
+                                />
+                              </label>
+                            </div>
+
+                            <div className="vt-grid-2">
+                              <label className="vt-field-stack">
+                                <span>
+                                  缩放{" "}
+                                  {Math.round(
+                                    (selectedActorPuppet.scale ?? 1) * 100,
+                                  )}
+                                  %
+                                </span>
+                                <input
+                                  type="range"
+                                  min={45}
+                                  max={220}
+                                  step={5}
+                                  value={Math.round(
+                                    (selectedActorPuppet.scale ?? 1) * 100,
+                                  )}
+                                  onChange={(e) =>
+                                    handleUpdateActorTransform(
+                                      effectiveActorId,
+                                      { scale: Number(e.target.value) / 100 },
+                                    )
+                                  }
+                                />
+                              </label>
+                              <div className="vt-field-stack">
+                                <span>站位重置</span>
+                                <button
+                                  type="button"
+                                  className="vt-drawer-mini"
+                                  onClick={() =>
+                                    handleUpdateActorTransform(
+                                      effectiveActorId,
+                                      { xPct: null, yPct: null, scale: 1 },
+                                    )
+                                  }
+                                >
+                                  归位默认
+                                </button>
+                              </div>
                             </div>
 
                         <div className="vt-inline-fields">
@@ -3888,46 +4706,87 @@ export default function TabletopTheaterOverlay({
                           }`}
                           data-inspector-section="sticker"
                         >
-                          <span className="vt-chip-label">漫画白边贴纸</span>
+                          <div className="vt-section-head">
+                            <span className="vt-chip-label">
+                              漫画白边贴纸（可叠加多枚）
+                            </span>
+                            {selectedActorStickers.length > 0 && (
+                              <button
+                                type="button"
+                                className="vt-drawer-mini vt-drawer-mini-danger"
+                                onClick={() => {
+                                  updateCurrentBeat((beat) => ({
+                                    ...beat,
+                                    actions: beat.actions.filter(
+                                      (a) =>
+                                        !(
+                                          a.type === "sticker" &&
+                                          a.castId === effectiveActorId
+                                        ),
+                                    ),
+                                  }));
+                                  setSelectedStickerIndex(0);
+                                }}
+                              >
+                                清空 ({selectedActorStickers.length})
+                              </button>
+                            )}
+                          </div>
+                          {selectedActorStickers.length > 0 && (
+                            <div className="vt-chip-grid">
+                              {selectedActorStickers.map(
+                                ({ action: st, stickerIndex }) => (
+                                  <div
+                                    key={`placed-st-${stickerIndex}`}
+                                    className={`vt-placed-sticker-pill ${
+                                      effectiveStickerIndex === stickerIndex
+                                        ? "is-active"
+                                        : ""
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      className="vt-placed-sticker-select"
+                                      onClick={() =>
+                                        setSelectedStickerIndex(stickerIndex)
+                                      }
+                                    >
+                                      ✦ {STICKER_LABELS[st.sticker]}
+                                      {st.label ? `「${st.label}」` : ""}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="vt-placed-sticker-del"
+                                      aria-label={`移除贴纸 ${STICKER_LABELS[st.sticker]}`}
+                                      onClick={() =>
+                                        handleRemoveStickerAtIndex(
+                                          effectiveActorId,
+                                          stickerIndex,
+                                        )
+                                      }
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ),
+                              )}
+                            </div>
+                          )}
                           <div className="vt-chip-grid">
-                            <button
-                              type="button"
-                              className={`vt-chip-btn ${!selectedActorSticker ? "is-active" : ""}`}
-                              onClick={() =>
-                                setBeatActionByType(
-                                  (a) =>
-                                    a.type === "sticker" &&
-                                    a.castId === effectiveActorId,
-                                  null,
-                                )
-                              }
-                            >
-                              无
-                            </button>
                             {STICKER_KINDS.map((sticker) => (
                               <button
                                 key={sticker}
                                 type="button"
-                                className={`vt-chip-btn ${
-                                  selectedActorSticker?.sticker === sticker
-                                    ? "is-active"
-                                    : ""
-                                }`}
+                                className="vt-chip-btn"
                                 onClick={() =>
-                                  setBeatActionByType(
-                                    (a) =>
-                                      a.type === "sticker" &&
-                                      a.castId === effectiveActorId,
-                                    {
-                                      type: "sticker",
-                                      castId: effectiveActorId,
-                                      sticker,
-                                      label: selectedActorSticker?.label,
-                                    },
+                                  handleAddStickerToActor(
+                                    effectiveActorId,
+                                    sticker,
                                   )
                                 }
+                                title={`点击为本拍叠加一枚「${STICKER_LABELS[sticker]}」贴纸`}
                               >
-                                {STICKER_LABELS[sticker]}
+                                + {STICKER_LABELS[sticker]}
                               </button>
                             ))}
                           </div>
@@ -3939,20 +4798,16 @@ export default function TabletopTheaterOverlay({
                                 placeholder="可选自定义印章文字（如：力量大失败）"
                                 value={selectedActorSticker.label ?? ""}
                                 onChange={(e) =>
-                                  setBeatActionByType(
-                                    (a) =>
-                                      a.type === "sticker" &&
-                                      a.castId === effectiveActorId,
-                                    {
-                                      ...selectedActorSticker,
-                                      label: e.target.value || undefined,
-                                    },
+                                  handleUpdateStickerTransform(
+                                    effectiveActorId,
+                                    effectiveStickerIndex,
+                                    { label: e.target.value || null },
                                   )
                                 }
                               />
                               <div className="vt-section-head">
                                 <span className="vt-drawer-hint">
-                                  可直接在画面拖动/拖角缩放贴纸
+                                  正在调第 {effectiveStickerIndex + 1} 枚贴纸，可直接在画面拖动/拖角缩放
                                 </span>
                                 <button
                                   type="button"
@@ -3960,6 +4815,7 @@ export default function TabletopTheaterOverlay({
                                   onClick={() =>
                                     handleUpdateStickerTransform(
                                       effectiveActorId,
+                                      effectiveStickerIndex,
                                       {
                                         offsetX: null,
                                         offsetY: null,
@@ -3988,6 +4844,7 @@ export default function TabletopTheaterOverlay({
                                     onChange={(e) =>
                                       handleUpdateStickerTransform(
                                         effectiveActorId,
+                                        effectiveStickerIndex,
                                         { offsetX: Number(e.target.value) },
                                       )
                                     }
@@ -4008,6 +4865,7 @@ export default function TabletopTheaterOverlay({
                                     onChange={(e) =>
                                       handleUpdateStickerTransform(
                                         effectiveActorId,
+                                        effectiveStickerIndex,
                                         { offsetY: Number(e.target.value) },
                                       )
                                     }
@@ -4035,6 +4893,7 @@ export default function TabletopTheaterOverlay({
                                     onChange={(e) =>
                                       handleUpdateStickerTransform(
                                         effectiveActorId,
+                                        effectiveStickerIndex,
                                         { scale: Number(e.target.value) / 100 },
                                       )
                                     }
@@ -4055,6 +4914,7 @@ export default function TabletopTheaterOverlay({
                                     onChange={(e) =>
                                       handleUpdateStickerTransform(
                                         effectiveActorId,
+                                        effectiveStickerIndex,
                                         { rotation: Number(e.target.value) },
                                       )
                                     }
@@ -4067,7 +4927,7 @@ export default function TabletopTheaterOverlay({
                           </>
                         ) : (
                           <p className="vt-drawer-hint">
-                            该角色当前未在本拍上台，请在左侧「卡司」中点「+ 上台」将其投放至舞台。
+                            该角色当前未在本拍上台，请从左侧「卡司」直接拖入舞台或下方时间线。
                           </p>
                         )}
                       </div>
@@ -4738,6 +5598,18 @@ export default function TabletopTheaterOverlay({
               </span>
               <button
                 type="button"
+                className={`vt-drawer-mini ${
+                  showActionKeyframes || timelineDetail === "rich"
+                    ? "is-active-mini"
+                    : ""
+                }`}
+                onClick={() => setShowActionKeyframes((v) => !v)}
+                title="展开或收起轨道下方的逐拍动作/贴纸子块"
+              >
+                动作帧
+              </button>
+              <button
+                type="button"
                 className="vt-drawer-mini"
                 disabled={beatIndex <= 0}
                 onClick={() => handleMoveCurrentBeat(-1)}
@@ -5003,9 +5875,51 @@ export default function TabletopTheaterOverlay({
                   {timelineSpans.actorSpanLanes.length > 0 && (
                     <div
                       className="vt-nle-span-lanes"
+                      data-span-drop-track="actor"
                       style={{ width: `${beatTimelineMetrics.totalWidthPx}px` }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (
+                          (p?.kind === "action" && p.track === "actor") ||
+                          p?.kind === "asset-cast"
+                        ) {
+                          e.preventDefault();
+                          const copy = p.kind === "asset-cast" ? true : e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          const targetBeat = resolveBeatIdxAtSpanLanesX(
+                            e.clientX,
+                            e.currentTarget,
+                          );
+                          setTimelineDropCell({
+                            track: "actor",
+                            beatIdx: targetBeat,
+                            copy,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        const targetBeat = resolveBeatIdxAtSpanLanesX(
+                          e.clientX,
+                          e.currentTarget,
+                        );
+                        if (p?.kind === "action" && p.track === "actor") {
+                          e.preventDefault();
+                          handleMoveOrCopyActionBetweenBeats(
+                            p.fromBeatIdx,
+                            p.actionIndex,
+                            targetBeat,
+                            p.label,
+                            e.altKey,
+                          );
+                        } else if (p?.kind === "asset-cast") {
+                          e.preventDefault();
+                          handleDropAssetIntoBeat(p, { beatIdx: targetBeat });
+                        }
+                        endTimelineDrag();
+                      }}
                     >
-                      {renderSpanBeatDividers()}
+                      {renderSpanBeatDividers("actor")}
                       {beatIndex >= 0 &&
                         beatIndex < beatTimelineMetrics.entries.length && (
                           <span
@@ -5046,6 +5960,54 @@ export default function TabletopTheaterOverlay({
                             const member = script.cast.find(
                               (c) => c.id === span.castId,
                             );
+                            const inlineKeyframes = beatTimelineMetrics.entries
+                              .slice(displayStartIdx, displayEndIdx + 1)
+                              .map((entry) => {
+                                const stickerAct = entry.beat.actions.find(
+                                  (a) =>
+                                    a.type === "sticker" &&
+                                    a.castId === span.castId,
+                                );
+                                const poseAct = entry.beat.actions.find(
+                                  (a) =>
+                                    a.type === "pose" &&
+                                    a.castId === span.castId,
+                                );
+                                if (!stickerAct && !poseAct) return null;
+                                const isSticker = Boolean(stickerAct);
+                                const tipParts: string[] = [];
+                                if (poseAct && poseAct.type === "pose") {
+                                  tipParts.push(POSE_LABELS[poseAct.pose]);
+                                }
+                                if (
+                                  stickerAct &&
+                                  stickerAct.type === "sticker"
+                                ) {
+                                  tipParts.push(
+                                    `✦ ${STICKER_LABELS[stickerAct.sticker]}`,
+                                  );
+                                }
+                                const offsetPx =
+                                  entry.startPx -
+                                  displayStartPx +
+                                  Math.round(entry.widthPx * 0.52);
+                                return {
+                                  beatIdx: entry.idx,
+                                  isSticker,
+                                  offsetPx,
+                                  tip: `第 ${entry.idx + 1} 拍 · ${tipParts.join(" / ")}`,
+                                };
+                              })
+                              .filter(
+                                (
+                                  kf,
+                                ): kf is {
+                                  beatIdx: number;
+                                  isSticker: boolean;
+                                  offsetPx: number;
+                                  tip: string;
+                                } => kf !== null,
+                              );
                             const activateActorSpan = () => {
                               setAutoPlay(false);
                               if (
@@ -5103,7 +6065,7 @@ export default function TabletopTheaterOverlay({
                                     activateActorSpan();
                                   }
                                 }}
-                                title={`${span.name} 在场（第 ${displayStartIdx + 1}–${displayEndIdx + 1} 拍 · ${span.slotLabel}）；拖拽左右两端调整入/退场拍，拖动主体整体平移，点击跳转调度`}
+                                title={`${span.name}（第 ${displayStartIdx + 1}–${displayEndIdx + 1} 拍）；拖拽左右两端调整入/退场拍，拖动主体整体平移，点击跳转调度`}
                               >
                                 <span
                                   className="vt-nle-span-handle is-left"
@@ -5132,12 +6094,51 @@ export default function TabletopTheaterOverlay({
                                 />
                                 <span className="vt-nle-span-label">
                                   {span.name}
-                                  {timelineDetail !== "compact"
-                                    ? ` · ${span.slotLabel}`
-                                    : ""}
                                 </span>
+                                {inlineKeyframes.map((kf) => (
+                                  <span
+                                    key={`kf-${span.id}-${kf.beatIdx}`}
+                                    role="button"
+                                    tabIndex={-1}
+                                    className="vt-nle-span-kf"
+                                    style={{ left: `${kf.offsetPx}px` }}
+                                    title={kf.tip}
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setAutoPlay(false);
+                                      setBeatIndex(kf.beatIdx);
+                                      setSelectedActorId(span.castId);
+                                      setActiveTab("staging");
+                                      jumpToSettingSection(
+                                        kf.isSticker ? "sticker" : "actor",
+                                      );
+                                    }}
+                                  >
+                                    {kf.isSticker ? "✦" : "◆"}
+                                  </span>
+                                ))}
                                 <span className="vt-nle-span-range">
                                   {rangeText}
+                                </span>
+                                <span
+                                  role="button"
+                                  tabIndex={-1}
+                                  className="vt-span-remove-btn"
+                                  aria-label={`移除「${span.name}」此段在场`}
+                                  title="移除此段在场"
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemoveActorSpan(
+                                      span.castId,
+                                      span.startIdx,
+                                      span.endIdx,
+                                      span.name,
+                                    );
+                                  }}
+                                >
+                                  ×
                                 </span>
                                 <span
                                   className="vt-nle-span-handle is-right"
@@ -5167,39 +6168,34 @@ export default function TabletopTheaterOverlay({
                       ))}
                     </div>
                   )}
-                  <div className="vt-nle-beat-cells">
-                    {beatTimelineMetrics.entries.map((entry) => {
-                  const isCurrent = entry.idx === beatIndex;
-                  const isDropTarget =
-                    timelineDropCell?.track === "actor" &&
-                    timelineDropCell.beatIdx === entry.idx;
-                  const indexedActorActs = entry.beat.actions
-                    .map((action, actionIndex) => ({ action, actionIndex }))
-                    .filter(
-                      (
-                        item,
-                      ): item is {
-                        action: Extract<
-                          StageAction,
-                          {
-                            type:
-                              | "enter"
-                              | "exit"
-                              | "move"
-                              | "pose"
-                              | "facing"
-                              | "sticker";
-                          }
-                        >;
-                        actionIndex: number;
-                      } =>
-                        item.action.type === "enter" ||
-                        item.action.type === "exit" ||
-                        item.action.type === "move" ||
-                        item.action.type === "pose" ||
-                        item.action.type === "facing" ||
-                        item.action.type === "sticker",
-                    );
+                  {(showActionKeyframes ||
+                    timelineDetail === "rich" ||
+                    timelineSpans.actorSpanLanes.length === 0) && (
+                    <div className="vt-nle-beat-cells">
+                      {beatTimelineMetrics.entries.map((entry) => {
+                        const isCurrent = entry.idx === beatIndex;
+                        const isDropTarget =
+                          timelineDropCell?.track === "actor" &&
+                          timelineDropCell.beatIdx === entry.idx;
+                        const indexedActorActs = entry.beat.actions
+                          .map((action, actionIndex) => ({ action, actionIndex }))
+                          .filter(
+                            (
+                              item,
+                            ): item is {
+                              action: Extract<
+                                StageAction,
+                                {
+                                  type: "move" | "pose" | "facing" | "sticker";
+                                }
+                              >;
+                              actionIndex: number;
+                            } =>
+                              item.action.type === "move" ||
+                              item.action.type === "pose" ||
+                              item.action.type === "facing" ||
+                              item.action.type === "sticker",
+                          );
                   return (
                     <div
                       key={`actor-${entry.beat.id}`}
@@ -5213,9 +6209,12 @@ export default function TabletopTheaterOverlay({
                       style={{ width: `${entry.widthPx}px` }}
                       onDragOver={(e) => {
                         const p = parseTimelineDragData(e);
-                        if (p?.kind === "action" && p.track === "actor") {
+                        if (
+                          (p?.kind === "action" && p.track === "actor") ||
+                          p?.kind === "asset-cast"
+                        ) {
                           e.preventDefault();
-                          const copy = e.altKey;
+                          const copy = p.kind === "asset-cast" ? true : e.altKey;
                           e.dataTransfer.dropEffect = copy ? "copy" : "move";
                           setTimelineDropCell({
                             track: "actor",
@@ -5235,6 +6234,9 @@ export default function TabletopTheaterOverlay({
                             p.label,
                             e.altKey,
                           );
+                        } else if (p?.kind === "asset-cast") {
+                          e.preventDefault();
+                          handleDropAssetIntoBeat(p, { beatIdx: entry.idx });
                         }
                         endTimelineDrag();
                       }}
@@ -5248,16 +6250,8 @@ export default function TabletopTheaterOverlay({
                           let title = "";
                           let detail = "";
                           let isSticker = false;
-                          if (act.type === "enter") {
-                            title = `${actorName} → ${SLOT_LABELS[act.slot]}`;
-                            detail =
-                              timelineDetail === "rich"
-                                ? `${ENTER_STYLE_LABELS[act.style ?? "pop"]} · ${act.facing === "left" ? "朝左" : "朝右"}`
-                                : "";
-                          } else if (act.type === "move") {
-                            title = `${actorName} 移至 ${SLOT_LABELS[act.slot]}`;
-                          } else if (act.type === "exit") {
-                            title = `${actorName} 退场`;
+                          if (act.type === "move") {
+                            title = `${actorName} 移位`;
                           } else if (act.type === "pose") {
                             title = `${actorName} · ${POSE_LABELS[act.pose]}`;
                           } else if (act.type === "facing") {
@@ -5366,7 +6360,8 @@ export default function TabletopTheaterOverlay({
                     </div>
                   );
                 })}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -5377,9 +6372,57 @@ export default function TabletopTheaterOverlay({
                   {timelineSpans.propSpanLanes.length > 0 && (
                     <div
                       className="vt-nle-span-lanes"
+                      data-span-drop-track="prop"
                       style={{ width: `${beatTimelineMetrics.totalWidthPx}px` }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (
+                          (p?.kind === "action" && p.track === "prop") ||
+                          p?.kind === "asset-prop" ||
+                          (p?.kind === "asset-component" &&
+                            p.component === "dice")
+                        ) {
+                          e.preventDefault();
+                          const copy = p.kind !== "action" ? true : e.altKey;
+                          e.dataTransfer.dropEffect = copy ? "copy" : "move";
+                          const targetBeat = resolveBeatIdxAtSpanLanesX(
+                            e.clientX,
+                            e.currentTarget,
+                          );
+                          setTimelineDropCell({
+                            track: "prop",
+                            beatIdx: targetBeat,
+                            copy,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        const targetBeat = resolveBeatIdxAtSpanLanesX(
+                          e.clientX,
+                          e.currentTarget,
+                        );
+                        if (p?.kind === "action" && p.track === "prop") {
+                          e.preventDefault();
+                          handleMoveOrCopyActionBetweenBeats(
+                            p.fromBeatIdx,
+                            p.actionIndex,
+                            targetBeat,
+                            p.label,
+                            e.altKey,
+                          );
+                        } else if (
+                          p?.kind === "asset-prop" ||
+                          (p?.kind === "asset-component" &&
+                            p.component === "dice")
+                        ) {
+                          e.preventDefault();
+                          handleDropAssetIntoBeat(p, { beatIdx: targetBeat });
+                        }
+                        endTimelineDrag();
+                      }}
                     >
-                      {renderSpanBeatDividers()}
+                      {renderSpanBeatDividers("prop")}
                       {beatIndex >= 0 &&
                         beatIndex < beatTimelineMetrics.entries.length && (
                           <span
@@ -5501,6 +6544,25 @@ export default function TabletopTheaterOverlay({
                                   {rangeText}
                                 </span>
                                 <span
+                                  role="button"
+                                  tabIndex={-1}
+                                  className="vt-span-remove-btn"
+                                  aria-label={`移除道具「${span.name}」此段`}
+                                  title="移除此段道具"
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemovePropSpan(
+                                      span.propId,
+                                      span.startIdx,
+                                      span.endIdx,
+                                      span.name,
+                                    );
+                                  }}
+                                >
+                                  ×
+                                </span>
+                                <span
                                   className="vt-nle-span-handle is-right"
                                   aria-label={`拖拽调整道具「${span.name}」撤离终点`}
                                   title="左右拖拽调整撤离拍（Out-Point）"
@@ -5527,22 +6589,44 @@ export default function TabletopTheaterOverlay({
                       ))}
                     </div>
                   )}
+                  {(() => {
+                    const hasAnyDice = currentSkit.beats.some((b) =>
+                      b.actions.some(
+                        (a) => a.type === "dice" || a.type === "group_check",
+                      ),
+                    );
+                    const showPropCells =
+                      hasAnyDice ||
+                      timelineSpans.propSpanLanes.length === 0 ||
+                      showActionKeyframes ||
+                      timelineDetail === "rich";
+                    if (!showPropCells) return null;
+                    return (
                   <div className="vt-nle-beat-cells">
                     {beatTimelineMetrics.entries.map((entry) => {
                   const isCurrent = entry.idx === beatIndex;
                   const isDropTarget =
                     timelineDropCell?.track === "prop" &&
                     timelineDropCell.beatIdx === entry.idx;
-                  const indexedProps = entry.beat.actions
-                    .map((action, actionIndex) => ({ action, actionIndex }))
-                    .filter(
-                      (
-                        item,
-                      ): item is {
-                        action: Extract<StageAction, { type: "prop_enter" }>;
-                        actionIndex: number;
-                      } => item.action.type === "prop_enter",
-                    );
+                  const indexedProps =
+                    showActionKeyframes || timelineDetail === "rich"
+                      ? entry.beat.actions
+                          .map((action, actionIndex) => ({
+                            action,
+                            actionIndex,
+                          }))
+                          .filter(
+                            (
+                              item,
+                            ): item is {
+                              action: Extract<
+                                StageAction,
+                                { type: "prop_enter" }
+                              >;
+                              actionIndex: number;
+                            } => item.action.type === "prop_enter",
+                          )
+                      : [];
                   const indexedDice = entry.beat.actions
                     .map((action, actionIndex) => ({ action, actionIndex }))
                     .filter(
@@ -5580,9 +6664,15 @@ export default function TabletopTheaterOverlay({
                       style={{ width: `${entry.widthPx}px` }}
                       onDragOver={(e) => {
                         const p = parseTimelineDragData(e);
-                        if (p?.kind === "action" && p.track === "prop") {
+                        if (
+                          (p?.kind === "action" && p.track === "prop") ||
+                          p?.kind === "asset-prop" ||
+                          (p?.kind === "asset-component" &&
+                            p.component === "dice")
+                        ) {
                           e.preventDefault();
-                          const copy = e.altKey;
+                          const copy =
+                            p.kind !== "action" ? true : e.altKey;
                           e.dataTransfer.dropEffect = copy ? "copy" : "move";
                           setTimelineDropCell({
                             track: "prop",
@@ -5602,6 +6692,13 @@ export default function TabletopTheaterOverlay({
                             p.label,
                             e.altKey,
                           );
+                        } else if (
+                          p?.kind === "asset-prop" ||
+                          (p?.kind === "asset-component" &&
+                            p.component === "dice")
+                        ) {
+                          e.preventDefault();
+                          handleDropAssetIntoBeat(p, { beatIdx: entry.idx });
                         }
                         endTimelineDrag();
                       }}
@@ -5791,6 +6888,8 @@ export default function TabletopTheaterOverlay({
                   );
                 })}
                   </div>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -5837,9 +6936,14 @@ export default function TabletopTheaterOverlay({
                       style={{ width: `${entry.widthPx}px` }}
                       onDragOver={(e) => {
                         const p = parseTimelineDragData(e);
-                        if (p?.kind === "action" && p.track === "note") {
+                        if (
+                          (p?.kind === "action" && p.track === "note") ||
+                          (p?.kind === "asset-component" &&
+                            (p.component === "ooc" ||
+                              p.component === "storyteller"))
+                        ) {
                           e.preventDefault();
-                          const copy = e.altKey;
+                          const copy = p.kind !== "action" ? true : e.altKey;
                           e.dataTransfer.dropEffect = copy ? "copy" : "move";
                           setTimelineDropCell({
                             track: "note",
@@ -5859,6 +6963,13 @@ export default function TabletopTheaterOverlay({
                             p.label,
                             e.altKey,
                           );
+                        } else if (
+                          p?.kind === "asset-component" &&
+                          (p.component === "ooc" ||
+                            p.component === "storyteller")
+                        ) {
+                          e.preventDefault();
+                          handleDropAssetIntoBeat(p, { beatIdx: entry.idx });
                         }
                         endTimelineDrag();
                       }}
@@ -5994,187 +7105,314 @@ export default function TabletopTheaterOverlay({
                 })}
               </div>
 
-              {/* Row 5: Native 3D Lighting / Weather / Impulse Track — Multi-Beat Continuous Spans + Per-Beat Cues */}
+              {/* Row 5: Native 3D Lighting / Weather / Impulse Track — Continuous Base Lighting Guard + Draggable Presets */}
               <div className="vt-nle-row">
                 <div className="vt-nle-track-hdr">光影</div>
                 <div className="vt-nle-track-body">
-                  {timelineSpans.lightingSpanLanes.length > 0 && (
-                    <div
-                      className="vt-nle-span-lanes"
-                      style={{ width: `${beatTimelineMetrics.totalWidthPx}px` }}
-                    >
-                      {renderSpanBeatDividers()}
-                      {beatIndex >= 0 &&
-                        beatIndex < beatTimelineMetrics.entries.length && (
-                          <span
-                            className="vt-nle-span-playhead"
-                            style={{
-                              left: `${beatTimelineMetrics.entries[beatIndex].startPx}px`,
-                            }}
-                            aria-hidden="true"
-                          />
-                        )}
-                      {timelineSpans.lightingSpanLanes.map((lane, laneIdx) => (
-                        <div
-                          key={`light-lane-${laneIdx}`}
-                          className="vt-nle-span-lane"
-                        >
-                          {lane.map((span) => {
-                            const {
-                              displayStartIdx,
-                              displayEndIdx,
-                              displayStartPx,
-                              displayWidthPx,
-                              isTrimming,
-                            } = resolveSpanDisplayGeom(
-                              "lighting",
-                              span.id,
-                              span.startIdx,
-                              span.endIdx,
-                              span.startPx,
-                              span.widthPx,
-                            );
-                            const isActiveSpan =
-                              beatIndex >= displayStartIdx &&
-                              beatIndex <= displayEndIdx;
-                            const isMulti = displayEndIdx > displayStartIdx;
-                            const rangeText = isMulti
-                              ? `${displayStartIdx + 1}–${displayEndIdx + 1}拍`
-                              : `#${displayStartIdx + 1}`;
-                            const spanText = [
-                              span.label,
-                              span.weatherLabel ? `☁ ${span.weatherLabel}` : "",
-                              span.hasCustom ? "✦" : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ");
-                            const activateLightSpan = () => {
-                              setAutoPlay(false);
-                              if (
-                                beatIndex < span.startIdx ||
-                                beatIndex > span.endIdx
-                              ) {
-                                setBeatIndex(span.startIdx);
-                              }
-                              setLeftBinOpen(true);
-                              setAssetBinTab("lighting");
-                              setAtmosphereScope("beat");
-                              jumpToSettingSection("lighting");
-                            };
-                            return (
-                              <div
-                                key={span.id}
-                                role="button"
-                                tabIndex={0}
-                                data-span-kind="lighting"
-                                data-span-id={span.id}
-                                data-span-range={`${displayStartIdx + 1}-${displayEndIdx + 1}`}
-                                className={`vt-nle-span-bar vt-nle-span-light ${
-                                  isActiveSpan ? "is-active-span" : ""
-                                } ${isMulti ? "is-multi-beat" : ""} ${
-                                  isTrimming ? "is-trimming" : ""
-                                }`}
-                                style={{
-                                  left: `${displayStartPx + 2}px`,
-                                  width: `${Math.max(28, displayWidthPx - 4)}px`,
-                                  borderLeftColor: span.swatch,
-                                }}
-                                onPointerDown={(e) =>
-                                  startSpanTrim(
-                                    {
-                                      kind: "lighting",
-                                      spanId: span.id,
-                                      edge: "move",
-                                      origStartIdx: span.startIdx,
-                                      origEndIdx: span.endIdx,
-                                      label: spanText,
-                                    },
-                                    e,
-                                  )
-                                }
-                                onClick={() => {
-                                  if (spanDragSuppressClickRef.current) return;
-                                  activateLightSpan();
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    activateLightSpan();
-                                  }
-                                }}
-                                title={`光影氛围「${spanText}」（第 ${displayStartIdx + 1}–${displayEndIdx + 1} 拍）；拖拽左右两端调整生效起止拍，拖动主体整体平移，点击跳转调校`}
-                              >
-                                <span
-                                  className="vt-nle-span-handle is-left"
-                                  aria-label={`拖拽调整光影「${spanText}」开始拍`}
-                                  title="左右拖拽调整光影开始拍（In-Point）"
-                                  onPointerDown={(e) =>
-                                    startSpanTrim(
-                                      {
-                                        kind: "lighting",
-                                        spanId: span.id,
-                                        edge: "start",
-                                        origStartIdx: span.startIdx,
-                                        origEndIdx: span.endIdx,
-                                        label: spanText,
-                                      },
-                                      e,
-                                    )
-                                  }
-                                  onClick={(e) => e.stopPropagation()}
-                                />
-                                <span
-                                  className="vt-clip-swatch-dot"
-                                  style={{ backgroundColor: span.swatch }}
-                                />
-                                <span className="vt-nle-span-label">
-                                  {spanText}
-                                </span>
-                                <span className="vt-nle-span-range">
-                                  {rangeText}
-                                </span>
-                                <span
-                                  className="vt-nle-span-handle is-right"
-                                  aria-label={`拖拽调整光影「${spanText}」结束拍`}
-                                  title="左右拖拽调整光影结束拍（Out-Point）"
-                                  onPointerDown={(e) =>
-                                    startSpanTrim(
-                                      {
-                                        kind: "lighting",
-                                        spanId: span.id,
-                                        edge: "end",
-                                        origStartIdx: span.startIdx,
-                                        origEndIdx: span.endIdx,
-                                        label: spanText,
-                                      },
-                                      e,
-                                    )
-                                  }
-                                  onClick={(e) => e.stopPropagation()}
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="vt-nle-beat-cells">
-                    {beatTimelineMetrics.entries.map((entry) => {
-                  const isCurrent = entry.idx === beatIndex;
-                  const isDropTarget =
-                    timelineDropCell?.track === "lighting" &&
-                    timelineDropCell.beatIdx === entry.idx;
-                  const indexedAtmo = entry.beat.actions
-                    .map((action, actionIndex) => ({ action, actionIndex }))
-                    .find(
-                      (
-                        item,
-                      ): item is {
-                        action: Extract<StageAction, { type: "atmosphere" }>;
-                        actionIndex: number;
-                      } => item.action.type === "atmosphere",
+                  {(() => {
+                    const totalLightingSpans =
+                      timelineSpans.lightingSpanLanes.reduce(
+                        (sum, lane) => sum + lane.length,
+                        0,
+                      );
+                    const hasAnyImpulse = currentSkit.beats.some((b) =>
+                      b.actions.some((a) => a.type === "impulse"),
                     );
+                    const showLightCells =
+                      hasAnyImpulse ||
+                      showActionKeyframes ||
+                      timelineDetail === "rich";
+                    return (
+                      <>
+                        {timelineSpans.lightingSpanLanes.length > 0 && (
+                          <div
+                            className="vt-nle-span-lanes"
+                            data-span-drop-track="lighting"
+                            style={{
+                              width: `${beatTimelineMetrics.totalWidthPx}px`,
+                            }}
+                            onDragOver={(e) => {
+                              const p = parseTimelineDragData(e);
+                              if (
+                                (p?.kind === "action" &&
+                                  p.track === "lighting") ||
+                                p?.kind === "asset-lighting"
+                              ) {
+                                e.preventDefault();
+                                const copy =
+                                  p.kind === "asset-lighting"
+                                    ? true
+                                    : e.altKey;
+                                e.dataTransfer.dropEffect = copy
+                                  ? "copy"
+                                  : "move";
+                                const targetBeat = resolveBeatIdxAtSpanLanesX(
+                                  e.clientX,
+                                  e.currentTarget,
+                                );
+                                setTimelineDropCell({
+                                  track: "lighting",
+                                  beatIdx: targetBeat,
+                                  copy,
+                                });
+                              }
+                            }}
+                            onDrop={(e) => {
+                              const p = parseTimelineDragData(e);
+                              const targetBeat = resolveBeatIdxAtSpanLanesX(
+                                e.clientX,
+                                e.currentTarget,
+                              );
+                              if (
+                                p?.kind === "action" &&
+                                p.track === "lighting"
+                              ) {
+                                e.preventDefault();
+                                handleMoveOrCopyActionBetweenBeats(
+                                  p.fromBeatIdx,
+                                  p.actionIndex,
+                                  targetBeat,
+                                  p.label,
+                                  e.altKey,
+                                );
+                              } else if (p?.kind === "asset-lighting") {
+                                e.preventDefault();
+                                handleDropAssetIntoBeat(p, {
+                                  beatIdx: targetBeat,
+                                });
+                              }
+                              endTimelineDrag();
+                            }}
+                          >
+                            {renderSpanBeatDividers("lighting")}
+                            {beatIndex >= 0 &&
+                              beatIndex <
+                                beatTimelineMetrics.entries.length && (
+                                <span
+                                  className="vt-nle-span-playhead"
+                                  style={{
+                                    left: `${beatTimelineMetrics.entries[beatIndex].startPx}px`,
+                                  }}
+                                  aria-hidden="true"
+                                />
+                              )}
+                            {timelineSpans.lightingSpanLanes.map(
+                              (lane, laneIdx) => (
+                                <div
+                                  key={`light-lane-${laneIdx}`}
+                                  className="vt-nle-span-lane"
+                                >
+                                  {lane.map((span) => {
+                                    const {
+                                      displayStartIdx,
+                                      displayEndIdx,
+                                      displayStartPx,
+                                      displayWidthPx,
+                                      isTrimming,
+                                    } = resolveSpanDisplayGeom(
+                                      "lighting",
+                                      span.id,
+                                      span.startIdx,
+                                      span.endIdx,
+                                      span.startPx,
+                                      span.widthPx,
+                                    );
+                                    const isActiveSpan =
+                                      beatIndex >= displayStartIdx &&
+                                      beatIndex <= displayEndIdx;
+                                    const isMulti =
+                                      displayEndIdx > displayStartIdx;
+                                    const isSoleBaseLighting =
+                                      totalLightingSpans <= 1;
+                                    const rangeText = isMulti
+                                      ? `${displayStartIdx + 1}–${displayEndIdx + 1}拍`
+                                      : `#${displayStartIdx + 1}`;
+                                    const spanText = [
+                                      span.label,
+                                      span.weatherLabel
+                                        ? `☁ ${span.weatherLabel}`
+                                        : "",
+                                      span.hasCustom ? "✦" : "",
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ");
+                                    const activateLightSpan = () => {
+                                      setAutoPlay(false);
+                                      if (
+                                        beatIndex < span.startIdx ||
+                                        beatIndex > span.endIdx
+                                      ) {
+                                        setBeatIndex(span.startIdx);
+                                      }
+                                      setLeftBinOpen(true);
+                                      setAssetBinTab("lighting");
+                                      setAtmosphereScope("beat");
+                                      jumpToSettingSection("lighting");
+                                    };
+                                    return (
+                                      <div
+                                        key={span.id}
+                                        role="button"
+                                        tabIndex={0}
+                                        data-span-kind="lighting"
+                                        data-span-id={span.id}
+                                        data-span-range={`${displayStartIdx + 1}-${displayEndIdx + 1}`}
+                                        data-sole-lighting={
+                                          isSoleBaseLighting ? "true" : "false"
+                                        }
+                                        className={`vt-nle-span-bar vt-nle-span-light ${
+                                          isActiveSpan ? "is-active-span" : ""
+                                        } ${isMulti ? "is-multi-beat" : ""} ${
+                                          isTrimming ? "is-trimming" : ""
+                                        }`}
+                                        style={{
+                                          left: `${displayStartPx + 2}px`,
+                                          width: `${Math.max(28, displayWidthPx - 4)}px`,
+                                          borderLeftColor: span.swatch,
+                                        }}
+                                        onPointerDown={(e) =>
+                                          startSpanTrim(
+                                            {
+                                              kind: "lighting",
+                                              spanId: span.id,
+                                              edge: "move",
+                                              origStartIdx: span.startIdx,
+                                              origEndIdx: span.endIdx,
+                                              label: spanText,
+                                            },
+                                            e,
+                                          )
+                                        }
+                                        onClick={() => {
+                                          if (spanDragSuppressClickRef.current)
+                                            return;
+                                          activateLightSpan();
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (
+                                            e.key === "Enter" ||
+                                            e.key === " "
+                                          ) {
+                                            e.preventDefault();
+                                            activateLightSpan();
+                                          }
+                                        }}
+                                        title={
+                                          isSoleBaseLighting
+                                            ? `台面基础光影「${spanText}」（必须保留至少一段光影，可拖入或切换其他预设）`
+                                            : `光影氛围「${spanText}」（第 ${displayStartIdx + 1}–${displayEndIdx + 1} 拍）；拖拽左右两端调整生效起止拍，点 × 可移除此段切换`
+                                        }
+                                      >
+                                        <span
+                                          className="vt-nle-span-handle is-left"
+                                          aria-label={`拖拽调整光影「${spanText}」开始拍`}
+                                          title="左右拖拽调整光影开始拍（In-Point）"
+                                          onPointerDown={(e) =>
+                                            startSpanTrim(
+                                              {
+                                                kind: "lighting",
+                                                spanId: span.id,
+                                                edge: "start",
+                                                origStartIdx: span.startIdx,
+                                                origEndIdx: span.endIdx,
+                                                label: spanText,
+                                              },
+                                              e,
+                                            )
+                                          }
+                                          onClick={(e) => e.stopPropagation()}
+                                        />
+                                        <span
+                                          className="vt-clip-swatch-dot"
+                                          style={{
+                                            backgroundColor: span.swatch,
+                                          }}
+                                        />
+                                        <span className="vt-nle-span-label">
+                                          {spanText}
+                                        </span>
+                                        <span className="vt-nle-span-range">
+                                          {rangeText}
+                                        </span>
+                                        {isSoleBaseLighting ? (
+                                          <span className="vt-span-base-tag">
+                                            底光
+                                          </span>
+                                        ) : (
+                                          <span
+                                            role="button"
+                                            tabIndex={-1}
+                                            className="vt-span-remove-btn"
+                                            aria-label={`移除光影段「${spanText}」`}
+                                            title="移除此段光影切换，合并回相邻光影"
+                                            onPointerDown={(e) =>
+                                              e.stopPropagation()
+                                            }
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleRemoveLightingSpan(
+                                                span.startIdx,
+                                                span.endIdx,
+                                                spanText,
+                                              );
+                                            }}
+                                          >
+                                            ×
+                                          </span>
+                                        )}
+                                        <span
+                                          className="vt-nle-span-handle is-right"
+                                          aria-label={`拖拽调整光影「${spanText}」结束拍`}
+                                          title="左右拖拽调整光影结束拍（Out-Point）"
+                                          onPointerDown={(e) =>
+                                            startSpanTrim(
+                                              {
+                                                kind: "lighting",
+                                                spanId: span.id,
+                                                edge: "end",
+                                                origStartIdx: span.startIdx,
+                                                origEndIdx: span.endIdx,
+                                                label: spanText,
+                                              },
+                                              e,
+                                            )
+                                          }
+                                          onClick={(e) => e.stopPropagation()}
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ),
+                            )}
+                          </div>
+                        )}
+                        {showLightCells && (
+                          <div className="vt-nle-beat-cells">
+                            {beatTimelineMetrics.entries.map((entry) => {
+                              const isCurrent = entry.idx === beatIndex;
+                              const isDropTarget =
+                                timelineDropCell?.track === "lighting" &&
+                                timelineDropCell.beatIdx === entry.idx;
+                              const indexedAtmo =
+                                showActionKeyframes || timelineDetail === "rich"
+                                  ? entry.beat.actions
+                                      .map((action, actionIndex) => ({
+                                        action,
+                                        actionIndex,
+                                      }))
+                                      .find(
+                                        (
+                                          item,
+                                        ): item is {
+                                          action: Extract<
+                                            StageAction,
+                                            { type: "atmosphere" }
+                                          >;
+                                          actionIndex: number;
+                                        } => item.action.type === "atmosphere",
+                                      )
+                                  : undefined;
                   const indexedImp = entry.beat.actions
                     .map((action, actionIndex) => ({ action, actionIndex }))
                     .find(
@@ -6224,9 +7462,13 @@ export default function TabletopTheaterOverlay({
                       style={{ width: `${entry.widthPx}px` }}
                       onDragOver={(e) => {
                         const p = parseTimelineDragData(e);
-                        if (p?.kind === "action" && p.track === "lighting") {
+                        if (
+                          (p?.kind === "action" && p.track === "lighting") ||
+                          p?.kind === "asset-lighting"
+                        ) {
                           e.preventDefault();
-                          const copy = e.altKey;
+                          const copy =
+                            p.kind === "asset-lighting" ? true : e.altKey;
                           e.dataTransfer.dropEffect = copy ? "copy" : "move";
                           setTimelineDropCell({
                             track: "lighting",
@@ -6246,6 +7488,9 @@ export default function TabletopTheaterOverlay({
                             p.label,
                             e.altKey,
                           );
+                        } else if (p?.kind === "asset-lighting") {
+                          e.preventDefault();
+                          handleDropAssetIntoBeat(p, { beatIdx: entry.idx });
                         }
                         endTimelineDrag();
                       }}
@@ -6376,7 +7621,11 @@ export default function TabletopTheaterOverlay({
                     </div>
                   );
                 })}
-                  </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 

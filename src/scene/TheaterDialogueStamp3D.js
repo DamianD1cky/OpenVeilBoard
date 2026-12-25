@@ -177,13 +177,13 @@ export class TheaterDialogueStamp3D {
       2 * Math.tan((camFov * Math.PI) / 180 / 2) * distToFloor;
     const cssPxPerWorld = Math.max(1, vpH / worldAtFloorH);
 
-    // Match the recessed tabletop horizontal margins and stop cleanly left of ArchiveWell
+    // Match the recessed tabletop horizontal margins symmetrically (ArchiveWell is hidden in Theater)
     const trayInsetCss = 28;
     const leftX = -layout.indentWidth / 2 + trayInsetCss / cssPxPerWorld;
-    const wellLeftEdge = zone
-      ? zone.x - zone.width / 2 - 22 / cssPxPerWorld
-      : layout.indentWidth / 2 - trayInsetCss / cssPxPerWorld;
-    const rightX = Math.max(leftX + 280 / cssPxPerWorld, wellLeftEdge);
+    const rightX = Math.max(
+      leftX + 280 / cssPxPerWorld,
+      layout.indentWidth / 2 - trayInsetCss / cssPxPerWorld,
+    );
 
     const planeW = rightX - leftX;
     const boxCssW = planeW * cssPxPerWorld;
