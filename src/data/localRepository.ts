@@ -49,14 +49,11 @@ export function createLocalRepository(campaignId: string): BoardRepository {
         if (
           parsed &&
           Array.isArray(parsed.notes) &&
-          !parsed.seededIdCard &&
-          !parsed.notes.some((n: any) => n.id === "demo-note-4")
+          parsed.notes.some((n: any) => n.id === "demo-note-4")
         ) {
-          const idCard = demoNotes(campaignId).find(
-            (n) => n.id === "demo-note-4",
+          parsed.notes = parsed.notes.filter(
+            (n: any) => n.id !== "demo-note-4",
           );
-          if (idCard) parsed.notes.push(idCard);
-          parsed.seededIdCard = true;
           localStorage.setItem(key, JSON.stringify(parsed));
         }
         return parsed;
@@ -385,15 +382,6 @@ function demoNotes(campaignId: string) {
         },
       ],
     ],
-    [
-      "鄧〇予",
-      "机构: 國立臺灣科技大學\n英文: NATIONAL TAIWAN UNIVERSITY OF SCIENCE AND TECHNOLOGY\n编号: B1123036\n学制: 大學部四年制\n院系: 管理學士班\n入学时间: 2023.09\n类别: 學生證 STUDENT ID",
-      0.13,
-      0.24,
-      "id_card",
-      "blue",
-      [],
-    ],
   ];
   const now = new Date().toISOString();
   return contents.map(
@@ -406,7 +394,7 @@ function demoNotes(campaignId: string) {
       y,
       cardStyle,
       color,
-      rotation: [-5, 4, -3, 6, -2.5][i],
+      rotation: [-5, 4, -3, 6][i],
       layer: i + 1,
       pinColor: i === 1 ? "blue" : "red",
       imagePath: null,
