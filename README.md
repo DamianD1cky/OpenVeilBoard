@@ -14,6 +14,14 @@ OpenVeilBoard 是一款面向跑团（TRPG）、调查叙事与推理解谜的�
 
 ---
 
+## 宣传视频
+
+[![观看 OpenVeilBoard 全功能宣传视频](./promo/promo-cover.jpg)](https://github.com/DamianD1cky/OpenVeilBoard/blob/main/promo/open-veilboard-full-promo.mp4)
+
+[在线观看（GitHub）](https://github.com/DamianD1cky/OpenVeilBoard/blob/main/promo/open-veilboard-full-promo.mp4) · [下载高清 MP4（1080p · 30fps · 1分39秒）](https://raw.githubusercontent.com/DamianD1cky/OpenVeilBoard/main/promo/open-veilboard-full-promo.mp4)
+
+---
+
 ## 核心特性
 
 ### 实体台面与动态光影（自研 WebGPU 引擎）

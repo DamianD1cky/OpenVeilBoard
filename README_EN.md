@@ -14,6 +14,14 @@ OpenVeilBoard is a multiplayer 3D physical clue board designed for tabletop RPGs
 
 ---
 
+## Showcase Video
+
+[![Watch OpenVeilBoard Full-Feature Showcase](./promo/promo-cover.jpg)](https://github.com/DamianD1cky/OpenVeilBoard/blob/main/promo/open-veilboard-full-promo.mp4)
+
+[Watch on GitHub](https://github.com/DamianD1cky/OpenVeilBoard/blob/main/promo/open-veilboard-full-promo.mp4) · [Download 1080p MP4 (30fps · 01:39)](https://raw.githubusercontent.com/DamianD1cky/OpenVeilBoard/main/promo/open-veilboard-full-promo.mp4)
+
+---
+
 ## Highlights
 
 ### Tactile Tabletop & Dynamic Lighting (Custom WebGPU Engine)
