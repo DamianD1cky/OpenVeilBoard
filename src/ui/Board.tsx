@@ -2328,7 +2328,7 @@ function BoardInner({
                 onRooms();
               }}
             >
-              切换房间
+              {demo ? "退出试玩 · 登录 / 建房" : "切换房间"}
             </button>
             <button
               role="menuitem"

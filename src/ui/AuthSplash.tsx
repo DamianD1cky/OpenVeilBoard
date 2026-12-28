@@ -3,7 +3,10 @@ import {
   registerAccount,
   signInAccount,
 } from "../features/access/data/campaignAccess";
-import { getAccessErrorMessage } from "../features/access/domain/account";
+import {
+  buildLocalDemoUrl,
+  getAccessErrorMessage,
+} from "../features/access/domain/account";
 import { isSupabaseConfigured } from "../lib/supabase/client";
 import type { IndentRect } from "./PaperDialog";
 
@@ -21,6 +24,7 @@ export function AuthSplash({
   const [register, setRegister] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const demoUrl = buildLocalDemoUrl();
 
   async function submit(form: HTMLFormElement) {
     setBusy(true);
@@ -135,6 +139,30 @@ export function AuthSplash({
               </button>
             </div>
           </form>
+        )}
+
+        {!loading && (
+          <div className="tray-demo-entry">
+            <div className="tray-auth-divider" aria-hidden="true">
+              <span>或先免登录体验</span>
+            </div>
+            <a
+              className="tray-demo-card"
+              href={demoUrl}
+              aria-label="免登录单机试玩"
+            >
+              <span className="tray-demo-card-top">
+                <span className="tray-demo-kicker">LOCAL SANDBOX</span>
+                <span className="tray-demo-arrow" aria-hidden="true">
+                  →
+                </span>
+              </span>
+              <strong className="tray-demo-title">免登录 · 单机试玩</strong>
+              <small className="tray-demo-desc">
+                无需注册，直接体验 3D 物理线索桌、档案证件与骰盘
+              </small>
+            </a>
+          </div>
         )}
       </div>
     </section>

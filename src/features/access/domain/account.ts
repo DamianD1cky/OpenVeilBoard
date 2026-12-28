@@ -3,6 +3,31 @@ export const PASSWORD_MIN_LENGTH = 15;
 export const PASSWORD_MAX_BYTES = 72;
 // Kept as an alias for the existing access form imports.
 export const GM_PASSWORD_MIN_LENGTH = PASSWORD_MIN_LENGTH;
+export const MAX_ACTIVE_GM_ROOMS = 3;
+
+export function buildLocalDemoUrl(
+  currentHref: string = typeof window !== "undefined"
+    ? window.location.href
+    : "http://localhost/",
+): string {
+  const url = new URL(currentHref);
+  url.pathname = "/";
+  url.searchParams.set("demo", "1");
+  url.hash = "";
+  return `${url.pathname}${url.search}`;
+}
+
+export function buildExitDemoUrl(
+  currentHref: string = typeof window !== "undefined"
+    ? window.location.href
+    : "http://localhost/",
+): string {
+  const url = new URL(currentHref);
+  url.pathname = "/";
+  url.searchParams.delete("demo");
+  url.hash = "";
+  return `${url.pathname}${url.search}`;
+}
 
 export function validateNewPassword(password: string, confirmation: string) {
   if (password !== confirmation) throw new Error("PASSWORD_MISMATCH");
@@ -127,6 +152,14 @@ const accessErrorMessages: Array<[string[], string]> = [
   [["disabled-endpoint", "signup-disabled"], "暂时未开放此入口，请联系站长。"],
   [["unverified-user", "unverified"], "账号尚未激活，请联系站长处理。"],
   [["role-not-allowed", "disabled-user"], "该账号没有当前操作权限。"],
+  [
+    ["campaign_limit_reached"],
+    "每个账号最多同时持有 3 个进行中的房间，请先归档旧房间后再创建。",
+  ],
+  [
+    ["gm_access_revoked"],
+    "当前账号的建房权限已被管理员停用，请联系站长。",
+  ],
   [["gm_approval_required"], "GM 权限尚未获批，请联系站长申请。"],
   [["gm_account_required"], "需要获批 GM 权限后才能创建战役。"],
   [["gm_job_title_required", "invalid_job_title"], "身份或职业称呼需为 1–40 个字符。"],

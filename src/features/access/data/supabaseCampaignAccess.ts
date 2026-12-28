@@ -291,6 +291,9 @@ export async function reviewCampaignJoin(
 export async function cancelCampaignJoin(id: string) {
   await rpc("cancel_campaign_join", { p_request_id: id });
 }
+export async function archiveCampaign(campaignId: string): Promise<void> {
+  await rpc("archive_campaign", { p_campaign_id: campaignId });
+}
 export async function listPublicCampaigns(): Promise<PublicCampaign[]> {
   const rows = await rpc<
     Array<{

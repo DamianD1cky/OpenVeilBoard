@@ -1,21 +1,26 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import {
+  archiveCampaign,
   getActiveCampaigns,
   getGmAccess,
   getOwnJoinRequest,
   createCampaign,
   joinCampaign,
-  applyForGm,
   cancelCampaignJoin,
   signOut,
 } from "../features/access/data/campaignAccess";
+import { getSiteAdminAccess } from "../features/access/data/siteAdministration";
 import type {
   ActiveCampaignAccess,
   AppSession,
   GmAccess,
   CampaignJoinRequest,
 } from "../features/access/domain/types";
-import { getAccessErrorMessage } from "../features/access/domain/account";
+import {
+  MAX_ACTIVE_GM_ROOMS,
+  buildLocalDemoUrl,
+  getAccessErrorMessage,
+} from "../features/access/domain/account";
 import type { RoomSurfaceMode } from "../domain/types";
 import { trayTopBarCssVars, type IndentRect } from "./PaperDialog";
 
@@ -41,22 +46,31 @@ export function RoomLobby({
   const [rooms, setRooms] = useState<ActiveCampaignAccess[]>([]),
     [gm, setGm] = useState<GmAccess | null>(null),
     [pending, setPending] = useState<CampaignJoinRequest | null>(null);
-  const [tab, setTab] = useState("join"),
+  const [isSiteAdmin, setIsSiteAdmin] = useState(false),
+    [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null),
+    [archivingId, setArchivingId] = useState<string | null>(null);
+  const [tab, setTab] = useState("create"),
     [surfaceMode, setSurfaceMode] = useState<RoomSurfaceMode>("physical"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [loaded, setLoaded] = useState(false);
+  const demoUrl = buildLocalDemoUrl();
+  const hostedCount = rooms.filter((room) => room.role === "gm").length;
+  const isGmRevoked = gm?.status === "revoked";
+  const quotaReached = !isSiteAdmin && hostedCount >= MAX_ACTIVE_GM_ROOMS;
 
   async function load(auto = false) {
     try {
-      const [list, access, request] = await Promise.all([
+      const [list, access, request, admin] = await Promise.all([
         getActiveCampaigns(),
         getGmAccess(),
         getOwnJoinRequest(),
+        getSiteAdminAccess().catch(() => false),
       ]);
       setRooms(list);
       setGm(access);
       setPending(request);
+      setIsSiteAdmin(admin);
       setLoaded(true);
       if (auto && list.length) {
         const recent = localStorage.getItem(
@@ -111,6 +125,20 @@ export function RoomLobby({
       setError(getAccessErrorMessage(cause));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleArchiveRoom(campaignId: string) {
+    setArchivingId(campaignId);
+    setError("");
+    try {
+      await archiveCampaign(campaignId);
+      setConfirmArchiveId(null);
+      await load(false);
+    } catch (cause) {
+      setError(getAccessErrorMessage(cause));
+    } finally {
+      setArchivingId(null);
     }
   }
 
@@ -175,19 +203,54 @@ export function RoomLobby({
           {rooms.length > 0 && (
             <div className="tray-room-list">
               {rooms.map((room) => (
-                <button
-                  key={room.campaignId}
-                  type="button"
-                  onClick={() => onEnter(room)}
-                >
-                  <span>{room.name}</span>
-                  <small className="tray-room-meta">
-                    <span className={`tray-surface-badge mode-${room.surfaceMode}`}>
-                      {room.surfaceMode === "terminal" ? "2D 终端" : "3D 台面"}
-                    </span>
-                    <span>{room.role.toUpperCase()} →</span>
-                  </small>
-                </button>
+                <div key={room.campaignId} className="tray-room-row">
+                  <button
+                    type="button"
+                    className="tray-room-enter"
+                    onClick={() => onEnter(room)}
+                  >
+                    <span>{room.name}</span>
+                    <small className="tray-room-meta">
+                      <span className={`tray-surface-badge mode-${room.surfaceMode}`}>
+                        {room.surfaceMode === "terminal" ? "2D 终端" : "3D 台面"}
+                      </span>
+                      <span>{room.role.toUpperCase()} →</span>
+                    </small>
+                  </button>
+                  {room.role === "gm" && (
+                    <div className="tray-room-archive">
+                      {confirmArchiveId === room.campaignId ? (
+                        <>
+                          <button
+                            type="button"
+                            className="tray-room-archive-btn danger"
+                            disabled={archivingId === room.campaignId}
+                            onClick={() => void handleArchiveRoom(room.campaignId)}
+                          >
+                            {archivingId === room.campaignId ? "归档中…" : "确认归档"}
+                          </button>
+                          <button
+                            type="button"
+                            className="tray-room-archive-btn"
+                            disabled={archivingId === room.campaignId}
+                            onClick={() => setConfirmArchiveId(null)}
+                          >
+                            取消
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="tray-room-archive-btn"
+                          disabled={archivingId !== null}
+                          onClick={() => setConfirmArchiveId(room.campaignId)}
+                        >
+                          归档
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -223,44 +286,29 @@ export function RoomLobby({
           <div className="tray-tabs">
             <button
               type="button"
-              aria-pressed={tab === "join"}
-              onClick={() => setTab("join")}
-            >
-              邀请码加入
-            </button>
-            <button
-              type="button"
               aria-pressed={tab === "create"}
-              onClick={() => setTab("create")}
+              onClick={() => {
+                setTab("create");
+                setError("");
+              }}
             >
               创建新桌
             </button>
+            <button
+              type="button"
+              aria-pressed={tab === "join"}
+              onClick={() => {
+                setTab("join");
+                setError("");
+              }}
+            >
+              邀请码加入
+            </button>
           </div>
 
-          {tab === "create" && gm?.status !== "approved" ? (
+          {tab === "create" && isGmRevoked ? (
             <div className="tray-gm-apply">
-              <p>
-                {gm?.status === "pending"
-                  ? "GM 资格正在审核"
-                  : "创建房间需要 GM 资格"}
-              </p>
-              <button
-                type="button"
-                className="tray-submit-btn"
-                disabled={busy || gm?.status === "pending"}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    setGm(await applyForGm());
-                  } catch (cause) {
-                    setError(getAccessErrorMessage(cause));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                申请 GM 资格
-              </button>
+              <p>当前账号的建房权限已被管理员停用，请联系站长。</p>
             </div>
           ) : (
             <form
@@ -302,6 +350,18 @@ export function RoomLobby({
                 />
               </label>
               {tab === "create" && (
+                <p
+                  className={`tray-quota-note ${quotaReached ? "is-full" : ""}`}
+                  role="status"
+                >
+                  {isSiteAdmin
+                    ? `站长账号 · 当前已主持 ${hostedCount} 间活跃房间（不限额）`
+                    : quotaReached
+                      ? `已主持 ${hostedCount} / ${MAX_ACTIVE_GM_ROOMS} 间活跃房间 · 已达上限，请先归档旧房间后再创建`
+                      : `无需审核，注册即可建房 · 已主持 ${hostedCount} / ${MAX_ACTIVE_GM_ROOMS} 间活跃房间`}
+                </p>
+              )}
+              {tab === "create" && (
                 <div className="tray-field">
                   <span>台面模式（全桌锁定）</span>
                   <div
@@ -335,7 +395,7 @@ export function RoomLobby({
               <div className="tray-auth-actions">
                 <button
                   className="tray-submit-btn"
-                  disabled={busy || !loaded}
+                  disabled={busy || !loaded || (tab === "create" && quotaReached)}
                 >
                   {busy ? "处理中…" : tab === "create" ? "创建新桌" : "申请加入"}
                 </button>
@@ -348,6 +408,27 @@ export function RoomLobby({
               {error}
             </p>
           )}
+
+          <div className="tray-demo-entry">
+            <div className="tray-auth-divider" aria-hidden="true">
+              <span>想先独自体验台面</span>
+            </div>
+            <a
+              className="tray-demo-card compact"
+              href={demoUrl}
+              aria-label="进入单机试玩"
+            >
+              <span className="tray-demo-card-top">
+                <strong className="tray-demo-title">单机试玩 · 本地沙盒</strong>
+                <span className="tray-demo-arrow" aria-hidden="true">
+                  →
+                </span>
+              </span>
+              <small className="tray-demo-desc">
+                不占用房间配额，随时自由体验全部桌面功能
+              </small>
+            </a>
+          </div>
         </div>
       </div>
     </section>

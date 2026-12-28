@@ -5,6 +5,7 @@ import type {
   ActiveCampaignAccess,
   AppSession,
 } from "./features/access/domain/types";
+import { buildExitDemoUrl } from "./features/access/domain/account";
 import { AuthSplash } from "./ui/AuthSplash";
 import { RoomLobby } from "./ui/RoomLobby";
 import { AccountDialog } from "./ui/AccountDialog";
@@ -268,7 +269,10 @@ function Application({
           }}
           onCloseAccount={() => setAccount(false)}
           onRooms={() => {
-            if (demo) return;
+            if (demo) {
+              window.location.assign(buildExitDemoUrl());
+              return;
+            }
             setAuto(false);
             setRoom(null);
           }}

@@ -6,11 +6,15 @@ export type {
 export {
   GM_USERNAME_PATTERN,
   GM_PASSWORD_MIN_LENGTH,
+  MAX_ACTIVE_GM_ROOMS,
+  buildLocalDemoUrl,
+  buildExitDemoUrl,
   normalizeGmUsername,
   getAccessErrorMessage,
 } from "../domain/account";
 export {
   applyForGm,
+  archiveCampaign,
   cancelCampaignJoin,
   createCampaign,
   deleteVisitorMessage,

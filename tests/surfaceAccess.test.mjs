@@ -5,6 +5,12 @@ import {
   isMissingSurfaceModeColumnError,
   queryWithSurfaceModeFallback,
 } from "../src/features/access/domain/surfaceAccess.ts";
+import {
+  MAX_ACTIVE_GM_ROOMS,
+  buildExitDemoUrl,
+  buildLocalDemoUrl,
+  getAccessErrorMessage,
+} from "../src/features/access/domain/account.ts";
 import { createBoardStore } from "../src/domain/boardStore.ts";
 import { defaultCampaignClock } from "../src/features/campaign/domain/campaignClock.ts";
 import { defaultRoomMusic } from "../src/features/audio/roomMusic.ts";
@@ -318,4 +324,28 @@ test("boardStore.setNoteScale enforces GM role, rolls back on error, and applies
   assert.equal(gmStore.getSnapshot().noteScale, 0.62);
   assert.match(gmStore.getSnapshot().error, /无效的台面便签缩放比例/);
   gmStore.dispose();
+});
+
+test("room quota error mapping and local demo URL helpers", () => {
+  assert.equal(MAX_ACTIVE_GM_ROOMS, 3);
+  assert.match(
+    getAccessErrorMessage(new Error("CAMPAIGN_LIMIT_REACHED")),
+    /最多同时持有 3 个进行中的房间/,
+  );
+  assert.match(
+    getAccessErrorMessage(new Error("GM_ACCESS_REVOKED")),
+    /建房权限已被管理员停用/,
+  );
+  assert.equal(
+    buildLocalDemoUrl("https://veilboard.damiandicky.site/archive?foo=1#hash"),
+    "/?foo=1&demo=1",
+  );
+  assert.equal(
+    buildExitDemoUrl("https://veilboard.damiandicky.site/?foo=1&demo=1"),
+    "/?foo=1",
+  );
+  assert.equal(
+    buildExitDemoUrl("https://veilboard.damiandicky.site/?demo=1"),
+    "/",
+  );
 });

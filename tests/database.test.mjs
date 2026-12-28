@@ -2070,3 +2070,117 @@ test("全房便签缩放：GM 权限写入、边界校验与 get_veilboard 同�
     await db.close();
   }
 });
+
+test("开放建房：免人工审批建房、单账号 3 房上限、归档释放与站长豁免", async () => {
+  const { db, uuid, user, first } = await createMigratedDb();
+  try {
+    await db.exec("update private.runtime set business_writes=true");
+    for (const actorNum of [1, 2, 3]) {
+      await db.query("insert into auth.users(id,email) values($1,$2)", [
+        uuid(actorNum),
+        `open-gm-${actorNum}@gm.local`,
+      ]);
+      await user(actorNum, () => db.query("select public.ensure_actor()"));
+    }
+    const regularProfile = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(1),
+      ])
+    ).id;
+    const adminProfile = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(2),
+      ])
+    ).id;
+    const revokedProfile = (
+      await first("select id from public.profiles where auth_user_id=$1", [
+        uuid(3),
+      ])
+    ).id;
+
+    const room1 = await user(1, () =>
+      first(
+        "select * from public.create_campaign_with_surface('开放桌一','主持人甲','主持人','physical')",
+      ),
+    );
+    const room2 = await user(1, () =>
+      first(
+        "select * from public.create_campaign_with_surface('开放桌二','主持人甲','主持人','terminal')",
+      ),
+    );
+    const room3 = await user(1, () =>
+      first("select (public.create_campaign('开放桌三','主持人甲','主持人')).id id"),
+    );
+    assert.ok(room1.id && room2.id && room3.id);
+    assert.equal(room2.surface_mode, "terminal");
+
+    const gmSheet = (
+      await user(1, () =>
+        first(
+          "select public.create_campaign_sheet($1,'danger','gm_only','秘密卷宗') data",
+          [room1.id],
+        ),
+      )
+    ).data.sheet;
+    assert.equal(gmSheet.visibility, "gm_only");
+    const sheetList = (
+      await user(1, () =>
+        first("select public.get_campaign_sheets($1) data", [room1.id]),
+      )
+    ).data;
+    assert.ok(sheetList.sheets.some((sheet) => sheet.id === gmSheet.id));
+
+    await assert.rejects(
+      user(1, () =>
+        first(
+          "select * from public.create_campaign_with_surface('开放桌四','主持人甲','主持人','physical')",
+        ),
+      ),
+      /CAMPAIGN_LIMIT_REACHED/,
+    );
+
+    await user(1, () =>
+      first("select (public.archive_campaign($1)).status status", [room1.id]),
+    );
+    const archiveRows = await user(1, () =>
+      first(
+        "select count(*)::int c from public.campaign_archives where campaign_id=$1",
+        [room1.id],
+      ),
+    );
+    assert.equal(archiveRows.c, 1);
+
+    const room4 = await user(1, () =>
+      first(
+        "select * from public.create_campaign_with_surface('归档后新桌','主持人甲','主持人','physical')",
+      ),
+    );
+    assert.ok(room4.id);
+
+    await db.query("insert into private.site_admins(user_id) values($1)", [
+      adminProfile,
+    ]);
+    for (let idx = 1; idx <= 4; idx += 1) {
+      const adminRoom = await user(2, () =>
+        first("select (public.create_campaign($1,'站长','主持人')).id id", [
+          `站长桌-${idx}`,
+        ]),
+      );
+      assert.ok(adminRoom.id);
+    }
+
+    await db.query(
+      "insert into public.gm_access(user_id,account_name,display_name,status) values($1,'revoked','被撤权','revoked')",
+      [revokedProfile],
+    );
+    await assert.rejects(
+      user(3, () =>
+        first("select (public.create_campaign('禁建桌','主持人','主持人')).id id"),
+      ),
+      /GM_ACCESS_REVOKED/,
+    );
+    assert.ok(regularProfile);
+  } finally {
+    await db.close();
+  }
+});
