@@ -2629,7 +2629,9 @@ function BoardInner({
           lighting={lighting}
           sceneBridge={theaterSceneBridge}
           hasLive3dTabletop={Boolean(scene && shellKind === "counter3d")}
+          roomId={room.campaignId}
           roomName={room.name}
+          isDemoRoom={demo}
           onClose={handleCloseTheater}
         />
       )}

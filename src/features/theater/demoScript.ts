@@ -1,5 +1,82 @@
 import type { TheaterScript } from "./ir.ts";
 
+export function createBlankTheaterScript(roomName?: string): TheaterScript {
+  const cleanRoom = roomName?.trim() || "";
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    version: 1,
+    id: `custom-theater-${Date.now().toString(36)}`,
+    title: cleanRoom ? `${cleanRoom} · 跑团小剧场` : "未命名 · 跑团小剧场",
+    campaignName: cleanRoom || "自定义跑团档案",
+    recordedAt: today,
+    storytellerId: "kp",
+    cast: [
+      {
+        id: "pc-1",
+        name: "调查员 A",
+        title: "玩家角色",
+        role: "pc",
+        accentColor: "#c8523b",
+        portraitStyle: "cutout",
+        avatarPreset: "silhouette",
+        defaultSlot: "left",
+      },
+      {
+        id: "kp",
+        name: "守秘人",
+        title: "KP / 幕边说书人",
+        role: "storyteller",
+        accentColor: "#d49b42",
+        portraitStyle: "cutout",
+        avatarPreset: "storyteller",
+        defaultSlot: "far-right",
+      },
+    ],
+    skits: [
+      {
+        id: "skit-1",
+        chapterTag: "幕间其一",
+        title: "未命名场次",
+        subtitle: "拖入角色或导入跑团记录开始创作",
+        backdropId: "archive-study",
+        atmosphere: {
+          lightingPreset: "afternoon",
+          goboPattern: "blinds",
+          weather: "none",
+          intensity: 0.56,
+        },
+        beats: [
+          {
+            id: "b1",
+            text: "",
+            layer: "narration",
+            autoAdvanceMs: 3600,
+            actions: [{ type: "curtain", state: "open" }],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export function isBlankTheaterScript(script: TheaterScript): boolean {
+  if (script.skits.length !== 1) return false;
+  const skit = script.skits[0];
+  if (skit.beats.length !== 1) return false;
+  const beat = skit.beats[0];
+  if ((beat.text ?? "").trim().length > 0) return false;
+  const hasStageContent = beat.actions.some(
+    (a) =>
+      a.type === "enter" ||
+      a.type === "prop_enter" ||
+      a.type === "dice" ||
+      a.type === "group_check" ||
+      a.type === "ooc" ||
+      a.type === "storyteller",
+  );
+  return !hasStageContent;
+}
+
 export function createDemoTheaterScript(): TheaterScript {
   return {
     version: 1,

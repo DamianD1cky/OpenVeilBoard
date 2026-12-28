@@ -141,6 +141,8 @@ export interface TheaterStagePlayerProps {
   onRemoveStorytellerFromStage?: () => void;
   onImportZip?: () => void;
   onExportZip?: () => void;
+  onOpenLogImport?: () => void;
+  onLoadDemoScript?: () => void;
   busyZip?: boolean;
 }
 
@@ -701,6 +703,8 @@ export function TheaterStagePlayer({
   onRemoveStorytellerFromStage,
   onImportZip,
   onExportZip,
+  onOpenLogImport,
+  onLoadDemoScript,
   busyZip = false,
 }: TheaterStagePlayerProps) {
   const [internalAutoPlay, setInternalAutoPlay] = useState(false);
@@ -1599,6 +1603,70 @@ export function TheaterStagePlayer({
               <span className="vt-vf-corner vt-vf-br" />
             </div>
           )}
+
+          {/* Whisper-light Empty-Stage Creation Launcher shown when Director starts on a blank beat */}
+          {stageLayout?.directorActive &&
+            !stageDropPreview &&
+            !snapshot.titleCardVisible &&
+            snapshot.puppets.length === 0 &&
+            snapshot.propsOnStage.length === 0 &&
+            snapshot.oocNotes.length === 0 &&
+            snapshot.activeDiceCards.length === 0 &&
+            !snapshot.storyteller.active &&
+            !(snapshot.currentBeat?.text?.trim()) && (
+              <div
+                className={`vt-blank-stage-guide ${
+                  stageLayout.viewW < 360 || stageLayout.viewH < 190
+                    ? "is-compact"
+                    : ""
+                }`}
+              >
+                <span className="vt-blank-guide-kicker">
+                  BLANK STAGE · 自主创作
+                </span>
+                <p className="vt-blank-guide-title">
+                  拖入左侧卡司或道具开始编排
+                </p>
+                <div className="vt-blank-guide-actions">
+                  {onOpenLogImport && (
+                    <button
+                      type="button"
+                      className="vt-drawer-mini vt-drawer-mini-accent"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenLogImport();
+                      }}
+                    >
+                      粘贴跑团记录
+                    </button>
+                  )}
+                  {onImportZip && (
+                    <button
+                      type="button"
+                      className="vt-drawer-mini"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onImportZip();
+                      }}
+                    >
+                      导入剧场包
+                    </button>
+                  )}
+                  {onLoadDemoScript && (
+                    <button
+                      type="button"
+                      className="vt-drawer-mini"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onLoadDemoScript();
+                      }}
+                    >
+                      加载示例参考
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
           {/* WYSIWYG 1:1 Aspect-Ratio-Locked Stage Canvas scaled uniformly by stageLayout.scale */}
           <div

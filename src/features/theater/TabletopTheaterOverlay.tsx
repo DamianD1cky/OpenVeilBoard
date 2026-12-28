@@ -39,7 +39,16 @@ import {
 } from "./ir.ts";
 import { computeStageState } from "./stageReducer.ts";
 import { applyTimelineSpanTrim, removeLightingSpan } from "./spanTrim.ts";
-import { createDemoTheaterScript } from "./demoScript.ts";
+import {
+  createBlankTheaterScript,
+  createDemoTheaterScript,
+  isBlankTheaterScript,
+} from "./demoScript.ts";
+import {
+  clearTheaterDraft,
+  loadTheaterDraft,
+  saveTheaterDraft,
+} from "./theaterDraftStore.ts";
 import { parseRawLogToScript } from "./logImporter.ts";
 import {
   packTheaterBundle,
@@ -222,7 +231,9 @@ export interface TabletopTheaterOverlayProps {
   lighting?: LightingState | null;
   sceneBridge?: OpenVeilBoardSceneBridge;
   hasLive3dTabletop?: boolean;
+  roomId?: string;
   roomName?: string;
+  isDemoRoom?: boolean;
   onClose: () => void;
 }
 
@@ -234,14 +245,25 @@ export default function TabletopTheaterOverlay({
   lighting = null,
   sceneBridge,
   hasLive3dTabletop = true,
+  roomId,
   roomName,
+  isDemoRoom = false,
   onClose,
 }: TabletopTheaterOverlayProps) {
   const dismissId = useId();
   const hasDismissStack = useHasDismissStackProvider();
+  const draftKey = `room:${roomId || roomName || "local"}`;
+  const draftHydratedRef = useRef(isDemoRoom);
+  const [pendingTemplateAction, setPendingTemplateAction] = useState<
+    "blank" | "demo" | null
+  >(null);
 
   const [script, setScript] = useState<TheaterScript>(() =>
-    seedScriptWithDefaultProps(createDemoTheaterScript()),
+    seedScriptWithDefaultProps(
+      isDemoRoom
+        ? createDemoTheaterScript()
+        : createBlankTheaterScript(roomName),
+    ),
   );
   const [assets, setAssets] = useState<Map<string, BundleAsset>>(
     () => new Map(),
@@ -250,9 +272,11 @@ export default function TabletopTheaterOverlay({
     undefined,
   );
   const [skitIndex, setSkitIndex] = useState(0);
-  const [beatIndex, setBeatIndex] = useState(-1);
+  const [beatIndex, setBeatIndex] = useState(() => (isDemoRoom ? -1 : 0));
   const [autoPlay, setAutoPlay] = useState(false);
-  const [directorOpen, setDirectorOpen] = useState(initialDirectorOpen);
+  const [directorOpen, setDirectorOpen] = useState(
+    () => initialDirectorOpen || !isDemoRoom,
+  );
   const [stageReady, setStageReady] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<InspectorTab>("beats");
@@ -386,6 +410,98 @@ export default function TabletopTheaterOverlay({
       window.removeEventListener("keydown", onKey);
     };
   }, [timelineContextMenu]);
+
+  useEffect(() => {
+    if (!pendingTemplateAction) return;
+    const timer = window.setTimeout(() => setPendingTemplateAction(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [pendingTemplateAction]);
+
+  // Hydrate per-room saved theater draft in real player rooms (Demo mode always opens showcase cleanly)
+  useEffect(() => {
+    if (isDemoRoom) {
+      draftHydratedRef.current = true;
+      return;
+    }
+    let cancelled = false;
+    draftHydratedRef.current = false;
+    void loadTheaterDraft(draftKey).then((stored) => {
+      if (cancelled) return;
+      if (stored?.script) {
+        const seeded = seedScriptWithDefaultProps(stored.script);
+        setScript(seeded);
+        setAssets(stored.assets);
+        setMemorySeed(undefined);
+        setSkitIndex(0);
+        setBeatIndex(isBlankTheaterScript(seeded) ? 0 : -1);
+        if (!isBlankTheaterScript(seeded) && !initialDirectorOpen) {
+          setDirectorOpen(false);
+        }
+        setStatusMessage("已自动恢复本房间的剧场草稿");
+      }
+      draftHydratedRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemoRoom, draftKey, initialDirectorOpen]);
+
+  // Debounced auto-save for real player rooms (includes binary portraits/props/stickers via IndexedDB)
+  useEffect(() => {
+    if (isDemoRoom || !draftHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void saveTheaterDraft(draftKey, script, assets);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [isDemoRoom, draftKey, script, assets]);
+
+  const handleStartBlankTheater = (skipConfirm = false) => {
+    if (!skipConfirm && !isBlankTheaterScript(script) && pendingTemplateAction !== "blank") {
+      setPendingTemplateAction("blank");
+      return;
+    }
+    setPendingTemplateAction(null);
+    setAutoPlay(false);
+    const blank = seedScriptWithDefaultProps(createBlankTheaterScript(roomName));
+    setScript(blank);
+    setAssets(new Map());
+    setMemorySeed(undefined);
+    setSkitIndex(0);
+    setBeatIndex(0);
+    setDirectorOpen(true);
+    setLeftBinOpen(true);
+    setAssetBinTab("cast");
+    setActiveTab("beats");
+    setSelectedActorId(blank.cast[0]?.id ?? "");
+    setSelectedPropId("");
+    setSelectedOocIndex(0);
+    setSelectedStickerIndex(0);
+    if (!isDemoRoom) {
+      void clearTheaterDraft(draftKey);
+    }
+    setStatusMessage("已新建空白剧场，拖入左侧卡司/道具或粘贴跑团记录即可创作");
+  };
+
+  const handleLoadDemoTheater = (skipConfirm = false) => {
+    const isCustomWork =
+      !isBlankTheaterScript(script) && script.id !== "graymist-harbor-ep01";
+    if (!skipConfirm && isCustomWork && pendingTemplateAction !== "demo") {
+      setPendingTemplateAction("demo");
+      return;
+    }
+    setPendingTemplateAction(null);
+    setAutoPlay(false);
+    setScript(seedScriptWithDefaultProps(createDemoTheaterScript()));
+    setAssets(new Map());
+    setMemorySeed(undefined);
+    setSkitIndex(0);
+    setBeatIndex(0);
+    setSelectedActorId("");
+    setSelectedPropId("");
+    setSelectedOocIndex(0);
+    setSelectedStickerIndex(0);
+    setStatusMessage("已载入官方示例剧场");
+  };
 
   const [highlightedSection, setHighlightedSection] = useState<string | null>(
     null,
@@ -2979,6 +3095,11 @@ export default function TabletopTheaterOverlay({
           onImportZip={() => zipInputRef.current?.click()}
           onExportZip={() => void handleExportZip()}
           busyZip={busyZip}
+          onOpenLogImport={() => {
+            setDirectorOpen(true);
+            setActiveTab("import");
+          }}
+          onLoadDemoScript={() => handleLoadDemoTheater(true)}
           activeAssetDrag={
             timelineDrag &&
             (timelineDrag.kind === "asset-cast" ||
@@ -4077,19 +4198,25 @@ export default function TabletopTheaterOverlay({
             <div className="vt-drawer-head-actions">
               <button
                 type="button"
-                className="vt-drawer-mini"
-                onClick={() => {
-                  setAutoPlay(false);
-                  setScript(seedScriptWithDefaultProps(createDemoTheaterScript()));
-                  setAssets(new Map());
-                  setMemorySeed(undefined);
-                  setSkitIndex(0);
-                  setBeatIndex(0);
-                  setStatusMessage("已重置回内置示例剧场");
-                }}
-                title="重置为内置示例剧场"
+                className={`vt-drawer-mini ${
+                  pendingTemplateAction === "blank"
+                    ? "vt-drawer-mini-danger"
+                    : "vt-drawer-mini-accent"
+                }`}
+                onClick={() => handleStartBlankTheater()}
+                title="新建空白剧场模版，从零自主编排"
               >
-                重置
+                {pendingTemplateAction === "blank" ? "确认清空?" : "新建空白"}
+              </button>
+              <button
+                type="button"
+                className={`vt-drawer-mini ${
+                  pendingTemplateAction === "demo" ? "vt-drawer-mini-danger" : ""
+                }`}
+                onClick={() => handleLoadDemoTheater()}
+                title="载入官方示例剧场作为参考"
+              >
+                {pendingTemplateAction === "demo" ? "确认覆盖?" : "加载示例"}
               </button>
             </div>
           </div>

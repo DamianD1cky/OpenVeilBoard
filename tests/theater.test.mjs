@@ -13,7 +13,11 @@ import {
   buildPhysicalDiceForCard,
   buildTheaterDiceRollPayload,
 } from "../src/features/theater/theaterDiceRoll.ts";
-import { createDemoTheaterScript } from "../src/features/theater/demoScript.ts";
+import {
+  createBlankTheaterScript,
+  createDemoTheaterScript,
+  isBlankTheaterScript,
+} from "../src/features/theater/demoScript.ts";
 import {
   packTheaterBundle,
   unpackTheaterBundle,
@@ -564,4 +568,22 @@ test("buildTheaterDiceRollPayload produces deterministic physical dice matching 
     assert.equal(d.sides, 6);
     assert.ok(d.value >= 1 && d.value <= 6);
   }
+});
+
+test("createBlankTheaterScript builds a valid clean empty creation template", () => {
+  const blank = createBlankTheaterScript("阿卡姆调查社");
+  const validated = validateTheaterScript(blank);
+  assert.equal(validated.title, "阿卡姆调查社 · 跑团小剧场");
+  assert.equal(validated.skits.length, 1);
+  assert.equal(validated.skits[0].beats.length, 1);
+  assert.equal(isBlankTheaterScript(validated), true);
+
+  const snap = computeStageState(validated, 0, 0);
+  assert.equal(snap.curtain, "open");
+  assert.equal(snap.puppets.length, 0);
+  assert.equal(snap.propsOnStage.length, 0);
+  assert.equal(snap.atmosphere.lightingPreset, "afternoon");
+
+  validated.skits[0].beats[0].text = "调查员推开了档案室的门。";
+  assert.equal(isBlankTheaterScript(validated), false);
 });
