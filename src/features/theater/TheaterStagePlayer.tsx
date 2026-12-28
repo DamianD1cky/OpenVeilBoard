@@ -870,12 +870,27 @@ export function TheaterStagePlayer({
 
   // In Director Mode preview, NEVER close/slam the 3D curtains over the editing workspace!
   const isDirectorPreview = Boolean(directorOpen || stageLayout?.directorActive);
-  const effectiveCurtain = isDirectorPreview ? "open" : snapshot.curtain;
+  const [curtainCall, setCurtainCall] = useState(false);
+
+  const isAtFinalEnd =
+    snapshot.skitIndex >= script.skits.length - 1 &&
+    snapshot.beatIndex >= snapshot.totalBeats - 1;
+
+  // Automatically clear Curtain Call if user opens Director Mode or navigates away from the final beat
+  useEffect(() => {
+    if (curtainCall && (isDirectorPreview || !isAtFinalEnd)) {
+      setCurtainCall(false);
+    }
+  }, [curtainCall, isDirectorPreview, isAtFinalEnd]);
+
+  const effectiveCurtain =
+    isDirectorPreview || curtainCall ? "open" : snapshot.curtain;
 
   // Strict curtain-reveal gate: actors, dice, OOC notes, beat dialogue, beat SFX,
   // and auto-play countdown NEVER start until the 3D curtains have 100% finished opening!
   const curtainClosed =
     !isDirectorPreview &&
+    !curtainCall &&
     (snapshot.curtain === "closed" || snapshot.curtain === "slam");
   const [curtainRevealed, setCurtainRevealed] = useState<boolean>(
     () => !curtainClosed,
@@ -1230,12 +1245,12 @@ export function TheaterStagePlayer({
     else playTheaterSfx("slam", muted);
   }, [liveImpulse, liveImpulseNonce, muted]);
 
-  const isAtFinalEnd =
-    snapshot.skitIndex >= script.skits.length - 1 &&
-    snapshot.beatIndex >= snapshot.totalBeats - 1;
-
   const goNext = (fromAutoPlay = false) => {
     if (curtainOpening || exiting) return;
+    if (curtainCall) {
+      // Wait for explicit Curtain Call choice (重映本剧 / 进入导演台 / 落幕回台面)
+      return;
+    }
     if (snapshot.beatIndex < snapshot.totalBeats - 1) {
       if (curtainClosed) {
         playTheaterSfx("curtain", muted);
@@ -1257,18 +1272,21 @@ export function TheaterStagePlayer({
       return;
     }
     setAutoPlay(false);
-    if (!fromAutoPlay) {
-      if (onClose) {
-        onClose();
-      } else if (curtainClosed) {
-        playTheaterSfx("curtain", muted);
-        onSeek(0, 0);
-      }
+    if (isDirectorPreview) return;
+    if (curtainClosed) {
+      playTheaterSfx("curtain", muted);
+    } else {
+      playTheaterSfx("sparkle", muted);
     }
+    setCurtainCall(true);
   };
 
   const goPrev = () => {
     if (curtainOpening || exiting) return;
+    if (curtainCall) {
+      setCurtainCall(false);
+      return;
+    }
     if (snapshot.beatIndex > -1) {
       onSeek(snapshot.skitIndex, snapshot.beatIndex - 1);
       return;
@@ -1278,6 +1296,52 @@ export function TheaterStagePlayer({
       onSeek(snapshot.skitIndex - 1, prevSkit.beats.length - 1);
     }
   };
+
+  // Play warm sparkle chime once curtains finish parting into Curtain Call
+  const prevCurtainCallReadyRef = useRef(false);
+  useEffect(() => {
+    const ready = curtainCall && stageReady;
+    if (ready && !prevCurtainCallReadyRef.current) {
+      playTheaterSfx("sparkle", muted);
+    }
+    prevCurtainCallReadyRef.current = ready;
+  }, [curtainCall, stageReady, muted]);
+
+  const curtainCallCast = useMemo(() => {
+    const appearedOrder: string[] = [];
+    const seen = new Set<string>();
+    for (const skit of script.skits) {
+      for (const beat of skit.beats) {
+        for (const action of beat.actions) {
+          if (action.type === "enter" && !seen.has(action.castId)) {
+            seen.add(action.castId);
+            appearedOrder.push(action.castId);
+          }
+        }
+        if (beat.speakerId && !seen.has(beat.speakerId)) {
+          seen.add(beat.speakerId);
+          appearedOrder.push(beat.speakerId);
+        }
+      }
+    }
+    const members = appearedOrder
+      .map((id) => castMap.get(id))
+      .filter((m): m is CastMember => Boolean(m));
+    return (members.length > 0 ? members : script.cast).slice(0, 8);
+  }, [script.skits, script.cast, castMap]);
+
+  const effectiveAtmosphere = useMemo(
+    () =>
+      curtainCall
+        ? {
+            lightingPreset: "golden_hour" as const,
+            goboPattern: "lamp" as const,
+            weather: "none" as const,
+            intensity: 0.72,
+          }
+        : snapshot.atmosphere,
+    [curtainCall, snapshot.atmosphere],
+  );
 
   useEffect(() => {
     if (!autoPlay) return;
@@ -1314,7 +1378,12 @@ export function TheaterStagePlayer({
       } else if (event.key === "Enter" && curtainClosed && !exiting) {
         event.preventDefault();
         goNext();
-      } else if (event.key === "Escape" && curtainClosed && !exiting && onClose) {
+      } else if (
+        event.key === "Escape" &&
+        (curtainClosed || curtainCall) &&
+        !exiting &&
+        onClose
+      ) {
         event.preventDefault();
         onClose();
       } else if (event.key === " ") {
@@ -1357,12 +1426,15 @@ export function TheaterStagePlayer({
     hasLive3dTabletop && sceneBridge?.setTheaterCurtains,
   );
   // Real 3D WebGPU engraved tabletop dialogue stamp (identical PAINT_WEAR_WGSL craft
-  // as SurfaceEventClock3D) is active during full screening mode; in Director Mode,
-  // the scaled viewfinder renders a matching engraved silkscreen preview instead!
+  // as SurfaceEventClock3D) is active during bare-tabletop screening mode; in Director Mode
+  // or whenever a custom paper-cutout backdrop is on stage, the top-layer HTML engraved dock
+  // (z-index 28) renders strictly above the backdrop (z-index 3) so the backdrop never covers it!
   const useNative3dDialogue = Boolean(
     hasLive3dTabletop &&
       sceneBridge?.setTheaterDialogue &&
-      !stageLayout?.directorActive,
+      !stageLayout?.directorActive &&
+      !snapshot.customBackdrop &&
+      !curtainCall,
   );
   // Subtle natural velvet breath only (no exaggerated fake wind flapping)
   const curtainWind =
@@ -1447,12 +1519,12 @@ export function TheaterStagePlayer({
       aria-label={
         curtainClosed
           ? isAtFinalEnd
-            ? "点击红幕返回台面"
+            ? "点击红幕进入谢幕"
             : "点击红幕进入剧场"
           : undefined
       }
       onClick={(event) => {
-        if (exiting || curtainOpening) return;
+        if (exiting || curtainOpening || curtainCall) return;
         if (
           (event.target as HTMLElement).closest(
             "button, input, textarea, select, form, .vt-storyteller-popover, .vt-bottom-dock, .vt-topbar, .vt-puppet-rig.is-selectable, .vt-prop-item.is-selectable, .vt-custom-backdrop-item.is-selectable, .vt-ooc-note.is-selectable, .vt-puppet-sticker-anchor.is-selectable, .vt-resize-handle, .vt-slot-guides",
@@ -1563,8 +1635,8 @@ export function TheaterStagePlayer({
 
       {/* Native 3D tabletop lighting & atmosphere bridge — smoothly crossfades as curtains part */}
       <StageAtmosphereLayer
-        atmosphere={snapshot.atmosphere}
-        impulse={activeImpulse}
+        atmosphere={effectiveAtmosphere}
+        impulse={curtainCall ? undefined : activeImpulse}
         impulseNonce={beatImpulseNonce}
         stageRef={stageViewportRef}
         sceneBridge={sceneBridge}
@@ -1773,8 +1845,102 @@ export function TheaterStagePlayer({
             }
           >
             <div className="vt-stage-camera">
+              {/* Paper-Puppet Curtain Call Lineup & Silkscreen Plaque */}
+              {curtainCall && (
+                <div
+                  className="vt-curtain-call-stage"
+                  role="region"
+                  aria-label="剧场谢幕"
+                >
+                  <div className="vt-curtain-call-lineup">
+                    {curtainCallCast.map((member, idx) => {
+                      const count = curtainCallCast.length;
+                      const leftPct = 14 + ((idx + 0.5) * 72) / Math.max(1, count);
+                      const imageUrl =
+                        bakedUrls[member.id] ??
+                        getPresetPuppetSvgDataUrl(member);
+                      return (
+                        <div
+                          key={member.id}
+                          className="vt-cc-puppet"
+                          style={
+                            {
+                              left: `${leftPct}%`,
+                              ["--cc-delay" as string]: `${idx * 95}ms`,
+                              ["--cc-scale" as string]:
+                                count >= 6 ? 0.84 : count >= 5 ? 0.92 : 1,
+                            } as React.CSSProperties
+                          }
+                        >
+                          <div className="vt-cc-puppet-bow">
+                            <img
+                              src={imageUrl}
+                              alt={member.name}
+                              className="vt-puppet-img"
+                              draggable={false}
+                            />
+                            <span className="vt-puppet-name-tag">
+                              {member.name}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="vt-curtain-call-plaque">
+                    <span className="vt-cc-kicker">
+                      CURTAIN CALL · 剧终谢幕
+                    </span>
+                    <h2 className="vt-cc-title">{script.title}</h2>
+                    {curtainCallCast.length > 0 && (
+                      <p className="vt-cc-credits">
+                        出演 ·{" "}
+                        {curtainCallCast.map((m) => m.name).join(" · ")}
+                      </p>
+                    )}
+                    <div className="vt-cc-actions">
+                      <button
+                        type="button"
+                        className="vt-ctrl-btn"
+                        onClick={() => {
+                          setCurtainCall(false);
+                          setAutoPlay(false);
+                          playTheaterSfx("curtain", muted);
+                          onSeek(0, 0);
+                        }}
+                      >
+                        重映本剧
+                      </button>
+                      {onEnterDirector && (
+                        <button
+                          type="button"
+                          className="vt-ctrl-btn"
+                          onClick={() => {
+                            setCurtainCall(false);
+                            setAutoPlay(false);
+                            onEnterDirector();
+                          }}
+                        >
+                          进入导演台
+                        </button>
+                      )}
+                      {onClose && (
+                        <button
+                          type="button"
+                          className="vt-ctrl-btn vt-ctrl-primary"
+                          onClick={onClose}
+                        >
+                          落幕回台面
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Custom Paper-Cutout Stage Backdrop Layer — strictly BEHIND puppets, props, OOC notes, and dice */}
-              {snapshot.customBackdrop && (() => {
+              {!curtainCall && snapshot.customBackdrop && (() => {
                 const placedBg = snapshot.customBackdrop;
                 const bgAsset = backdropMap.get(placedBg.backdropId);
                 if (!bgAsset) return null;
@@ -1946,43 +2112,45 @@ export function TheaterStagePlayer({
                 );
               })()}
 
-              <div className="vt-puppets-layer">
-                {snapshot.puppets.map((puppet) => {
-                  const member = castMap.get(puppet.castId);
-                  if (!member) return null;
-                  const imageUrl =
-                    bakedUrls[member.id] ?? getPresetPuppetSvgDataUrl(member);
-                  return (
-                    <PuppetFigure
-                      key={member.id}
-                      puppet={puppet}
-                      member={member}
-                      imageUrl={imageUrl}
-                      curtainSlammed={false}
-                      beatKey={beatKey}
-                      directorInteractive={Boolean(stageLayout?.directorActive)}
-                      isSelected={
-                        Boolean(stageLayout?.directorActive) &&
-                        selectedActorId === member.id
-                      }
-                      selectedStickerIndex={selectedStickerIndex}
-                      stageScale={stageLayout?.scale ?? 1}
-                      stageFullW={stageLayout?.fullW ?? 1000}
-                      stageFullH={stageLayout?.fullH ?? 620}
-                      stageCanvasRef={stageCanvasRef}
-                      onSelectActor={onSelectActor}
-                      onSelectSticker={onSelectSticker}
-                      onUpdateActorTransform={onUpdateActorTransform}
-                      onRemoveActorFromStage={onRemoveActorFromStage}
-                      onUpdateStickerTransform={onUpdateStickerTransform}
-                      onRemoveStickerFromStage={onRemoveStickerFromStage}
-                    />
-                  );
-                })}
-              </div>
+              {!curtainCall && (
+                <div className="vt-puppets-layer">
+                  {snapshot.puppets.map((puppet) => {
+                    const member = castMap.get(puppet.castId);
+                    if (!member) return null;
+                    const imageUrl =
+                      bakedUrls[member.id] ?? getPresetPuppetSvgDataUrl(member);
+                    return (
+                      <PuppetFigure
+                        key={member.id}
+                        puppet={puppet}
+                        member={member}
+                        imageUrl={imageUrl}
+                        curtainSlammed={false}
+                        beatKey={beatKey}
+                        directorInteractive={Boolean(stageLayout?.directorActive)}
+                        isSelected={
+                          Boolean(stageLayout?.directorActive) &&
+                          selectedActorId === member.id
+                        }
+                        selectedStickerIndex={selectedStickerIndex}
+                        stageScale={stageLayout?.scale ?? 1}
+                        stageFullW={stageLayout?.fullW ?? 1000}
+                        stageFullH={stageLayout?.fullH ?? 620}
+                        stageCanvasRef={stageCanvasRef}
+                        onSelectActor={onSelectActor}
+                        onSelectSticker={onSelectSticker}
+                        onUpdateActorTransform={onUpdateActorTransform}
+                        onRemoveActorFromStage={onRemoveActorFromStage}
+                        onUpdateStickerTransform={onUpdateStickerTransform}
+                        onRemoveStickerFromStage={onRemoveStickerFromStage}
+                      />
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Custom & Preset Tabletop Props placed on stage (free drag & corner resize in Director Mode!) */}
-              {snapshot.propsOnStage.length > 0 && (
+              {!curtainCall && snapshot.propsOnStage.length > 0 && (
                 <div className="vt-props-layer">
                   {snapshot.propsOnStage.map((placed) => {
                     const propAsset = propMap.get(placed.propId);
@@ -2191,7 +2359,7 @@ export function TheaterStagePlayer({
             </div>
 
             {/* Top-Layer 3D Physical Dice Overlay — ALWAYS strictly above characters, props, stickers, and OOC notes */}
-            {activeDicePayload && (
+            {!curtainCall && activeDicePayload && (
               <TheaterDiceOverlay3D
                 payload={activeDicePayload}
                 width={stageLayout?.fullW ?? 1097}
@@ -2203,7 +2371,7 @@ export function TheaterStagePlayer({
             )}
 
             {/* Foreground Dice Cards — freely draggable, corner-resizable & removable in Director Mode */}
-            {snapshot.activeDiceCards.length > 0 && (() => {
+            {!curtainCall && snapshot.activeDiceCards.length > 0 && (() => {
               const diceLeftPct = snapshot.diceTransform?.xPct ?? 50;
               const hasFreeDiceY = snapshot.diceTransform?.yPct != null;
               const diceScale = snapshot.diceTransform?.scale ?? 1;
@@ -2482,7 +2650,7 @@ export function TheaterStagePlayer({
 
             {/* OOC Tabletop Sticky Notes — Authentic OpenVeilBoard cardstock paper,
                 brass pin, live skylight sheen, free drag/resize, & custom user sticker avatar */}
-            {snapshot.oocNotes.length > 0 && (
+            {!curtainCall && snapshot.oocNotes.length > 0 && (
               <div className="vt-ooc-layer" aria-label="场外吐槽便签">
                 {snapshot.oocNotes.map((note, idx) => {
                   const noteLeftPct = note.xPct ?? 3.5 + idx * 3.5;
@@ -2671,7 +2839,8 @@ export function TheaterStagePlayer({
             )}
 
             {/* Lightweight Silkscreen Storyteller Aside — freely draggable & resizable in Director Mode */}
-            {snapshot.storyteller.active &&
+            {!curtainCall &&
+              snapshot.storyteller.active &&
               !snapshot.titleCardVisible &&
               !qaOpen &&
               (() => {
@@ -2909,12 +3078,15 @@ export function TheaterStagePlayer({
 
             {/* Engraved Event-Clock-Style Dialogue Preview (shown inside Director Viewfinder or 2D fallback;
                 in live 3D screening mode, TheaterDialogueStamp3D engraves this directly into the 3D felt!) */}
-            <footer
-              className={`vt-bottom-dock ${
-                stageLayout?.directorActive ? "is-preview-only" : ""
-              } ${useNative3dDialogue ? "is-transport-only" : "is-engraved-stamp"}`}
-              aria-label="台词与放映控制"
-            >
+            {!curtainCall && (
+              <footer
+                className={`vt-bottom-dock ${
+                  stageLayout?.directorActive ? "is-preview-only" : ""
+                } ${useNative3dDialogue ? "is-transport-only" : "is-engraved-stamp"} ${
+                  snapshot.customBackdrop ? "over-custom-backdrop" : ""
+                }`}
+                aria-label="台词与放映控制"
+              >
               {!useNative3dDialogue && (
                 <div
                   className={`vt-engraved-block ${
@@ -3033,7 +3205,8 @@ export function TheaterStagePlayer({
                   </div>
                 </div>
               )}
-            </footer>
+              </footer>
+            )}
           </div>
         </div>
       )}

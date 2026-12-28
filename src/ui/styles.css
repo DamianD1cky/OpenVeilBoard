@@ -14384,3 +14384,155 @@ body:has(.note-lightbox-overlay) .corner-bar,
 .cad-map-input-sm {
   width: 66px;
 }
+
+/* ---------- Silkscreen Archival About / Creator Profile Dialog ---------- */
+.about-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--tray-ink, #f2ead9);
+  padding: 2px 0 6px;
+}
+
+.about-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--tray-line, rgba(242, 232, 212, 0.24));
+}
+
+.about-monogram {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--tray-line-strong, rgba(242, 232, 212, 0.56));
+  background: var(--tray-wash, rgba(242, 232, 212, 0.06));
+  font-family: var(--font-display, "Noto Serif Display", serif);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--tray-ink-strong, #fffaf0);
+  letter-spacing: 0.04em;
+}
+
+.about-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.about-kicker {
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.64));
+}
+
+.about-name {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--tray-ink-strong, #fffaf0);
+}
+
+.about-role {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--tray-ink-muted, rgba(240, 232, 214, 0.78));
+}
+
+.about-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.about-section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.72));
+}
+
+.about-bio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.about-bio p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.68;
+  color: var(--tray-ink, #f2ead9);
+}
+
+.about-qq-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--tray-line, rgba(242, 232, 212, 0.3));
+  background: var(--tray-wash, rgba(242, 232, 212, 0.04));
+}
+
+.about-qq-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.about-qq-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.68));
+}
+
+.about-qq-number {
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-strong, #fffaf0);
+  user-select: all;
+}
+
+.about-copy-btn {
+  appearance: none;
+  padding: 5px 12px;
+  border: 1px solid var(--tray-line-strong, rgba(242, 232, 212, 0.52));
+  background: transparent;
+  color: var(--tray-ink-strong, #fffaf0);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.about-copy-btn:hover {
+  background: var(--tray-btn-bg-hover, rgba(242, 232, 212, 0.1));
+  border-color: var(--tray-ink-strong, #fffaf0);
+}
+
+.about-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--tray-line, rgba(242, 232, 212, 0.22));
+  font-size: 11px;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.62));
+}

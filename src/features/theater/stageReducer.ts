@@ -286,7 +286,7 @@ export function computeStageState(
           customBackdrop = {
             backdropId: action.backdropId,
             xPct: action.xPct ?? 50,
-            yPct: action.yPct ?? 46,
+            yPct: action.yPct ?? 38,
             scale: action.scale ?? 1,
             rotation: action.rotation ?? 0,
             opacity: action.opacity ?? 1,

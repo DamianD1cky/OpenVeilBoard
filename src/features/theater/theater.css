@@ -381,9 +381,9 @@
 
 .vt-custom-backdrop-item {
   position: absolute;
-  width: 78%;
-  max-width: 880px;
-  max-height: 76%;
+  width: 74%;
+  max-width: 840px;
+  max-height: 62%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1620,6 +1620,133 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.48);
 }
 
+/* ---------- Paper-Puppet Curtain Call (剧终谢幕) ---------- */
+.vt-curtain-call-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.vt-curtain-call-lineup {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vt-cc-puppet {
+  position: absolute;
+  bottom: 208px;
+  width: clamp(132px, 13.5vw, 184px);
+  transform: translateX(-50%) scale(var(--cc-scale, 1));
+  transform-origin: bottom center;
+  animation: vtCurtainCallPop 0.58s cubic-bezier(0.22, 1.28, 0.36, 1) var(--cc-delay, 0ms) both;
+}
+
+.vt-cc-puppet-bow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: bottom center;
+  animation: vtCurtainCallBow 1.75s cubic-bezier(0.36, 0.08, 0.22, 1) calc(var(--cc-delay, 0ms) + 460ms) both;
+}
+
+.vt-cc-puppet-bow .vt-puppet-img {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: contain;
+}
+
+@keyframes vtCurtainCallPop {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(90px) scale(calc(var(--cc-scale, 1) * 0.88));
+  }
+  72% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(-10px) scale(var(--cc-scale, 1));
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(var(--cc-scale, 1));
+  }
+}
+
+@keyframes vtCurtainCallBow {
+  0% {
+    transform: rotate(0deg) translateY(0) scaleY(1);
+  }
+  28% {
+    transform: rotate(-10deg) translateY(16px) scaleY(0.92);
+  }
+  58% {
+    transform: rotate(-10deg) translateY(16px) scaleY(0.92);
+  }
+  84% {
+    transform: rotate(2.5deg) translateY(-4px) scaleY(1.02);
+  }
+  100% {
+    transform: rotate(0deg) translateY(0) scaleY(1);
+  }
+}
+
+.vt-curtain-call-plaque {
+  position: relative;
+  z-index: 32;
+  pointer-events: auto;
+  width: min(560px, 86%);
+  margin-bottom: 18px;
+  padding: 16px 24px 14px;
+  text-align: center;
+  border-top: 1px solid var(--tray-line-strong, rgba(242, 232, 212, 0.44));
+  border-bottom: 1px solid var(--tray-line, rgba(242, 232, 212, 0.26));
+  background: var(--tray-wash, rgba(242, 232, 212, 0.04));
+  color: var(--tray-ink, #f2ead9);
+  mix-blend-mode: var(--tray-blend, normal);
+  opacity: var(--tray-ui-opacity, 0.92);
+  -webkit-mask-image: var(--tray-ink-grain, none);
+  mask-image: var(--tray-ink-grain, none);
+  animation: vtStageFadeIn 420ms ease-out 260ms both;
+}
+
+.vt-cc-kicker {
+  display: block;
+  font-family: "Archivo", var(--font-mono, monospace);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.72));
+  margin-bottom: 6px;
+}
+
+.vt-cc-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--tray-ink-strong, #fff6dc);
+  text-shadow: var(--tray-halo, 0 1px 8px rgba(0, 0, 0, 0.4));
+}
+
+.vt-cc-credits {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: var(--tray-ink-muted, rgba(240, 232, 214, 0.78));
+}
+
+.vt-cc-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
 /* ---------- Embedded Silkscreen-Ink Bottom Script & Transport (Inside Stage Canvas) ---------- */
 .vt-bottom-dock {
   position: absolute;
@@ -1662,6 +1789,21 @@
   border-top: none;
   box-shadow: none;
   padding: 0;
+}
+
+.vt-bottom-dock.over-custom-backdrop {
+  mix-blend-mode: normal;
+  opacity: 0.98;
+}
+
+.vt-bottom-dock.over-custom-backdrop .vt-engraved-block {
+  background: rgba(14, 24, 19, 0.78);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+.vt-bottom-dock.over-custom-backdrop .vt-engraved-pointer {
+  background: rgba(14, 24, 19, 0.78);
 }
 
 /* Engraved Event-Clock-style speech box preview inside Director Viewfinder */
@@ -3636,6 +3778,64 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vt-swatch-label {
+  font-size: 10.5px;
+  color: var(--tray-ink-subtle, rgba(240, 232, 214, 0.7));
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+.vt-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vt-rename-row .vt-compact-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.vt-cast-row-compact {
+  padding: 5px 6px;
+  gap: 0;
+}
+
+.vt-rename-row-inline {
+  flex: 1;
+  min-width: 0;
+}
+
+.vt-cast-stage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid var(--tray-line-strong, rgba(242, 232, 212, 0.45));
+  background: transparent;
+}
+
+.vt-cast-stage-dot.is-on-stage {
+  border-color: var(--tray-ink-strong, #fff6dc);
+  background: var(--tray-ink-strong, #fff6dc);
+  box-shadow: 0 0 6px rgba(255, 246, 220, 0.55);
+}
+
+.vt-cast-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.vt-cast-action-btn {
+  padding: 1px 5px !important;
+  font-size: 10.5px !important;
+  line-height: 1.35 !important;
+  white-space: nowrap;
 }
 
 .vt-color-dot {

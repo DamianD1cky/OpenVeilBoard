@@ -18,6 +18,7 @@ export type TrayMenuKey =
   | "roomMenu"
   | "dice"
   | "surface"
+  | "about"
   | "clock"
   | "music"
   | "edge"
@@ -41,6 +42,7 @@ const TERMINAL_MENU_TAG: Record<TrayMenuKey, string> = {
   dice: "RNG_SIM.EXE",
   search: "SEARCH.SYS",
   surface: "DISPLAY.SYS",
+  about: "ABOUT.NFO",
   reader: "DOSSIER.TXT",
   account: "OPERATOR.CFG",
   edge: "LINK.DAT",
@@ -92,6 +94,13 @@ export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
     right: 0.25,
     top: -0.41,
     bottom: 0.41,
+    preferDir: "left",
+  },
+  about: {
+    left: -0.22,
+    right: 0.22,
+    top: -0.28,
+    bottom: 0.28,
     preferDir: "left",
   },
   clock: {

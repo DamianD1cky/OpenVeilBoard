@@ -58,6 +58,7 @@ import {
   SurfaceThemeDrawer,
   type SurfaceDrawerTab,
 } from "./SurfaceThemeDrawer";
+import { AboutDialog } from "./AboutDialog";
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
 import { TerminalAsciiDiceLayer } from "../features/terminal-os/TerminalAsciiDiceLayer";
@@ -248,7 +249,7 @@ function BoardInner({
   );
   const route = useSyncExternalStore(subscribeBoardRoute, getBoardRoute);
   const [overlay, setOverlay] = useState<
-    "clock" | "music" | "dice" | "surface" | "search" | "dossier" | null
+    "clock" | "music" | "dice" | "surface" | "about" | "search" | "dossier" | null
   >(null);
   const [dossierTarget, setDossierTarget] = useState<{
     sheetId: string | null;
@@ -1426,6 +1427,7 @@ function BoardInner({
     if (readerOpen) return TRAY_MENU_ZONES.reader;
     if (overlay === "dice") return TRAY_MENU_ZONES.dice;
     if (overlay === "surface") return TRAY_MENU_ZONES.surface;
+    if (overlay === "about") return TRAY_MENU_ZONES.about;
     if (overlay === "clock") return TRAY_MENU_ZONES.clock;
     if (overlay === "music") return TRAY_MENU_ZONES.music;
     if (overlay === "search") return TRAY_MENU_ZONES.search;
@@ -1617,6 +1619,7 @@ function BoardInner({
     (!mapOpen || effectiveSurfaceMode === "terminal");
   const roomMenuPresence = usePresence(roomMenuOpen, 185);
   const surfacePresence = usePresence(overlay === "surface", 185);
+  const aboutPresence = usePresence(overlay === "about", 185);
   const clockPresence = usePresence(overlay === "clock", 185);
   const musicPresence = usePresence(overlay === "music", 185);
   const dicePresence = usePresence(overlay === "dice", 185);
@@ -1664,6 +1667,7 @@ function BoardInner({
       overlay === "clock" ||
         overlay === "music" ||
         overlay === "surface" ||
+        overlay === "about" ||
         overlay === "dice" ||
         overlay === "search" ||
         overlay === "dossier" ||
@@ -1797,6 +1801,14 @@ function BoardInner({
       setOverlay(overlay === "surface" ? null : "surface");
       return;
     }
+    if (id === "about") {
+      onCloseAccount?.();
+      setRoomMenu(false);
+      setEdge(null);
+      setReaderNoteId(null);
+      setOverlay(overlay === "about" ? null : "about");
+      return;
+    }
     if (id === "account") {
       setRoomMenu(false);
       setOverlay(null);
@@ -1824,7 +1836,8 @@ function BoardInner({
       { id: "theater", label: "剧场", active: isTheaterView },
       { id: "search", label: "检索", active: overlay === "search" },
       ...(shellKind === "terminal2d" ? [{ id: "map", label: "工程蓝图", active: cadMapOpen }] : []),
-      { id: "surface", label: "台面", active: overlay === "surface" },
+      { id: "surface", label: "外观", active: overlay === "surface" },
+      { id: "about", label: "关于", active: overlay === "about" },
     );
     if (!demo) {
       list.push({ id: "account", label: "账号", active: accountOpen });
@@ -2294,7 +2307,18 @@ function BoardInner({
                 setOverlay(overlay === "surface" ? null : "surface");
               }}
             >
-              台面
+              外观
+            </button>
+            <button
+              aria-pressed={overlay === "about"}
+              onClick={() => {
+                onCloseAccount?.();
+                setRoomMenu(false);
+                setEdge(null);
+                setOverlay(overlay === "about" ? null : "about");
+              }}
+            >
+              关于
             </button>
             <button
               aria-pressed={accountOpen}
@@ -2946,6 +2970,13 @@ function BoardInner({
             saveLighting(room.campaignId, next);
           }}
           onChangeNoteScale={handleChangeRoomNoteScale}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {aboutPresence.mounted && (
+        <AboutDialog
+          indentRect={activeIndentRect}
+          exiting={aboutPresence.state === "exiting"}
           onClose={() => setOverlay(null)}
         />
       )}

@@ -294,6 +294,8 @@ export default function TabletopTheaterOverlay({
   const [leftBinOpen, setLeftBinOpen] = useState(true);
   const [skitMetaOpen, setSkitMetaOpen] = useState(false);
   const [selectedActorId, setSelectedActorId] = useState<string>("");
+  const [renamingCastId, setRenamingCastId] = useState<string | null>(null);
+  const [castRenameDraft, setCastRenameDraft] = useState<string>("");
   const [selectedPropId, setSelectedPropId] = useState<string>("");
   const [selectedBackdropId, setSelectedBackdropId] = useState<string>("");
   const [backdropThumbUrls, setBackdropThumbUrls] = useState<
@@ -1654,7 +1656,7 @@ export default function TabletopTheaterOverlay({
                     type: "backdrop_enter",
                     backdropId: first.id,
                     xPct: 50,
-                    yPct: 46,
+                    yPct: 38,
                     scale: 1,
                     rotation: 0,
                     opacity: 1,
@@ -1674,6 +1676,7 @@ export default function TabletopTheaterOverlay({
   const handleApplyBackdropToBeat = (
     backdropId: string,
     targetBeatIdx?: number,
+    coords?: { xPct?: number; yPct?: number },
   ) => {
     const safeBeatIdx =
       targetBeatIdx !== undefined
@@ -1700,8 +1703,8 @@ export default function TabletopTheaterOverlay({
                 {
                   type: "backdrop_enter",
                   backdropId,
-                  xPct: existing?.xPct ?? 50,
-                  yPct: existing?.yPct ?? 46,
+                  xPct: coords?.xPct ?? existing?.xPct ?? 50,
+                  yPct: coords?.yPct ?? existing?.yPct ?? 38,
                   scale: existing?.scale ?? 1,
                   rotation: existing?.rotation ?? 0,
                   opacity: existing?.opacity ?? 1,
@@ -1743,23 +1746,29 @@ export default function TabletopTheaterOverlay({
     if (beatIndex < 0) return;
     const base = currentSnapshot.customBackdrop;
     if (!base) return;
-    updateCurrentBeat((beat) => ({
-      ...beat,
-      actions: [
-        ...beat.actions.filter(
-          (a) => a.type !== "backdrop_enter" && a.type !== "backdrop_exit",
-        ),
-        {
-          type: "backdrop_enter",
-          backdropId: base.backdropId,
-          xPct: patch.xPct ?? base.xPct,
-          yPct: patch.yPct ?? base.yPct,
-          scale: patch.scale ?? base.scale,
-          rotation: patch.rotation ?? base.rotation,
-          opacity: patch.opacity ?? base.opacity,
-        },
-      ],
-    }));
+    updateCurrentBeat((beat) => {
+      const latest = beat.actions.find(
+        (a): a is Extract<StageAction, { type: "backdrop_enter" }> =>
+          a.type === "backdrop_enter",
+      );
+      return {
+        ...beat,
+        actions: [
+          ...beat.actions.filter(
+            (a) => a.type !== "backdrop_enter" && a.type !== "backdrop_exit",
+          ),
+          {
+            type: "backdrop_enter",
+            backdropId: latest?.backdropId ?? base.backdropId,
+            xPct: patch.xPct ?? latest?.xPct ?? base.xPct,
+            yPct: patch.yPct ?? latest?.yPct ?? base.yPct,
+            scale: patch.scale ?? latest?.scale ?? base.scale,
+            rotation: patch.rotation ?? latest?.rotation ?? base.rotation,
+            opacity: patch.opacity ?? latest?.opacity ?? base.opacity,
+          },
+        ],
+      };
+    });
   };
 
   const handleUpdateBackdropAsset = (
@@ -2183,9 +2192,17 @@ export default function TabletopTheaterOverlay({
     }
 
     if (asset.kind === "asset-backdrop" && asset.backdropId) {
-      handleApplyBackdropToBeat(asset.backdropId, safeBeatIdx);
+      handleApplyBackdropToBeat(
+        asset.backdropId,
+        safeBeatIdx,
+        target.xPct != null && target.yPct != null
+          ? { xPct: target.xPct, yPct: target.yPct }
+          : undefined,
+      );
       setStatusMessage(
-        `已将剪纸背景「${asset.label}」应用于第 ${safeBeatIdx + 1} 拍`,
+        target.xPct != null && target.yPct != null
+          ? `已将剪纸背景「${asset.label}」摆放至第 ${safeBeatIdx + 1} 拍（${Math.round(target.xPct)}%, ${Math.round(target.yPct)}%）`
+          : `已将剪纸背景「${asset.label}」应用于第 ${safeBeatIdx + 1} 拍`,
       );
       return;
     }
@@ -3599,17 +3616,32 @@ export default function TabletopTheaterOverlay({
                       (p) => p.castId === member.id,
                     );
                     const isSelected = effectiveActorId === member.id;
+                    const isRenaming = renamingCastId === member.id;
+                    const startRename = () => {
+                      setSelectedActorId(member.id);
+                      setRenamingCastId(member.id);
+                      setCastRenameDraft(member.name);
+                    };
+                    const commitRename = () => {
+                      const trimmed = castRenameDraft.trim().slice(0, 48);
+                      if (trimmed && trimmed !== member.name) {
+                        handleUpdateCastMember(member.id, { name: trimmed });
+                        setStatusMessage(`已将角色重命名为「${trimmed}」`);
+                      }
+                      setRenamingCastId(null);
+                    };
                     return (
                       <div
                         key={member.id}
-                        className={`vt-asset-cast-item is-draggable ${isSelected ? "is-selected" : ""}`}
+                        className={`vt-asset-cast-item vt-cast-row-compact is-draggable ${isSelected ? "is-selected" : ""}`}
                         data-asset-drag="cast"
                         data-cast-id={member.id}
-                        draggable
+                        draggable={!isRenaming}
                         onDragStart={(event) => {
                           if (
+                            isRenaming ||
                             (event.target as HTMLElement).closest(
-                              "input, textarea, label",
+                              "input, label, .vt-cast-inline-actions",
                             )
                           ) {
                             event.preventDefault();
@@ -3628,88 +3660,125 @@ export default function TabletopTheaterOverlay({
                           <span className="vt-asset-grip" aria-hidden="true">
                             ⋮⋮
                           </span>
-                          <button
-                            type="button"
-                            className="vt-asset-cast-select"
-                            onClick={() => {
-                              setSelectedActorId(member.id);
-                              setActiveTab("staging");
-                            }}
-                          >
-                            <span
-                              className="vt-cast-dot"
-                              style={{ backgroundColor: member.accentColor }}
-                            />
-                            <span className="vt-asset-cast-name">
-                              {member.name}
-                            </span>
-                          </button>
-                          {isOnStage && (
-                            <span className="vt-asset-stage-tag">在台</span>
+                          {isRenaming ? (
+                            <div
+                              className="vt-rename-row vt-rename-row-inline"
+                              draggable={false}
+                              onDragStart={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
+                              onPointerDown={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="text"
+                                className="vt-compact-input"
+                                value={castRenameDraft}
+                                placeholder="输入角色名称"
+                                aria-label="角色名"
+                                autoFocus
+                                onFocus={(e) => e.currentTarget.select()}
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
+                                  setCastRenameDraft(nextVal);
+                                  if (nextVal.trim()) {
+                                    handleUpdateCastMember(member.id, {
+                                      name: nextVal.slice(0, 48),
+                                    });
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    commitRename();
+                                  } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    setRenamingCastId(null);
+                                  }
+                                }}
+                                onBlur={commitRename}
+                              />
+                              <button
+                                type="button"
+                                className="vt-drawer-mini vt-drawer-mini-accent"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={commitRename}
+                              >
+                                确定
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="vt-asset-cast-select"
+                                onClick={() => {
+                                  setSelectedActorId(member.id);
+                                  setActiveTab("staging");
+                                }}
+                              >
+                                <span
+                                  className={`vt-cast-stage-dot ${isOnStage ? "is-on-stage" : ""}`}
+                                  title={isOnStage ? "当前在台上" : "未上台"}
+                                />
+                                <span className="vt-asset-cast-name">
+                                  {member.name}
+                                </span>
+                              </button>
+                              <div
+                                className="vt-cast-inline-actions"
+                                onPointerDown={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  className="vt-drawer-mini vt-cast-action-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    startRename();
+                                  }}
+                                  title={`重命名角色「${member.name}」`}
+                                >
+                                  改名
+                                </button>
+                                <label
+                                  className="vt-upload-chip vt-cast-action-btn"
+                                  title={`更换「${member.name}」立绘`}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  立绘
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/webp,image/jpeg,image/svg+xml"
+                                    className="vt-hidden-input"
+                                    onChange={(event) => {
+                                      const file = event.target.files?.[0];
+                                      if (file)
+                                        void handleUploadPortrait(
+                                          member.id,
+                                          file,
+                                        );
+                                      event.target.value = "";
+                                    }}
+                                  />
+                                </label>
+                                {member.id !== script.storytellerId &&
+                                  script.cast.length > 1 && (
+                                    <button
+                                      type="button"
+                                      className="vt-drawer-mini vt-drawer-mini-danger vt-cast-action-btn"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDeleteCastMember(member.id);
+                                      }}
+                                      title={`删除角色「${member.name}」`}
+                                    >
+                                      删
+                                    </button>
+                                  )}
+                              </div>
+                            </>
                           )}
                         </div>
-
-                        {isSelected && (
-                          <div className="vt-asset-cast-edit">
-                            <input
-                              type="text"
-                              className="vt-compact-input"
-                              value={member.name}
-                              aria-label="角色名"
-                              onChange={(e) =>
-                                handleUpdateCastMember(member.id, {
-                                  name: e.target.value,
-                                })
-                              }
-                            />
-                            <div className="vt-swatch-row">
-                              {CAST_ACCENT_SWATCHES.map((hex) => (
-                                <button
-                                  key={hex}
-                                  type="button"
-                                  className={`vt-color-dot ${
-                                    member.accentColor === hex ? "is-active" : ""
-                                  }`}
-                                  style={{ backgroundColor: hex }}
-                                  aria-label={`主题色 ${hex}`}
-                                  onClick={() =>
-                                    handleUpdateCastMember(member.id, {
-                                      accentColor: hex,
-                                    })
-                                  }
-                                />
-                              ))}
-                            </div>
-                            <div className="vt-cast-controls">
-                              <label className="vt-upload-chip">
-                                立绘
-                                <input
-                                  type="file"
-                                  accept="image/png,image/webp,image/jpeg"
-                                  className="vt-hidden-input"
-                                  onChange={(event) => {
-                                    const file = event.target.files?.[0];
-                                    if (file)
-                                      void handleUploadPortrait(member.id, file);
-                                    event.target.value = "";
-                                  }}
-                                />
-                              </label>
-                              {member.id !== script.storytellerId &&
-                                script.cast.length > 1 && (
-                                  <button
-                                    type="button"
-                                    className="vt-drawer-mini vt-drawer-mini-danger"
-                                    onClick={() =>
-                                      handleDeleteCastMember(member.id)
-                                    }
-                                  >
-                                    删
-                                  </button>
-                                )}
-                            </div>
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -5076,6 +5145,22 @@ export default function TabletopTheaterOverlay({
                             {script.cast.find((m) => m.id === effectiveActorId)
                               ?.name ?? effectiveActorId}
                           </span>
+                          <button
+                            type="button"
+                            className="vt-drawer-mini"
+                            onClick={() => {
+                              const target = script.cast.find(
+                                (m) => m.id === effectiveActorId,
+                              );
+                              if (!target) return;
+                              setLeftBinOpen(true);
+                              setAssetBinTab("cast");
+                              setRenamingCastId(target.id);
+                              setCastRenameDraft(target.name);
+                            }}
+                          >
+                            改名
+                          </button>
                         </div>
                         {selectedActorPuppet ? (
                           <>
@@ -5805,7 +5890,7 @@ export default function TabletopTheaterOverlay({
                               onClick={() =>
                                 handleUpdateBackdropPlacement({
                                   xPct: 50,
-                                  yPct: 46,
+                                  yPct: 38,
                                   scale: 1,
                                   rotation: 0,
                                 })
@@ -5820,6 +5905,53 @@ export default function TabletopTheaterOverlay({
                             >
                               撤下
                             </button>
+                          </div>
+                        </div>
+
+                        <div className="vt-section-head">
+                          <span className="vt-drawer-hint">
+                            可在画面直接拖拽移动位置与拖角缩放
+                          </span>
+                        </div>
+
+                        <div className="vt-grid-2">
+                          <div className="vt-slider-row">
+                            <span>
+                              横向 X{" "}
+                              <strong>
+                                {Math.round(activeStageBackdrop.xPct)}%
+                              </strong>
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={Math.round(activeStageBackdrop.xPct)}
+                              onChange={(e) =>
+                                handleUpdateBackdropPlacement({
+                                  xPct: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="vt-slider-row">
+                            <span>
+                              纵向 Y{" "}
+                              <strong>
+                                {Math.round(activeStageBackdrop.yPct)}%
+                              </strong>
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={Math.round(activeStageBackdrop.yPct)}
+                              onChange={(e) =>
+                                handleUpdateBackdropPlacement({
+                                  yPct: Number(e.target.value),
+                                })
+                              }
+                            />
                           </div>
                         </div>
 

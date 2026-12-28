@@ -106,7 +106,14 @@ interface TerminalDesktopProps {
   frameId: string;
   terminalMode: "green" | "amber" | "ice";
   indentRect: IndentRect | null;
-  activeOverlay: "clock" | "music" | "dice" | "surface" | "search" | null;
+  activeOverlay:
+    | "clock"
+    | "music"
+    | "dice"
+    | "surface"
+    | "about"
+    | "search"
+    | null;
   roomMenuOpen: boolean;
   accountOpen: boolean;
   activeModal: boolean;
