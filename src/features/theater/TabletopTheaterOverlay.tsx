@@ -29,6 +29,7 @@ import {
   type PuppetPose,
   type PuppetSlot,
   type StageAction,
+  type StageBackdropAsset,
   type StageImpulseKind,
   type StagePropAsset,
   type StickerKind,
@@ -38,7 +39,11 @@ import {
   type WeatherEffectId,
 } from "./ir.ts";
 import { computeStageState } from "./stageReducer.ts";
-import { applyTimelineSpanTrim, removeLightingSpan } from "./spanTrim.ts";
+import {
+  applyTimelineSpanTrim,
+  removeBackdropSpan,
+  removeLightingSpan,
+} from "./spanTrim.ts";
 import {
   createBlankTheaterScript,
   createDemoTheaterScript,
@@ -188,7 +193,12 @@ const SAMPLE_LOG_SNIPPET = `/灯光 阴雨天窗
 /落幕 哐当`;
 
 type InspectorTab = "beats" | "staging" | "import";
-type AssetBinTab = "cast" | "props" | "lighting";
+type AssetBinTab = "cast" | "props" | "backdrop" | "lighting";
+
+const BACKDROP_STYLE_LABELS: Record<StageBackdropAsset["style"], string> = {
+  cutout: "剪纸白边",
+  raw: "原图透底",
+};
 
 const DEFAULT_BUILT_IN_PROPS: StagePropAsset[] = [
   { id: "prop-key", name: "旧铜钥匙", presetIcon: "key", style: "cutout" },
@@ -285,6 +295,10 @@ export default function TabletopTheaterOverlay({
   const [skitMetaOpen, setSkitMetaOpen] = useState(false);
   const [selectedActorId, setSelectedActorId] = useState<string>("");
   const [selectedPropId, setSelectedPropId] = useState<string>("");
+  const [selectedBackdropId, setSelectedBackdropId] = useState<string>("");
+  const [backdropThumbUrls, setBackdropThumbUrls] = useState<
+    Record<string, string>
+  >({});
   const [selectedOocIndex, setSelectedOocIndex] = useState<number>(0);
   const [timelineZoom, setTimelineZoom] = useState<number>(1);
   const [layoutRatios, setLayoutRatios] = useState<{
@@ -358,6 +372,11 @@ export default function TabletopTheaterOverlay({
         label: string;
       }
     | {
+        kind: "asset-backdrop";
+        backdropId: string;
+        label: string;
+      }
+    | {
         kind: "asset-component";
         component: "dice" | "ooc" | "storyteller";
         label: string;
@@ -386,7 +405,7 @@ export default function TabletopTheaterOverlay({
     label: string;
   } | null>(null);
   const [spanTrimPreview, setSpanTrimPreview] = useState<{
-    kind: "actor" | "prop" | "lighting";
+    kind: "actor" | "prop" | "lighting" | "backdrop";
     spanId: string;
     edge: "start" | "end" | "move";
     origStartIdx: number;
@@ -1544,6 +1563,237 @@ export default function TabletopTheaterOverlay({
     setStatusMessage("已删除道具素材");
   };
 
+  const backdropCatalog = script.customBackdrops ?? [];
+  const activeStageBackdrop = currentSnapshot.customBackdrop;
+  const effectiveBackdropId =
+    selectedBackdropId &&
+    backdropCatalog.some((b) => b.id === selectedBackdropId)
+      ? selectedBackdropId
+      : (activeStageBackdrop?.backdropId ?? backdropCatalog[0]?.id ?? "");
+  const activeStageBackdropAsset = activeStageBackdrop
+    ? backdropCatalog.find((b) => b.id === activeStageBackdrop.backdropId)
+    : undefined;
+
+  useEffect(() => {
+    const objectUrls: string[] = [];
+    const nextThumbs: Record<string, string> = {};
+    for (const bg of script.customBackdrops ?? []) {
+      const asset = assets.get(bg.imageAsset);
+      if (!asset) continue;
+      const url = URL.createObjectURL(
+        new Blob([asset.bytes as unknown as BlobPart], { type: asset.mime }),
+      );
+      objectUrls.push(url);
+      nextThumbs[bg.id] = url;
+    }
+    setBackdropThumbUrls(nextThumbs);
+    return () => {
+      for (const u of objectUrls) URL.revokeObjectURL(u);
+    };
+  }, [script.customBackdrops, assets]);
+
+  const handleImportBackdropFiles = async (fileList: FileList) => {
+    const files = Array.from(fileList);
+    if (!files.length) return;
+    const createdBackdrops: StageBackdropAsset[] = [];
+    const addedAssets: Array<[string, BundleAsset]> = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const extMatch = file.name.toLowerCase().match(/\.(webp|png|jpe?g|svg)$/);
+      const ext = extMatch ? extMatch[0] : ".png";
+      const mime =
+        file.type ||
+        (ext === ".svg"
+          ? "image/svg+xml"
+          : ext === ".png"
+            ? "image/png"
+            : ext === ".webp"
+              ? "image/webp"
+              : "image/jpeg");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const id = `bg-${Date.now().toString(36)}-${i}`;
+      const assetPath = `assets/backdrops/${id}${ext}`;
+      const cleanName =
+        file.name.replace(/\.[^.]+$/, "").trim().slice(0, 24) ||
+        `背景 ${i + 1}`;
+      addedAssets.push([assetPath, { mime, bytes }]);
+      createdBackdrops.push({
+        id,
+        name: cleanName,
+        imageAsset: assetPath,
+        style: "cutout",
+      });
+    }
+    setAssets((prev) => {
+      const next = new Map(prev);
+      for (const [k, v] of addedAssets) next.set(k, v);
+      return next;
+    });
+    setScript((prev) => ({
+      ...prev,
+      customBackdrops: [...(prev.customBackdrops ?? []), ...createdBackdrops],
+    }));
+    const first = createdBackdrops[0];
+    if (first) {
+      setSelectedBackdropId(first.id);
+      const targetBeat = beatIndex >= 0 ? beatIndex : 0;
+      if (beatIndex < 0) setBeatIndex(0);
+      updateCurrentSkit((skit) => ({
+        ...skit,
+        beats: skit.beats.map((b, idx) =>
+          idx !== targetBeat
+            ? b
+            : {
+                ...b,
+                actions: [
+                  ...b.actions.filter(
+                    (a) =>
+                      a.type !== "backdrop_enter" && a.type !== "backdrop_exit",
+                  ),
+                  {
+                    type: "backdrop_enter",
+                    backdropId: first.id,
+                    xPct: 50,
+                    yPct: 46,
+                    scale: 1,
+                    rotation: 0,
+                    opacity: 1,
+                  },
+                ],
+              },
+        ),
+      }));
+      setActiveTab("staging");
+      jumpToSettingSection("backdrop");
+      setStatusMessage(
+        `已导入 ${createdBackdrops.length} 张剪纸白边背景（${first.name} 已摆上舞台）`,
+      );
+    }
+  };
+
+  const handleApplyBackdropToBeat = (
+    backdropId: string,
+    targetBeatIdx?: number,
+  ) => {
+    const safeBeatIdx =
+      targetBeatIdx !== undefined
+        ? Math.max(0, Math.min(currentSkit.beats.length - 1, targetBeatIdx))
+        : beatIndex >= 0
+          ? beatIndex
+          : 0;
+    if (beatIndex < 0) setBeatIndex(0);
+    setSelectedBackdropId(backdropId);
+    const snapAtBeat = computeStageState(script, skitIndex, safeBeatIdx);
+    const existing = snapAtBeat.customBackdrop;
+    updateCurrentSkit((skit) => ({
+      ...skit,
+      beats: skit.beats.map((b, idx) =>
+        idx !== safeBeatIdx
+          ? b
+          : {
+              ...b,
+              actions: [
+                ...b.actions.filter(
+                  (a) =>
+                    a.type !== "backdrop_enter" && a.type !== "backdrop_exit",
+                ),
+                {
+                  type: "backdrop_enter",
+                  backdropId,
+                  xPct: existing?.xPct ?? 50,
+                  yPct: existing?.yPct ?? 46,
+                  scale: existing?.scale ?? 1,
+                  rotation: existing?.rotation ?? 0,
+                  opacity: existing?.opacity ?? 1,
+                },
+              ],
+            },
+      ),
+    }));
+    setActiveTab("staging");
+    jumpToSettingSection("backdrop");
+  };
+
+  const handleClearBackdropOnBeat = () => {
+    if (beatIndex < 0) return;
+    const prevHadBackdrop =
+      beatIndex > 0 &&
+      Boolean(
+        computeStageState(script, skitIndex, beatIndex - 1).customBackdrop,
+      );
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: [
+        ...beat.actions.filter(
+          (a) => a.type !== "backdrop_enter" && a.type !== "backdrop_exit",
+        ),
+        ...(prevHadBackdrop ? [{ type: "backdrop_exit" as const }] : []),
+      ],
+    }));
+    setStatusMessage("已撤下本拍背景，恢复纯台面");
+  };
+
+  const handleUpdateBackdropPlacement = (patch: {
+    xPct?: number;
+    yPct?: number;
+    scale?: number;
+    rotation?: number;
+    opacity?: number;
+  }) => {
+    if (beatIndex < 0) return;
+    const base = currentSnapshot.customBackdrop;
+    if (!base) return;
+    updateCurrentBeat((beat) => ({
+      ...beat,
+      actions: [
+        ...beat.actions.filter(
+          (a) => a.type !== "backdrop_enter" && a.type !== "backdrop_exit",
+        ),
+        {
+          type: "backdrop_enter",
+          backdropId: base.backdropId,
+          xPct: patch.xPct ?? base.xPct,
+          yPct: patch.yPct ?? base.yPct,
+          scale: patch.scale ?? base.scale,
+          rotation: patch.rotation ?? base.rotation,
+          opacity: patch.opacity ?? base.opacity,
+        },
+      ],
+    }));
+  };
+
+  const handleUpdateBackdropAsset = (
+    backdropId: string,
+    patch: Partial<StageBackdropAsset>,
+  ) => {
+    setScript((prev) => ({
+      ...prev,
+      customBackdrops: (prev.customBackdrops ?? []).map((b) =>
+        b.id === backdropId ? { ...b, ...patch } : b,
+      ),
+    }));
+  };
+
+  const handleDeleteBackdropAsset = (backdropId: string) => {
+    setScript((prev) => ({
+      ...prev,
+      customBackdrops: (prev.customBackdrops ?? []).filter(
+        (b) => b.id !== backdropId,
+      ),
+      skits: prev.skits.map((s) => ({
+        ...s,
+        beats: s.beats.map((b) => ({
+          ...b,
+          actions: b.actions.filter(
+            (a) =>
+              !(a.type === "backdrop_enter" && a.backdropId === backdropId),
+          ),
+        })),
+      })),
+    }));
+    setStatusMessage("已删除背景素材");
+  };
+
   // Resolved live 3D lighting values for the Custom Lighting Sliders
   const resolvedLightingRig = useMemo(
     () => resolveStageLightingRig(currentSnapshot.atmosphere),
@@ -1793,9 +2043,15 @@ export default function TabletopTheaterOverlay({
 
   const handleDropAssetIntoBeat = (
     asset: {
-      kind: "asset-cast" | "asset-prop" | "asset-component" | "asset-lighting";
+      kind:
+        | "asset-cast"
+        | "asset-prop"
+        | "asset-backdrop"
+        | "asset-component"
+        | "asset-lighting";
       castId?: string;
       propId?: string;
+      backdropId?: string;
       component?: "dice" | "ooc" | "storyteller";
       lightingPreset?: LightingPresetId;
       label: string;
@@ -1923,6 +2179,14 @@ export default function TabletopTheaterOverlay({
       setActiveTab("staging");
       jumpToSettingSection("prop");
       setStatusMessage(`已将道具「${asset.label}」摆放到第 ${safeBeatIdx + 1} 拍`);
+      return;
+    }
+
+    if (asset.kind === "asset-backdrop" && asset.backdropId) {
+      handleApplyBackdropToBeat(asset.backdropId, safeBeatIdx);
+      setStatusMessage(
+        `已将剪纸背景「${asset.label}」应用于第 ${safeBeatIdx + 1} 拍`,
+      );
       return;
     }
 
@@ -2766,15 +3030,65 @@ export default function TabletopTheaterOverlay({
       }
     }
 
+    // 4. Custom paper-cutout backdrop continuous spans across consecutive beats
+    interface BackdropSpan {
+      id: string;
+      backdropId: string;
+      name: string;
+      startIdx: number;
+      endIdx: number;
+      startPx: number;
+      widthPx: number;
+    }
+    const backdropSpans: BackdropSpan[] = [];
+    let bgRunStart = -1;
+    let bgRunId = "";
+    for (let i = 0; i <= snapshots.length; i++) {
+      const curBgId =
+        i < snapshots.length
+          ? (snapshots[i].customBackdrop?.backdropId ?? "")
+          : "";
+      if (curBgId && curBgId === bgRunId) {
+        continue;
+      }
+      if (bgRunStart >= 0 && bgRunId) {
+        const endIdx = i - 1;
+        const bgAsset = backdropCatalog.find((b) => b.id === bgRunId);
+        const geom = spanPx(bgRunStart, endIdx);
+        backdropSpans.push({
+          id: `bg-${bgRunId}-${bgRunStart}-${endIdx}`,
+          backdropId: bgRunId,
+          name: bgAsset?.name ?? "自定义背景",
+          startIdx: bgRunStart,
+          endIdx,
+          ...geom,
+        });
+      }
+      if (curBgId) {
+        bgRunStart = i;
+        bgRunId = curBgId;
+      } else {
+        bgRunStart = -1;
+        bgRunId = "";
+      }
+    }
+
     return {
       actorSpanLanes: packLanes(actorSpans),
       propSpanLanes: packLanes(propSpans),
+      backdropSpanLanes: packLanes(backdropSpans),
       lightingSpanLanes: packLanes(lightingSpans),
     };
-  }, [script, skitIndex, beatTimelineMetrics.entries, propCatalog]);
+  }, [
+    script,
+    skitIndex,
+    beatTimelineMetrics.entries,
+    propCatalog,
+    backdropCatalog,
+  ]);
 
   const resolveSpanDisplayGeom = (
-    kind: "actor" | "prop" | "lighting",
+    kind: "actor" | "prop" | "lighting" | "backdrop",
     spanId: string,
     startIdx: number,
     endIdx: number,
@@ -2811,7 +3125,7 @@ export default function TabletopTheaterOverlay({
 
   const startSpanTrim = (
     params: {
-      kind: "actor" | "prop" | "lighting";
+      kind: "actor" | "prop" | "lighting" | "backdrop";
       spanId: string;
       edge: "start" | "end" | "move";
       origStartIdx: number;
@@ -2819,6 +3133,7 @@ export default function TabletopTheaterOverlay({
       label: string;
       castId?: string;
       propId?: string;
+      backdropId?: string;
       defaultSlot?: PuppetSlot;
     },
     event: React.PointerEvent<HTMLElement>,
@@ -2929,6 +3244,7 @@ export default function TabletopTheaterOverlay({
                     nextEndIdx: latestEnd,
                     castId: params.castId,
                     propId: params.propId,
+                    backdropId: params.backdropId,
                     defaultSlot: params.defaultSlot,
                   })
                 : s,
@@ -3068,6 +3384,16 @@ export default function TabletopTheaterOverlay({
           onUpdatePropTransform={(propId, patch) => {
             handleUpdatePropPlacement(propId, patch);
           }}
+          selectedBackdropId={effectiveBackdropId}
+          onSelectBackdrop={(backdropId) => {
+            setSelectedBackdropId(backdropId);
+            setActiveTab("staging");
+            jumpToSettingSection("backdrop");
+          }}
+          onUpdateBackdropTransform={(patch) => {
+            handleUpdateBackdropPlacement(patch);
+          }}
+          onRemoveBackdropFromStage={() => handleClearBackdropOnBeat()}
           selectedStickerIndex={effectiveStickerIndex}
           onSelectSticker={(castId, stickerIndex) => {
             setSelectedActorId(castId);
@@ -3104,6 +3430,7 @@ export default function TabletopTheaterOverlay({
             timelineDrag &&
             (timelineDrag.kind === "asset-cast" ||
               timelineDrag.kind === "asset-prop" ||
+              timelineDrag.kind === "asset-backdrop" ||
               timelineDrag.kind === "asset-component" ||
               timelineDrag.kind === "asset-lighting")
               ? timelineDrag
@@ -3209,11 +3536,12 @@ export default function TabletopTheaterOverlay({
             </button>
           </div>
 
-          <div className="vt-drawer-tabs vt-drawer-tabs-3" role="tablist">
+          <div className="vt-drawer-tabs vt-drawer-tabs-4" role="tablist">
             {(
               [
                 ["cast", "卡司"],
                 ["props", "道具"],
+                ["backdrop", "背景"],
                 ["lighting", "光影"],
               ] as const
             ).map(([id, label]) => (
@@ -3585,6 +3913,157 @@ export default function TabletopTheaterOverlay({
                     ))}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {assetBinTab === "backdrop" && (
+              <div className="vt-drawer-panel">
+                <div className="vt-section-head">
+                  <span>背景库（{backdropCatalog.length}）</span>
+                  <label className="vt-drawer-mini vt-drawer-mini-accent">
+                    + 导入背景图
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/webp,image/jpeg,image/svg+xml"
+                      className="vt-hidden-input"
+                      onChange={(event) => {
+                        if (event.target.files?.length) {
+                          void handleImportBackdropFiles(event.target.files);
+                        }
+                        event.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div className="vt-asset-drag-hint">
+                  导入自动生成剪纸白边；点击或拖入舞台 / 时间线切换背景
+                </div>
+
+                <button
+                  type="button"
+                  className={`vt-chip-btn ${
+                    !activeStageBackdrop ? "is-active" : ""
+                  }`}
+                  onClick={handleClearBackdropOnBeat}
+                >
+                  无背景（纯台面）
+                </button>
+
+                {backdropCatalog.length === 0 ? (
+                  <p className="vt-drawer-hint">
+                    尚未导入自定义背景。支持透底剪纸图或普通场景插画，导入后自动烘焙为带手剪白边的纸板立景，位于角色后方。
+                  </p>
+                ) : (
+                  <div className="vt-asset-cast-list">
+                    {backdropCatalog.map((bg) => {
+                      const isOnStage =
+                        activeStageBackdrop?.backdropId === bg.id;
+                      const isSelected = effectiveBackdropId === bg.id;
+                      const thumbUrl = backdropThumbUrls[bg.id];
+                      return (
+                        <div
+                          key={bg.id}
+                          className={`vt-asset-cast-item is-draggable ${
+                            isSelected ? "is-selected" : ""
+                          }`}
+                          data-asset-drag="backdrop"
+                          data-backdrop-id={bg.id}
+                          draggable
+                          onDragStart={(event) => {
+                            if (
+                              (event.target as HTMLElement).closest(
+                                "input, textarea, label",
+                              )
+                            ) {
+                              event.preventDefault();
+                              return;
+                            }
+                            beginTimelineDrag(event, {
+                              kind: "asset-backdrop",
+                              backdropId: bg.id,
+                              label: bg.name,
+                            });
+                          }}
+                          onDragEnd={endTimelineDrag}
+                          title={`点击切换或按住将背景「${bg.name}」拖入舞台 / 时间线`}
+                        >
+                          <div className="vt-asset-cast-top">
+                            <span className="vt-asset-grip" aria-hidden="true">
+                              ⋮⋮
+                            </span>
+                            <button
+                              type="button"
+                              className="vt-asset-cast-select"
+                              onClick={() => handleApplyBackdropToBeat(bg.id)}
+                            >
+                              {thumbUrl ? (
+                                <img
+                                  src={thumbUrl}
+                                  alt=""
+                                  className="vt-backdrop-mini-thumb"
+                                  draggable={false}
+                                />
+                              ) : (
+                                <span className="vt-mini-badge">景</span>
+                              )}
+                              <span className="vt-asset-cast-name">
+                                {bg.name}
+                              </span>
+                            </button>
+                            {isOnStage && (
+                              <span className="vt-asset-stage-tag">在台</span>
+                            )}
+                          </div>
+
+                          {isSelected && (
+                            <div className="vt-asset-cast-edit">
+                              <input
+                                type="text"
+                                className="vt-compact-input"
+                                value={bg.name}
+                                aria-label="背景名称"
+                                onChange={(e) =>
+                                  handleUpdateBackdropAsset(bg.id, {
+                                    name: e.target.value,
+                                  })
+                                }
+                              />
+                              <div className="vt-cast-controls">
+                                {(["cutout", "raw"] as const).map((style) => (
+                                  <button
+                                    key={style}
+                                    type="button"
+                                    className={`vt-drawer-mini ${
+                                      bg.style === style ? "is-active-mini" : ""
+                                    }`}
+                                    onClick={() =>
+                                      handleUpdateBackdropAsset(bg.id, {
+                                        style,
+                                      })
+                                    }
+                                  >
+                                    {BACKDROP_STYLE_LABELS[style]}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  className="vt-drawer-mini vt-drawer-mini-danger"
+                                  onClick={() =>
+                                    handleDeleteBackdropAsset(bg.id)
+                                  }
+                                >
+                                  删
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -5303,6 +5782,130 @@ export default function TabletopTheaterOverlay({
                               }
                             />
                           </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Active Custom Paper-Cutout Backdrop Inspector */}
+                    {activeStageBackdrop && activeStageBackdropAsset && (
+                      <div
+                        className={`vt-subcard ${
+                          highlightedSection === "backdrop"
+                            ? "is-jump-flash"
+                            : ""
+                        }`}
+                        data-inspector-section="backdrop"
+                      >
+                        <div className="vt-section-head">
+                          <span>舞台背景 · {activeStageBackdropAsset.name}</span>
+                          <div className="vt-inline-actions">
+                            <button
+                              type="button"
+                              className="vt-drawer-mini"
+                              onClick={() =>
+                                handleUpdateBackdropPlacement({
+                                  xPct: 50,
+                                  yPct: 46,
+                                  scale: 1,
+                                  rotation: 0,
+                                })
+                              }
+                            >
+                              归中
+                            </button>
+                            <button
+                              type="button"
+                              className="vt-drawer-mini vt-drawer-mini-danger"
+                              onClick={handleClearBackdropOnBeat}
+                            >
+                              撤下
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="vt-chip-grid">
+                          {(["cutout", "raw"] as const).map((style) => (
+                            <button
+                              key={style}
+                              type="button"
+                              className={`vt-chip-btn ${
+                                activeStageBackdropAsset.style === style
+                                  ? "is-active"
+                                  : ""
+                              }`}
+                              onClick={() =>
+                                handleUpdateBackdropAsset(
+                                  activeStageBackdropAsset.id,
+                                  { style },
+                                )
+                              }
+                            >
+                              {BACKDROP_STYLE_LABELS[style]}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="vt-grid-2">
+                          <div className="vt-slider-row">
+                            <span>
+                              缩放{" "}
+                              <strong>
+                                {Math.round(activeStageBackdrop.scale * 100)}%
+                              </strong>
+                            </span>
+                            <input
+                              type="range"
+                              min={30}
+                              max={220}
+                              value={Math.round(
+                                activeStageBackdrop.scale * 100,
+                              )}
+                              onChange={(e) =>
+                                handleUpdateBackdropPlacement({
+                                  scale: Number(e.target.value) / 100,
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="vt-slider-row">
+                            <span>
+                              旋转{" "}
+                              <strong>{activeStageBackdrop.rotation}°</strong>
+                            </span>
+                            <input
+                              type="range"
+                              min={-30}
+                              max={30}
+                              value={activeStageBackdrop.rotation}
+                              onChange={(e) =>
+                                handleUpdateBackdropPlacement({
+                                  rotation: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="vt-slider-row">
+                          <span>
+                            不透明度{" "}
+                            <strong>
+                              {Math.round(activeStageBackdrop.opacity * 100)}%
+                            </strong>
+                          </span>
+                          <input
+                            type="range"
+                            min={20}
+                            max={100}
+                            value={Math.round(
+                              activeStageBackdrop.opacity * 100,
+                            )}
+                            onChange={(e) =>
+                              handleUpdateBackdropPlacement({
+                                opacity: Number(e.target.value) / 100,
+                              })
+                            }
+                          />
                         </div>
                       </div>
                     )}
@@ -7230,6 +7833,281 @@ export default function TabletopTheaterOverlay({
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Row 4.5: Custom Paper-Cutout Backdrop Track — Multi-Beat Continuous Spans + Drag & Trim */}
+              <div className="vt-nle-row">
+                <div className="vt-nle-track-hdr">背景</div>
+                <div className="vt-nle-track-body">
+                  {timelineSpans.backdropSpanLanes.length > 0 ? (
+                    <div
+                      className="vt-nle-span-lanes"
+                      data-span-drop-track="backdrop"
+                      style={{
+                        width: `${beatTimelineMetrics.totalWidthPx}px`,
+                      }}
+                      onDragOver={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "asset-backdrop") {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "copy";
+                          const targetBeat = resolveBeatIdxAtSpanLanesX(
+                            e.clientX,
+                            e.currentTarget,
+                          );
+                          setTimelineDropCell({
+                            track: "backdrop",
+                            beatIdx: targetBeat,
+                            copy: true,
+                          });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        const p = parseTimelineDragData(e);
+                        if (p?.kind === "asset-backdrop") {
+                          e.preventDefault();
+                          const targetBeat = resolveBeatIdxAtSpanLanesX(
+                            e.clientX,
+                            e.currentTarget,
+                          );
+                          handleDropAssetIntoBeat(p, { beatIdx: targetBeat });
+                        }
+                        endTimelineDrag();
+                      }}
+                    >
+                      {renderSpanBeatDividers("backdrop")}
+                      {beatIndex >= 0 &&
+                        beatIndex < beatTimelineMetrics.entries.length && (
+                          <span
+                            className="vt-nle-span-playhead"
+                            style={{
+                              left: `${beatTimelineMetrics.entries[beatIndex].startPx}px`,
+                            }}
+                            aria-hidden="true"
+                          />
+                        )}
+                      {timelineSpans.backdropSpanLanes.map((lane, laneIdx) => (
+                        <div
+                          key={`bg-lane-${laneIdx}`}
+                          className="vt-nle-span-lane"
+                        >
+                          {lane.map((span) => {
+                            const {
+                              displayStartIdx,
+                              displayEndIdx,
+                              displayStartPx,
+                              displayWidthPx,
+                              isTrimming,
+                            } = resolveSpanDisplayGeom(
+                              "backdrop",
+                              span.id,
+                              span.startIdx,
+                              span.endIdx,
+                              span.startPx,
+                              span.widthPx,
+                            );
+                            const isActiveSpan =
+                              beatIndex >= displayStartIdx &&
+                              beatIndex <= displayEndIdx;
+                            const isMulti = displayEndIdx > displayStartIdx;
+                            const rangeText = isMulti
+                              ? `${displayStartIdx + 1}–${displayEndIdx + 1}拍`
+                              : `#${displayStartIdx + 1}`;
+                            const activateBgSpan = () => {
+                              setAutoPlay(false);
+                              if (
+                                beatIndex < span.startIdx ||
+                                beatIndex > span.endIdx
+                              ) {
+                                setBeatIndex(span.startIdx);
+                              }
+                              setSelectedBackdropId(span.backdropId);
+                              setLeftBinOpen(true);
+                              setAssetBinTab("backdrop");
+                              setActiveTab("staging");
+                              jumpToSettingSection("backdrop");
+                            };
+                            return (
+                              <div
+                                key={span.id}
+                                role="button"
+                                tabIndex={0}
+                                data-span-kind="backdrop"
+                                data-span-id={span.id}
+                                data-span-range={`${displayStartIdx + 1}-${displayEndIdx + 1}`}
+                                className={`vt-nle-span-bar vt-nle-span-backdrop ${
+                                  isActiveSpan ? "is-active-span" : ""
+                                } ${isMulti ? "is-multi-beat" : ""} ${
+                                  isTrimming ? "is-trimming" : ""
+                                }`}
+                                style={{
+                                  left: `${displayStartPx + 2}px`,
+                                  width: `${Math.max(28, displayWidthPx - 4)}px`,
+                                }}
+                                onPointerDown={(e) =>
+                                  startSpanTrim(
+                                    {
+                                      kind: "backdrop",
+                                      spanId: span.id,
+                                      edge: "move",
+                                      origStartIdx: span.startIdx,
+                                      origEndIdx: span.endIdx,
+                                      backdropId: span.backdropId,
+                                      label: span.name,
+                                    },
+                                    e,
+                                  )
+                                }
+                                onClick={() => {
+                                  if (spanDragSuppressClickRef.current) return;
+                                  activateBgSpan();
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    activateBgSpan();
+                                  }
+                                }}
+                                title={`剪纸背景「${span.name}」（第 ${displayStartIdx + 1}–${displayEndIdx + 1} 拍）；拖拽左右两端调整起止拍，点 × 撤下`}
+                              >
+                                <span
+                                  className="vt-nle-span-handle is-left"
+                                  aria-label={`拖拽调整背景「${span.name}」开始拍`}
+                                  title="左右拖拽调整背景开始拍（In-Point）"
+                                  onPointerDown={(e) =>
+                                    startSpanTrim(
+                                      {
+                                        kind: "backdrop",
+                                        spanId: span.id,
+                                        edge: "start",
+                                        origStartIdx: span.startIdx,
+                                        origEndIdx: span.endIdx,
+                                        backdropId: span.backdropId,
+                                        label: span.name,
+                                      },
+                                      e,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                                <span className="vt-nle-span-label">
+                                  ▣ {span.name}
+                                </span>
+                                <span className="vt-nle-span-range">
+                                  {rangeText}
+                                </span>
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  className="vt-span-del-btn"
+                                  aria-label={`撤下背景「${span.name}」`}
+                                  title="撤下此段背景"
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setAutoPlay(false);
+                                    setScript((prev) => ({
+                                      ...prev,
+                                      skits: prev.skits.map((s, idx) =>
+                                        idx === skitIndex
+                                          ? removeBackdropSpan(
+                                              prev,
+                                              skitIndex,
+                                              span.startIdx,
+                                              span.endIdx,
+                                            )
+                                          : s,
+                                      ),
+                                    }));
+                                    setStatusMessage(
+                                      `已撤下背景「${span.name}」`,
+                                    );
+                                  }}
+                                >
+                                  ×
+                                </span>
+                                <span
+                                  className="vt-nle-span-handle is-right"
+                                  aria-label={`拖拽调整背景「${span.name}」结束拍`}
+                                  title="左右拖拽调整背景结束拍（Out-Point）"
+                                  onPointerDown={(e) =>
+                                    startSpanTrim(
+                                      {
+                                        kind: "backdrop",
+                                        spanId: span.id,
+                                        edge: "end",
+                                        origStartIdx: span.startIdx,
+                                        origEndIdx: span.endIdx,
+                                        backdropId: span.backdropId,
+                                        label: span.name,
+                                      },
+                                      e,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="vt-nle-beat-cells">
+                      {beatTimelineMetrics.entries.map((entry) => {
+                        const isCurrent = entry.idx === beatIndex;
+                        const isDropTarget =
+                          timelineDropCell?.track === "backdrop" &&
+                          timelineDropCell.beatIdx === entry.idx;
+                        return (
+                          <div
+                            key={`bg-empty-${entry.beat.id}`}
+                            className={`vt-nle-cell is-empty ${
+                              isCurrent ? "is-playhead" : ""
+                            } ${isDropTarget ? "is-drop-target is-drop-copy" : ""}`}
+                            style={{ width: `${entry.widthPx}px` }}
+                            onDragOver={(e) => {
+                              const p = parseTimelineDragData(e);
+                              if (p?.kind === "asset-backdrop") {
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = "copy";
+                                setTimelineDropCell({
+                                  track: "backdrop",
+                                  beatIdx: entry.idx,
+                                  copy: true,
+                                });
+                              }
+                            }}
+                            onDrop={(e) => {
+                              const p = parseTimelineDragData(e);
+                              if (p?.kind === "asset-backdrop") {
+                                e.preventDefault();
+                                handleDropAssetIntoBeat(p, {
+                                  beatIdx: entry.idx,
+                                });
+                              }
+                              endTimelineDrag();
+                            }}
+                          >
+                            <button
+                              type="button"
+                              className="vt-nle-empty-slot"
+                              onClick={() => {
+                                setAutoPlay(false);
+                                setBeatIndex(entry.idx);
+                                setLeftBinOpen(true);
+                                setAssetBinTab("backdrop");
+                              }}
+                              title="点击打开左侧「背景」导入剪纸白边背景图，或直接拖入此处"
+                            >
+                              —
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Row 5: Native 3D Lighting / Weather / Impulse Track — Continuous Base Lighting Guard + Draggable Presets */}

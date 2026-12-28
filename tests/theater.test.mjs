@@ -7,6 +7,7 @@ import {
 import { computeStageState } from "../src/features/theater/stageReducer.ts";
 import {
   applyTimelineSpanTrim,
+  removeBackdropSpan,
   removeLightingSpan,
 } from "../src/features/theater/spanTrim.ts";
 import {
@@ -586,4 +587,123 @@ test("createBlankTheaterScript builds a valid clean empty creation template", ()
 
   validated.skits[0].beats[0].text = "调查员推开了档案室的门。";
   assert.equal(isBlankTheaterScript(validated), false);
+});
+
+test("custom paper-cutout backdrops validate, reduce, trim on timeline, and round-trip in zipBundle", async () => {
+  const script = createDemoTheaterScript();
+  script.customBackdrops = [
+    {
+      id: "bg-alley",
+      name: "雨夜街角剪纸",
+      imageAsset: "assets/backdrops/bg-alley.png",
+      style: "cutout",
+    },
+    {
+      id: "bg-tavern",
+      name: "酒馆吧台剪纸",
+      imageAsset: "assets/backdrops/bg-tavern.png",
+      style: "cutout",
+    },
+  ];
+  script.skits[0].beats[0].actions.push({
+    type: "backdrop_enter",
+    backdropId: "bg-alley",
+    xPct: 50,
+    yPct: 45,
+    scale: 1.05,
+    rotation: -2,
+    opacity: 0.95,
+  });
+  script.skits[0].beats[3].actions.push({
+    type: "backdrop_enter",
+    backdropId: "bg-tavern",
+    xPct: 52,
+    yPct: 48,
+    scale: 1,
+    rotation: 0,
+    opacity: 1,
+  });
+  script.skits[0].beats[5].actions.push({ type: "backdrop_exit" });
+
+  const validated = validateTheaterScript(script);
+  const bgIds = validated.skits[0].beats.map(
+    (_, i) => computeStageState(validated, 0, i).customBackdrop?.backdropId ?? null,
+  );
+  assert.deepEqual(bgIds, [
+    "bg-alley",
+    "bg-alley",
+    "bg-alley",
+    "bg-tavern",
+    "bg-tavern",
+    null,
+  ]);
+  const snap0 = computeStageState(validated, 0, 0);
+  assert.equal(snap0.customBackdrop?.scale, 1.05);
+  assert.equal(snap0.customBackdrop?.rotation, -2);
+  assert.equal(snap0.customBackdrop?.opacity, 0.95);
+
+  // Trim bg-alley span from 0..2 -> 1..2
+  const trimmedSkit = applyTimelineSpanTrim(validated, 0, {
+    kind: "backdrop",
+    backdropId: "bg-alley",
+    origStartIdx: 0,
+    origEndIdx: 2,
+    nextStartIdx: 1,
+    nextEndIdx: 2,
+  });
+  const afterTrim = {
+    ...validated,
+    skits: validated.skits.map((s, idx) => (idx === 0 ? trimmedSkit : s)),
+  };
+  const trimmedIds = afterTrim.skits[0].beats.map(
+    (_, i) => computeStageState(afterTrim, 0, i).customBackdrop?.backdropId ?? null,
+  );
+  assert.deepEqual(trimmedIds, [
+    null,
+    "bg-alley",
+    "bg-alley",
+    "bg-tavern",
+    "bg-tavern",
+    null,
+  ]);
+
+  // Remove bg-tavern span (3..4)
+  const removedSkit = removeBackdropSpan(afterTrim, 0, 3, 4);
+  const afterRemove = {
+    ...afterTrim,
+    skits: afterTrim.skits.map((s, idx) => (idx === 0 ? removedSkit : s)),
+  };
+  const removedIds = afterRemove.skits[0].beats.map(
+    (_, i) => computeStageState(afterRemove, 0, i).customBackdrop?.backdropId ?? null,
+  );
+  assert.deepEqual(removedIds, [
+    null,
+    "bg-alley",
+    "bg-alley",
+    null,
+    null,
+    null,
+  ]);
+
+  // ZIP bundle round-trip with assets/backdrops/
+  const fakePng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7, 7]);
+  const zipBytes = await packTheaterBundle(
+    afterRemove,
+    new Map([["assets/backdrops/bg-alley.png", { mime: "image/png", bytes: fakePng }]]),
+  );
+  const loaded = await unpackTheaterBundle(zipBytes);
+  assert.equal(loaded.script.customBackdrops?.length, 2);
+  assert.equal(loaded.script.customBackdrops?.[0].style, "cutout");
+  assert.deepEqual(
+    loaded.assets.get("assets/backdrops/bg-alley.png")?.bytes,
+    fakePng,
+  );
+
+  // Reject unsafe customBackdrop imageAsset path
+  const badBg = structuredClone(validated);
+  badBg.customBackdrops[0].imageAsset = "assets/props/not-backdrop.png";
+  assert.throws(
+    () => validateTheaterScript(badBg),
+    /Invalid customBackdrop imageAsset/,
+  );
 });

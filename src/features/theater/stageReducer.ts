@@ -29,6 +29,15 @@ export interface PropOnStage {
   rotation: number;
 }
 
+export interface CustomBackdropOnStage {
+  backdropId: string;
+  xPct: number;
+  yPct: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+}
+
 export interface PuppetStickerState {
   index: number;
   sticker: StickerKind;
@@ -105,6 +114,7 @@ export interface StageSnapshot {
   titleCardVisible: boolean;
   curtain: CurtainState;
   backdropId: BackdropId;
+  customBackdrop?: CustomBackdropOnStage;
   atmosphere: ResolvedStageAtmosphere;
   impulse?: StageImpulseKind;
   puppets: PuppetOnStage[];
@@ -174,6 +184,7 @@ export function computeStageState(
 
   let curtain: CurtainState = "open";
   let backdropId: BackdropId = skit.backdropId;
+  let customBackdrop: CustomBackdropOnStage | undefined;
   let atmosphere: ResolvedStageAtmosphere = resolveInitialAtmosphere(skit);
   let impulse: StageImpulseKind | undefined;
   const puppetMap = new Map<string, PuppetOnStage>();
@@ -270,6 +281,20 @@ export function computeStageState(
           break;
         case "prop_exit":
           propMap.delete(action.propId);
+          break;
+        case "backdrop_enter":
+          customBackdrop = {
+            backdropId: action.backdropId,
+            xPct: action.xPct ?? 50,
+            yPct: action.yPct ?? 46,
+            scale: action.scale ?? 1,
+            rotation: action.rotation ?? 0,
+            opacity: action.opacity ?? 1,
+          };
+          if (isFinalBeat) pendingSfx.push("clack");
+          break;
+        case "backdrop_exit":
+          customBackdrop = undefined;
           break;
         case "impulse":
           if (isFinalBeat) {
@@ -478,6 +503,7 @@ export function computeStageState(
     titleCardVisible: false,
     curtain,
     backdropId,
+    customBackdrop,
     atmosphere,
     impulse,
     puppets,

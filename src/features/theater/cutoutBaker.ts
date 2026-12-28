@@ -125,6 +125,177 @@ export async function bakePaperCutoutDataUrl(
   return canvas.toDataURL("image/png");
 }
 
+function detectImageHasTransparency(img: HTMLImageElement): boolean {
+  const probe = document.createElement("canvas");
+  const pw = Math.min(64, Math.max(8, img.width));
+  const ph = Math.min(64, Math.max(8, img.height));
+  probe.width = pw;
+  probe.height = ph;
+  const pctx = probe.getContext("2d");
+  if (!pctx) return false;
+  pctx.drawImage(img, 0, 0, pw, ph);
+  const data = pctx.getImageData(0, 0, pw, ph).data;
+  let transparentBorderPixels = 0;
+  let totalBorderPixels = 0;
+  for (let x = 0; x < pw; x++) {
+    for (const y of [0, ph - 1]) {
+      totalBorderPixels++;
+      if (data[(y * pw + x) * 4 + 3] < 235) transparentBorderPixels++;
+    }
+  }
+  for (let y = 1; y < ph - 1; y++) {
+    for (const x of [0, pw - 1]) {
+      totalBorderPixels++;
+      if (data[(y * pw + x) * 4 + 3] < 235) transparentBorderPixels++;
+    }
+  }
+  return transparentBorderPixels / Math.max(1, totalBorderPixels) > 0.04;
+}
+
+/**
+ * Bakes any user-imported stage background into a high-resolution tactile
+ * paper-cutout diorama flat with a crisp warm-white die-cut border:
+ * - Transparent PNG/WebP/SVG: dilates the alpha silhouette into a hand-cut
+ *   warm off-white paper margin (#faf4e6) with a subtle archival cardstock edge.
+ * - Opaque rectangular scenes (JPG/PNG): frames the illustration inside a
+ *   hand-snipped white cardstock cutout border preserving aspect ratio.
+ */
+export async function bakeBackdropCutoutDataUrl(
+  sourceUrl: string,
+  style: "cutout" | "raw",
+): Promise<string> {
+  if (style === "raw") return sourceUrl;
+  const img = await loadImageFromUrl(sourceUrl);
+  const natW = Math.max(1, img.naturalWidth || img.width);
+  const natH = Math.max(1, img.naturalHeight || img.height);
+
+  const maxContentW = 1040;
+  const maxContentH = 660;
+  const fitScale = Math.min(maxContentW / natW, maxContentH / natH, 1.5);
+  const drawW = Math.max(64, Math.round(natW * fitScale));
+  const drawH = Math.max(64, Math.round(natH * fitScale));
+
+  const borderPx = Math.round(
+    Math.max(14, Math.min(24, Math.max(drawW, drawH) * 0.022)),
+  );
+  const pad = Math.ceil(borderPx * 1.55);
+  const targetW = drawW + pad * 2;
+  const targetH = drawH + pad * 2;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return sourceUrl;
+
+  const hasTransparency = detectImageHasTransparency(img);
+
+  if (hasTransparency) {
+    // 1. Subtle outer cardstock rim so the white border reads cleanly on pale surfaces
+    const rimCanvas = document.createElement("canvas");
+    rimCanvas.width = targetW;
+    rimCanvas.height = targetH;
+    const rctx = rimCanvas.getContext("2d");
+    if (rctx) {
+      rctx.drawImage(img, pad, pad, drawW, drawH);
+      rctx.globalCompositeOperation = "source-in";
+      rctx.fillStyle = "#dfd2b6";
+      rctx.fillRect(0, 0, targetW, targetH);
+
+      const rimSteps = 32;
+      const rimRadius = borderPx + 2;
+      for (let step = 0; step < rimSteps; step += 1) {
+        const angle = (step / rimSteps) * Math.PI * 2;
+        const jitter = 1 + Math.sin(step * 5) * 0.05;
+        ctx.drawImage(
+          rimCanvas,
+          Math.cos(angle) * rimRadius * jitter,
+          Math.sin(angle) * rimRadius * jitter,
+        );
+      }
+    }
+
+    // 2. Crisp warm off-white die-cut paper margin hugging the exact silhouette
+    const maskCanvas = document.createElement("canvas");
+    maskCanvas.width = targetW;
+    maskCanvas.height = targetH;
+    const mctx = maskCanvas.getContext("2d");
+    if (!mctx) return sourceUrl;
+
+    mctx.drawImage(img, pad, pad, drawW, drawH);
+    mctx.globalCompositeOperation = "source-in";
+    mctx.fillStyle = "#faf4e6";
+    mctx.fillRect(0, 0, targetW, targetH);
+
+    const steps = 36;
+    for (let step = 0; step < steps; step += 1) {
+      const angle = (step / steps) * Math.PI * 2;
+      const jitter = 1 + Math.sin(step * 5) * 0.05;
+      ctx.drawImage(
+        maskCanvas,
+        Math.cos(angle) * borderPx * jitter,
+        Math.sin(angle) * borderPx * jitter,
+      );
+    }
+    ctx.drawImage(maskCanvas, 0, 0);
+    ctx.drawImage(img, pad, pad, drawW, drawH);
+    return canvas.toDataURL("image/png");
+  }
+
+  // Opaque rectangular image: hand-snipped cardstock diorama flat with warm white cutout margin
+  const left = pad - borderPx;
+  const top = pad - borderPx;
+  const right = pad + drawW + borderPx;
+  const bottom = pad + drawH + borderPx;
+  const chamfer = Math.round(borderPx * 0.35);
+
+  const traceHandCutRect = (c: CanvasRenderingContext2D) => {
+    c.beginPath();
+    c.moveTo(left + chamfer, top + 1);
+    c.lineTo(left + (right - left) * 0.28, top - 1);
+    c.lineTo(left + (right - left) * 0.56, top + 1.5);
+    c.lineTo(left + (right - left) * 0.82, top - 0.8);
+    c.lineTo(right - chamfer, top + 1.2);
+    c.lineTo(right + 0.8, top + chamfer);
+    c.lineTo(right - 1.2, top + (bottom - top) * 0.36);
+    c.lineTo(right + 1.1, top + (bottom - top) * 0.72);
+    c.lineTo(right - 0.6, bottom - chamfer);
+    c.lineTo(right - chamfer, bottom + 0.9);
+    c.lineTo(left + (right - left) * 0.68, bottom - 1.2);
+    c.lineTo(left + (right - left) * 0.34, bottom + 1.1);
+    c.lineTo(left + chamfer, bottom - 0.8);
+    c.lineTo(left - 0.9, bottom - chamfer);
+    c.lineTo(left + 1.1, top + (bottom - top) * 0.64);
+    c.lineTo(left - 1, top + (bottom - top) * 0.28);
+    c.lineTo(left + 0.5, top + chamfer);
+    c.closePath();
+  };
+
+  ctx.save();
+  traceHandCutRect(ctx);
+  ctx.fillStyle = "#faf4e6";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#dcd0b4";
+  ctx.stroke();
+
+  // Draw the original artwork cleanly inside the warm-white cutout frame
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(pad, pad, drawW, drawH);
+  ctx.clip();
+  ctx.drawImage(img, pad, pad, drawW, drawH);
+  ctx.restore();
+
+  // Subtle archival ink hairline between artwork and white paper border
+  ctx.strokeStyle = "rgba(74, 58, 42, 0.16)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pad + 0.5, pad + 0.5, drawW - 1, drawH - 1);
+  ctx.restore();
+
+  return canvas.toDataURL("image/png");
+}
+
 function wrapCutoutSvg(innerMarkup: string, silhouettePath: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280" width="240" height="280">
     <defs>

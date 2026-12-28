@@ -139,6 +139,13 @@ export interface StagePropAsset {
   style: "cutout" | "polaroid" | "raw";
 }
 
+export interface StageBackdropAsset {
+  id: string;
+  name: string;
+  imageAsset: string;
+  style: "cutout" | "raw";
+}
+
 export interface StageAtmosphereSpec {
   lightingPreset: LightingPresetId;
   goboPattern?: GoboPatternId;
@@ -303,6 +310,16 @@ export type StageAction =
     }
   | { type: "prop_exit"; propId: string }
   | {
+      type: "backdrop_enter";
+      backdropId: string;
+      xPct?: number;
+      yPct?: number;
+      scale?: number;
+      rotation?: number;
+      opacity?: number;
+    }
+  | { type: "backdrop_exit" }
+  | {
       type: "impulse";
       kind: StageImpulseKind;
     }
@@ -345,6 +362,7 @@ export interface TheaterScript {
   storytellerId: string;
   cast: CastMember[];
   props?: StagePropAsset[];
+  customBackdrops?: StageBackdropAsset[];
   skits: TheaterSkit[];
 }
 
@@ -858,6 +876,40 @@ function validateStageAction(raw: unknown, path: string): StageAction {
         propId: expectString(record.propId, `${path}.propId`, 80),
       };
     }
+    case "backdrop_enter": {
+      const xPct =
+        typeof record.xPct === "number" && Number.isFinite(record.xPct)
+          ? Number(Math.max(0, Math.min(100, record.xPct)).toFixed(1))
+          : undefined;
+      const yPct =
+        typeof record.yPct === "number" && Number.isFinite(record.yPct)
+          ? Number(Math.max(0, Math.min(100, record.yPct)).toFixed(1))
+          : undefined;
+      const scale =
+        typeof record.scale === "number" && Number.isFinite(record.scale)
+          ? Number(Math.max(0.3, Math.min(2.5, record.scale)).toFixed(2))
+          : 1;
+      const rotation =
+        typeof record.rotation === "number" && Number.isFinite(record.rotation)
+          ? Math.round(Math.max(-30, Math.min(30, record.rotation)))
+          : 0;
+      const opacity =
+        typeof record.opacity === "number" && Number.isFinite(record.opacity)
+          ? Number(Math.max(0.15, Math.min(1, record.opacity)).toFixed(2))
+          : 1;
+      return {
+        type: "backdrop_enter",
+        backdropId: expectString(record.backdropId, `${path}.backdropId`, 80),
+        ...(xPct !== undefined ? { xPct } : {}),
+        ...(yPct !== undefined ? { yPct } : {}),
+        scale,
+        rotation,
+        opacity,
+      };
+    }
+    case "backdrop_exit": {
+      return { type: "backdrop_exit" };
+    }
     case "impulse": {
       const kind = expectString(record.kind, `${path}.kind`, 24);
       if (!IMPULSE_SET.has(kind)) {
@@ -1063,6 +1115,37 @@ export function validateTheaterScript(raw: unknown): TheaterScript {
         })
       : undefined;
 
+  const rawBackdrops = Array.isArray(root.customBackdrops)
+    ? root.customBackdrops
+    : [];
+  const customBackdrops: StageBackdropAsset[] | undefined =
+    rawBackdrops.length > 0
+      ? rawBackdrops.slice(0, 40).map((item, idx) => {
+          const bPath = `script.customBackdrops[${idx}]`;
+          const rec = expectRecord(item, bPath);
+          const imageAsset = expectString(
+            rec.imageAsset,
+            `${bPath}.imageAsset`,
+            200,
+          );
+          if (
+            !imageAsset.startsWith("assets/backdrops/") ||
+            imageAsset.includes("..")
+          ) {
+            throw new Error(
+              `Invalid customBackdrop imageAsset "${imageAsset}" at ${bPath}`,
+            );
+          }
+          const style = rec.style === "raw" ? "raw" : "cutout";
+          return {
+            id: expectString(rec.id, `${bPath}.id`, 80),
+            name: expectString(rec.name, `${bPath}.name`, 48),
+            imageAsset,
+            style,
+          };
+        })
+      : undefined;
+
   return {
     version: THEATER_SCRIPT_VERSION,
     id: expectString(root.id, "script.id", 80),
@@ -1072,6 +1155,7 @@ export function validateTheaterScript(raw: unknown): TheaterScript {
     storytellerId,
     cast,
     ...(props ? { props } : {}),
+    ...(customBackdrops ? { customBackdrops } : {}),
     skits,
   };
 }

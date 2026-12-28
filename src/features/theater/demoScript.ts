@@ -69,6 +69,7 @@ export function isBlankTheaterScript(script: TheaterScript): boolean {
     (a) =>
       a.type === "enter" ||
       a.type === "prop_enter" ||
+      a.type === "backdrop_enter" ||
       a.type === "dice" ||
       a.type === "group_check" ||
       a.type === "ooc" ||

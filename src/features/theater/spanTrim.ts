@@ -7,18 +7,40 @@ import {
 } from "./ir.ts";
 import {
   computeStageState,
+  type CustomBackdropOnStage,
   type ResolvedStageAtmosphere,
 } from "./stageReducer.ts";
 
 export interface SpanTrimRequest {
-  kind: "actor" | "prop" | "lighting";
+  kind: "actor" | "prop" | "lighting" | "backdrop";
   origStartIdx: number;
   origEndIdx: number;
   nextStartIdx: number;
   nextEndIdx: number;
   castId?: string;
   propId?: string;
+  backdropId?: string;
   defaultSlot?: PuppetSlot;
+}
+
+function backdropSignature(b?: CustomBackdropOnStage): string {
+  if (!b) return "none";
+  return `${b.backdropId}|${b.xPct}|${b.yPct}|${b.scale}|${b.rotation}|${b.opacity}`;
+}
+
+function toBackdropAction(
+  b?: CustomBackdropOnStage,
+): Extract<StageAction, { type: "backdrop_enter" | "backdrop_exit" }> {
+  if (!b) return { type: "backdrop_exit" };
+  return {
+    type: "backdrop_enter",
+    backdropId: b.backdropId,
+    xPct: b.xPct,
+    yPct: b.yPct,
+    scale: b.scale,
+    rotation: b.rotation,
+    opacity: b.opacity,
+  };
 }
 
 function atmosphereSignature(a: ResolvedStageAtmosphere): string {
@@ -283,7 +305,94 @@ export function applyTimelineSpanTrim(
     return { ...skit, beats: nextBeats };
   }
 
+  if (req.kind === "backdrop") {
+    const snapshots = skit.beats.map((_, idx) =>
+      computeStageState(script, safeSkitIdx, idx),
+    );
+    const spanBackdrop = snapshots[origStart]?.customBackdrop;
+    if (!spanBackdrop) return skit;
+    const prevBackdrop =
+      origStart > 0 ? snapshots[origStart - 1]?.customBackdrop : undefined;
+    const afterBackdrop =
+      origEnd + 1 < totalBeats
+        ? snapshots[origEnd + 1]?.customBackdrop
+        : undefined;
+
+    const targetBackdrops: Array<CustomBackdropOnStage | undefined> =
+      snapshots.map((s) => s.customBackdrop);
+
+    for (let i = origStart; i <= origEnd; i++) {
+      if (i < nextStart) {
+        targetBackdrops[i] = prevBackdrop;
+      } else if (i > nextEnd) {
+        targetBackdrops[i] = afterBackdrop;
+      }
+    }
+    for (let i = nextStart; i <= nextEnd; i++) {
+      targetBackdrops[i] = spanBackdrop;
+    }
+
+    let currentBg: CustomBackdropOnStage | undefined = undefined;
+    for (let i = 0; i < totalBeats; i++) {
+      nextBeats[i].actions = nextBeats[i].actions.filter(
+        (a) => a.type !== "backdrop_enter" && a.type !== "backdrop_exit",
+      );
+      if (backdropSignature(targetBackdrops[i]) !== backdropSignature(currentBg)) {
+        nextBeats[i].actions = [
+          ...nextBeats[i].actions,
+          toBackdropAction(targetBackdrops[i]),
+        ];
+        currentBg = targetBackdrops[i];
+      }
+    }
+
+    return { ...skit, beats: nextBeats };
+  }
+
   return skit;
+}
+
+/**
+ * Removes a custom backdrop span segment cleanly, restoring adjacent beats.
+ */
+export function removeBackdropSpan(
+  script: TheaterScript,
+  skitIndex: number,
+  startIdx: number,
+  endIdx: number,
+): TheaterSkit {
+  const safeSkitIdx = Math.max(0, Math.min(script.skits.length - 1, skitIndex));
+  const skit = script.skits[safeSkitIdx];
+  const totalBeats = skit.beats.length;
+  if (totalBeats === 0) return skit;
+
+  const s = Math.max(0, Math.min(totalBeats - 1, startIdx));
+  const e = Math.max(s, Math.min(totalBeats - 1, endIdx));
+  const snapshots = skit.beats.map((_, idx) =>
+    computeStageState(script, safeSkitIdx, idx),
+  );
+  const targetBackdrops = snapshots.map((snap, idx) =>
+    idx >= s && idx <= e ? undefined : snap.customBackdrop,
+  );
+
+  const nextBeats = skit.beats.map((b) => ({
+    ...b,
+    actions: b.actions.map((a) => ({ ...a })),
+  }));
+  let currentBg: CustomBackdropOnStage | undefined = undefined;
+  for (let i = 0; i < totalBeats; i++) {
+    nextBeats[i].actions = nextBeats[i].actions.filter(
+      (a) => a.type !== "backdrop_enter" && a.type !== "backdrop_exit",
+    );
+    if (backdropSignature(targetBackdrops[i]) !== backdropSignature(currentBg)) {
+      nextBeats[i].actions = [
+        ...nextBeats[i].actions,
+        toBackdropAction(targetBackdrops[i]),
+      ];
+      currentBg = targetBackdrops[i];
+    }
+  }
+  return { ...skit, beats: nextBeats };
 }
 
 /**

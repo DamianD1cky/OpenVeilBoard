@@ -5,6 +5,7 @@ import {
   type DiceCardSpec,
   type LightingPresetId,
   type PuppetSlot,
+  type StageBackdropAsset,
   type StageImpulseKind,
   type StagePropAsset,
   type TheaterMemoryEntry,
@@ -13,6 +14,7 @@ import {
 } from "./ir.ts";
 import { computeStageState, type PuppetOnStage } from "./stageReducer.ts";
 import {
+  bakeBackdropCutoutDataUrl,
   bakePaperCutoutDataUrl,
   getPresetPuppetSvgDataUrl,
 } from "./cutoutBaker.ts";
@@ -84,6 +86,16 @@ export interface TheaterStagePlayerProps {
     propId: string,
     patch: { xPct?: number; yPct?: number; scale?: number; rotation?: number },
   ) => void;
+  selectedBackdropId?: string;
+  onSelectBackdrop?: (backdropId: string) => void;
+  onUpdateBackdropTransform?: (patch: {
+    xPct?: number;
+    yPct?: number;
+    scale?: number;
+    rotation?: number;
+    opacity?: number;
+  }) => void;
+  onRemoveBackdropFromStage?: () => void;
   selectedStickerIndex?: number;
   onSelectSticker?: (castId: string, stickerIndex: number) => void;
   onUpdateStickerTransform?: (
@@ -104,17 +116,29 @@ export interface TheaterStagePlayerProps {
     patch: { xPct?: number; yPct?: number; scale?: number; rotation?: number },
   ) => void;
   activeAssetDrag?: {
-    kind: "asset-cast" | "asset-prop" | "asset-component" | "asset-lighting";
+    kind:
+      | "asset-cast"
+      | "asset-prop"
+      | "asset-backdrop"
+      | "asset-component"
+      | "asset-lighting";
     castId?: string;
     propId?: string;
+    backdropId?: string;
     component?: "dice" | "ooc" | "storyteller";
     lightingPreset?: LightingPresetId;
     label: string;
   } | null;
   onDropAssetOnStage?: (drop: {
-    kind: "asset-cast" | "asset-prop" | "asset-component" | "asset-lighting";
+    kind:
+      | "asset-cast"
+      | "asset-prop"
+      | "asset-backdrop"
+      | "asset-component"
+      | "asset-lighting";
     castId?: string;
     propId?: string;
+    backdropId?: string;
     component?: "dice" | "ooc" | "storyteller";
     lightingPreset?: LightingPresetId;
     label: string;
@@ -683,6 +707,10 @@ export function TheaterStagePlayer({
   selectedPropId,
   onSelectProp,
   onUpdatePropTransform,
+  selectedBackdropId,
+  onSelectBackdrop,
+  onUpdateBackdropTransform,
+  onRemoveBackdropFromStage,
   selectedStickerIndex = 0,
   onSelectSticker,
   onUpdateStickerTransform,
@@ -714,6 +742,9 @@ export function TheaterStagePlayer({
   const [bakedPropUrls, setBakedPropUrls] = useState<Record<string, string>>(
     {},
   );
+  const [bakedBackdropUrls, setBakedBackdropUrls] = useState<
+    Record<string, string>
+  >({});
   const [bakedStickerUrls, setBakedStickerUrls] = useState<
     Record<string, string>
   >({});
@@ -750,6 +781,13 @@ export function TheaterStagePlayer({
       ),
     [script.props],
   );
+  const backdropMap = useMemo(
+    () =>
+      new Map<string, StageBackdropAsset>(
+        (script.customBackdrops ?? []).map((bg) => [bg.id, bg]),
+      ),
+    [script.customBackdrops],
+  );
   const effectiveMemory = useMemo(
     () => memorySeed ?? buildMemorySeed(script),
     [memorySeed, script],
@@ -759,7 +797,12 @@ export function TheaterStagePlayer({
     yPct: number;
     slot: PuppetSlot;
     label: string;
-    kind: "asset-cast" | "asset-prop" | "asset-component" | "asset-lighting";
+    kind:
+      | "asset-cast"
+      | "asset-prop"
+      | "asset-backdrop"
+      | "asset-component"
+      | "asset-lighting";
   } | null>(null);
   const [selectedStageWidget, setSelectedStageWidget] = useState<
     "dice" | "storyteller" | null
@@ -782,6 +825,7 @@ export function TheaterStagePlayer({
         kind?: string;
         castId?: string;
         propId?: string;
+        backdropId?: string;
         component?: "dice" | "ooc" | "storyteller";
         lightingPreset?: LightingPresetId;
         label?: string;
@@ -789,18 +833,21 @@ export function TheaterStagePlayer({
       if (
         parsed.kind === "asset-cast" ||
         parsed.kind === "asset-prop" ||
+        parsed.kind === "asset-backdrop" ||
         parsed.kind === "asset-component" ||
         parsed.kind === "asset-lighting"
       ) {
         const kind:
           | "asset-cast"
           | "asset-prop"
+          | "asset-backdrop"
           | "asset-component"
           | "asset-lighting" = parsed.kind;
         return {
           kind,
           castId: parsed.castId,
           propId: parsed.propId,
+          backdropId: parsed.backdropId,
           component: parsed.component,
           lightingPreset: parsed.lightingPreset,
           label: parsed.label ?? "素材",
@@ -959,6 +1006,45 @@ export function TheaterStagePlayer({
       }
     };
   }, [script.props, assets]);
+
+  // Bake user-imported stage backgrounds into tactile white-bordered paper-cutout diorama flats
+  useEffect(() => {
+    let cancelled = false;
+    const objectUrls: string[] = [];
+
+    const bakeBackdrops = async () => {
+      const resolved: Record<string, string> = {};
+      for (const bg of script.customBackdrops ?? []) {
+        const asset = assets?.get(bg.imageAsset);
+        if (!asset) continue;
+        const blob = new Blob([asset.bytes as unknown as BlobPart], {
+          type: asset.mime,
+        });
+        const rawUrl = URL.createObjectURL(blob);
+        objectUrls.push(rawUrl);
+        if (bg.style === "raw") {
+          resolved[bg.id] = rawUrl;
+        } else {
+          try {
+            resolved[bg.id] = await bakeBackdropCutoutDataUrl(rawUrl, bg.style);
+          } catch {
+            resolved[bg.id] = rawUrl;
+          }
+        }
+      }
+      if (!cancelled) {
+        setBakedBackdropUrls(resolved);
+      }
+    };
+
+    void bakeBackdrops();
+    return () => {
+      cancelled = true;
+      for (const url of objectUrls) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [script.customBackdrops, assets]);
 
   // Bake user-uploaded custom sticker avatars attached to OOC tabletop notes
   useEffect(() => {
@@ -1369,7 +1455,7 @@ export function TheaterStagePlayer({
         if (exiting || curtainOpening) return;
         if (
           (event.target as HTMLElement).closest(
-            "button, input, textarea, select, form, .vt-storyteller-popover, .vt-bottom-dock, .vt-topbar, .vt-puppet-rig.is-selectable, .vt-prop-item.is-selectable, .vt-ooc-note.is-selectable, .vt-puppet-sticker-anchor.is-selectable, .vt-resize-handle, .vt-slot-guides",
+            "button, input, textarea, select, form, .vt-storyteller-popover, .vt-bottom-dock, .vt-topbar, .vt-puppet-rig.is-selectable, .vt-prop-item.is-selectable, .vt-custom-backdrop-item.is-selectable, .vt-ooc-note.is-selectable, .vt-puppet-sticker-anchor.is-selectable, .vt-resize-handle, .vt-slot-guides",
           )
         ) {
           return;
@@ -1610,6 +1696,7 @@ export function TheaterStagePlayer({
             !snapshot.titleCardVisible &&
             snapshot.puppets.length === 0 &&
             snapshot.propsOnStage.length === 0 &&
+            !snapshot.customBackdrop &&
             snapshot.oocNotes.length === 0 &&
             snapshot.activeDiceCards.length === 0 &&
             !snapshot.storyteller.active &&
@@ -1625,7 +1712,7 @@ export function TheaterStagePlayer({
                   BLANK STAGE · 自主创作
                 </span>
                 <p className="vt-blank-guide-title">
-                  拖入左侧卡司或道具开始编排
+                  拖入左侧卡司、道具或背景开始编排
                 </p>
                 <div className="vt-blank-guide-actions">
                   {onOpenLogImport && (
@@ -1686,6 +1773,179 @@ export function TheaterStagePlayer({
             }
           >
             <div className="vt-stage-camera">
+              {/* Custom Paper-Cutout Stage Backdrop Layer — strictly BEHIND puppets, props, OOC notes, and dice */}
+              {snapshot.customBackdrop && (() => {
+                const placedBg = snapshot.customBackdrop;
+                const bgAsset = backdropMap.get(placedBg.backdropId);
+                if (!bgAsset) return null;
+                const bgImg = bakedBackdropUrls[bgAsset.id];
+                if (!bgImg) return null;
+                const isBgSelected =
+                  Boolean(stageLayout?.directorActive) &&
+                  selectedBackdropId === bgAsset.id;
+
+                const handleBackdropPointerDown = (
+                  event: React.PointerEvent<HTMLDivElement>,
+                ) => {
+                  if (
+                    !stageLayout?.directorActive ||
+                    !onUpdateBackdropTransform
+                  ) {
+                    return;
+                  }
+                  if (
+                    (event.target as HTMLElement).closest(
+                      ".vt-resize-handle, .vt-stage-remove-btn",
+                    )
+                  ) {
+                    return;
+                  }
+                  event.stopPropagation();
+                  event.preventDefault();
+                  onSelectBackdrop?.(bgAsset.id);
+
+                  const startClientX = event.clientX;
+                  const startClientY = event.clientY;
+                  const startXPct = placedBg.xPct;
+                  const startYPct = placedBg.yPct;
+                  const invScale = 1 / Math.max(0.15, stageLayout.scale);
+                  const fullW = Math.max(200, stageLayout.fullW);
+                  const fullH = Math.max(160, stageLayout.fullH);
+
+                  const onMove = (moveEvent: PointerEvent) => {
+                    const dxPct =
+                      (((moveEvent.clientX - startClientX) * invScale) /
+                        fullW) *
+                      100;
+                    const dyPct =
+                      (((moveEvent.clientY - startClientY) * invScale) /
+                        fullH) *
+                      100;
+                    onUpdateBackdropTransform({
+                      xPct: Number(
+                        Math.max(0, Math.min(100, startXPct + dxPct)).toFixed(
+                          1,
+                        ),
+                      ),
+                      yPct: Number(
+                        Math.max(0, Math.min(100, startYPct + dyPct)).toFixed(
+                          1,
+                        ),
+                      ),
+                    });
+                  };
+                  const onUp = () => {
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                  };
+                  window.addEventListener("pointermove", onMove);
+                  window.addEventListener("pointerup", onUp);
+                };
+
+                const handleBackdropResizeDown = (
+                  event: React.PointerEvent<HTMLButtonElement>,
+                ) => {
+                  if (
+                    !stageLayout?.directorActive ||
+                    !onUpdateBackdropTransform
+                  ) {
+                    return;
+                  }
+                  event.stopPropagation();
+                  event.preventDefault();
+                  onSelectBackdrop?.(bgAsset.id);
+                  const startClientX = event.clientX;
+                  const startClientY = event.clientY;
+                  const startScale = placedBg.scale;
+                  const invScale = 1 / Math.max(0.15, stageLayout.scale);
+
+                  const onMove = (moveEvent: PointerEvent) => {
+                    const delta =
+                      ((moveEvent.clientX - startClientX) +
+                        (moveEvent.clientY - startClientY)) *
+                      invScale *
+                      0.0045;
+                    onUpdateBackdropTransform({
+                      scale: Number(
+                        Math.max(0.3, Math.min(2.5, startScale + delta)).toFixed(
+                          2,
+                        ),
+                      ),
+                    });
+                  };
+                  const onUp = () => {
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                  };
+                  window.addEventListener("pointermove", onMove);
+                  window.addEventListener("pointerup", onUp);
+                };
+
+                return (
+                  <div className="vt-backdrop-layer">
+                    <div
+                      key={bgAsset.id}
+                      className={`vt-custom-backdrop-item ${
+                        stageLayout?.directorActive ? "is-selectable" : ""
+                      } ${isBgSelected ? "is-director-selected" : ""}`}
+                      style={{
+                        left: `${placedBg.xPct}%`,
+                        top: `${placedBg.yPct}%`,
+                        opacity: placedBg.opacity,
+                        transform: `translate(-50%, -50%) scale(${placedBg.scale}) rotate(${placedBg.rotation}deg)`,
+                      }}
+                      onPointerDown={handleBackdropPointerDown}
+                      onClick={
+                        stageLayout?.directorActive && onSelectBackdrop
+                          ? (event) => {
+                              event.stopPropagation();
+                              onSelectBackdrop(bgAsset.id);
+                            }
+                          : undefined
+                      }
+                      title={
+                        stageLayout?.directorActive
+                          ? `按住拖拽移动背景「${bgAsset.name}」，拖角可缩放`
+                          : bgAsset.name
+                      }
+                    >
+                      <img
+                        src={bgImg}
+                        alt={bgAsset.name}
+                        className={`vt-custom-backdrop-img ${
+                          bgAsset.style === "raw" ? "is-raw" : ""
+                        }`}
+                        draggable={false}
+                      />
+                      {isBgSelected && onRemoveBackdropFromStage && (
+                        <button
+                          type="button"
+                          className="vt-stage-remove-btn"
+                          aria-label={`从本拍撤下背景「${bgAsset.name}」`}
+                          title={`从本拍撤下背景「${bgAsset.name}」`}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRemoveBackdropFromStage();
+                          }}
+                        >
+                          ×
+                        </button>
+                      )}
+                      {isBgSelected && onUpdateBackdropTransform && (
+                        <button
+                          type="button"
+                          className="vt-resize-handle"
+                          aria-label="拖拽缩放背景"
+                          onPointerDown={handleBackdropResizeDown}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="vt-puppets-layer">
                 {snapshot.puppets.map((puppet) => {
                   const member = castMap.get(puppet.castId);
