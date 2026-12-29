@@ -14,6 +14,10 @@ import {
   DEFAULT_NOTE_SCALE,
   normalizeNoteScale,
 } from "../scene/noteScalePrefs.js";
+import {
+  WELCOME_GUIDE_NOTE_BODY,
+  WELCOME_GUIDE_NOTE_TITLE,
+} from "../features/onboarding/welcomeGuide";
 
 const localAudioBlobs = createLocalBlobStore("veilboard-local-audio", "tracks");
 
@@ -382,11 +386,25 @@ function demoNotes(campaignId: string) {
         },
       ],
     ],
+    [
+      WELCOME_GUIDE_NOTE_TITLE,
+      WELCOME_GUIDE_NOTE_BODY,
+      0.01,
+      -0.25,
+      "dossier",
+      "yellow",
+      [
+        {
+          type: "dice_action",
+          data: { notation: "1d100", label: "试试投骰", last: null },
+        },
+      ],
+    ],
   ];
   const now = new Date().toISOString();
   return contents.map(
     ([title, body, x, y, cardStyle, color, capabilities], i) => ({
-      id: `demo-note-${i}`,
+      id: i === 4 ? "demo-note-guide" : `demo-note-${i}`,
       campaignId,
       title,
       body,
@@ -394,9 +412,9 @@ function demoNotes(campaignId: string) {
       y,
       cardStyle,
       color,
-      rotation: [-5, 4, -3, 6][i],
+      rotation: [-5, 4, -3, 6, -1.5][i],
       layer: i + 1,
-      pinColor: i === 1 ? "blue" : "red",
+      pinColor: i === 1 || i === 4 ? "blue" : "red",
       imagePath: null,
       imageUrl: null,
       media: [],

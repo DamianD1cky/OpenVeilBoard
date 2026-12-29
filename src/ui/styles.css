@@ -14525,6 +14525,100 @@ body:has(.note-lightbox-overlay) .corner-bar,
   border-color: var(--tray-ink-strong, #fffaf0);
 }
 
+.about-copy-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.about-guide-panel {
+  gap: 12px;
+}
+
+.about-guide-lead {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: var(--tray-ink-muted, rgba(240, 232, 214, 0.84));
+}
+
+.about-guide-lead strong {
+  color: var(--tray-ink-strong, #fffaf0);
+}
+
+.about-guide-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.about-guide-card {
+  padding: 10px 12px;
+  border: 1px solid var(--tray-line, rgba(242, 232, 212, 0.24));
+  background: var(--tray-wash, rgba(242, 232, 212, 0.035));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.about-guide-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--tray-line, rgba(242, 232, 212, 0.18));
+}
+
+.about-guide-card-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--tray-ink-strong, #fffaf0);
+}
+
+.about-guide-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.about-guide-row {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.56;
+}
+
+.about-guide-row dt {
+  font-weight: 600;
+  color: var(--tray-ink-strong, #fffaf0);
+  letter-spacing: 0.02em;
+}
+
+.about-guide-row dd {
+  margin: 0;
+  color: var(--tray-ink, #f2ead9);
+}
+
+.about-link-inline {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  color: var(--tray-ink-muted, rgba(240, 232, 214, 0.78));
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.about-link-inline:hover {
+  color: var(--tray-ink-strong, #fffaf0);
+}
+
 .about-footer {
   display: flex;
   align-items: center;

@@ -97,10 +97,10 @@ export const TRAY_MENU_ZONES: Record<TrayMenuKey, NormalizedRect> = {
     preferDir: "left",
   },
   about: {
-    left: -0.22,
-    right: 0.22,
-    top: -0.28,
-    bottom: 0.28,
+    left: -0.25,
+    right: 0.25,
+    top: -0.4,
+    bottom: 0.4,
     preferDir: "left",
   },
   clock: {

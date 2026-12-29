@@ -59,6 +59,11 @@ import {
   type SurfaceDrawerTab,
 } from "./SurfaceThemeDrawer";
 import { AboutDialog } from "./AboutDialog";
+import {
+  createWelcomeGuideNoteDraft,
+  hasSeededWelcomeGuide,
+  markWelcomeGuideSeeded,
+} from "../features/onboarding/welcomeGuide";
 import { TacticalMapView } from "./TacticalMapView";
 import { TerminalDesktop } from "../features/terminal-os/TerminalDesktop";
 import { TerminalAsciiDiceLayer } from "../features/terminal-os/TerminalAsciiDiceLayer";
@@ -1955,6 +1960,43 @@ function BoardInner({
       return null;
     }
   };
+  const welcomeSeededRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      demo ||
+      state.loading ||
+      Boolean(state.error) ||
+      room.role !== "gm" ||
+      state.notes.length > 0
+    ) {
+      return;
+    }
+    if (
+      welcomeSeededRef.current === room.campaignId ||
+      hasSeededWelcomeGuide(room.campaignId)
+    ) {
+      return;
+    }
+    welcomeSeededRef.current = room.campaignId;
+    markWelcomeGuideSeeded(room.campaignId);
+    void store
+      .create(createWelcomeGuideNoteDraft({ x: 0, y: -0.06 }))
+      .catch(() => {
+        // Ignore transient network failure; room remains usable
+      });
+  }, [demo, state.loading, state.error, state.notes.length, room.role, room.campaignId, store]);
+
+  const handleSpawnWelcomeGuideNote = async () => {
+    try {
+      const created = await store.create(createWelcomeGuideNoteDraft());
+      setOverlay(null);
+      if (created && shellKind === "counter3d") {
+        scene?.focusNote?.(created.id);
+      }
+    } catch (cause) {
+      setError(errorText(cause));
+    }
+  };
   const handleDosLink = async (
     fromId: string,
     toId: string,
@@ -2977,6 +3019,9 @@ function BoardInner({
         <AboutDialog
           indentRect={activeIndentRect}
           exiting={aboutPresence.state === "exiting"}
+          onSpawnGuideNote={
+            room.role !== "observer" ? handleSpawnWelcomeGuideNote : undefined
+          }
           onClose={() => setOverlay(null)}
         />
       )}
