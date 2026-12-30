@@ -16,7 +16,7 @@ import {
   reviewCampaignJoin,
   signOut,
 } from "../features/access/data/campaignAccess";
-import { getAccessErrorMessage } from "../features/access/domain/account";
+import { getAccessErrorMessage, PASSWORD_MIN_LENGTH } from "../features/access/domain/account";
 import type {
   AppSession,
   ActiveCampaignAccess,
@@ -133,7 +133,7 @@ export function AccountDialog({
             name="next"
             type="password"
             autoComplete="new-password"
-            minLength={15}
+            minLength={PASSWORD_MIN_LENGTH}
             required
           />
         </label>

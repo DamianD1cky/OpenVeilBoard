@@ -6,6 +6,7 @@ import {
 import {
   buildLocalDemoUrl,
   getAccessErrorMessage,
+  PASSWORD_MIN_LENGTH,
 } from "../features/access/domain/account";
 import { isSupabaseConfigured } from "../lib/supabase/client";
 import type { IndentRect } from "./PaperDialog";
@@ -111,8 +112,8 @@ export function AuthSplash({
                 type="password"
                 autoComplete={register ? "new-password" : "current-password"}
                 required
-                minLength={register ? 15 : 1}
-                placeholder={register ? "至少 15 个字符" : "输入密码"}
+                minLength={register ? PASSWORD_MIN_LENGTH : 1}
+                placeholder={register ? `至少 ${PASSWORD_MIN_LENGTH} 个字符` : "输入密码"}
               />
             </label>
             {(error || authError || !isSupabaseConfigured) && (
